@@ -39,7 +39,9 @@
        rounded = ifelse(comparable, named("rounding"), NA))
 }
 
-.opal_inform_objectives <- function(compared, labels, reference) {
+# `what`: the parts of the table, which has a `delta` with "fit" only.
+.opal_inform_objectives <- function(compared, labels, reference, what) {
+  delta <- "fit" %in% what
   # "'b' (index and prior)" for each fit in `k`.
   named <- function(k, differs = compared$differs) {
     what <- vapply(strsplit(gsub("_", " ", differs[k]), ", "), .opal_enumerate, "",
@@ -53,16 +55,20 @@
   .opal_inform("compare_objective", paste(c(
     "opal_compare():",
     if (length(no)) sprintf(paste(
-      "`delta` is NA for %s: the observations, their distribution or the random effects in",
-      "parentheses are not those of '%s'."), named(no), labels[[reference]]),
+      "%s for %s: the observations, their distribution or the random effects in",
+      "parentheses are not those of '%s'."),
+      if (delta) "`delta` is NA" else "the objective cannot be compared", named(no),
+      labels[[reference]]),
     if (length(note)) sprintf(paste(
-      "`delta` is not only a difference in fit for %s: the weights, sample sizes, SDs, priors,",
+      "%s is not only a difference in fit for %s: the weights, sample sizes, SDs, priors,",
       "rules, deviations or fixed inputs of what is in parentheses are not those of '%s'."),
-      named(note), labels[[reference]]),
+      if (delta) "`delta`" else "a difference in the objective", named(note),
+      labels[[reference]]),
     if (length(rounded)) sprintf(paste(
       "The observations may differ too for %s, by no more than the rounding to whole fish."),
       named(rounded, compared$rounded)),
-    "See opal_compare(..., what = \"objective\")."), collapse = " "))
+    if (!("objective" %in% what)) "See opal_compare(..., what = \"objective\")."),
+    collapse = " "))
 }
 
 # Rules and forms -------------------------------------------------------------------------
@@ -74,7 +80,7 @@
                     catch_method = "harvest_rate", initial_state = "equilibrium")
 
 # The rules and forms of a fit by name, as text: the engine, its rules, and the form of each
-# curve. NA where the fit does not say.
+# curve; "(unknown)" for all selectivities of a fit that does not name them.
 .opal_fit_rules <- function(fit) {
   c(engine = .opal_engine_of(fit),
     if (.opal_is_v7(fit)) .opal_rules_of_v7(fit) else .opal_rules_of_v6(fit))
@@ -113,11 +119,17 @@
 }
 
 # The rules in which the fits differ: a data frame with a row for each, `rule`, and a column for
-# each fit; NA for a fit that has no such curve or does not say.
+# each fit; NA for a fit that has no such curve.
 .opal_compare_rules <- function(fits) {
   rules <- lapply(fits, .opal_fit_rules)
   names <- unique(unlist(lapply(rules, names)))
-  values <- lapply(rules, function(x) unname(x[names]))
+  values <- Map(function(x, fit) {
+    x <- unname(x[names])
+    if (!.opal_is_v7(fit) && is.null(.opal_sel_fit_context(fit))) {
+      x[startsWith(names, "selectivity")] <- "(unknown)"
+    }
+    x
+  }, rules, fits)
   same <- vapply(seq_along(names), function(i) {
     length(unique(vapply(values, `[`, "", i))) == 1L
   }, NA)
@@ -138,7 +150,9 @@
     value <- unlist(rules[i, -1L])
     value[is.na(value)] <- "(none)"
     by_value <- split(fits, factor(value, unique(value)))
-    cat("  ", gsub("_", " ", rules$rule[i]), ": ",
+    # Not in the name of a version.
+    rule <- strsplit(sub(" of '", "\r of '", rules$rule[i], fixed = TRUE), "\r")[[1L]]
+    cat("  ", gsub("_", " ", rule[1L]), rule[-1L], ": ",
         paste0(names(by_value), " (", vapply(by_value, .opal_enumerate, ""), ")", collapse = "; "),
         "\n", sep = "")
   }
@@ -146,20 +160,30 @@
 
 # Estimates -------------------------------------------------------------------------------
 
-# The estimated fixed effects of a fit by label: a row for each label, so several for an
-# estimate that several rows of the configuration share. NULL where the fit has no names.
+# The estimated fixed effects of a fit by label: a row for each quantity and label, so several
+# for an estimate that several rows of the configuration share. NULL where the fit has no names.
 .opal_named_estimates <- function(fit) {
   named <- .opal_named_rows(fit)
   e <- named$elements
   if (is.null(e)) return(NULL)
-  e <- e[!is.na(e$position) & e$label != e$engine_name, , drop = FALSE]
-  # One value of 0.2.0's engine for several indices.
+  e <- .opal_of_every_index(e[!is.na(e$position) & !is.na(e$parameter), , drop = FALSE])
+  # Length and age selectivity can have slots of one name.
+  e$key <- .opal_key(e$quantity, e$label)
+  list(elements = e[!duplicated(e$key), , drop = FALSE], dt = named$dt)
+}
+
+# The elements `e` of a fit, with a row for each index where 0.2.0's engine has one value for
+# several of them.
+.opal_of_every_index <- function(e) {
   also <- strsplit(ifelse(is.na(e$also), "", e$also), "; ", fixed = TRUE)
-  row <- rep(seq_len(nrow(e)), 1L + lengths(also))
-  label <- unlist(Map(c, e$label, also), use.names = FALSE)
-  e <- e[row, , drop = FALSE]
-  e$label <- as.character(label)
-  list(elements = e[!duplicated(e$label), , drop = FALSE], dt = named$dt)
+  label <- as.character(unlist(Map(c, e$label, also), use.names = FALSE))
+  e <- e[rep(seq_len(nrow(e)), 1L + lengths(also)), , drop = FALSE]
+  e$label <- label
+  k <- !is.na(e$also)
+  of <- substr(label, 1L, nchar(label) - nchar(e$parameter) - 1L)
+  e$version[k & !is.na(e$version)] <- of[k & !is.na(e$version)]
+  e$target[k & !is.na(e$target)] <- of[k & !is.na(e$target)]
+  e
 }
 
 # The values of `estimates` on the engine scale of `reference`, rows of the same labels: the
@@ -178,23 +202,30 @@
 }
 
 # The columns of opal_compare(parameters = TRUE): the largest difference from the reference
-# over the estimates that both have, found by their labels. What only one of them estimates
-# has no difference: `n_compared` counts the others, and a message names it.
+# over the estimates that both have, found by their labels. What only one of them estimates,
+# or both in other units, has no difference: `n_compared` counts the others, and a message
+# names it.
 .opal_compare_estimates <- function(fits, reference) {
   estimates <- lapply(unname(fits), .opal_named_estimates)
   ref <- estimates[[reference]]
-  only <- list()
+  only <- units <- list()
   rows <- lapply(seq_along(fits), function(i) {
     own <- estimates[[i]]
     none <- data.frame(max_abs_par_diff = NA_real_, largest_diff = NA_character_,
                        largest_diff_label = NA_character_, n_compared = 0L)
     a <- own$elements
     b <- ref$elements
-    label <- intersect(b$label, a$label)
-    only[[i]] <<- setdiff(union(a$label, b$label), label)
-    if (!length(label)) return(none)
-    a <- a[match(label, a$label), , drop = FALSE]
-    b <- b[match(label, b$label), , drop = FALSE]
+    key <- intersect(b$key, a$key)
+    alone <- rbind(b[!(b$key %in% key), ], a[!(a$key %in% key), ])
+    twice <- alone$label %in% alone$label[duplicated(alone$label)]
+    only[[i]] <<- paste0(alone$label, ifelse(twice, sprintf(" (%s)", alone$quantity), ""))
+    a <- a[match(key, a$key), , drop = FALSE]
+    b <- b[match(key, b$key), , drop = FALSE]
+    other <- (a$unit != b$unit) %in% TRUE
+    units[[i]] <<- sprintf("%s (%s, %s)", b$label, a$unit, b$unit)[other]
+    a <- a[!other, , drop = FALSE]
+    b <- b[!other, , drop = FALSE]
+    if (!nrow(b)) return(none)
     difference <- abs(.opal_on_reference_scale(a, own$dt, b, ref$dt) - b$value)
     worst <- which.max(difference)
     differs <- difference[worst] > 0
@@ -204,11 +235,11 @@
                n_compared = length(unique(b$engine_name)))
   })
   unnamed <- names(fits)[vapply(estimates, is.null, NA)]
-  .opal_inform_estimates(only, names(fits), reference, unnamed)
+  .opal_inform_estimates(only, units, names(fits), reference, unnamed)
   do.call(rbind, rows)
 }
 
-.opal_inform_estimates <- function(only, labels, reference, unnamed) {
+.opal_inform_estimates <- function(only, units, labels, reference, unnamed) {
   if (length(unnamed)) {
     .opal_inform("compare_estimates", sprintf(paste(
       "opal_compare(): the estimates of %s have no names, because the fit was not made from a",
@@ -222,5 +253,10 @@
       "opal_compare(): %d %s in only one of '%s' and '%s', and %s not compared: %s."), n,
       if (n == 1L) "estimate is" else "estimates are", labels[[i]], labels[[reference]],
       if (n == 1L) "is" else "are", .opal_enumerate(only[[i]], 5L)))
+  }
+  for (i in which(lengths(units) > 0L)) {
+    .opal_inform("compare_estimates", sprintf(paste(
+      "opal_compare(): estimates that have another unit in '%s' than in '%s' are not compared:",
+      "%s."), labels[[i]], labels[[reference]], .opal_enumerate(units[[i]], 5L)))
   }
 }

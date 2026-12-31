@@ -200,12 +200,15 @@
 #' When a fit was set up with `engine = "event_walk"` (see [opal_setup()]), the
 #' table has the `engine` of each fit, and the printed table names the engine,
 #' the rules and the forms of the curves in which the fits differ (attribute
-#' `rules`).
+#' `rules`; `"(unknown)"` for the selectivities of a fit that does not name
+#' them).
 #'
 #' `delta` is then:
 #' * `NA` where the fits have other observations (values, years and steps,
-#'   series and fleets, bins, the proportions of a composition), another
-#'   distribution or constant for them, or other random effects;
+#'   series and fleets, the edges of bins, the proportions of a composition),
+#'   another distribution or constant for them, or other random effects.
+#'   Compositions that leave out some of the predicted fish
+#'   (`tails = "truncate"`) have another distribution than those that do not;
 #' * given with a note where the observations are the same, but the weights
 #'   (`lambda`, input sample sizes and their caps and variance adjustments, SDs
 #'   of an index), the priors, the number of deviations, the rule of the penalty
@@ -220,16 +223,16 @@
 #' the column `differs`. The default and the legacy preset have no `delta` when
 #' there are compositions: they add the constant to the proportions and to the
 #' numbers. The Dirichlet-multinomial of 0.2.0 and of the legacy preset takes
-#' whole fish: with another sample size, proportions that are equal within that
-#' rounding count as the same observations, and the note says that the
+#' whole fish: with another sample size, or beside a fit without that rounding,
+#' proportions that are equal within it count as the same observations, and the note says that the
 #' observations may differ too. Of a fit that was not made from a
 #' configuration, the years, series and fleets are not known and are not
 #' compared.
 #'
 #' `parameters = TRUE` then finds each estimate in the reference by its label in
 #' [opal_estimates()] and adds `n_compared`, how many there were. An estimate
-#' that only one of two fits has is not compared, and a message
-#' (`opal_compare_estimates`) names it. The differences are on the engine scale
+#' that only one of two fits has, or that has another unit in each, is not
+#' compared, and a message (`opal_compare_estimates`) names it. The differences are on the engine scale
 #' of the reference.
 #' @family assessment workflow
 #' @examples
@@ -286,7 +289,12 @@ opal_compare <- function(..., what = c("fit", "diagnostics"), parameters = FALSE
   # Only the new engine's fits come with other rules, data tables and orders of parameters.
   new <- any(vapply(fits, .opal_is_v7, NA))
   if (new) out <- cbind(out, engine = vapply(fits, .opal_engine_of, ""))
-  compared <- if (new || "objective" %in% what) .opal_compare_objectives(fits, reference)
+  compared <- if (new && "fit" %in% what || "objective" %in% what) {
+    .opal_compare_objectives(fits, reference)
+  } else {
+    # The objective is not read, but a fit that the engine reads otherwise now stops here too.
+    for (fit in fits) if (.opal_is_v7(fit)) .opal_check_engine_inputs(fit)
+  }
   if ("fit" %in% what) {
     columns <- .opal_fit_columns(fits, gradient_fallback = TRUE)
     out$objective <- columns$objective
@@ -300,7 +308,7 @@ opal_compare <- function(..., what = c("fit", "diagnostics"), parameters = FALSE
   if ("diagnostics" %in% what) out <- cbind(out, .opal_diagnostic_columns(fits))
   if ("objective" %in% what) out <- cbind(out, compared$values)
   if (!is.null(compared)) out <- cbind(out, compared[c("comparable", "differs")])
-  if (new) .opal_inform_objectives(compared, labels, reference)
+  if (new && !is.null(compared)) .opal_inform_objectives(compared, labels, reference, what)
   if (parameters && new) {
     out <- cbind(out, .opal_compare_estimates(fits, reference))
   } else if (parameters) {

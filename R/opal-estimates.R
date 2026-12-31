@@ -904,7 +904,7 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL, max_distance = 0.01
   e <- e[e$effect == "fixed", , drop = FALSE]
   vapply(at_bounds, function(name) {
     i <- match(name, e$engine_name)
-    if (is.na(i) || e$label[i] == e$engine_name[i]) return(name)
+    if (is.na(i) || is.na(e$parameter[i])) return(name)
     sprintf("%s %s%s (%s)", e$label[i], format(signif(e$estimate[i], 4)),
             if (is.na(e$unit[i])) "" else paste0(" ", e$unit[i]), name)
   }, character(1), USE.NAMES = FALSE)

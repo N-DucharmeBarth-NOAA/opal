@@ -674,7 +674,7 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   named <- .opal_named_rows(x)
   if (is.null(named)) return(out)
   rows <- named$rows[match(at_bounds$parameter, named$rows$engine_name), , drop = FALSE]
-  known <- !is.na(rows$engine_name) & rows$label != rows$engine_name
+  known <- !is.na(rows$parameter)
   if (!any(known)) return(out)
   rows <- rows[known, , drop = FALSE]
   rows$value <- at_bounds$bound_value[known]

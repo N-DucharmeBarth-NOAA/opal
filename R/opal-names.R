@@ -346,7 +346,7 @@
 # that cannot be named is left out.
 .opal_sel_labels <- function(x) {
   rows <- .opal_named_rows(x)$rows
-  rows <- rows[rows$label != rows$engine_name, , drop = FALSE]
+  rows <- rows[!is.na(rows$parameter), , drop = FALSE]
   if (!NROW(rows)) return(NULL)
   stats::setNames(rows$label, rows$engine_name)
 }

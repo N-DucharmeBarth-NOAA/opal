@@ -30,7 +30,7 @@ names_late <- function() {
 # from 2001 on whose selectivities are logistic.
 names_by_hand <- function(cfg) {
   p <- cfg$parameters[cfg$parameters$estimate, ]
-  versions <- tapply(cfg$parameters$version, cfg$parameters$parameter,
+  versions <- tapply(cfg$parameters$version, cfg$parameters$quantity,
                      function(v) length(unique(v)))
   vapply(seq_len(nrow(p)), function(i) {
     r <- p[i, ]
@@ -40,9 +40,43 @@ names_by_hand <- function(cfg) {
       gsub("x", letter, c("x50", "x95_minus_x50"), fixed = TRUE)[r$index]
     if (r$parameter == "recruitment_deviation") name <- sprintf("%s[%d]", name, 2000L + r$index)
     owner <- if (!is.na(r$target)) r$target else
-      if (slot || r$quantity == "catchability" || versions[[r$parameter]] > 1L) r$version
+      if (slot || r$quantity == "catchability" || versions[[r$quantity]] > 1L) r$version
     if (length(owner)) paste0(owner, ":", name) else name
   }, "")
+}
+
+# Standard errors on the engine's scale, by the names of opal_estimates(): from the Hessian by
+# differences of the gradient.
+names_engine_se <- function(fit) {
+  r <- opal_rtmb(fit)
+  par <- fit$fit$opt$par
+  H <- vapply(seq_along(par), function(i) {
+    h <- replace(0 * par, i, 1e-5)
+    as.vector(r$gr(par + h) - r$gr(par - h)) / 2e-5
+  }, numeric(length(par)))
+  stats::setNames(sqrt(diag(solve((H + t(H)) / 2))), names_expanded(par))
+}
+
+# Two indices, "cpue" and "survey", the second 1000 times the first.
+names_two_indices <- function() {
+  data <- engine_data()
+  second <- data$indices
+  second$index <- "survey"
+  second$value <- 1000 * second$value
+  data$indices <- rbind(data$indices, second)
+  engine_config(data = data)
+}
+
+# A fit of 0.2.0's engine to them with one value of catchability, q, for both.
+names_one_q <- function(q, cfg = names_two_indices()) {
+  x <- s301_object(cfg, engine = "0.2.0")
+  priors <- x$data$priors
+  priors$log_cpue_q[c("par1", "par2")] <- lapply(priors$log_cpue_q[c("par1", "par2")], `[`, 1L)
+  k <- names(opal_rtmb(s301_quiet(opal_build(x)))$par) == "log_cpue_q"
+  k <- !(k & duplicated(k))
+  s301_attach(s301_quiet(opal_update(
+    x, parameters = replace(x$parameters, "log_cpue_q", log(q)), priors = priors,
+    bounds = lapply(x$bounds[c("lower", "upper")], `[`, k))))
 }
 
 # "a", "b[1]", "b[2]": the names of the estimated parameters with their number in each vector.

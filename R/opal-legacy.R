@@ -2072,9 +2072,15 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 #'   index, slot, year and step, or age. So `cfg` can have other years, fleets,
 #'   versions or length bins than the fit. Values without a row are named
 #'   (`opal_init_from_no_rows`), and so are the estimated rows for which the fit
-#'   has no value (`opal_init_from_no_values`). No bias adjustment is then taken
+#'   has no value (`opal_init_from_no_values`). Selectivities that the fit does
+#'   not name, because [opal_update()] gave fleets with one version other
+#'   values, are not carried over, and a message says so. No bias adjustment is then taken
 #'   from the fit; a message (`opal_init_from_bias_kept`) says where those of
 #'   the fit are others.
+#'
+#'   **Units.** A fit that was made from a configuration with another unit of
+#'   length, mass or numbers is an error (`opal_init_from_units`): its values
+#'   are not converted.
 #'
 #'   **By position.** The values of a bare list, and of a fit without a
 #'   configuration, are placed by their position. So are those of a fit of
@@ -2158,7 +2164,12 @@ init_from <- function(cfg, fit) {
       "init_from(): `fit` is the parameter list of a model of the engine \"event_walk\", which",
       "does not say what its values are of. Give the fitted object: init_from(cfg, fit)."))
   }
-  if (.opal_is_v7(fit)) return(.opal_init_by_name(cfg, fit))
+  named <- if (inherits(fit, "opal_obj")) .opal_init_elements(fit)
+  if (!is.null(named)) {
+    .opal_init_check_units(cfg, fit)
+    to <- .opal_init_rows(cfg)
+  }
+  if (.opal_is_v7(fit)) return(.opal_init_by_name(cfg, fit, named, to))
   ctx <- tryCatch(.opal_adapter_context(cfg), error = identity)
   pt <- cfg$parameters
   key <- function(quantity, parameter, version, target, index) {
@@ -2174,12 +2185,12 @@ init_from <- function(cfg, fit) {
   }
   # A fit with names goes by them where only the new engine can run `cfg`, or where the rows of
   # `cfg` are others than the fit's.
-  if (inherits(fit, "opal_obj") && !is.null(.opal_named_rows(fit)) &&
+  if (!is.null(named) &&
       (inherits(ctx, "error") ||
-         !.opal_init_same_rows(cfg, fit, function(name, n) {
+         !.opal_init_same_rows(named$elements, to, function(name, n) {
            if (n == .opal_legacy_size(name, ctx)) place(name, n)$row
          }))) {
-    return(.opal_init_by_name(cfg, fit))
+    return(.opal_init_by_name(cfg, fit, named, to))
   }
   if (inherits(ctx, "error")) stop(ctx)
   if (anyNA(names(values)) || any(!nzchar(names(values))) || anyDuplicated(names(values))) {

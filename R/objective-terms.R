@@ -73,11 +73,13 @@
   step <- timing$step[match(.opal_engine_time_key(r$fleet, r),
                             .opal_engine_time_key(timing$target, timing))]
   counts <- lapply(seq_len(nrow(r)), function(k) inputs$comp_obs[r$obs_start[k]:r$obs_end[k]])
+  bins <- lapply(inputs$schemes, function(s) .opal_sample_bins(s$edges, s$rebin))[r$scheme]
   samples <- cbind(.opal_data_place(r$fleet, step, inputs$steps),
                    sex = ifelse(is.na(r$sex), "all", r$sex),
                    r[c("lambda", "distribution", "n", "constant", "constant_form")])
   of_type <- function(type) {
-    .opal_sample_data(samples[r$type == type, , drop = FALSE], counts[r$type == type])
+    k <- r$type == type
+    .opal_sample_data(samples[k, , drop = FALSE], counts[k], bins[k])
   }
   list(prior = data.frame(of = .opal_prior_of(fit, p$parameter, p$position),
                           lambda = p$lambda * p$use * o$lambda_prior,
@@ -108,16 +110,27 @@
   .opal_data_place(of, events$step[match(event, events$event)], inputs$steps)
 }
 
+# The bins with the `edges`, as the likelihood compares a sample in them with the model: the
+# `lower` and `upper` edge of each, and whether they leave out some of the predicted fish
+# (`truncated`), which is the likelihood of a sample of the others only. `rebin` has the share
+# of each of the model's bins (columns) in them, a matrix or one for each partition.
+.opal_sample_bins <- function(edges, rebin) {
+  if (is.matrix(rebin)) rebin <- list(list(value = rebin))
+  cut <- vapply(rebin, function(x) any(colSums(x$value) < 1 - 1e-6), NA)
+  data.frame(lower = edges[-length(edges)], upper = edges[-1L], truncated = any(cut))
+}
+
 # A row for each bin of each composition sample: the columns of `samples`, one row per sample,
-# and the `proportion` of its `counts`. The size of the sample is only in `n`. Where the
-# likelihood takes whole fish, a proportion is within `rounding` of the observed one.
-.opal_sample_data <- function(samples, counts) {
+# those of its `bins` and the `proportion` of its `counts`. The size of the sample is only in
+# `n`. Where the likelihood takes whole fish, a proportion is within `rounding` of the
+# observed one.
+.opal_sample_data <- function(samples, counts, bins) {
   row <- rep(seq_len(nrow(samples)), lengths(counts))
   whole <- samples$distribution == "dirichlet_multinomial" & samples$constant_form == "numbers"
   samples$rounding <- ifelse(whole, 1 / samples$n, 0)
   # Without a constant there is nothing to add in one form or the other.
   samples$constant_form[samples$constant == 0] <- "none"
-  cbind(samples[row, , drop = FALSE], bin = sequence(lengths(counts)),
+  cbind(samples[row, , drop = FALSE], do.call(rbind, bins),
         proportion = as.numeric(unlist(lapply(counts, function(x) x / sum(x)))))
 }
 
@@ -138,7 +151,7 @@
             constant = rep(d[[paste0(type, "_addtocomp")]] %||% 1e-8, length(k)),
             # Added to the numbers, as `constant_form` says for the new engine.
             constant_form = rep("numbers", length(k))),
-      .opal_counts_v6(d, type, s$samples)[k])
+      .opal_counts_v6(d, type, s$samples)[k], .opal_bins_v6(d, type, s$samples)[k])
   })
   c(list(prior = .opal_prior_data_v6(fit, d, lambda),
          # What the penalty reads and its width: do_dynamics().
@@ -199,8 +212,8 @@
 # 2026-12-30): those in these columns of these tables. They are the observations, with the
 # distribution that they are given, and the random effects. Every other difference, in weights,
 # sample sizes, SDs, priors or what is fixed, leaves a `delta` that needs a note.
-.opal_sample_columns <- c("of", "year", "step_in_year", "sex", "bin", "distribution", "constant",
-                          "constant_form", "proportion")
+.opal_sample_columns <- c("of", "year", "step_in_year", "sex", "lower", "upper", "truncated",
+                          "distribution", "constant", "constant_form", "proportion")
 .opal_observations <- list(
   index = c("of", "year", "step_in_year", "value"), length_composition = .opal_sample_columns,
   weight_composition = .opal_sample_columns, random_effects = "of")
@@ -212,25 +225,31 @@
   vapply(stats::setNames(nm = names(a)), function(name) {
     x <- .opal_counted(a[[name]])
     y <- .opal_counted(b[[name]])
-    if (.opal_same_data(x, y)) return("no")
+    if (.opal_same_data(x, y, setdiff(names(x), "rounding"))) return("no")
     columns <- .opal_observations[[name]]
     if (is.null(columns)) return("note")
     # A series or fleet that has a weight in only one of the fits has its observations in both.
-    of <- union(x$of, y$of)
-    counted <- function(d) d[d$of %in% of, , drop = FALSE]
-    same <- function(...) .opal_same_data(counted(a[[name]]), counted(b[[name]]), columns, ...)
-    if (same(whole_fish = FALSE)) "note" else if (same()) "rounding" else "observations"
+    # Without names in one of them all are compared.
+    a <- a[[name]]
+    b <- b[[name]]
+    of <- if (!anyNA(c(a$of, b$of))) union(x$of, y$of) else c(a$of, b$of)
+    same <- function(whole_fish) {
+      .opal_same_data(a[a$of %in% of, , drop = FALSE], b[b$of %in% of, , drop = FALSE], columns,
+                      whole_fish = whole_fish)
+    }
+    if (same(FALSE)) "note" else if (same(TRUE)) "rounding" else "observations"
   }, "")
 }
 
 # Whether two tables have the same rows in `columns`, in any order. Numbers may differ by one
 # in 1e6, each of them, and proportions with `whole_fish` also by the rounding to these; what one
 # of the fits does not say (a column of NA) is not compared.
-.opal_same_data <- function(a, b, columns = names(a), tolerance = 1e-6, whole_fish = TRUE) {
+.opal_same_data <- function(a, b, columns = names(a), tolerance = 1e-6, whole_fish = FALSE) {
   if (identical(a, b)) return(TRUE)
   if (nrow(a) != nrow(b)) return(FALSE)
   if (!nrow(a)) return(TRUE)
   said <- columns[!vapply(columns, function(x) all(is.na(a[[x]])) || all(is.na(b[[x]])), NA)]
+  if (!length(said)) return(TRUE)
   a <- .opal_in_order(a, said)
   b <- .opal_in_order(b, said)
   all(vapply(said, function(x) {
@@ -239,9 +258,10 @@
     if (!identical(is.na(u), is.na(v))) return(FALSE)
     same <- u == v
     if (is.numeric(u)) {
-      # The same proportions of another number of whole fish are rounded in another way.
+      # The same proportions are rounded in another way to another number of whole fish, or in
+      # only one of the fits.
       rounding <- if (x == "proportion" && whole_fish) {
-        ifelse(a$n == b$n, 0, a$rounding + b$rounding)
+        ifelse(a$rounding == b$rounding, 0, a$rounding + b$rounding)
       } else {
         0
       }
@@ -334,4 +354,25 @@
   bins <- field("nbins_i") %||% (field("maxbin") - field("minbin") + 1L)[samples$fishery]
   obs <- switch(field("switch"), field("obs_flat"), field("obs_prop"), field("obs_ints"))
   unname(split(as.numeric(obs), rep(seq_len(nrow(samples)), bins)))
+}
+
+# The bins of each of the `samples` above (.opal_sample_bins()).
+.opal_bins_v6 <- function(d, type, samples) {
+  field <- function(name) d[[paste0(type, "_", name)]]
+  schemes <- field("scheme_edges")
+  if (length(field("scheme")) == nrow(samples) && length(schemes)) {
+    # Length edges that are the model's but for the tolerance are the model's (rebin_matrix()).
+    snap <- function(edges) {
+      if (type != "lf") return(edges)
+      .opal_engine_snap(edges, .opal_composition_native_edges(d, type), field("edge_tol") %||% 0)
+    }
+    return(Map(function(edges, rebin) .opal_sample_bins(snap(edges), rebin), schemes,
+               field("rebin_s"))[field("scheme")])
+  }
+  # An older data list pools the fish outside its range in the end bins.
+  own <- .opal_composition_native_edges(d, type)
+  lapply(samples$fishery, function(f) {
+    k <- field("minbin")[f]:field("maxbin")[f]
+    data.frame(lower = own[k], upper = own[k + 1L], truncated = NA)
+  })
 }

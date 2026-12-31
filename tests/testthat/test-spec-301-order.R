@@ -118,4 +118,14 @@ test_that("two indices have each their own q and bounds (section 5)", {
   labels <- opal_estimates(s301_quiet(opal_check(fit)), sdreport = FALSE)
   expect_equal(labels$estimate[labels$version == "cpue"], 1.2, tolerance = 1e-6)
   expect_equal(labels$estimate[labels$version == "another"], 5, tolerance = 1e-5)
+  # Each bound stands beside its own parameter, also in the object.
+  expect_identical(labels$at_bound[match(c("cpue", "another"), labels$version)], c(TRUE, FALSE))
+  k <- names(fit$fit$opt$par) == "log_cpue_q"
+  versions <- fit$engine_inputs$versions
+  q_of <- versions$name[versions$quantity == "catchability"]
+  expect_setequal(q_of, c("cpue", "another"))
+  expect_equal(stats::setNames(exp(fit$bounds$lower[k]), q_of),
+               c(cpue = 0.5, another = 0.1)[q_of], tolerance = 1e-12)
+  expect_equal(stats::setNames(exp(fit$bounds$upper[k]), q_of),
+               c(cpue = 1.2, another = 50)[q_of], tolerance = 1e-12)
 })

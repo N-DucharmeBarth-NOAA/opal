@@ -7,11 +7,12 @@
 # way too where the rows of `cfg` are not those of the fit; otherwise its values are placed by
 # position (init_from(), R/opal-legacy.R), which gives the same rows.
 
-# `cfg` with the values of `fit`, an opal_obj with names, as `init`.
-.opal_init_by_name <- function(cfg, fit) {
+# `cfg` with the values of `fit`, an opal_obj with names, as `init`. `named` and `to`: the
+# elements of the fit (.opal_init_elements()) and the rows of `cfg` for them.
+.opal_init_by_name <- function(cfg, fit, named = .opal_init_elements(fit),
+                               to = .opal_init_rows(cfg)) {
   before <- cfg
-  from <- .opal_named_values(fit)
-  to <- .opal_init_rows(cfg)
+  from <- .opal_named_values(named)
   at <- match(.opal_element_key(to), .opal_element_key(from))
   k <- which(!is.na(at))
   row <- to$row[k]
@@ -25,27 +26,53 @@
   cfg$parameters$origin[row[changed]] <- "user"
 
   .opal_init_inform_clamped(from[at[k], , drop = FALSE])
-  .opal_init_inform_fixed(before, cfg)
-  .opal_init_inform_lost(cfg, fit, from[-stats::na.omit(c(at, nrow(from) + 1L)), , drop = FALSE])
-  .opal_init_inform_kept(to$label[is.na(at) & cfg$parameters$estimate[to$row]])
+  .opal_init_inform_fixed(before, cfg, to)
+  .opal_init_inform_lost(cfg, fit, from[setdiff(seq_len(nrow(from)), at), , drop = FALSE])
+  unnamed <- .opal_init_inform_unnamed(named$elements)
+  .opal_init_inform_kept(to$label[is.na(at) & to$estimate & !(to$parameter %in% unnamed)])
   .opal_init_inform_bias(cfg, fit)
   cfg
 }
 
-# The rows of `cfg` that take a value of a fit, by name, with their number in the table (`row`).
+# The rows of `cfg` that take a value of a fit, by name, with their number in the table (`row`)
+# and whether the model estimates them.
 .opal_init_rows <- function(cfg) {
-  rows <- .opal_estimated_rows(cfg, .opal_engine_versions(cfg))
-  cbind(.opal_row_elements(rows, cfg), row = rows$row)
+  rows <- .opal_parameter_list_rows(cfg, .opal_engine_versions(cfg))
+  cbind(.opal_row_elements(rows, cfg), rows[c("row", "estimate")])
 }
 
-# Whether the values of `fit`, one of 0.2.0's engine, go to the same rows of `cfg` by position
-# as by name, and in the same units: the grid of a selectivity is part of these. `row_at` is a
-# function(name, n) with the rows of a vector of the engine by position. A fit without names
-# has only positions.
-.opal_init_same_rows <- function(cfg, fit, row_at) {
-  ctx <- .opal_names_context(fit, .opal_sel_fit_context(fit))
-  e <- .opal_fit_elements(fit, ctx)
-  to <- .opal_init_rows(cfg)
+# The elements of a fit with their names, and its `dt`; NULL for a fit without names.
+.opal_init_elements <- function(fit) {
+  .opal_init_parameter_list(fit)
+  ctx <- tryCatch(.opal_names_context(fit, .opal_sel_fit_context(fit)), error = function(e) NULL)
+  if (!is.null(ctx)) list(elements = .opal_fit_elements(fit, ctx), dt = ctx$dt)
+}
+
+# Stops where the tables of `cfg` and the `fit` are in other units: a value would be placed as
+# that many of the other unit, and what else depends on it cannot be converted with it.
+.opal_init_check_units <- function(cfg, fit) {
+  units <- c("length_units", "mass_units", "count_units")
+  theirs <- fit$configuration$setup
+  if (.opal_is_v7(fit)) {
+    theirs <- lapply(stats::setNames(nm = units), function(u) .opal_setting(fit[["config"]], u))
+  }
+  differ <- Filter(function(u) {
+    own <- .opal_setting(cfg, u)
+    !is.null(own) && !is.null(theirs[[u]]) && !identical(as.character(own),
+                                                         as.character(theirs[[u]]))
+  }, units)
+  if (!length(differ)) return(invisible())
+  .opal_abort("init_from_units", sprintf(paste(
+    "init_from(): the fit and `cfg` are in other units: %s. Values are not converted: give `cfg`",
+    "the units of the fit in opal_config()."), .opal_enumerate(vapply(differ, function(u) {
+      sprintf("%s \"%s\" in the fit, \"%s\" in `cfg`", u, theirs[[u]], .opal_setting(cfg, u))
+    }, ""))))
+}
+
+# Whether the values of a fit of 0.2.0's engine, with the elements `e`, go to the same rows of
+# the configuration (`to`) by position as by name, and on the same grid of a selectivity.
+# `row_at` is a function(name, n) with the rows of a vector of the engine by position.
+.opal_init_same_rows <- function(e, to, row_at) {
   # One value for several indices has no row of its own by name.
   for (name in unique(e$block[!is.na(e$parameter) & is.na(e$also)])) {
     b <- e[e$block == name, , drop = FALSE]
@@ -61,17 +88,15 @@
 
 # Every element of a fit by name, fixed and random ones too, with its value in table units
 # (`natural`). Fleets of 0.2.0's engine that share a version have the same values: one row.
-.opal_named_values <- function(fit) {
-  .opal_init_parameter_list(fit)
-  ctx <- .opal_names_context(fit, .opal_sel_fit_context(fit))
-  e <- .opal_fit_elements(fit, ctx)
-  e <- e[!is.na(e$parameter) & !(e$kind %in% "unused"), , drop = FALSE]
+.opal_named_values <- function(named) {
+  e <- named$elements
+  e <- .opal_of_every_index(e[!is.na(e$parameter) & !(e$kind %in% "unused"), , drop = FALSE])
   e <- e[!duplicated(.opal_element_key(e)), , drop = FALSE]
   e$beyond <- !is.na(e$kind)
   e$beyond[e$beyond] <- .opal_sel_beyond(e$value[e$beyond], e$kind[e$beyond])
   k <- !is.na(e$kind)
   e$value[k] <- .opal_sel_clamp(e$value[k], e$kind[k])
-  e$natural <- .opal_table_values(e, ctx$dt)$estimate
+  e$natural <- .opal_table_values(e, named$dt)$estimate
   e
 }
 
@@ -96,14 +121,23 @@
 # The values of the fit for which `cfg` has no row. Those that a verb can make rows for are
 # named with the call, as for a fit of 0.2.0's engine.
 .opal_init_inform_lost <- function(cfg, fit, lost) {
-  # A deviation of 0 is what the model takes without a row.
-  lost <- lost[!(lost$parameter %in% c("recruitment_deviation", "initial_deviation") &
-                   lost$value == 0), , drop = FALSE]
+  # What the model takes without a row, as in .opal_init_lost().
+  same <- lost$parameter %in% c("recruitment_deviation", "initial_deviation",
+                                "growth_k_multiplier") & abs(lost$value) <= 1e-8 |
+    lost$parameter == "initial_f" & exp(lost$value) <= 1e-8 * (1 + 1e-6)
+  lost <- lost[!same, , drop = FALSE]
+  # The distribution of each dispersion's fleet in the fit; without one it is not used.
   theta <- c(length_comp_theta = "length", weight_comp_theta = "weight")
-  distribution <- lapply(theta, .opal_fit_distribution, fit = fit)
-  unused <- vapply(lost$parameter, function(p) p %in% names(theta) &&
-                     distribution[[p]] == "multinomial", NA)
-  lost <- lost[!unused, , drop = FALSE]
+  k <- lost$parameter %in% names(theta)
+  lost$distribution <- rep(NA_character_, nrow(lost))
+  if (any(k)) {
+    samples <- lapply(.opal_term_data(fit)[paste0(theta, "_composition")], .opal_counted)
+    lost$distribution[k] <- mapply(function(type, target) {
+      d <- samples[[paste0(type, "_composition")]]
+      d$distribution[match(target, d$of)] %||% NA_character_
+    }, theta[lost$parameter[k]], lost$target[k])
+  }
+  lost <- lost[!k | !(lost$distribution %in% c("multinomial", NA)), , drop = FALSE]
   if (!nrow(lost)) return(invisible())
   p <- cfg$parameters
   addable <- vapply(seq_len(nrow(lost)), function(i) {
@@ -122,10 +156,12 @@
         list(parameter = x$parameter[1L], by_name = TRUE))
     })
     # The number that .opal_init_calls() reads for the distribution of the fit.
-    code <- function(d) match(d, c("multinomial", "dirichlet", "dirichlet_multinomial"))
-    .opal_init_message(cfg, unname(items),
-                       list(lf_switch = code(distribution$length_comp_theta),
-                            wf_switch = code(distribution$weight_comp_theta)))
+    code <- function(parameter) {
+      match(lost$distribution[lost$parameter == parameter][1L],
+            c("multinomial", "dirichlet", "dirichlet_multinomial"))
+    }
+    .opal_init_message(cfg, unname(items), list(lf_switch = code("length_comp_theta"),
+                                                wf_switch = code("weight_comp_theta")))
   }
   if (any(!addable)) {
     .opal_inform("init_from_no_rows", sprintf(paste(
@@ -135,22 +171,27 @@
   }
 }
 
-# The distribution of the `type` ("length" or "weight") compositions of a fit; "multinomial",
-# which has no dispersion, when there are none.
-.opal_fit_distribution <- function(type, fit) {
-  data <- .opal_counted(.opal_term_data(fit)[[paste0(type, "_composition")]])
-  c(data$distribution, "multinomial")[1L]
+# The parameters of `elements` of a fit of 0.2.0's engine that its record does not name, such as
+# the selectivities of fleets that shared a version until opal_update() made them others.
+.opal_init_inform_unnamed <- function(elements) {
+  block <- unique(elements$block[is.na(elements$parameter)])
+  if (!length(block)) return(character())
+  label <- .opal_init_labels[block]
+  .opal_inform("init_from_no_rows", sprintf(paste(
+    "init_from(): the fit does not say of which version, fleet or age its values of %s are (it",
+    "was changed after opal_setup()), so these are not carried over. See ?init_from."),
+    .opal_enumerate(ifelse(is.na(label), block, sprintf("%s (%s)", label, block)))))
+  vapply(block, function(name) .opal_legacy_spec(name)$parameter, "")
 }
 
 # The fixed values of `before` that a fit has replaced in `after`. The bias adjustments, which
-# go with their deviations, have a message of their own.
-.opal_init_inform_fixed <- function(before, after) {
+# go with their deviations, have a message of their own. `to`: .opal_init_rows(before).
+.opal_init_inform_fixed <- function(before, after, to = .opal_init_rows(before)) {
   old <- before$parameters$init
   new <- after$parameters$init
   fixed <- !before$parameters$estimate & !(before$parameters$parameter %in% .opal_engine_in_tables)
   row <- which(fixed & abs(new - old) > 1e-8 * pmax(abs(old), abs(new)))
   if (!length(row)) return(invisible())
-  to <- .opal_init_rows(before)
   label <- to$label[match(row, to$row)]
   .opal_inform("init_from_fixed", sprintf(paste(
     "init_from(): the values of the fit replace fixed values of `cfg`: %s. To keep those of `cfg`:",
@@ -179,16 +220,42 @@
     "init_from(): the bias adjustment is not taken from the fit, and %d of its values differ from",
     "those of `cfg` (first: %s). The objective of `cfg` at its start is then not that of the fit.",
     "Set them with parameter_values(cfg, \"recruitment_bias_adjustment\", init = ) or",
-    "\"initial_bias_adjustment\"."), length(differ), differ[1L]))
+    "\"initial_bias_adjustment\".%s"), length(differ), differ[1L],
+    .opal_init_bias_rows_text(cfg$parameters, differ)))
 }
 
-# The bias adjustments of the rows of a configuration, named by year or age.
+# The calls that add the rows of the adjustments in `differ` where `p`, the parameters table,
+# has none: parameter_values() makes them when it fixes a deviation, and gives an estimated one
+# an adjustment of 1.
+.opal_init_bias_rows_text <- function(p, differ) {
+  deviation <- c(recruitment = "recruitment_deviation", initial = "initial_deviation")
+  deviation <- deviation[names(deviation) %in% sub(" .*", "", differ) &
+                           !(.opal_deviation_bias[deviation] %in% p$parameter) &
+                           deviation %in% p$parameter]
+  if (!length(deviation)) return("")
+  calls <- vapply(deviation, function(name) {
+    call <- sprintf("cfg <- parameter_values(cfg, \"%s\", %s)", name, c(
+      "estimate = FALSE", "index = %s, estimate = TRUE"))
+    index <- p$index[p$parameter == name & p$estimate]
+    if (!length(index)) return(call[1L])
+    paste0(call[1L], "; ", sprintf(call[2L], paste(deparse(as.integer(index)), collapse = "")))
+  }, "")
+  sprintf(" `cfg` has no such rows; to add them first: %s.", paste(calls, collapse = "; "))
+}
+
+# The bias adjustments of a configuration, named by year or age: without a row 1 for the
+# recruitment of a step and 0 for an initial deviation.
 .opal_bias_by_time <- function(cfg) {
   p <- cfg$parameters
-  of <- function(parameter) p[p$parameter == parameter, c("index", "init"), drop = FALSE]
-  recruitment <- of("recruitment_bias_adjustment")
-  initial <- of("initial_bias_adjustment")
-  .opal_named_bias(recruitment$index, recruitment$init, initial$index, initial$init,
+  of <- function(parameter, index, default) {
+    rows <- p[p$parameter == parameter, , drop = FALSE]
+    value <- rows$init[match(index, rows$index)]
+    ifelse(is.na(value), default, value)
+  }
+  step <- cfg$calendar$step
+  age <- p$index[p$parameter == "initial_deviation"]
+  .opal_named_bias(step, of("recruitment_bias_adjustment", step, 1),
+                   age, of("initial_bias_adjustment", age, 0),
                    cfg$calendar, .opal_setting(cfg, "min_age"), .opal_setting(cfg, "dt"))
 }
 

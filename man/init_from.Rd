@@ -58,9 +58,15 @@ Its values go to the rows of the same name: the same version, fleet or
 index, slot, year and step, or age. So \code{cfg} can have other years, fleets,
 versions or length bins than the fit. Values without a row are named
 (\code{opal_init_from_no_rows}), and so are the estimated rows for which the fit
-has no value (\code{opal_init_from_no_values}). No bias adjustment is then taken
+has no value (\code{opal_init_from_no_values}). Selectivities that the fit does
+not name, because \code{\link[=opal_update]{opal_update()}} gave fleets with one version other
+values, are not carried over, and a message says so. No bias adjustment is then taken
 from the fit; a message (\code{opal_init_from_bias_kept}) says where those of
 the fit are others.
+
+\strong{Units.} A fit that was made from a configuration with another unit of
+length, mass or numbers is an error (\code{opal_init_from_units}): its values
+are not converted.
 
 \strong{By position.} The values of a bare list, and of a fit without a
 configuration, are placed by their position. So are those of a fit of

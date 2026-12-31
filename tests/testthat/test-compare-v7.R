@@ -153,6 +153,166 @@ test_that("another sample size is another weight, whatever the distribution make
   }
 })
 
+test_that("other bins are other observations, and leaving fish out another likelihood", {
+  # The outer bins are empty, so that a size range changes no proportion.
+  data <- engine_data()
+  outer <- data$compositions$bin_lower %in% c(10, 90)
+  data$compositions$count[outer] <- 0
+  cfg <- s301_quiet(weights(engine_config(data = data), "length_composition",
+                            distribution = "multinomial", add_to_comp = 0))
+  cfg$parameters$prior <- "none"
+  cfg$parameters$prior_par1 <- cfg$parameters$prior_par2 <- NA_real_
+  range <- function(cfg, low, high, tails, engine = "event_walk") names_attach(s301_quiet(weights(
+    cfg, "length_composition", min_size = low, max_size = high, tails = tails)), engine)
+  whole <- names_attach(cfg)
+  # The model's own ends cut nothing off, whatever the rule.
+  for (tails in c("accumulate", "truncate")) {
+    expect_identical(compare_differ(range(cfg, 10, 90, tails), whole), compare_same)
+  }
+  pooled <- range(cfg, 20, 80, "accumulate")
+  cut <- range(cfg, 20, 80, "truncate")
+  expect_identical(compare_differ(pooled, whole), "NA: length_composition")
+  expect_identical(compare_differ(cut, pooled), "NA: length_composition")
+  same <- lapply(list(pooled, cut), function(x) .opal_term_data(x)$length_composition$proportion)
+  expect_equal(same[[1]], same[[2]])
+  # The same fish in bins that are 20 cm further on.
+  other <- data
+  bins <- c("bin_lower", "bin_upper")
+  other$compositions[bins] <- other$compositions[bins] + 20
+  further <- s301_quiet(weights(engine_config(data = other), "length_composition",
+                                distribution = "multinomial", add_to_comp = 0))
+  further$parameters$prior <- "none"
+  further$parameters$prior_par1 <- further$parameters$prior_par2 <- NA_real_
+  expect_identical(compare_differ(names_attach(further), whole), "NA: length_composition")
+  # Both engines say the same of one model.
+  legacy <- s301_quiet(weights(engine_config(data = data, preset = "legacy"),
+                               "length_composition", distribution = "multinomial"))
+  fits <- list()
+  for (tails in c("accumulate", "truncate")) {
+    both <- lapply(c("event_walk", "0.2.0"), range, cfg = legacy, low = 20, high = 80,
+                   tails = tails)
+    expect_identical(compare_differ(both[[1]], both[[2]]), compare_same, info = tails)
+    fits <- c(fits, both)
+  }
+  for (pair in list(c(1, 3), c(1, 4), c(3, 2))) {
+    expect_identical(compare_differ(fits[[pair[1]]], fits[[pair[2]]]), "NA: length_composition")
+  }
+})
+
+test_that("samples rounded to whole fish in only one of the fits are the same observations", {
+  data <- engine_data()
+  k <- data$compositions$fleet == "a" & data$compositions$year == 2001
+  data$compositions$count[k] <- c(1, 15, 10, 10, 10, 10, 10, 5, 5)
+  fit <- function(preset, engine = "event_walk") names_attach(s301_quiet(weights(
+    engine_config(data = data, preset = preset), "length_composition",
+    distribution = "dirichlet_multinomial", add_to_comp = 0, var_adjust = 2)), engine)
+  default <- fit("default")
+  for (x in list(fit("legacy"), fit("legacy", "0.2.0"))) {
+    d <- lapply(list(default, x), function(x) .opal_term_data(x)$length_composition)
+    expect_equal(d[[1]]$n, d[[2]]$n)
+    expect_gt(max(abs(d[[1]]$proportion - d[[2]]$proportion)), 0.01)
+    said <- s301_conditions(table <- opal_compare(x = x, default = default, reference = 2))
+    expect_identical(table$comparable, c(TRUE, TRUE))
+    expect_match(said$text, "may differ too for 'x' (length composition)", fixed = TRUE)
+  }
+  # Nothing to round: no difference.
+  even <- function(preset) names_attach(s301_quiet(weights(
+    engine_config(preset = preset), "length_composition", distribution = "dirichlet_multinomial",
+    add_to_comp = 0)))
+  expect_false(grepl("length_composition", compare_differ(even("legacy"), even("default"))))
+})
+
+test_that("a fit without names and a weight of 0 has its observations all the same", {
+  cfg <- s301_config()
+  new <- names_attach(cfg)
+  bare <- function(cfg) {
+    x <- names_attach(cfg, "0.2.0")
+    x$configuration$setup <- NULL
+    x
+  }
+  local_mocked_bindings(validate_opal_obj = function(x, ...) invisible(x))
+  none <- bare(s301_quiet(weights(cfg, "index", lambda = 0)))
+  expect_match(compare_differ(none, new), "^index")
+  other <- cfg
+  other$data$indices$value <- 1.1 * other$data$indices$value
+  none <- bare(s301_quiet(weights(other, "index", lambda = 0)))
+  expect_identical(compare_differ(none, new), "NA: index")
+})
+
+test_that("the message speaks of `delta` only where there is one", {
+  cfg <- s301_config()
+  a <- names_attach(cfg)
+  b <- names_attach(s301_quiet(weights(cfg, "index", lambda = 2)))
+  other <- cfg
+  other$data$indices$value[1] <- 2
+  no <- names_attach(other)
+  said <- s301_conditions(table <- opal_compare(a = a, b = b, no = no, what = "diagnostics"))
+  expect_identical(nrow(said), 0L)
+  expect_false(any(c("comparable", "differs", "delta") %in% names(table)))
+  said <- s301_conditions(table <- opal_compare(a = a, b = b, no = no, what = "objective"))
+  expect_identical(table$comparable, c(TRUE, TRUE, FALSE))
+  expect_match(said$text, "the objective cannot be compared for 'no' (index)", fixed = TRUE)
+  expect_match(said$text, "a difference in the objective is not only a difference in fit for 'b'",
+               fixed = TRUE)
+  expect_no_match(said$text, "`delta`|See opal_compare")
+  said <- s301_conditions(opal_compare(a = a, b = b, what = c("fit", "objective")))
+  expect_match(said$text, "`delta` is not only", fixed = TRUE)
+  expect_no_match(said$text, "See opal_compare")
+  # A stored fit that this version reads otherwise is refused in each case.
+  local_mocked_bindings(.opal_check_engine_inputs = function(x) stop("read otherwise"))
+  expect_error(opal_compare(a = a, b = b, what = "diagnostics"), "read otherwise")
+})
+
+test_that("a curve that a fit does not name is unknown, and a version keeps its name", {
+  ev <- names_attach(s301_config())
+  bare <- names_attach(s301_config(), "0.2.0")
+  bare$configuration$setup <- NULL
+  local_mocked_bindings(validate_opal_obj = function(x, ...) invisible(x))
+  text <- compare_table(ev = ev, bare = bare)
+  expect_match(text, "logistic (ev); (unknown) (bare)", fixed = TRUE, all = FALSE)
+  expect_no_match(text, "(none)", fixed = TRUE)
+  names_all_stages()
+  text <- compare_table(late = names_attach(names_late()), plain = names_attach(engine_config()))
+  expect_match(text, "selectivity length of 'a_2004': logistic (late); (none) (plain)",
+               fixed = TRUE, all = FALSE)
+})
+
+test_that("estimates of length and age selectivity, or in other units, are not matched", {
+  cfg <- engine_config()
+  length <- s301_quiet(form(cfg, "selectivity_length", "a", "double_normal"))
+  none <- s301_quiet(form(cfg, "selectivity_length", "a", "none"))
+  age <- s301_quiet(form(none, "selectivity_age", "a", "double_normal"))
+  said <- s301_conditions(table <- opal_compare(
+    length = names_attach(length), age = names_attach(age), parameters = TRUE))
+  said <- said$text[said$class == "opal_compare_estimates"]
+  expect_match(said, "8 estimates are in only one", fixed = TRUE)
+  expect_match(said, "a:peak (selectivity_length)", fixed = TRUE)
+  expect_equal(table$max_abs_par_diff[2], 0, tolerance = 1e-12)
+  # The same model in other units: its values are not compared, those without a unit are.
+  a <- names_attach(engine_config())
+  b <- a
+  local_mocked_bindings(.opal_named_rows = local({
+    real <- .opal_named_rows
+    function(x) {
+      out <- real(x)
+      if (isTRUE(attr(x, "mm"))) {
+        k <- out$elements$unit %in% "cm"
+        out$elements$unit[k] <- "mm"
+        out$elements$value[k] <- out$elements$value[k] + 9
+      }
+      out
+    }
+  }))
+  attr(b, "mm") <- TRUE
+  local_mocked_bindings(validate_opal_obj = function(x, ...) invisible(x))
+  said <- s301_conditions(table <- opal_compare(a = a, b = b, parameters = TRUE))
+  said <- said$text[said$class == "opal_compare_estimates"]
+  expect_match(said, "another unit in 'b' than in 'a' are not compared: a:l50 (mm, cm)",
+               fixed = TRUE)
+  expect_equal(table$max_abs_par_diff, c(0, 0))
+  expect_lt(table$n_compared[2], table$n_compared[1])
+})
+
 test_that("a fit that cannot be compared does not set the lowest objective", {
   cfg <- s301_config()
   a <- names_attach(cfg)
@@ -203,7 +363,7 @@ test_that("two rules for a penalty that is nothing are no difference, but the co
   one <- function(constant) {
     d <- data.frame(distribution = "multinomial", n = 3, constant = constant,
                     constant_form = c("numbers", "proportions"))
-    .opal_sample_data(d, list(1:2, 1:2))$constant_form
+    .opal_sample_data(d, list(1:2, 1:2), rep(list(data.frame(bin = 1:2)), 2))$constant_form
   }
   expect_identical(unique(one(0)), "none")
   expect_length(unique(one(1e-8)), 2L)
@@ -426,17 +586,21 @@ test_that("estimates are matched by name; what one fit lacks is named, never 0",
 })
 
 test_that("one catchability of 0.2.0 for several indices is matched with each of them", {
-  fit <- names_attach(engine_config(), "0.2.0")
-  named <- .opal_named_rows(fit)
-  k <- named$elements$label == "cpue:catchability"
-  named$elements$also[k] <- "survey:catchability; other:catchability"
-  local_mocked_bindings(.opal_named_rows = function(x) named)
-  e <- .opal_named_estimates(fit)$elements
-  of <- c("cpue:catchability", "survey:catchability", "other:catchability")
-  expect_true(all(of %in% e$label))
-  expect_identical(unique(e$engine_name[e$label %in% of]), "log_cpue_q")
-  # The 13 estimates of the model and two more labels.
-  expect_identical(nrow(e), 13L + 2L)
+  cfg <- names_two_indices()
+  q <- cfg$parameters$parameter == "catchability"
+  cfg$parameters$init[q] <- c(cpue = 2, survey = 5)[cfg$parameters$version[q]]
+  one <- names_one_q(1.25)
+  new <- names_attach(cfg)
+  n <- sum(cfg$parameters$estimate)
+  # The survey's is the farther one, by either fit's name; all other estimates are equal.
+  table <- compare_quiet(new = new, one = one, parameters = TRUE)
+  expect_identical(table$largest_diff_label[2], "survey:catchability")
+  expect_equal(table$max_abs_par_diff[2], log(5 / 1.25), tolerance = 1e-10)
+  expect_equal(table$n_compared[2], n)
+  table <- compare_quiet(one = one, new = new, parameters = TRUE)
+  expect_identical(table$largest_diff_label[2], "survey:catchability")
+  expect_identical(table$largest_diff[2], "log_cpue_q")
+  expect_equal(table$max_abs_par_diff[2], log(5 / 1.25), tolerance = 1e-10)
 })
 
 test_that("fits are matched by the configuration's names when the engine renames a vector", {
@@ -452,7 +616,7 @@ test_that("fits are matched by the configuration's names when the engine renames
   renamed$fit$parameters <- rename(renamed$fit$parameters)
   renamed$fit$opt$par <- rename(renamed$fit$opt$par)
   of_old <- list(estimates = .opal_named_estimates(old), data = .opal_term_data(old),
-                 values = .opal_named_values(old))
+                 values = .opal_named_values(.opal_init_elements(old)))
   expect_identical(of_old$data$recruitment$deviations, 5L)
   spec <- .opal_parameter_spec
   spec$engine[spec$engine %in% "rdev_y"] <- "rdev_est"
@@ -464,7 +628,8 @@ test_that("fits are matched by the configuration's names when the engine renames
     e <- .opal_named_estimates(x)
     expect_setequal(e$elements$label, of_old$estimates$elements$label)
     expect_length(names_tables(.opal_term_data(x), of_old$data), 0L)
-    expect_setequal(.opal_element_key(.opal_named_values(x)), .opal_element_key(of_old$values))
+    values <- .opal_named_values(.opal_init_elements(x))
+    expect_setequal(.opal_element_key(values), .opal_element_key(of_old$values))
     expect_equal(s301_quiet(init_from(cfg, x))$parameters$init, cfg$parameters$init,
                  tolerance = 1e-12)
   }
@@ -632,7 +797,29 @@ test_that("a bias adjustment that differs is said and not changed (#373)", {
     expect_match(said$text, "5 of its values differ", fixed = TRUE)
     expect_equal(to$parameters$init, cfg$parameters$init)
     expect_identical(nrow(s301_conditions(.opal_init_by_name(half, fit))), 0L, info = engine)
+    # Without rows the model takes 1. The calls of the message add them, then they can be set.
+    none <- cfg
+    none$parameters <- none$parameters[!k, ]
+    said <- s301_conditions(start <- .opal_init_by_name(none, fit))
+    expect_match(said$text, "5 of its values differ", fixed = TRUE)
+    calls <- sub("\\.\\s*$", "", sub("^.*to add them first: ", "", said$text))
+    cfg2 <- local({
+      cfg <- start
+      s301_quiet(eval(parse(text = calls)))
+      s301_quiet(parameter_values(cfg, "recruitment_bias_adjustment", init = 0.5))
+    })
+    expect_identical(nrow(s301_conditions(.opal_init_by_name(cfg2, fit))), 0L, info = engine)
+    d <- cfg2$parameters$parameter == "recruitment_deviation"
+    expect_identical(cfg2$parameters[d, ], start$parameters[d, ], ignore_attr = TRUE)
   }
+  # An initial deviation takes 0 without a row.
+  cfg <- s301_quiet(initial_state(engine_config(), deviations = rep(0.1, 6)))
+  fit <- names_attach(cfg)
+  none <- cfg
+  none$parameters <- none$parameters[none$parameters$parameter != "initial_bias_adjustment", ]
+  said <- s301_conditions(init_from(none, fit))
+  expect_match(said$text, "6 of its values differ", fixed = TRUE)
+  expect_match(said$text, "\"initial_deviation\", estimate = FALSE)", fixed = TRUE)
 })
 
 test_that("values without a row are named with the call that makes them", {
@@ -659,7 +846,7 @@ test_that("values without a row are named with the call that makes them", {
   turned <- s301_quiet(weights(engine_config(data = engine_data(fleets = c("b", "a"))),
                                "length_composition", distribution = "multinomial"))
   fit <- names_attach(turned, "0.2.0")
-  expect_true("length_comp_theta" %in% .opal_named_values(fit)$parameter)
+  expect_true("length_comp_theta" %in% .opal_named_values(.opal_init_elements(fit))$parameter)
   expect_identical(nrow(s301_conditions(init_from(multinomial, fit))), 0L)
 })
 
@@ -756,18 +943,12 @@ test_that("a fit of 0.2.0 goes by name where the rows of `cfg` are others", {
 })
 
 test_that("an index that only `cfg` has does not get the catchability of the fit's index", {
-  data <- engine_data()
-  second <- data$indices
-  second$index <- "survey"
-  second$value <- 1000 * second$value
-  both <- data
-  both$indices <- rbind(data$indices, second)
-  cfg <- engine_config(data = both)
+  cfg <- names_two_indices()
   q <- function(cfg, version) {
     p <- cfg$parameters
     p$init[p$parameter == "catchability" & p$version == version]
   }
-  from <- engine_config(data = data)
+  from <- engine_config()
   from$parameters$init[from$parameters$parameter == "catchability"] <- 1.25
   own <- q(cfg, "survey")
   for (engine in c("event_walk", "0.2.0")) {
@@ -778,24 +959,127 @@ test_that("an index that only `cfg` has does not get the catchability of the fit
                  fixed = TRUE)
   }
   # A fit of 0.2.0 with one value for both indices gives it to both.
-  fit <- names_attach(cfg, "0.2.0")
-  fit$parameters$log_cpue_q <- fit$fit$parameters$log_cpue_q <- log(1.25)
-  fit$map$log_cpue_q <- NULL
-  to <- s301_quiet(init_from(cfg, fit))
-  expect_equal(c(q(to, "cpue"), q(to, "survey")), c(1.25, 1.25))
+  # Also by name, where the years are others.
+  later <- cfg
+  later$calendar$year <- later$calendar$year + 1L
+  for (to in list(cfg, later)) {
+    said <- s301_conditions(to <- init_from(to, names_one_q(1.25)))
+    expect_equal(c(q(to, "cpue"), q(to, "survey")), c(1.25, 1.25))
+    expect_false(any(grepl("survey", said$text)))
+  }
+  # What an index has by its name is the same.
+  e <- .opal_engine_elements(1L)
+  e[c("label", "also", "parameter", "target")] <-
+    list("cpue:index_extra_sd", "a:b:index_extra_sd", "index_extra_sd", "cpue")
+  e <- .opal_of_every_index(e)
+  expect_identical(e$target, c("cpue", "a:b"))
+  expect_identical(e$version, c(NA_character_, NA))
+})
+
+test_that("values in other units are refused, on both engines", {
+  cfg <- s301_config()
+  for (engine in c("event_walk", "0.2.0")) {
+    fit <- names_attach(cfg, engine)
+    for (unit in list(c("length_units", "mm"), c("mass_units", "t"), c("count_units", "n"))) {
+      other <- setting(cfg, unit[1], unit[2])
+      error <- expect_error(init_from(other, fit), class = "opal_init_from_units")
+      expect_match(conditionMessage(error), sprintf("\"%s\" in `cfg`", unit[2]), fixed = TRUE)
+      # A parameter list says nothing of its units.
+      if (engine == "0.2.0") {
+        expect_s3_class(s301_quiet(init_from(other, fit$fit$parameters)), "opal_config")
+      }
+    }
+  }
+})
+
+test_that("selectivities that a fit no longer names are said, not guessed", {
+  # Two fleets share a version until opal_update() gives one of them another value.
+  cfg <- engine_albacore()
+  x <- s301_object(cfg, engine = "0.2.0")
+  expect_false(is.null(.opal_sel_recorded_versions(x)))
+  p <- x$parameters
+  p$par_sel[2, 5] <- 1
+  fit <- s301_attach(s301_quiet(opal_update(x, parameters = p)))
+  expect_null(.opal_sel_recorded_versions(fit))
+  later <- cfg
+  later$calendar$year <- later$calendar$year + 1L
+  said <- s301_conditions(to <- init_from(later, fit))
+  text <- said$text[said$class == "opal_init_from_no_rows"]
+  expect_match(text, "its values of selectivity (par_sel) are", fixed = TRUE, all = FALSE)
+  expect_false(any(grepl("l50", said$text)))
+  k <- later$parameters$parameter == "selectivity"
+  expect_identical(to$parameters$init[k], later$parameters$init[k])
+})
+
+test_that("what the model takes without a row, or the fit does not use, is not lost", {
+  by_name <- engine_config(data = engine_data(fleets = c("b", "a")))
+  f <- function(value, preset) names_attach(s301_quiet(initial_state(
+    engine_config(preset = preset), initial_f = c(a = value, b = value))))
+  no_rows <- function(...) {
+    said <- s301_conditions(init_from(...))
+    said$text[said$class == "opal_init_from_no_rows"]
+  }
+  expect_length(no_rows(by_name, f(1e-8, "default")), 0L)
+  expect_match(no_rows(by_name, f(0.1, "default")), "initial fishing mortality", fixed = TRUE)
+  # The dispersion of a fleet whose samples have no weight.
+  fit <- names_attach(s301_quiet(weights(engine_config(), "length_composition", target = "b",
+                                         lambda = 0)))
+  multinomial <- s301_quiet(weights(by_name, "length_composition", distribution = "multinomial"))
+  multinomial$parameters <-
+    multinomial$parameters[multinomial$parameters$parameter != "length_comp_theta", ]
+  text <- no_rows(multinomial, fit)
+  expect_match(text, "length composition dispersion of 'a'", fixed = TRUE)
+  expect_no_match(text, "'b'", fixed = TRUE)
+})
+
+test_that("a dispersion of samples that are not used is not said to lack a value", {
+  # Setup holds it, whatever its row says.
+  cfg <- engine_config()
+  from <- cfg
+  from$data$compositions <- from$data$compositions[from$data$compositions$fleet == "a", ]
+  from$parameters <- from$parameters[!(from$parameters$parameter == "length_comp_theta" &
+                                         from$parameters$target %in% "b"), ]
+  fit <- names_attach(from)
+  kept <- function(cfg) {
+    said <- s301_conditions(init_from(cfg, fit))
+    said$text[said$class == "opal_init_from_no_values"]
+  }
+  expect_match(kept(cfg), "b:length_comp_theta", fixed = TRUE)
+  expect_length(kept(s301_quiet(weights(cfg, "length_composition", target = "b", use = FALSE))),
+                0L)
+})
+
+test_that("a configuration without length bins yet takes the values of the fit", {
+  cfg <- engine_config()
+  k <- cfg$parameters$parameter == "selectivity" & cfg$parameters$index == 1
+  other <- cfg
+  other$parameters$init[k] <- cfg$parameters$init[k] + 5
+  for (engine in c("event_walk", "0.2.0")) {
+    fit <- names_attach(other, engine)
+    to <- s301_quiet(init_from(s301_no_grid(cfg), fit))
+    expect_equal(to$parameters$init[k], other$parameters$init[k], info = engine)
+  }
 })
 
 test_that("a selectivity value beyond its natural range, and a deviation of 0, are treated so", {
   cfg <- engine_swordfish()
   fit <- names_attach(cfg)
-  k <- which(.opal_named_values(fit)$kind == "prob")[1]
+  rows <- .opal_names_context_v7(fit)$elements$par_sel
+  k <- which(rows$kind == "prob")[1]
   expect_false(is.na(k))
-  named <- .opal_named_values(fit)
-  named$beyond[k] <- TRUE
-  said <- with_mocked_bindings(s301_conditions(init_from(cfg, fit)),
-                               .opal_named_values = function(fit) named)
-  expect_match(said$text[said$class == "opal_config_selectivity_clamped"], named$label[k],
-               fixed = TRUE)
+  # The logit of a proportion too near to 1 or to 0 for a number between them.
+  for (value in c(800, -800)) {
+    fit$fit$parameters$par_sel[k] <- value
+    said <- s301_conditions(to <- init_from(cfg, fit))
+    expect_match(said$text[said$class == "opal_config_selectivity_clamped"], rows$label[k],
+                 fixed = TRUE)
+    p <- to$parameters
+    init <- p$init[p$quantity == rows$quantity[k] & p$version %in% rows$version[k] &
+                     p$index %in% rows$index[k]]
+    expect_length(init, 1L)
+    expect_true(init > 0 && init < 1)
+    expect_lt(abs(init - (value > 0)), 1e-6)
+  }
   # The fit has deviations of 0 for years that `cfg` does not have: nothing is lost.
   short <- s301_config(catch = c(40, 60, 80), value = c(1.3, 1.1, 0.9), sd = c(0.1, 0.2, 0.2))
   long <- names_attach(s301_config())

@@ -31,6 +31,40 @@ test_that("every estimated row has a name of its own, also with partitions and l
                     "cpue_2003:catchability") %in% e$label))
 })
 
+test_that("a parameter that the engine has under the same name is one with a name", {
+  # No estimate is so today: the engine's log_B0 is called B0 here.
+  fit <- names_attach(s301_free(s301_config(), "B0"))
+  rename <- function(x) stats::setNames(x, sub("^log_B0$", "B0", names(x)))
+  for (part in c("parameters", "map")) fit[[part]] <- rename(fit[[part]])
+  fit$fit$parameters <- rename(fit$fit$parameters)
+  fit$fit$opt$par <- rename(fit$fit$opt$par)
+  spec <- .opal_parameter_spec
+  spec$engine[spec$engine %in% "log_B0"] <- "B0"
+  local_mocked_bindings(.opal_parameter_spec = spec)
+  expect_true("B0" %in% .opal_named_estimates(fit)$elements$label)
+  expect_true("B0" %in% .opal_sel_labels(fit))
+  bound <- data.frame(parameter = "B0", bound_value = log(500))
+  expect_match(.opal_table_bounds(fit, bound), "^500")
+  expect_match(.opal_sel_label_bounds(fit, "B0"), "^B0 [0-9.]+ .*[(]B0[)]$")
+})
+
+test_that("a parameter that only one version of a quantity has is named with the version", {
+  names_all_stages()
+  cfg <- names_parts()
+  k <- cfg$versions$quantity == "growth" & cfg$versions$version == "base_male"
+  cfg$versions$form[k] <- "richards"
+  shape <- cfg$parameters[cfg$parameters$parameter == "growth_k" &
+                            cfg$parameters$version %in% "base_male", ]
+  shape$parameter <- "growth_richards_b"
+  shape$transform <- "none"
+  shape$init <- 1.2
+  cfg$parameters <- rbind(cfg$parameters, shape)
+  row.names(cfg$parameters) <- NULL
+  e <- names_estimates(names_attach(cfg))
+  expect_equal(e$estimate[e$label == "base_male:growth_richards_b"], 1.2)
+  expect_true(all(e$label %in% names_by_hand(cfg)))
+})
+
 test_that("a group and two quantities of one name are told apart in the label", {
   e <- data.frame(quantity = c("selectivity_length", "selectivity_age", "recruitment_split", "B0"),
                   parameter = c("selectivity", "selectivity", "split", "B0"),
@@ -41,6 +75,10 @@ test_that("a group and two quantities of one name are told apart in the label", 
   expect_identical(.opal_row_labels(e, 1L),
                    c("a:peak (selectivity_length)", "a:peak (selectivity_age)", "split (female)",
                      "B0"))
+  # Two groups: the group tells them apart, the quantity is not needed.
+  two <- e[c(3L, 3L, 4L), ]
+  two$group[2] <- "male"
+  expect_identical(.opal_row_labels(two, 1L), c("split (female)", "split (male)", "B0"))
 })
 
 test_that("years, steps and ages in the names are those of the calendar", {
@@ -69,14 +107,8 @@ test_that("standard errors are those of the table's scale, worked out by hand", 
   cfg <- s301_lognormal(cfg, "B0", 660, 0.3)
   fit <- s301_fit(cfg)
   e <- as.data.frame(opal_estimates(fit))
-  r <- opal_rtmb(fit)
   par <- fit$fit$opt$par
-  # The Hessian by differences of the gradient.
-  H <- vapply(seq_along(par), function(i) {
-    h <- replace(0 * par, i, 1e-5)
-    as.vector(r$gr(par + h) - r$gr(par - h)) / 2e-5
-  }, numeric(length(par)))
-  se <- sqrt(diag(solve((H + t(H)) / 2)))
+  se <- unname(names_engine_se(fit))
   at <- match(e$engine_name, names_expanded(par))
   expect_false(anyNA(at))
   log_scale <- e$parameter %in% c("B0", "catchability")
@@ -88,9 +120,8 @@ test_that("standard errors are those of the table's scale, worked out by hand", 
 })
 
 test_that("selectivity slots are given in the units of the table, with their slope", {
-  x <- names_attach(engine_config())
-  # Standard errors of the engine's scale, given: 0.1 for each.
-  e <- names_estimates(x)
+  x <- s301_fit(engine_config())
+  e <- as.data.frame(opal_estimates(x))
   k <- which(e$version == "a" & !is.na(e$slot))
   expect_identical(e$slot[k], c("l50", "l95_minus_l50"))
   expect_identical(e$unit[k], c("cm", "cm"))
@@ -100,8 +131,8 @@ test_that("selectivity slots are given in the units of the table, with their slo
   par <- x$fit$opt$par
   at <- unname(par[match(e$engine_name[k], names_expanded(par))])
   expect_equal(e$estimate[k], c(mean(mid) + sd(mid) * at[1], sd(mid) * exp(at[2])))
-  p <- .opal_table_values(cbind(.opal_named_rows(x)$rows[k, ]), x$engine_inputs$options$dt %||% 1)
-  expect_equal(abs(p$slope), c(sd(mid), sd(mid) * exp(at[2])))
+  expect_equal(e$se[k], c(sd(mid), sd(mid) * exp(at[2])) *
+                 unname(names_engine_se(x)[e$engine_name[k]]), tolerance = 1e-4)
 })
 
 test_that("one estimate that several rows share is one row that names them all", {

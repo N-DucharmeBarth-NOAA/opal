@@ -13,7 +13,7 @@
 # table of each vector of the parameter list, by its name there.
 .opal_names_context_v7 <- function(x) {
   cfg <- x[["config"]]
-  rows <- .opal_estimated_rows(cfg, x[["engine_inputs"]]$versions)
+  rows <- .opal_parameter_list_rows(cfg, x[["engine_inputs"]]$versions)
   elements <- split(.opal_row_elements(rows, cfg), factor(rows$name, unique(rows$name)))
   list(dt = .opal_setting(cfg, "dt"),
        elements = .opal_stored_names(elements, x$fit$parameters %||% x$parameters))
@@ -21,7 +21,7 @@
 
 # The rows of the parameter list, in its order: those of .opal_engine_parameter_rows() without
 # the values that the engine holds as data.
-.opal_estimated_rows <- function(cfg, versions) {
+.opal_parameter_list_rows <- function(cfg, versions) {
   rows <- .opal_engine_parameter_rows(cfg, versions)
   source <- .opal_parameter_spec$source[match(rows$parameter, .opal_parameter_spec$parameter)]
   rows[!(source %in% "data"), , drop = FALSE]
@@ -72,17 +72,16 @@
                    .opal_biomass_unit_name(.opal_setting(cfg, "mass_units"),
                                            .opal_setting(cfg, "count_units"))
                  })
-  sel_unit <- lapply(.opal_sel_grids(cfg), `[[`, "unit")
   vapply(seq_len(nrow(elements)), function(i) {
     kind <- elements$kind[i]
     if (is.na(kind)) return(.opal_parameter_unit(elements$parameter[i], record))
-    if (.opal_sel_kinds[[kind]]$unit) sel_unit[[elements$quantity[i]]] else NA_character_
+    if (.opal_sel_kinds[[kind]]$unit) .opal_sel_unit(cfg, elements$quantity[i]) else NA_character_
   }, "")
 }
 
 # The label of each element, from its keys alone: what it is of (a version or a target), the
 # parameter, and its place where the parameter has several values. A version is named where the
-# parameter always has one of its own (selectivity, catchability) or the model has several.
+# quantity always has one of its own (selectivity, catchability) or the model has several.
 .opal_row_labels <- function(elements, per_year) {
   e <- elements
   place <- rep("", nrow(e))
@@ -93,16 +92,17 @@
   values <- .opal_key(e$parameter, e$quantity, e$version, e$target, e$group)
   k <- is.na(e$year) & is.na(e$age) & is.na(e$slot) & values %in% values[duplicated(values)]
   place[k] <- sprintf("[%d]", e$index[k])
-  several <- vapply(split(e$version, e$parameter), function(v) length(unique(v)) > 1L, NA)
-  of_version <- !is.na(e$slot) | e$quantity == "catchability" | several[e$parameter]
+  several <- vapply(split(e$version, e$quantity), function(v) length(unique(v)) > 1L, NA)
+  of_version <- e$quantity %in% c("selectivity_length", "selectivity_age", "catchability") |
+    several[e$quantity]
   of <- ifelse(is.na(e$target) & of_version, e$version, e$target)
   label <- paste0(ifelse(is.na(e$slot), e$parameter, e$slot), place)
   label <- unname(ifelse(is.na(of), label, sprintf("%s:%s", of, label)))
+  k <- e$group != .opal_default_group
+  label[k] <- sprintf("%s (%s)", label[k], e$group[k])
   # Two quantities can have versions of one name: a fleet with selectivity at length and at age.
   k <- label %in% label[duplicated(label)]
   label[k] <- sprintf("%s (%s)", label[k], e$quantity[k])
-  k <- e$group != .opal_default_group
-  label[k] <- sprintf("%s (%s)", label[k], e$group[k])
   label
 }
 

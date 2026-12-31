@@ -95,13 +95,16 @@ as always.
 When a fit was set up with \code{engine = "event_walk"} (see \code{\link[=opal_setup]{opal_setup()}}), the
 table has the \code{engine} of each fit, and the printed table names the engine,
 the rules and the forms of the curves in which the fits differ (attribute
-\code{rules}).
+\code{rules}; \code{"(unknown)"} for the selectivities of a fit that does not name
+them).
 
 \code{delta} is then:
 \itemize{
 \item \code{NA} where the fits have other observations (values, years and steps,
-series and fleets, bins, the proportions of a composition), another
-distribution or constant for them, or other random effects;
+series and fleets, the edges of bins, the proportions of a composition),
+another distribution or constant for them, or other random effects.
+Compositions that leave out some of the predicted fish
+(\code{tails = "truncate"}) have another distribution than those that do not;
 \item given with a note where the observations are the same, but the weights
 (\code{lambda}, input sample sizes and their caps and variance adjustments, SDs
 of an index), the priors, the number of deviations, the rule of the penalty
@@ -117,16 +120,16 @@ The note and the reason are in one message (\code{opal_compare_objective}) and i
 the column \code{differs}. The default and the legacy preset have no \code{delta} when
 there are compositions: they add the constant to the proportions and to the
 numbers. The Dirichlet-multinomial of 0.2.0 and of the legacy preset takes
-whole fish: with another sample size, proportions that are equal within that
-rounding count as the same observations, and the note says that the
+whole fish: with another sample size, or beside a fit without that rounding,
+proportions that are equal within it count as the same observations, and the note says that the
 observations may differ too. Of a fit that was not made from a
 configuration, the years, series and fleets are not known and are not
 compared.
 
 \code{parameters = TRUE} then finds each estimate in the reference by its label in
 \code{\link[=opal_estimates]{opal_estimates()}} and adds \code{n_compared}, how many there were. An estimate
-that only one of two fits has is not compared, and a message
-(\code{opal_compare_estimates}) names it. The differences are on the engine scale
+that only one of two fits has, or that has another unit in each, is not
+compared, and a message (\code{opal_compare_estimates}) names it. The differences are on the engine scale
 of the reference.
 }
 
