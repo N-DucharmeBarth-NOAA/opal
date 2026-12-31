@@ -63,6 +63,14 @@ test_that("fits of the new engine keep to its bounds and count their calls", {
   bounds <- benchmark_walk_object("opaka_walk")$bounds
   expect_identical(sub("\\[.*", "", names(bounds$lower)), names(opt$par))
   expect_true(all(opt$par >= bounds$lower & opt$par <= bounds$upper))
+  # What the optimiser was given, not only where it ended.
+  given <- NULL
+  testthat::local_mocked_bindings(nlminb = function(start, objective, gradient, lower, upper, ...) {
+    given <<- list(lower = lower, upper = upper)
+    stop("enough")
+  }, .package = "stats")
+  expect_error(run(), "enough")
+  expect_identical(given, bounds[c("lower", "upper")])
   expect_error(benchmark_operation("opaka_walk_sdreport"), "Unknown operation")
 })
 
