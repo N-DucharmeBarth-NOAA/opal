@@ -36,9 +36,8 @@
     metadata = metadata,
     configuration = list(setup = c(.opal_plot_tables(cfg), .opal_b0_start(cfg)),
                          # Not in the identity: a new table of outputs makes no result
-                         # stale. Nothing compares it before opal_update(outputs = ) (#303).
-                         outputs_id = .opal_obj_hash(
-                           .opal_one_form(.opal_plain_tables(cfg$outputs)))))
+                         # stale.
+                         outputs_id = .opal_outputs_id(cfg)))
 }
 
 # `x`, the record that an import keeps of 0.2.0's inputs, without what cannot be saved: the
@@ -51,10 +50,12 @@
   x
 }
 
-# `x`, a list of tables, with what readr adds to a table taken off: the columns' types and a
-# pointer, which cannot be saved. Every other table stays exactly as it is, the order of its
+# `x`, a list of tables, with every data.table as a data frame, and with what readr adds to a
+# table taken off: the columns' types and a pointer, which cannot be saved. Every other table stays exactly as it is, the order of its
 # attributes too, because an import knows its unchanged tables by their hash.
 .opal_drop_readr <- function(x) {
+  # A data.table has a pointer too.
+  if (inherits(x, "data.table")) x <- .opal_plain_tables(x)
   if (inherits(x, "spec_tbl_df")) {
     attr(x, "spec") <- attr(x, "problems") <- NULL
     class(x) <- setdiff(class(x), "spec_tbl_df")
@@ -284,8 +285,11 @@
 # The constants that depend on the map (`priors`, the bias adjustments, the deviation map) stay
 # those of the object: a phase or a profile fixes elements in its map, and the priors of these
 # still count (R9).
+# What the table `outputs` asks for is not in the stored inputs either: it changes no model (R5).
 .opal_engine_inputs_at <- function(x, parameters, map, random) {
-  c(x[["engine_inputs"]], list(parameters = parameters, map = map, random = random))
+  c(x[["engine_inputs"]],
+    list(parameters = parameters, map = map, random = random,
+         outputs = .opal_engine_outputs(x[["config"]], x[["engine_inputs"]])))
 }
 
 # The same with the object's own starting values, map and random set.
@@ -352,11 +356,14 @@
 # RTMB would tape it at the first value, under the settings of that moment.
 .opal_make_tape_v7 <- function(x, parameters, map, random, silent) {
   inputs <- .opal_engine_inputs_at(x, parameters, map, random)
+  # The reported quantities are not on this tape, but on that of RTMB::sdreport().
+  model <- .opal_objective_for_reports()
   .opal_with_tape_settings({
     object <- .opal_mark_new_runtime(do.call(.opal_engine_object, c(
-      list(inputs = inputs, objective = .opal_engine_objective, silent = silent),
+      list(inputs = inputs, objective = model$objective, silent = silent),
       x$makeadfun_args)))
     .opal_runtime_tape_hessian_checked(object)
+    model$report()
     object
   })
 }

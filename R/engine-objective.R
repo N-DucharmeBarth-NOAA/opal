@@ -168,7 +168,8 @@
 # density is evaluated, and the walk needs them. The observations are marked here, once each.
 # RTMB finds what it simulates by its name in a running function, so `rdev_y`, `init_rdev_a`,
 # `index_obs` and `comp_obs` have to be variables here. `walk` is the value of .opal_engine()
-# at `parameters` where the caller has it (the numeric pass).
+# at `parameters` where the caller has it (the numeric pass). With `inputs$outputs` the
+# quantities that the table `outputs` asks for are reported too (R45).
 .opal_engine_terms <- function(parameters, inputs, walk = NULL) {
   o <- inputs$options
   sigma_r <- exp(parameters$log_sigma_r)
@@ -182,7 +183,10 @@
   index_obs <- OBS(index_obs)
   comp_obs <- inputs$comp_obs
   comp_obs <- OBS(comp_obs)
-  if (is.null(walk)) walk <- .opal_engine(parameters, inputs)
+  if (is.null(walk)) {
+    walk <- .opal_engine(parameters, inputs)
+    .opal_adreport_outputs(walk, inputs)
+  }
   .opal_sum_terms(walk, index_obs, comp_obs, parameters, inputs,
                   list(recruitment = recruitment, initial_recruitment = initial, prior = prior))
 }
