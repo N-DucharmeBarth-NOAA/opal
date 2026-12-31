@@ -388,7 +388,7 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
   validate_opal_obj(x, results = TRUE)
   if (is.null(x$mcmc)) stop("No posterior draws are stored.", call. = FALSE)
   m <- x$mcmc
-  if (length(x$random) && m$parameter_scope != "complete") {
+  if (.opal_obj_has_random(x) && m$parameter_scope != "complete") {
     stop("Biological posterior analysis requires complete joint draws, including random effects.", call. = FALSE)
   }
   keep <- seq.int(m$warmup + 1L, dim(m$samples)[1L])
@@ -417,7 +417,7 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
 # On the new engine `walk` and `diagnose` of a draw, from the walk taped at the draw `first`, and the
 # `inputs` of the draws. The checks read nothing of the likelihoods. A draw that fails on the tape is
 # judged in plain numbers, as every other check is, since the two can differ where a value is not
-# finite.
+# finite; so is one within 1% of a tolerance, since they differ in the last digits.
 .opal_draw_functions_v7 <- function(x, first) {
   inputs <- .opal_draw_inputs(x)
   parameters <- .opal_draw_parameters(x)
@@ -428,10 +428,13 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
     taped(p)
   }
   plain <- function(p) .opal_engine(parameters(p), inputs, keep_history = TRUE)
-  list(inputs = inputs, walk = walk, diagnose = function(p, ...) {
-    judge <- function(walk) .opal_diagnose_pass(walk(p), parameters(p), inputs, ...)
-    result <- tryCatch(judge(walk), error = function(e) list(passes = FALSE))
-    if (isTRUE(result$passes)) result else judge(plain)
+  list(inputs = inputs, walk = walk, diagnose = function(p, penalty_tolerance, catch_tolerance) {
+    judge <- function(walk, part) {
+      .opal_diagnose_pass(walk(p), parameters(p), inputs, part * penalty_tolerance,
+                          part * catch_tolerance)
+    }
+    result <- tryCatch(judge(walk, 0.99), error = function(e) list(passes = FALSE))
+    if (isTRUE(result$passes)) result else judge(plain, 1)
   })
 }
 

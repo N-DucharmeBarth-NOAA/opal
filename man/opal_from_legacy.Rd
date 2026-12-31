@@ -24,7 +24,8 @@ calendar table (as \code{cfg$calendar}) with one row per model step of
 \item{parameters}{The 0.2.0 parameter list.}
 
 \item{map}{The 0.2.0 map (a list of factors); \code{NULL} estimates every
-element.}
+element. A name that is no parameter of opal 0.2.0 is an error, here and
+in \code{parameters}, \code{random} and \code{phases}.}
 
 \item{bounds}{\code{NULL} (opal 0.2.0's default bounds), or the bounds given to
 \code{\link[=opal_obj]{opal_obj()}}: a data frame or list with \code{lower} and \code{upper} in active
@@ -32,7 +33,7 @@ parameter order, over the fixed effects only (random effects excluded,
 as in \code{obj$par}).}
 
 \item{random}{Names of random-effect parameters, as in opal 0.2.0's
-\code{parameters}; another name is an error.}
+\code{parameters}.}
 
 \item{phases}{\code{NULL}, or a phases setting as \code{\link[=opal_obj]{opal_obj()}} takes it.}
 }

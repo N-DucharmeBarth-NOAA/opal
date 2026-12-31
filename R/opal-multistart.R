@@ -93,7 +93,7 @@ opal_jitter <- function(x, n, scale = 0.1, parameters = NULL,
   x <- opal_build(x)
   centre <- .opal_jitter_centre(x, around)
   par_names <- names(centre)
-  sd <- .opal_jitter_scale(scale, par_names)
+  sd <- .opal_jitter_scale(scale, par_names, .opal_is_v7(x))
   if (!is.null(parameters)) {
     if (!is.character(parameters) || !length(parameters) || anyNA(parameters)) {
       stop("`parameters` must be a character vector of parameter names.", call. = FALSE)
@@ -101,7 +101,8 @@ opal_jitter <- function(x, n, scale = 0.1, parameters = NULL,
     unknown <- setdiff(parameters, par_names)
     if (length(unknown)) {
       stop("Unknown or fixed parameters in `parameters`: ",
-           paste(unknown, collapse = ", "), ".", call. = FALSE)
+           paste(unknown, collapse = ", "), ".",
+           if (.opal_is_v7(x)) .opal_former_name_text(unknown, par_names), call. = FALSE)
     }
     sd[!par_names %in% parameters] <- 0
   }
@@ -144,7 +145,7 @@ opal_jitter <- function(x, n, scale = 0.1, parameters = NULL,
   .opal_obj_make_runtime(.opal_obj_unfitted(x), check = FALSE)$par
 }
 
-.opal_jitter_scale <- function(scale, par_names) {
+.opal_jitter_scale <- function(scale, par_names, v7 = FALSE) {
   if (!is.numeric(scale) || !length(scale) || any(!is.finite(scale)) ||
       any(scale < 0)) {
     stop("`scale` must be non-negative and finite.", call. = FALSE)
@@ -161,7 +162,8 @@ opal_jitter <- function(x, n, scale = 0.1, parameters = NULL,
   unknown <- setdiff(names(scale), par_names)
   if (length(unknown)) {
     stop("Unknown or fixed parameters in `scale`: ",
-         paste(unknown, collapse = ", "), ".", call. = FALSE)
+         paste(unknown, collapse = ", "), ".",
+         if (v7) .opal_former_name_text(unknown, par_names), call. = FALSE)
   }
   out <- unname(scale[par_names])
   out[is.na(out)] <- 0

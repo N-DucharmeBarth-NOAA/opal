@@ -35,7 +35,8 @@ take the configuration of \code{x}, \code{x$config}, change copies of it with th
 verbs, such as \code{\link[=parameter_values]{parameter_values()}} or \code{\link[=weights]{weights()}}, and give them by name.
 Each is set up with \code{\link[=opal_setup]{opal_setup()}}. Of \code{x} only \code{control},
 \code{makeadfun_args} and the metadata are used; the phases are those of each
-configuration, also when \code{\link[=opal_update]{opal_update()}} gave \code{x} others. A message or
+configuration, and so is the table of outputs, also when \code{\link[=opal_update]{opal_update()}}
+gave \code{x} others. A message or
 warning of the set-up that several scenarios have is given once. A
 scenario in which nothing is estimated is evaluated, not fitted.
 

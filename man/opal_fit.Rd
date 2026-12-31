@@ -206,7 +206,8 @@ zero deviations, or a fitted object's), so those phases are fixed-effect
 fits and their \code{objective} is the joint objective at the held random
 effects, not the Laplace marginal of the last phase. Put parameters that
 the random effects' distribution depends on (such as \code{log_sigma_r} for
-\code{rdev_y}) in the last phase with the random effects. In an earlier phase
+\code{rdev_y}, on the new engine \code{rdev_est}) in the last phase with the random
+effects. In an earlier phase
 they would be estimated from the held deviations and whatever else uses
 them (in opal, the recruitment bias correction and fixed-effect
 deviations such as \code{init_rdev_a}), not from the variability of the

@@ -212,10 +212,13 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 # The object `x`, in which nothing is estimated, with its starting values as the fit and the
 # check of it, for a table that has such a model beside fitted ones.
 .opal_attach_start <- function(x, check = TRUE, check_args = list()) {
-  object <- opal_rtmb(x)
-  x <- .opal_attach_fit(x, list(par = object$par, objective = as.numeric(object$fn(object$par)),
-                                convergence = 0L), check = check, check_args = check_args,
-                        estimates = FALSE)
+  x <- opal_build(x)
+  # As at the start of a fit.
+  warned <- .opal_warn_bias_below_one(x)
+  x <- .opal_muffle_init_note(
+    .opal_attach_fit(x, list(par = opal_rtmb(x)$par, objective = x$build$objective,
+                             convergence = 0L), check = check, check_args = check_args,
+                     estimates = FALSE), warned)
   if (check) .opal_outputs_after_fit(x) else x
 }
 
@@ -338,6 +341,9 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   x
 }
 
+# The control of nlminb() for an object without its own.
+.opal_default_control <- list(eval.max = 10000L, iter.max = 10000L)
+
 # Fit an opal_obj: opal_fit()'s object path. Kept as named steps (arguments,
 # start, passes, Newton polish, attach and check) so that changes to one step
 # (start values, progress output, per-pass records, phases) touch one place.
@@ -356,7 +362,7 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   if (verbose >= 1L && start$supplied) {
     .opal_progress("start ", if (is.null(start$label)) "supplied" else start$label)
   }
-  effective_control <- .opal_fit_or(x$control, list(eval.max = 10000L, iter.max = 10000L))
+  effective_control <- .opal_fit_or(x$control, .opal_default_control)
   # Everything before the first pass: control update, opal_build(), the tape.
   build <- proc.time()[["elapsed"]] - started
   # Phases before the last (#186); with one phase, nothing changes.
@@ -1187,7 +1193,7 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
       if (.opal_is_v7(x)) parameters$label <- .opal_draw_labels(x, parameters$variable)
       metrics <- list(parameters = parameters, divergences = divergent,
                       treedepth_hits = depth_hits, sampler_diagnostics_known = sampler_known)
-      metrics$biology <- if (length(x$random) && m$parameter_scope != "complete") {
+      metrics$biology <- if (.opal_obj_has_random(x) && m$parameter_scope != "complete") {
         .opal_draws_not_checked()
       } else .opal_check_draws(x, penalty_tolerance, catch_tolerance)
       passes <- m$chains >= 2L && all(is.finite(diagnostics$rhat)) &&

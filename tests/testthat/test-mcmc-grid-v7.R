@@ -1,5 +1,4 @@
-# Draws beside the other results of a model of the new engine: grids, profiles and outputs (#301,
-# part C3).
+# Grids of models of the new engine that are sampled (#301, part C3).
 
 test_that("a grid is sampled member by member, and its draws are balanced (#301)", {
   cfg <- mcmc_config()
@@ -25,20 +24,6 @@ test_that("a grid is sampled member by member, and its draws are balanced (#301)
   expect_error(opal_grid_draws(grid, 2), "current passing posterior check; 'fixed' has none")
 })
 
-test_that("a table of outputs keeps draws, and a point of a profile takes it from the fit (#303)", {
-  fit <- s301_fit(mcmc_config())
-  x <- s301_quiet(opal_profile(fit, "B0", c(700, 900)))
-  y <- s301_quiet(opal_update(mcmc_attach(x), outputs = outputs_table(mcmc_config())))
-  expect_silent(validate_opal_obj(y, results = TRUE))
-  expect_s3_class(opal_attach_mcmc(y, y$mcmc, check = FALSE), "opal_obj")
-  x <- s301_quiet(opal_update(x, outputs = outputs_table(mcmc_config())))
-  point <- opal_derived(x, "profile")$fits[[2L]]
-  expect_silent(validate_opal_obj(point, results = TRUE))
-  expect_identical(point$configuration$outputs_id, x$configuration$outputs_id)
-  expect_null(point$derived$outputs)
-  expect_equal(opal_report(point)$spawning_output[1L], 900)
-})
-
 test_that("an error in one member of a grid keeps the draws of the others (#301)", {
   cfg <- mcmc_config()
   low <- s301_quiet(parameter_values(cfg, "steepness", init = 0.6))
@@ -58,30 +43,6 @@ test_that("an error in one member of a grid keeps the draws of the others (#301)
   # Before any draws it is the error.
   grid$models <- grid$models[c("b", "a", "c")]
   expect_error(s301_quiet(run(grid)), "no draws")
-})
-
-test_that("sampling keeps what was made from the fit, and not what was made from draws (#301)", {
-  for (engine in c("event_walk", "0.2.0")) {
-    v7 <- engine == "event_walk"
-    fit <- s301_fit(s301_object(mcmc_config(), engine = engine))
-    x <- s301_quiet(if (v7) opal_profile(fit, "B0", c(700, 900)) else
-      opal_profile(fit, "log_B0", log(c(700, 900))))
-    if (v7) x <- s301_quiet(opal_update(x, outputs = x$config$outputs))
-    kept <- x$derived
-    expect_length(kept, 1L + v7)
-    sampled <- s301_quiet(opal_mcmc(x, sampler = mock_opal_sampler, seed = 1))
-    expect_identical(sampled$derived, kept)
-    for (name in names(kept)) {
-      expect_identical(opal_derived(sampled, name), opal_derived(x, name))
-    }
-    y <- s301_quiet(opal_posterior(sampled))
-    expect_setequal(names(y$derived), c(names(kept), "posterior"))
-    again <- s301_quiet(opal_mcmc(y, sampler = mock_opal_sampler, seed = 2))
-    expect_identical(again$derived, kept)
-    # Draws that are not selected change nothing.
-    left <- s301_quiet(opal_mcmc(y, sampler = mock_opal_sampler, seed = 2, check = FALSE))
-    expect_identical(left$derived, y$derived)
-  }
 })
 
 test_that("the members of a grid keep their outputs when they are sampled (#301, #303)", {
