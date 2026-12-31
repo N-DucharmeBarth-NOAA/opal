@@ -800,7 +800,8 @@
       .opal_default_group))
   }
   # In tables of values "all" is the sum over the partitions (dev/ENGINE-SPEC.md R61).
-  if (nrow(partitions) > 1L && .opal_default_group %in% partitions$partition) {
+  if (length(unique(partitions$partition)) > 1L &&
+      .opal_default_group %in% partitions$partition) {
     report("setup_partition_group", sprintf(
       "Partition '%s' has the name of the group of all partitions; give it another name.",
       .opal_default_group))
