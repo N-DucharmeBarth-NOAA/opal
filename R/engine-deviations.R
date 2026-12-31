@@ -163,42 +163,6 @@
                   .opal_deviation_bias_values(cfg, inputs, rows, map, random, sampled))
 }
 
-# Scale under MCMC (#351) ----------------------------------------------------------------
-
-# The scale on which opal_mcmc() samples the estimated deviations: "natural", as in a fit, or
-# "standard", in units of sigma_r. This is the one switch; the draws are stored on the natural
-# scale either way, so nothing else depends on it.
-.opal_sampled_deviation_scale <- function() "natural"
-
-# The `parameters` of a tape with the deviations on their natural scale, and the log of the
-# Jacobian that the change of scale adds to the log density.
-.opal_natural_deviations <- function(parameters, inputs) {
-  same <- list(parameters = parameters, log_jacobian = 0)
-  if (!identical(inputs$options$deviation_scale, "standard")) return(same)
-  log_jacobian <- 0
-  for (name in names(.opal_deviation_vectors)) {
-    n <- length(parameters[[name]])
-    if (!n) next
-    map <- inputs$map[[name]] %||% factor(seq_len(n))
-    # A fixed deviation keeps its value.
-    sampled <- as.numeric(!is.na(map))
-    parameters[[name]] <- parameters[[name]] *
-      (1 - sampled + sampled * exp(parameters$log_sigma_r))
-    log_jacobian <- log_jacobian + nlevels(droplevels(map)) * parameters$log_sigma_r
-  }
-  list(parameters = parameters, log_jacobian = log_jacobian)
-}
-
-# `par`, the named vector of a tape, with the deviations from the natural scale to that of the
-# option (`to` "standard") or back; `log_sigma_r` is its value where it is fixed.
-.opal_rescale_deviations <- function(par, log_sigma_r, to) {
-  name <- sub("\\[[0-9]+\\]$", "", names(par))
-  if (any(name == "log_sigma_r")) log_sigma_r <- par[[which(name == "log_sigma_r")]]
-  k <- name %in% names(.opal_deviation_vectors)
-  par[k] <- par[k] * exp(if (to == "standard") -log_sigma_r else log_sigma_r)
-  par
-}
-
 # Density ------------------------------------------------------------------------------
 
 # The weighted term of the deviations `x`, `name` in the parameter list: independent normal

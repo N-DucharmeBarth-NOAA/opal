@@ -253,47 +253,6 @@ test_that("deviations with a weight of 0 are not sampled", {
   expect_equal(y$mcmc$bias_adjustment$recruitment, rep(0.25, 5))
 })
 
-test_that("the deviations can be sampled in units of sigma_r: the same density and draws (#351)", {
-  skip_on_cran()
-  cfg <- s301_config(estimate = c("catchability", "recruitment_deviation"), rec_lambda = 1)
-  cfg <- s301_free(cfg, "sigma_r")
-  cfg <- engine_quiet(parameter_values(cfg, "recruitment_deviation", index = 2, init = 0.4,
-                                       estimate = FALSE))
-  x <- s301_attach(cfg, shift = 0.1)
-  run <- function() {
-    seen <- NULL
-    y <- s301_quiet(opal_mcmc(x, seed = 1, sampler = function(obj, ...) {
-      par <- obj$env$last.par.best
-      other <- par
-      other[names(par) == "log_sigma_r"] <- log(0.3)
-      seen <<- c(obj$fn(par), obj$fn(other))
-      out <- rbind(par, other)
-      colnames(out) <- .opal_expand_parameter_names(names(par))
-      out
-    }))
-    list(seen = seen, draws = y$mcmc$samples[, 1, ], x = y)
-  }
-  natural <- run()
-  local_mocked_bindings(.opal_sampled_deviation_scale = function() "standard")
-  standard <- run()
-  expect_equal(standard$draws[1, ], natural$draws[1, ], tolerance = 1e-12)
-  # The second draw has the same z at another sigma_r, so other deviations.
-  dev <- grep("^rdev_est", colnames(natural$draws))
-  sigma <- exp(natural$draws[1, "log_sigma_r"])
-  expect_equal(standard$draws[2, dev], natural$draws[2, dev] * 0.3 / unname(sigma),
-               tolerance = 1e-12)
-  # The density of z is that of the deviations times d(rdev) / dz = sigma_r for each of the four.
-  value <- function(draw) {
-    obj <- .opal_make_tape(.opal_sampled_model(x)$x, x$fit$parameters, x$map, NULL, silent = TRUE)
-    as.numeric(obj$fn(unname(draw[setdiff(names(draw), "lp__")])))
-  }
-  local_mocked_bindings(.opal_sampled_deviation_scale = function() "natural")
-  expect_equal(standard$seen[1], value(standard$draws[1, ]) - 4 * log(unname(sigma)),
-               tolerance = 1e-10)
-  expect_equal(standard$seen[2], value(standard$draws[2, ]) - 4 * log(0.3), tolerance = 1e-10)
-  expect_identical(standard$x$mcmc$bias_adjustment, natural$x$mcmc$bias_adjustment)
-})
-
 # init_from() --------------------------------------------------------------------------------------
 
 test_that("init_from() takes the adjustment that a fit used, and says so (#373)", {

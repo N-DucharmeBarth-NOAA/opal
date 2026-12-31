@@ -1487,9 +1487,6 @@ The rules one by one:
   whatever mode the fit had, and says so when the fit had another b
   (`mcmc_bias_adjustment`) *(proposed, #361)*. Draws that another program made from
   the runtime of the object keep the b of the object, with which they were sampled.
-* **Scale under MCMC** (#351). `.opal_sampled_deviation_scale()` is the one switch:
-  the deviations are sampled as they are, or in units of `sigma_r` with the
-  Jacobian added. The draws are stored as deviations either way.
 * Initial-age deviations follow the same rules with `initial_bias_adjustment`.
   The mode is decided per parameter vector: recruitment deviations can be
   random while the initial-age deviations are penalised *(proposed, #361)*.

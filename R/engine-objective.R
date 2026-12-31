@@ -183,8 +183,7 @@
 }
 
 .opal_engine_objective <- function(parameters, inputs) {
-  natural <- .opal_natural_deviations(parameters, inputs)
-  objective_terms <- .opal_engine_terms(natural$parameters, inputs)
+  objective_terms <- .opal_engine_terms(parameters, inputs)
   REPORT(objective_terms)
-  Reduce(`+`, objective_terms) - natural$log_jacobian
+  Reduce(`+`, objective_terms)
 }

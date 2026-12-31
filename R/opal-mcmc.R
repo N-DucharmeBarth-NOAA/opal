@@ -174,9 +174,7 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
   } else stop("Unknown sampler; supply 'snuts' or a function.", call. = FALSE)
   target <- .opal_sampled_model(x)
   object <- opal_rtmb(x, fresh = TRUE)
-  if (!is.null(target$other) || isTRUE(target$standard)) {
-    object <- .opal_same_state(target$x, object, target$standard)
-  }
+  if (!is.null(target$other)) object <- .opal_same_state(target$x, object)
   args <- utils::modifyList(list(
     init = init, metric = "stan", skip_optimization = TRUE, laplace = FALSE,
     num_samples = 500L, num_warmup = 1000L, chains = 4L, cores = 4L), supplied)
@@ -216,12 +214,6 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
   }
   if (snuts) .opal_check_laplace_metric(bounds, args)
   if (.opal_is_v7(x)) object$env$opal_report_outputs(FALSE)
-  if (isTRUE(target$standard)) {
-    # At the starting sigma_r: bounds do not move with it.
-    k <- sub("\\[[0-9]+\\]$", "", names(bounds$lower)) %in% names(.opal_deviation_vectors)
-    sigma_r <- .opal_sigma_value(if (is.null(x$fit$parameters)) list(fit = x) else x)
-    bounds <- lapply(bounds, function(b) replace(b, k, b[k] / sigma_r))
-  }
   if (any(is.finite(c(bounds$lower, bounds$upper)))) {
     args$lower <- unname(bounds$lower)
     args$upper <- unname(bounds$upper)
@@ -272,11 +264,6 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
     return(.opal_obj_seal(x))
   }
   bias <- if (.opal_is_v7(x)) .opal_bias_in_inputs(target$x[["engine_inputs"]])
-  if (isTRUE(target$standard)) {
-    # A plain list: draws of the class of stored ones have to name their model.
-    result <- unclass(.opal_portable_mcmc(result))
-    result$samples <- .opal_natural_draws(result$samples, x$parameters$log_sigma_r[1L])
-  }
   .opal_muffle_init_note(.opal_attach_draws(x, result, settings, check, check_args, bias), warned)
 }
 
@@ -287,46 +274,19 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
   if (!.opal_is_v7(x)) return(list(x = x, other = NULL))
   before <- .opal_bias_in_inputs(x[["engine_inputs"]])
   x$engine_inputs <- .opal_inputs_for(x, sampled = TRUE)
-  scale <- .opal_sampled_deviation_scale()
-  if (scale != "natural") x$engine_inputs$options$deviation_scale <- scale
   after <- .opal_bias_in_inputs(x[["engine_inputs"]])
   differ <- vapply(names(before), function(name) {
     any(abs(before[[name]] - after[[name]]) > 1e-8)
   }, NA)
-  list(x = x, other = if (any(differ)) names(before)[differ],
-       standard = scale == "standard" && !is.null(x$parameters$rdev_est))
-}
-
-# The parameter list `parameters` on the scale of the deviations that is sampled, and the draws of
-# the array `samples` back on the natural one.
-.opal_standard_parameters <- function(parameters, map) {
-  for (name in names(.opal_deviation_vectors)) {
-    free <- if (is.null(map[[name]])) TRUE else !is.na(map[[name]])
-    parameters[[name]][free] <- parameters[[name]][free] / exp(parameters$log_sigma_r[1L])
-  }
-  parameters
-}
-.opal_natural_draws <- function(samples, log_sigma_r) {
-  name <- dimnames(samples)[[3L]]
-  for (i in seq_len(dim(samples)[1L])) for (j in seq_len(dim(samples)[2L])) {
-    samples[i, j, ] <- .opal_rescale_deviations(stats::setNames(samples[i, j, ], name),
-                                                log_sigma_r, "natural")
-  }
-  samples
+  list(x = x, other = if (any(differ)) names(before)[differ])
 }
 
 # The tape of `x` in the state of `object`, that of the same parameters with other constants.
-# With `standard` the deviations are in units of sigma_r on it.
-.opal_same_state <- function(x, object, standard = FALSE) {
+.opal_same_state <- function(x, object) {
   parameters <- .opal_fit_or(x$fit$parameters, x$parameters)
-  log_sigma_r <- parameters$log_sigma_r[1L]
-  scaled <- function(par) {
-    if (standard) .opal_rescale_deviations(par, log_sigma_r, "standard") else par
-  }
-  if (standard) parameters <- .opal_standard_parameters(parameters, x$map)
   tape <- .opal_make_tape(x, parameters, x$map, x$random, silent = TRUE)
-  tape$par <- scaled(object$par)
-  tape$env$last.par.best <- scaled(object$env$last.par.best)
+  tape$par <- object$par
+  tape$env$last.par.best <- object$env$last.par.best
   tape
 }
 
