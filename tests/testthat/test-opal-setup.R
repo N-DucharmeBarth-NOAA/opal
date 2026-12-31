@@ -820,7 +820,7 @@ test_that("C14: recruitment deviations per year are counted per year, for the ne
                  class = "opal_setup_new_engine_only")
   expect_null(x$inputs)
   cfg$parameters <- cfg$parameters[-which(cfg$parameters$parameter == "recruitment_deviation")[1], ]
-  expect_setup_error(cfg, "setup_parameter_value", "model years")
+  expect_setup_error(cfg, "setup_parameter_value", "one per model year (67)")
 })
 
 test_that("C15: initial deviations are counted per age class, not per step", {
