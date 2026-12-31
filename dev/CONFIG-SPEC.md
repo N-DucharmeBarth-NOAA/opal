@@ -1112,11 +1112,11 @@ ADREPORTed quantities.
 
 | Column | Type | Key | NA | Default | Meaning |
 |---|---|---|---|---|---|
-| `quantity` | chr | yes | no | | `"spawning_biomass"`, `"dynamic_unfished_spawning_biomass"` (0.2.0's `spawning_biomass0_y`), `"static_depletion"`, `"dynamic_depletion"`, `"recruitment"`, `"numbers"` |
+| `quantity` | chr | yes | no | | `"spawning_biomass"`, `"dynamic_unfished_spawning_biomass"` (0.2.0's `spawning_biomass0_y`), `"static_depletion"`, `"dynamic_depletion"`, `"recruitment"`, `"numbers"`; on the new engine also `"vulnerable_biomass"` of an index (#303) |
 | `target` | chr | yes | yes | NA | NA = the population; a fleet or index for a per-fleet quantity (reservation R8) |
 | `age_lower`, `age_upper` | dbl | yes | yes | NA | Age range in years, inclusive; NA = no limit (reservation R8) |
 | `adreport` | lgl | | no | TRUE for the first four, FALSE otherwise | ADREPORT it |
-| `by_partition` | lgl | | no | FALSE | Per partition (opt-in; cost grows with the reported count) |
+| `by_partition` | lgl | yes *(proposed, #303)* | no | FALSE | Per partition (opt-in; cost grows with the reported count) |
 | `origin` | chr | | no | `"default"` | `"data"`, `"default"`, `"preset"`, `"user"` (informational, as in `timing`; #241) |
 
 Default (#241, both presets): one row per quantity above, in that order,
@@ -1126,6 +1126,28 @@ with `target`, `age_lower` and `age_upper` NA. Reserved quantity names
 (`"fishing_mortality_apical"`, `"fishing_mortality_average"`; over
 `age_lower`-`age_upper`, stage 3) and `"vulnerable_biomass"` (target a fleet
 or index, at the observation time; stage 1b).
+
+*(proposed, #303)* **On the new engine** (`engine = "event_walk"`) every quantity runs but
+`"fishing_mortality_*"` and `"vulnerable_biomass"` of a fleet (`stage_outputs`):
+
+| Quantity | Value (ENGINE-SPEC R45) | Takes |
+|---|---|---|
+| the first four | at the start of each step and the end of the last | |
+| `"recruitment"` | the youngest age class of the initial state, then the recruits of each step when they enter | |
+| `"numbers"` | numbers over the age range, at the same times | `age_lower`, `age_upper`; a range without an age class is `setup_outputs` |
+| `"vulnerable_biomass"` | what the index sees at the time of each observation that the model uses, in weight or numbers as the index | `target`, an index |
+
+With `by_partition` a row gives these values for each partition; depletion is then relative to the
+unfished output of the same partition. The table can be changed on a fitted object:
+`opal_update(fit, outputs = )` keeps the fit and the draws and calculates the values and
+their standard errors at the stored estimates. `opal_fit()` and `opal_attach_fit()` calculate them after their check when the table is not
+the default one; for the default rows, whose standard errors would make every fit take longer,
+use `opal_update(fit, outputs = fit$config$outputs)`. `opal_derived(fit, "outputs")` gives the table:
+the columns of ENGINE-SPEC R44: `year` (model year), `step` and `t` (calendar time), `partition`, `sex`,
+`area`, `morph`, the row's `quantity`, `target`, `age_lower`, `age_upper`, then `units`, `value` and `se`. Where it
+was not calculated, the error `outputs_missing` names the call. `se` is NA
+where opal gives no standard error (section 5.12a: `outputs_no_se`), and for a value that is 0 or that no
+estimate moves, such as static depletion at the start without initial fishing.
 
 ### 5.12 Units: table values and engine scales
 
@@ -2684,6 +2706,14 @@ likelihood reads them (step 12.5 is step 12).
 | `simulate_dirichlet_concentration` | M | `simulate()` on the new engine: a Dirichlet sample has a bin with n x theta x p below 0.01, from which theta is not estimated again (#300; ENGINE-SPEC R54) |
 | `engine_unsupported` | E | *(proposed, #301)* a function that does not work on the new engine yet, or never will, is given an object of that engine, its runtime, a file with one (`read_opal_fit()`), or a list that holds one at any depth. The condition has `fn` and `engine`. It names `engine = "0.2.0"` as the way out when that engine can run the models given, and says "if" when that is not known: for a runtime, which has no configuration, and for a list with more than three different configurations, of which only three are tried. The table `.opal_engine_functions` lists every exported function that takes an object |
 | `update_configured` | E | *(proposed, #301)* `opal_update()` of an object of the new engine with `data`, `parameters`, `map`, `random`, `bounds`, `priors` or `lambdas` (ENGINE-SPEC R6). Names the verb to use for each; the condition has `argument` |
+| `update_outputs_engine` | E | *(proposed, #303)* `opal_update(outputs = )` of an object of the 0.2.0 engine, which always reports its four series |
+| `update_outputs_objective` | E | *(proposed, #303)* `opal_update(outputs = )` of a fit whose stored objective the model does not give at the stored estimates (`fit_objective_differs`). Nothing is changed; names the calls that make a new object and fit it |
+| `fit_objective_differs` | E | building a runtime of a fit: the objective at the stored estimates differs from the stored one by more than 1e-6 of it |
+| `outputs_no_se` | M | *(proposed, #303)* the reported quantities have no standard errors, by the rule of section 5.12a (a Hessian that is not positive definite or is singular, a parameter held at a bound or outside its bounds, more than 0.01 standard errors short of the optimum), after a check that ended in an error, or the Hessian or `RTMB::sdreport()` failed or gave no finite one. Says why and what to do; the values are given |
+| `outputs_missing` | E | *(proposed, #303)* `opal_derived(x, "outputs")` of an object of the new engine without them: before a fit, or after one with the default table or `check = FALSE`. Names the call that calculates them |
+| `outputs_many_values` | M | *(proposed, #303)* more than 1000 reported values that are not of default rows: how many there are and how long their standard errors took |
+| `outputs_failed` | W | *(proposed, #303)* after a fit the reported quantities could not be calculated; the fit is kept |
+| `covariance_invalid` | E | *(proposed, #303)* a function needs the covariance of the estimates of a fit that has no valid one, by the same rule (the function may accept another distance from the optimum). Names the function, the reason and what to do |
 | `inner_failed` | E | *(proposed, #301)* building a runtime: the inner optimisation of the random effects failed, at the start or at a stored optimum. Only for objects of the new engine: the 0.2.0 engine gives the same text at the start as an error without a class of opal |
 | `engine_inputs_changed` | E | *(proposed, #301)* building a runtime of an object of the new engine that was made with another version of it, when this version makes other inputs of its configuration (ENGINE-SPEC section 11). Names the call that makes a new object from `x$config`; for an object with a former name of a parameter (`rdev_y`), which has not come through `opal_read()`, it names `opal_save()` and `opal_read()` instead, also where names are read |
 | `read_inner_failed` | E | *(proposed, #301)* `opal_read(rebuild = TRUE)` of an object of the new engine for which `inner_failed` was raised: the file is intact |
@@ -2880,9 +2910,10 @@ issues `config_catch_method_stage` (section 9.2).
 | `setup_mortality_length_bins` | E, W, M | natural mortality by length and an age class with a share below 1e-9 on the length bins, at the starting values (#299); its M would come out too low (`dev/ENGINE-SPEC.md` section 9.1, `length_grid_tails`) | "Natural mortality is given by length, but age class {a} (mean length {L}) has almost no fish on the length bins ({from} to {to}), so its mortality would come out too low. Start the length bins lower, or give M by age." (fish above the bins: "End the length bins higher, or give M by age."). Legacy preset, a warning, and the model runs: "Natural mortality is given by length, but an age class with almost no fish on the length bins ({from} to {to}) does not get it: age class {a} (mean length {L}) gets {M} [and ...]. opal 0.2.0 does the same. Start the length bins lower, or give M by age." (at most five classes, then "and {n} more"). With `length_grid_tails = "accumulate"` *(proposed, #304)* the class has the M of an end bin, which is the rule: a message under both presets, "Natural mortality is given by length, and an age class with almost no fish within the length bins ({from} to {to}) gets that of the bin at the end: the {first / last} for age class {a} (mean length {L}) [and ...]. Start the length bins lower, or give M by age." None when M is the same in every bin |
 | `setup_dirichlet_empty` | M | bins of Dirichlet samples with a weight other than 0 are empty after `min_size`, `max_size` and `tails` (#300; ENGINE-SPEC R54). With `engine = "0.2.0"` only for a model with `setup_new_engine_only` | "Dirichlet compositions have empty bins, which get the constant add_to_comp: {n} in the {type} samples of '{fleet}'[, ...]. The Dirichlet reads it as a measured proportion, so the weight of these samples depends on it. Pool the tails with min_size and max_size (tails = \"accumulate\") or use wider bins, or choose add_to_comp knowing this." |
 | `setup_dirichlet_zero` | E | bins of Dirichlet samples with a weight other than 0 are empty after `min_size`, `max_size` and `tails`, and `add_to_comp` is 0 (#300). With `engine = "0.2.0"` not for a model that this engine runs if its own data have no empty bin | "Dirichlet compositions have empty bins and add_to_comp is 0: {n} in the {type} samples of '{fleet}'[, ...]. The likelihood of a proportion of 0 is not finite. Set add_to_comp above 0, or pool the bins with min_size and max_size (tails = \"accumulate\") or wider bins." |
+| `setup_outputs` | E | *(proposed, #303)* new engine, also in `opal_update(outputs = )`: an `outputs` row that asks for what its quantity does not have | "`outputs` row {key} has ages, which only \"numbers\" takes; set `age_lower` and `age_upper` to NA." / "... has an age range without an age class; the model has the ages {a} to {b} years." / "... has a target, which only \"vulnerable_biomass\" takes; set `target` to NA." / "... needs an index as its `target`." / "... names an index that the model does not use: it has no observation in the model years, or its likelihood row has use = FALSE." / "... asks by partition for what another row gives in total, which is the same in a model with one partition; leave one of them out." |
 | `setup_spawning_youngest` | M | the youngest age class has more than 0.1% of the unfished spawning output at the starting values, default preset (#299; `dev/ENGINE-SPEC.md` R23). `opal_setup()` gives it once its models run on the new engine (#301) | "Fish do not spawn in the step in which they recruit: the youngest age class, {x}% of the unfished spawning output at the starting values, is left out of B0 and of spawning output. Shorter time steps (`dt`) leave out less." |
 | `setup_spawning_youngest_only` | E | no other age class has spawning output, default preset (#299; as the row above) | "No age class but the youngest has spawning output, and fish do not spawn in the step in which they recruit, so the stock cannot replace itself. Check maturity and fecundity at age, or use shorter time steps (`dt`)." |
-| `setup_partition_group` | E | group empty or partition unknown; a partition or group name that is not valid text in the session's encoding (#316, one problem for each name; valid text without an encoding mark, as `read.csv()` gives it, is marked as UTF-8) | "Partition group '{group}' {problem}." / "`{table}`${column} '{name}' is not valid text in this session's encoding; read the file it comes from with its encoding (for example read.csv(fileEncoding = \"Windows-1252\")), or use a UTF-8 session." |
+| `setup_partition_group` | E | group empty or partition unknown; one of several partitions with the name `"all"` *(proposed, #303)*; a partition or group name that is not valid text in the session's encoding (#316, one problem for each name; valid text without an encoding mark, as `read.csv()` gives it, is marked as UTF-8) | "Partition group '{group}' {problem}." / "`{table}`${column} '{name}' is not valid text in this session's encoding; read the file it comes from with its encoding (for example read.csv(fileEncoding = \"Windows-1252\")), or use a UTF-8 session." |
 | `setup_name_text` | E | a fleet, index, spawning pool or version name that is not valid text in the session's encoding (the engines sort them; as for partition names, #427): unmarked text with non-ASCII bytes that is not UTF-8 in the session, or any such in a session that reads ASCII only (by `l10n_info()`); text marked `"bytes"`; or text marked UTF-8 that is not valid. Bytes beyond ASCII are shown as `<xx>` | "`{table}`${column} '{name}' is not valid text in this session's encoding; read the file it comes from with its encoding (for example read.csv(fileEncoding = \"Windows-1252\")), or use a UTF-8 session." |
 | `setup_pool_share` | E | L or W shares do not sum to 1, or one is negative or missing (#241; W shares are per group) | "Shares of pool '{pool}' in `{table}` sum to {sum}, not 1." / "Shares of {pool, group} '{name}' in `{table}` include a negative share ({x}); shares are numbers >= 0 that sum to 1." |
 | `setup_phases` | E | `phases` rows name unknown elements, skip a phase, leave a phase with no free element, or leave an estimated element free in no phase | "Phase {phase}: {problem}." |
@@ -2961,7 +2992,7 @@ stage a configuration needs is reported at once (one phase).
 | `stage_sex` | partitions by sex; `compositions.sex` non-NA | 11a |
 | `stage_area` | partitions by area; `fleets.area` non-NA; movement rows | 11b |
 | `stage_morph` | morph or natal-origin partitions, or more than one partition row otherwise | not scheduled |
-| `stage_outputs` | `outputs` other than the default rows | 1b |
+| `stage_outputs` | `outputs` other than the default rows on the 0.2.0 engine; on the new engine `"fishing_mortality_*"` (stage 3) and `"vulnerable_biomass"` of a fleet *(proposed, #303)* (not scheduled) | 1b |
 | `stage_catch_likelihood` | `likelihood` component `"catch"`; the parameter `catch_sd` (R15) | not scheduled |
 | `stage_catchability_form` | catchability form `"analytic"` | 8 |
 | `stage_age_data` * | the quantity `ageing_error`; the components `"age_composition"`, `"conditional_age_at_length"` (R10) | not scheduled |

@@ -10,6 +10,8 @@
 #' @param metadata Named metadata to merge.
 #' @param phases Optional replacement for the phased-estimation setting, as
 #'   in [opal_obj()]; `NULL` removes it.
+#' @param outputs For an object of the new engine: another table of reported
+#'   quantities in place of `x$config$outputs`. See the section on them.
 #' @return An updated `opal_obj`; the input object is not modified.
 #' @details
 #' Changes to data, priors, lambdas, parameters, maps, random effects, bounds, or RTMB
@@ -37,15 +39,56 @@
 #' model stays the same, while `parameter_values(init = )` under the default
 #' preset also moves the default prior of the parameter. `control`, `phases`,
 #' `makeadfun_args` and `metadata` work as above.
+#'
+#' @section Reported quantities:
+#' The table `outputs` of a configuration says which quantities get a standard
+#' error. With the new engine it can be changed before and after a fit:
+#' `opal_update(fit, outputs = )` keeps the fit, its check and the posterior
+#' draws, optimises nothing, and stores the values and standard errors at the
+#' estimates. `opal_derived(fit, "outputs")` gives them as a table, one row
+#' for each quantity, time and partition.
+#'
+#' A row is reported when `adreport` is `TRUE`. The quantities are
+#' `"spawning_biomass"`, `"dynamic_unfished_spawning_biomass"`,
+#' `"static_depletion"` and `"dynamic_depletion"` (reported by default),
+#' `"recruitment"`, `"numbers"` (over the ages from `age_lower` to `age_upper`, in
+#' years; `NA` is no limit) and `"vulnerable_biomass"`, what the index named in
+#' `target` sees at the time of each of its observations, in the model's unit of
+#' biomass or, for an index in numbers, of numbers (column `units`). `by_partition = TRUE` gives the values of each partition.
+#'
+#' [opal_fit()] and [opal_attach_fit()] calculate the values after their check
+#' when the table is not the default one. For the default rows, which would make every fit take
+#' longer, use `opal_update(fit, outputs = fit$config$outputs)`.
+#'
+#' The standard errors are those of the delta method ([RTMB::sdreport()]). They are
+#' `NA`, with a message that says why, where [opal_estimates()] gives none: when
+#' the Hessian is not positive definite, a parameter is at a bound, or the fit
+#' stopped short of its optimum. They are also `NA` for a value that is 0 or that no
+#' estimate changes. A fit whose stored objective the model no longer gives is
+#' an error of class `opal_update_outputs_objective`.
 #' @family assessment workflow
 #' @examples
 #' inputs <- opaka_quickstart_inputs()
 #' assessment <- opal_obj(inputs$data, inputs$parameters, inputs$map)
 #' labelled <- opal_update(assessment, metadata = list(label = "Baseline"))
 #' summary(labelled)
+#' \donttest{
+#' # Numbers at ages 2 to 5 with standard errors, after a fit on the new engine.
+#' cfg <- opal_from_legacy(inputs$data, list(first_year = 1949, dt = 1),
+#'                         inputs$parameters, inputs$map)
+#' fit <- opal_fit(opal_obj(opal_setup(cfg, engine = "event_walk")), newton_steps = 5)
+#' outputs <- fit$config$outputs
+#' row <- outputs$quantity == "numbers"
+#' outputs$adreport[row] <- TRUE
+#' outputs$age_lower[row] <- 2
+#' outputs$age_upper[row] <- 5
+#' fit <- opal_update(fit, outputs = outputs)
+#' tail(opal_derived(fit, "outputs"))
+#' }
 #' @export
 opal_update <- function(x, data, parameters, map, random, bounds, control,
-                        makeadfun_args, priors, metadata, lambdas, phases) {
+                        makeadfun_args, priors, metadata, lambdas, phases, outputs) {
+  if (!missing(outputs)) x <- .opal_outputs_replaced(x)
   validate_opal_obj(x)
   old <- x
   supplied <- as.list(match.call())[-1L]
@@ -53,6 +96,7 @@ opal_update <- function(x, data, parameters, map, random, bounds, control,
   # After this no part of the model of a v7 object can change but `makeadfun_args`, and what
   # is said of `data` below compares NULL with NULL.
   if (.opal_is_v7(x)) .opal_update_check_v7(names(supplied), x)
+  if (!missing(outputs) && !.opal_is_v7(x)) .opal_update_refuse_outputs()
   configuration <- c("data", "parameters", "map", "random", "bounds", "makeadfun_args")
   for (name in intersect(names(supplied), configuration)) {
     value <- get(name, inherits = FALSE)
@@ -118,6 +162,7 @@ opal_update <- function(x, data, parameters, map, random, bounds, control,
     x$derived <- list()
     x$validation <- list()
   }
+  if (!missing(outputs)) x <- .opal_update_outputs(x, outputs)
   .opal_obj_portable(unclass(x), "opal_obj")
   .opal_obj_seal(x)
 }
@@ -159,8 +204,9 @@ opal_update <- function(x, data, parameters, map, random, bounds, control,
 #' @export
 opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
                             diagnostics = list()) {
-  .opal_attach_fit(x, opt, check = check, check_args = check_args,
-                   diagnostics = diagnostics)
+  x <- .opal_attach_fit(x, opt, check = check, check_args = check_args,
+                        diagnostics = diagnostics)
+  if (check) .opal_outputs_after_fit(x) else x
 }
 
 # The object `x`, in which nothing is estimated, with its starting values as the fit and the
@@ -348,6 +394,7 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
                           run$passes, polished$newton, check, check_args,
                           start = start, elapsed = elapsed,
                           phases = phased$records), warned)
+  if (check) x <- .opal_outputs_after_fit(x)
   .opal_optimise_report_end(x, check, proc.time()[["elapsed"]] - started, verbose)
   x
 }
@@ -1065,6 +1112,8 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
       if (any(active)) hessian_error <- NULL
       positive <- if (!any(active)) positive_full else if (all(active)) TRUE else
         hessian_positive(as.matrix(hessian)[!active, !active, drop = FALSE])
+      # Kept once for every function that needs the covariance of the estimates.
+      if (.opal_is_v7(x)) x$fit$hessian <- .opal_hessian_record(x, hessian, gradient, positive)
       object$env$last.par.best <- x$fit$last_par_best
       estimability <- if (!nothing) {
         tryCatch(check_estimability(object, hessian), error = identity)

@@ -390,8 +390,12 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL, max_distance = 0.01
 # The distance found, for a message.
 .opal_estimates_short_text <- function(table, par, short) {
   name <- .opal_expand_parameter_names(names(par))[short$index]
+  .opal_short_text(short$distance, .opal_estimates_label(table, name))
+}
+
+.opal_short_text <- function(distance, label) {
   sprintf("the fit stopped about %s standard errors short of its optimum (largest: %s)",
-          format(signif(short$distance, 2)), .opal_estimates_label(table, name))
+          format(signif(distance, 2)), label)
 }
 
 .opal_estimates_label <- function(table, name) {
@@ -607,13 +611,16 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL, max_distance = 0.01
 .opal_estimates_sdreport <- function(fit) {
   par <- fit$fit$opt$par
   .opal_at_fit(fit, function(obj) {
-    hessian <- if (length(par)) {
+    # That of opal_check() where the fit has kept it.
+    hessian <- if (.opal_hessian_current(fit)) fit$fit$hessian$hessian else if (length(par)) {
       tryCatch(as.matrix(.opal_fit_hessian(obj, par)), error = function(e) {
         class(e) <- c("opal_no_hessian", class(e))
         stop(e)
       })
     }
-    report <- RTMB::sdreport(obj, par.fixed = par, hessian.fixed = hessian)
+    # The reported quantities are not read here.
+    report <- RTMB::sdreport(obj, par.fixed = par, hessian.fixed = hessian,
+                             skip.delta.method = TRUE)
     attr(report, "opal_hessian") <- hessian
     report
   })

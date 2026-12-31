@@ -162,7 +162,11 @@
   value
 }
 
-.opal_obj_runtime_id <- function(x) .opal_obj_hash(x$identity)
+# The key of a runtime in the cache of the session. That of the new engine also depends on the
+# table of outputs, which its RTMB::sdreport() reports.
+.opal_obj_runtime_id <- function(x) {
+  .opal_obj_hash(c(x$identity, if (.opal_is_v7(x)) list(outputs = .opal_outputs_id(x[["config"]]))))
+}
 
 .opal_obj_stage <- function(x) {
   if (!is.null(x$mcmc)) return("sampled")
@@ -284,6 +288,12 @@ validate_opal_obj <- function(x, results = FALSE) {
       "change its configuration instead, run opal_setup() on that and make a new object",
       "with opal_obj().") else "use opal_update().",
       if (.opal_is_v7(x)) tryCatch(.opal_point_advice(x), error = function(e) ""), call. = FALSE)
+  }
+  # The identity leaves the table of outputs out.
+  if (.opal_is_v7(x) && !is.null(x$configuration$outputs_id) &&
+      !identical(x$configuration$outputs_id, .opal_outputs_id(x[["config"]]))) {
+    stop("The table `outputs` was modified directly; use opal_update(x, outputs = ).",
+         call. = FALSE)
   }
   if (!is.list(x$mcmc_history)) stop("Invalid MCMC history.", call. = FALSE)
   if (!is.null(x$mcmc) &&
@@ -604,7 +614,8 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
     value <- .opal_stored_objective(object, x)
     if (!isTRUE(all.equal(as.numeric(value), as.numeric(x$fit$opt$objective),
                          tolerance = 1e-6))) {
-      stop("Rebuilt objective differs from the saved fitted objective.", call. = FALSE)
+      .opal_abort("fit_objective_differs",
+                  "Rebuilt objective differs from the saved fitted objective.")
     }
     if (!identical(names(object$env$last.par.best), names(x$fit$last_par_best))) {
       stop("Rebuilt complete parameter layout differs.", call. = FALSE)

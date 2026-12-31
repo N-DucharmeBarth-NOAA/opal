@@ -142,9 +142,7 @@ test_that("the table of outputs is hashed apart (R5, section 4)", {
   expect_type(x[["configuration"]]$outputs_id, "character")
   outputs <- cfg
   outputs$outputs$adreport <- outputs$outputs$quantity == "spawning_biomass"
-  # opal_setup() runs the default rows only until #303 (README, "Not derived").
-  y <- tryCatch(s301_object(outputs), error = identity)
-  skip_if(inherits(y, "error"), "other outputs do not set up yet (#303)")
+  y <- s301_object(outputs)
   expect_identical(s301_target(y), s301_target(x))
   expect_false(identical(y[["configuration"]]$outputs_id, x[["configuration"]]$outputs_id))
 })

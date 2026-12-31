@@ -135,7 +135,10 @@ touches the engine gets a readability check.
 **R5.** *(proposed, #301)* The object stores its configuration tables, and the
 identity hash includes them. The `outputs` table is hashed apart, so reported
 quantities can be added after a fit while the rest of the configuration still
-matches (#303). `opal_estimates()` and `opal_data_weights()` read the stored
+matches (#303). *(proposed, #303)* The engine's rows for them are made from
+the table when a tape is made, like the parameters and the map, and are not in
+the stored inputs; the runtimes kept for the session have the table in their
+key. `opal_estimates()` and `opal_data_weights()` read the stored
 tables when `cfg` is not given. The identity leaves out what does not change
 the model: the phases, the `origin` of parameter rows, the record of an
 import (`legacy`), and the class and row names of the tables (a tibble, a table
@@ -150,7 +153,9 @@ error (`opal_update_configured`) that names the verbs to
 use instead: the tables would no longer describe the model. The `outputs`
 table is the exception: `opal_update(x, outputs = )` puts a new one on a
 fitted object, keeps the fit and the draws, and runs `sdreport()` again
-(#303). Functions that change the map themselves (`opal_profile()`) rebuild
+(#303). *(proposed, #303)* It optimises nothing but the random effects at the
+stored estimates, and is an error (`update_outputs_objective`) when the model
+does not give the stored objective there. Functions that change the map themselves (`opal_profile()`) rebuild
 internally (R35): a point of a profile has the fit's `config` and
 `engine_inputs`, its own map and bounds, and an element `pinned`, part of the
 identity, with what is held (`at`: names, value and unit of `opal_estimates()`,
@@ -901,7 +906,12 @@ the tape it keeps only the current state, the records, the accumulators and
 the penalty. Numbers at age by step, catch at age, harvest rates and
 selectivity come from a numeric pass of the same walk at given parameters. For
 a posterior draw the pass uses the bias adjustment the draw was sampled with
-(R35). Both modes run the same operators.
+(R35). Both modes run the same operators. *(proposed, #303)* For the rows of
+`outputs` the walk also keeps the numbers at age by step, and the recruits,
+spawning output and index quantity by partition, but only on the tape that
+`sdreport()` makes. On the tape of the objective RTMB would not remove all of
+it (about 90 of 915,000 operations stay on IO yellowfin), and a gradient would change in its
+last digit with the table.
 
 ## 5. Catch and the cap
 
@@ -1712,7 +1722,8 @@ that a model with sexes changes no layout:
 
 **R44.** *(proposed, #311)* Common columns first: `year` (model year), `step`,
 `t` (calendar time of the value), the partition columns of R61, then the
-columns below, then `value`; `draw` is added for draws. Partitions add rows,
+columns below, then `value`; `draw` is added for draws. The table of reported
+quantities (R45) has the same order, with `se` after `value` *(proposed, #303)*. Partitions add rows,
 not columns.
 
 | Function | Further columns | Kind | By year |
@@ -1763,8 +1774,29 @@ one value per index row. *(proposed, #303)* `numbers` is the sum over
 `age_lower` to `age_upper`, one value per time; `recruitment` takes no ages
 and no `target`, and setup rejects them. `vulnerable_biomass` of a fleet stays
 a stage message: a fleet has no single observation time, so its definition is
-still to be made. On IO yellowfin `sdreport()` costs a fixed 10 to 17 s for a
-second tape plus about 2 ms per value.
+still to be made. *(proposed, #303)* With `by_partition` the first four are those
+of the partition, depletion relative to its own unfished output. The names in
+`sdreport()` are those of the table's rows, no two alike. In a model with one
+partition a row by partition beside the same row in total is refused. `"all"` is
+no name of one of several partitions. On IO yellowfin `sdreport()` costs
+about 2.6 s for a second tape plus 2 ms per value, on `opal_baseline` 4.9 s
+plus 2.9 ms (0.2.0's engine: 10 to 17 s and 2 ms on IO yellowfin).
+
+**R62.** *(proposed, #303)* A fit keeps the Hessian of its fixed effects once,
+in `x$fit$hessian`: with random effects that of the marginal objective. It is
+the one that `opal_check()` calculates, or is made when it is first needed. With
+it are the gradient and a mark, `valid`, by the rule of `opal_estimates()`
+(#388): positive definite, no parameter held at or outside a bound, and at
+most 0.01 standard errors from the optimum. With parameters held at a bound,
+`positive` is the answer for the others, as in `opal_check()`. The record has a hash of
+its content and a key of what it was made for: the engine's code and the stored
+identity of the model and the fit. A record that was changed or is of anything
+else is made again. After a check that ended in an error it gives nothing. What needs the
+covariance of the estimates reads it through one function (`.opal_fixed_covariance()`), which is an
+error of class `opal_covariance_invalid` when it is not valid. Its
+argument `max_distance` accepts another distance from the optimum, as that of
+`opal_estimates()`, and nothing else. It is not part of the
+identity of the fit, which can be without it.
 
 ### 10.3 Projections
 
@@ -2058,7 +2090,7 @@ Proposed, by the issue that settles each:
 | #301 | R5, R6, R48 (v7 stores the tables); R59 (the tables, `not_run`), R60, weight samples by partition (6), partition columns of public tables (R61) |
 | #298 | default catch timing (R12); models without a length grid (3.3); where a sample bin lies partly inside the size range it is kept whole (CONFIG-SPEC section 5.2) |
 | #302 | R38-R41 |
-| #303 | R45 (`vulnerable_biomass` of a fleet, ages of `numbers` and `recruitment`) |
+| #303 | R5, R6, R25, R45 (rows by partition, `vulnerable_biomass` of a fleet, ages of `numbers` and `recruitment`), R62 |
 | #304 | the details of `length_grid_tails` (9.1) |
 | #307 | R50 |
 | #308 to #311 | details of R42, R48, R46, and R44 |
