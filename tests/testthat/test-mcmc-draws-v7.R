@@ -1,0 +1,221 @@
+# What is done with the draws of a model of the new engine: names, check, summary, grids (#301,
+# part C3).
+
+test_that("each draw is judged as by the numeric pass (#301)", {
+  names_all_stages()
+  models <- mcmc_models()
+  for (name in names(models)) {
+    x <- s301_object(models[[name]])
+    place <- .opal_draw_parameters(x)
+    draws <- mcmc_draws(x, n = 3L)
+    runtime <- s301_quiet(opal_rtmb(x, fresh = TRUE))
+    y <- mcmc_attach(x, draws)
+    expect_identical(y$mcmc$par_names, mcmc_names(x))
+    context <- .opal_posterior_context(y)
+    for (i in 1:3) {
+      p <- place(draws[i, ])
+      expect_equal(p, runtime$env$parList(par = draws[i, ]), tolerance = 0, info = name,
+                   ignore_attr = TRUE)
+      pass <- .opal_numeric_pass(p, .opal_object_inputs(x))
+      by_report <- .opal_report_values(pass, x[["engine_inputs"]])
+      report <- context$report(draws[i, ], "objective_terms")
+      expect_identical(names(report), names(by_report))
+      small <- names(by_report) != "catch_not_taken"
+      expect_equal(report[small], by_report[small], tolerance = 1e-11, info = name)
+      expect_lt(max(abs(report$catch_not_taken - by_report$catch_not_taken) /
+                      pmax(1, by_report$catch)), 1e-9)
+      expect_equal(context$diagnose(draws[i, ], 1e-10, 1e-6),
+                   .opal_diagnose_pass(pass, p, .opal_object_inputs(x)), tolerance = 1e-8,
+                   info = name)
+    }
+  }
+})
+
+test_that("the check names every draw that fails, and why (#301)", {
+  x <- s301_object(mcmc_config())
+  draws <- mcmc_draws(x, n = 40L)
+  draws[7, "log_B0"] <- log(150)   # not enough fish for the catch
+  draws[21, "log_B0"] <- log(2e6)  # above the bound
+  draws[33, "rdev_est[2]"] <- 800  # recruits without end
+  x <- s301_quiet(opal_check(mcmc_attach(x, draws), "mcmc"))
+  metrics <- x$validation$mcmc$metrics
+  expect_null(x$validation$mcmc$error)
+  expect_identical(metrics$biology$checked, 40L)
+  expect_identical(metrics$biology$failures$draw, c(7L, 21L, 33L))
+  reason <- metrics$biology$failures$reason
+  expect_match(reason[1], "harvest_penalty")
+  expect_match(reason[1], "harvest;", fixed = TRUE)
+  expect_match(reason[1], "catch_reconstruction")
+  expect_identical(reason[2], "bounds")
+  expect_match(reason[3], "population|report")
+  # The names of the user beside those of the engine.
+  expect_identical(metrics$parameters$variable, mcmc_names(x))
+  by_hand <- c(log_B0 = "B0", log_cpue_q = "cpue:catchability",
+               stats::setNames(sprintf("recruitment_deviation[%d]", 2001:2005),
+                               sprintf("rdev_est[%d]", 1:5)))
+  expect_identical(metrics$parameters$label, unname(by_hand[metrics$parameters$variable]))
+})
+
+test_that("the walk is taped once for all draws (#301)", {
+  x <- mcmc_attach(s301_object(mcmc_config()))
+  engine <- .opal_engine
+  calls <- 0L
+  local_mocked_bindings(.opal_engine = function(...) {
+    calls <<- calls + 1L
+    engine(...)
+  })
+  s301_quiet(opal_check(x, "mcmc"))
+  expect_identical(calls, 1L)
+})
+
+test_that("labels are those of the estimates, with shared and fixed elements (#301)", {
+  names_all_stages()
+  models <- mcmc_models()
+  for (name in names(models)) {
+    x <- s301_object(models[[name]])
+    e <- as.data.frame(opal_estimates(s301_attach(x), sdreport = FALSE))
+    if (name %in% c("random", "held")) next
+    expect_identical(.opal_draw_labels(x, mcmc_names(x)), e$label, info = name)
+  }
+  x <- s301_object(models$random)
+  expect_setequal(.opal_draw_labels(x, mcmc_names(x)),
+                  c("B0", "cpue:catchability", sprintf("recruitment_deviation[%d]", 2001:2005)))
+  expect_identical(.opal_draw_labels(x, "rdev_est[3]"), "recruitment_deviation[2003]")
+})
+
+test_that("draws keep the bias adjustment they were sampled with (#301)", {
+  cfg <- s301_quiet(parameter_values(mcmc_config(), "recruitment_bias_adjustment",
+                                     init = c(1, 0.5, 1, 1, 1)))
+  x <- s301_object(cfg)
+  said <- s301_said(utils::capture.output(opal_mcmc(
+    x, sampler = mock_opal_sampler, check = FALSE)), "bias_adjust_value")
+  expect_length(said, 1L)
+  expect_length(s301_said(opal_mcmc(s301_object(mcmc_config()), sampler = mock_opal_sampler,
+                                    check = FALSE), "bias_adjust_value"), 0L)
+  draws <- mcmc_draws(x, n = 2L, sd = 0.1)
+  y <- mcmc_attach(x, draws)
+  expect_identical(y$mcmc$bias_adjustment, list(recruitment = c(1, 0.5, 1, 1, 1),
+                                                initial = numeric()))
+  mean_output <- function(y) {
+    r <- opal_derived(s301_quiet(opal_posterior(y, "spawning_output")), "posterior")$reports
+    r$mean
+  }
+  by_hand <- function(b) {
+    unname(rowMeans(apply(draws, 1L, function(p) {
+      s301_walk(log_B0 = p[["log_B0"]], rdev = p[sprintf("rdev_est[%d]", 1:5)], b = b)$SB
+    })))
+  }
+  expect_equal(mean_output(y), by_hand(c(1, 0.5, 1, 1, 1)), tolerance = 1e-6)
+  # Draws that were sampled with another adjustment than the model has now (#361).
+  old <- y$mcmc
+  old$bias_adjustment$recruitment <- rep(0, 5)
+  z <- mcmc_attach(x, old)
+  expect_identical(z$mcmc$bias_adjustment$recruitment, rep(0, 5))
+  expect_equal(mean_output(z), by_hand(rep(0, 5)), tolerance = 1e-6)
+})
+
+test_that("draws of another model are refused, and kept with their own (#301)", {
+  cfg <- mcmc_config()
+  x <- s301_object(cfg)
+  y <- mcmc_attach(x)
+  expect_identical(mcmc_attach(x, y$mcmc)$mcmc$samples, y$mcmc$samples)
+  others <- list(prior = s301_lognormal(cfg, "B0", 700, 0.5),
+                 bound = s301_quiet(parameter_values(cfg, "B0", upper = 5e5)),
+                 data = within(cfg, data$catch$value[1] <- 41))
+  for (other in others) {
+    expect_error(opal_attach_mcmc(s301_object(other), y$mcmc), "another model",
+                 class = "opal_mcmc_other_model")
+  }
+  # Put there by hand.
+  z <- s301_object(others$prior)
+  z$mcmc <- y$mcmc
+  expect_error(validate_opal_obj(z), "does not belong to this model")
+  # Names of another layout, and draws that lack the random effects.
+  draws <- mcmc_draws(x)
+  expect_error(mcmc_attach(x, draws[, -1]), "do not match")
+  # The phases are not the model.
+  expect_identical(opal_update(y, phases = opal_phases(y, log_B0 = 2))$mcmc, y$mcmc)
+  # Saved and read.
+  file <- withr::local_tempfile(fileext = ".rds")
+  opal_save(y, file)
+  expect_identical(s301_quiet(opal_read(file))$mcmc, y$mcmc)
+})
+
+test_that("draws of an engine that has changed are not judged by this one (#301)", {
+  x <- mcmc_attach(s301_object(mcmc_config()))
+  x$model$signature <- "another"
+  x$engine_inputs$options$cap_eps <- 0.01
+  x$identity <- .opal_obj_identity(x)
+  x$mcmc$target_id <- x$identity$target
+  x$mcmc$payload_id <- .opal_obj_hash(unclass(x$mcmc)[setdiff(names(x$mcmc), "payload_id")])
+  expect_error(s301_quiet(opal_check(x, "mcmc")), class = "opal_engine_inputs_changed")
+  expect_error(s301_quiet(opal_posterior(x)), class = "opal_engine_inputs_changed")
+})
+
+test_that("a grid is sampled member by member, and its draws are balanced (#301)", {
+  cfg <- mcmc_config()
+  low <- s301_quiet(parameter_values(cfg, "steepness", init = 0.6))
+  grid <- s301_quiet(opal_grid(s301_object(cfg), list(base = cfg, low = low),
+                               fit_args = list(newton_steps = 5L)))
+  grid <- s301_quiet(opal_grid_mcmc(grid, sampler = mock_opal_sampler, seed = 3, chains = 2))
+  expect_true(all(grid$summary$mcmc_passes))
+  for (m in grid$models) expect_identical(m$mcmc$target_id, m$identity$target)
+  draws <- opal_grid_draws(grid, n_per_model = 6, seed = 1)
+  expect_identical(as.vector(table(draws$model, draws$chain)), rep(3L, 4))
+  expect_equal(draws$weight, rep(1 / 12, 12))
+  # A member that was evaluated only.
+  fixed <- s301_config(estimate = character())
+  grid <- s301_quiet(opal_grid(s301_object(cfg), list(fixed = fixed, base = cfg),
+                               fit_args = list(newton_steps = 5L)))
+  expect_true(all(grid$summary$passes))
+  said <- s301_said(grid <- opal_grid_mcmc(grid, sampler = mock_opal_sampler, seed = 3),
+                    "grid_mcmc_fixed")
+  expect_match(said, "scenario 'fixed'", fixed = TRUE)
+  expect_identical(grid$summary$mcmc_passes, c(FALSE, TRUE))
+  expect_error(opal_grid_draws(grid, 2), "current passing posterior")
+})
+
+test_that("opal_posterior() gives the quantities of each draw (#301)", {
+  x <- s301_object(mcmc_config(random = TRUE))
+  draws <- mcmc_draws(x, n = 5L, sd = 0.1)
+  y <- s301_quiet(opal_posterior(mcmc_attach(x, draws), draws = c(2, 4, 5)))
+  out <- opal_derived(y, "posterior")
+  expect_identical(unique(out$reports$quantity), c("spawning_output", "spawning_output_unfished"))
+  SB <- apply(draws[c(2, 4, 5), ], 1L, function(p) {
+    s301_walk(log_B0 = p[["log_B0"]], rdev = p[sprintf("rdev_est[%d]", 1:5)], b = rep(1, 5))$SB
+  })
+  SB <- unname(SB)
+  k <- out$reports$quantity == "spawning_output"
+  expect_equal(out$reports$mean[k], rowMeans(SB), tolerance = 1e-6)
+  # The times: the start of each step and the end of the last.
+  expect_equal(out$reports$year[k], 2001:2006)
+  expect_equal(out$reports$step[k], 1:6)
+  expect_equal(out$reports$q0.500[k], apply(SB, 1L, stats::median), tolerance = 1e-6)
+  expect_identical(out$parameters$label, .opal_draw_labels(x, out$parameters$parameter))
+  expect_equal(out$parameters$mean, unname(colMeans(draws[c(2, 4, 5), ])))
+  expect_error(opal_posterior(y, "removals"), "numeric model reports")
+  expect_error(opal_posterior(y, "spawning_biomass_y"), "numeric model reports")
+})
+
+test_that("summaries of reports have the times of their elements (#301)", {
+  bio <- engine_biology(growth = c(L1 = 20, L2 = 80, k = 0.3, A1 = 0.25, A2 = 1.5))
+  x <- s301_object(engine_config(bio, engine_data(years = 2001:2002), dt = 0.25))
+  inputs <- x[["engine_inputs"]]
+  report <- opal_report(x)
+  at <- function(quantity) .opal_report_times(quantity, report, inputs$steps)
+  expect_identical(at("spawning_output")$year, c(rep(2001:2002, each = 4), 2003L))
+  expect_identical(at("spawning_output")$step_in_year, c(rep(1:4, 2), 1L))
+  numbers <- at("numbers")
+  expect_identical(nrow(numbers), length(report$numbers))
+  expect_identical(array(numbers$step, dim(report$numbers))[, 3, 1], 1:9)
+  expect_identical(at("catch")[c("step", "year")], report$removals[c("step", "year")])
+  expect_identical(at("cap")$step, report$removal_events$step)
+  expect_true(all(is.na(at("objective_terms"))))
+})
+
+test_that("SparseNUTS's tools take the draws, as the refusal of the object says (#301)", {
+  x <- mcmc_attach(s301_object(mcmc_config()))
+  expect_error(opal_as_tmbfit(x), "opal_as_tmbfit(x$mcmc)", fixed = TRUE,
+               class = "opal_engine_unsupported")
+  expect_s3_class(opal_as_tmbfit(x$mcmc), "tmbfit")
+})

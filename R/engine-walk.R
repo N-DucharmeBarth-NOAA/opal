@@ -351,7 +351,9 @@
   }
   removal_events <- inputs$events$event[inputs$events$kind == "removal"]
   by_event <- function(name) {
-    values <- lapply(as.character(removal_events), function(id) kept$taken[[id]][[name]] %||% NA_real_)
+    values <- lapply(as.character(removal_events), function(id) {
+      kept$taken[[id]][[name]] %||% NA_real_
+    })
     if (length(values)) do.call(c, values) else numeric()
   }
   list(numbers = by_step(kept$numbers), numbers_unfished = by_step(kept$numbers_unfished),

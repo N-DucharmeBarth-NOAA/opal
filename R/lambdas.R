@@ -249,7 +249,8 @@ get_lambdas <- function(data) {
   acts <- priors$use & unlist(Map(free, priors$parameter, priors$position))
   tempered <- acts & o$lambda_prior * priors$lambda != 1
   labels <- .opal_fit_elements(x, .opal_names_context_v7(x))
-  element <- .opal_key(labels$block, stats::ave(seq_along(labels$block), labels$block, FUN = seq_along))
+  element <- .opal_key(labels$block, stats::ave(seq_along(labels$block), labels$block,
+                                               FUN = seq_along))
   prior <- labels$label[match(.opal_key(priors$parameter, priors$position), element)]
   c(sprintf("index '%s'", index$index[index$lambda != 1]),
     sprintf("%s compositions of fleet '%s'", comp$type, comp$fleet)[comp$lambda != 1],
