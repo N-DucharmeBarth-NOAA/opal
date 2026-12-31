@@ -109,7 +109,8 @@ length-weight relationship or a setting. With as many length bins as age
 classes it is the weight at age of the starting growth, also when growth is
 estimated. \code{opal_setup(cfg)$inputs$data$fecundity} shows the values (with
 \code{engine = "event_walk"}, \verb{$engine_inputs$constants$fecundity}). A value
-written in a row, with \code{\link[=parameter_values]{parameter_values()}} or in the table, is used as it is. \code{sex_ratio} (the fraction of spawning
+written in a row, with \code{\link[=parameter_values]{parameter_values()}} or in the table, is used as it is;
+\code{parameter_values(cfg, "fecundity", init = NA)} restores the default. \code{sex_ratio} (the fraction of spawning
 output counted, e.g. 0.5 for females only) is 1 by default.
 
 \strong{Ages.} \code{n_age} is the number of age classes; the last is a plus

@@ -153,6 +153,9 @@ ages of a model follow it: the reference ages of growth, \code{growth_t50},
 and the ages that tables and plots show. A model with \code{min_age = 0} equals one
 with \code{min_age = dt} whose ages are all one step higher, except that
 \code{growth_plus_group = "ss3_approximation"} reads the age of the oldest class.
+Below the first reference age the growth curve goes on, so a fish of age 0 can
+differ from that of Stock Synthesis, which grows it in a straight line from the
+first length bin, and \code{biology()} stops when its mean length is not above 0.
 \code{min_age = 0} needs the new engine (\code{opal_setup(cfg, engine = "event_walk")}):
 that of opal 0.2.0 counts the ages of growth from one step. A model imported by
 \code{\link[=opal_from_legacy]{opal_from_legacy()}} keeps its growth, counted from one step.

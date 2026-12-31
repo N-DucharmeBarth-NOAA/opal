@@ -1678,7 +1678,7 @@ The walk does not read it.
   *(proposed, #360)*.
 * The 0.2.0 engine counts the ages of growth from one step, whatever `min_age` is. It does not
   run a configuration with another first age (`setup_new_engine_only`), except an import, which
-  keeps the growth it had on both engines and says so (`legacy_growth_ages`). The setting
+  keeps the growth it had on both engines, and setup says so (`setup_growth_ages`). The setting
   `growth_first_age` holds it, so that the tables alone give the model *(proposed, #360)*.
 
 ## 10. Outputs

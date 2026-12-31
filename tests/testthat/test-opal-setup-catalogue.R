@@ -26,6 +26,8 @@ setup_catalogue_tested <- c(
   "setup_mortality_length_bins", "setup_spawning_youngest", "setup_spawning_youngest_only",
   # added by #304
   "setup_length_grid_tails",
+  # added by #360
+  "setup_growth_ages", "setup_growth_sd", "setup_bins_grid_start",
   # added by #435
   "setup_default_fecundity", "setup_fecundity_part_default", "setup_fecundity_not_weight",
   # 9.5
@@ -65,6 +67,9 @@ setup_catalogue_elsewhere <- c(
   setup_spawning_youngest = "test-engine-walk.R",
   setup_spawning_youngest_only = "test-engine-walk.R",
   setup_length_grid_tails = "test-length-grid-tails.R",
+  setup_growth_ages = "test-min-age.R",
+  setup_growth_sd = "test-min-age.R",
+  setup_bins_grid_start = "test-min-age.R",
   setup_default_fecundity = "test-default-fecundity.R",
   setup_fecundity_not_weight = "test-default-fecundity.R",
   setup_fecundity_part_default = "test-default-fecundity.R")

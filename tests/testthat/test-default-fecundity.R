@@ -98,6 +98,8 @@ test_that("it follows what else changes the weight at age", {
     cv = engine_quiet(parameter_values(cfg, "growth_cv_2", init = 0.3)),
     cessation = engine_quiet(form(cfg, "growth", form = "cessation")),
     sd = engine_quiet(form(cfg, "growth_variability", form = "sd")),
+    age0_multipliers = engine_multipliers(
+      fec_config(min_age = 0, growth = c(L1 = 45, L2 = 80, k = 0.3, A1 = 1, A2 = 5))),
     min_age = fec_config(min_age = 0, growth = c(L1 = 45, L2 = 80, k = 0.3, A1 = 1, A2 = 5)),
     quarters = fec_config(24, n_age = 24, dt = 0.25))
   for (name in names(changed)) {
@@ -186,8 +188,9 @@ test_that("a configuration with the numbers of an earlier version keeps them, an
                                       c(default = "default", legacy = "preset")[[preset]]),
                  fixed = TRUE)
     # Both ways out of the message, as it gives them.
-    calls <- regmatches(said(heavy), gregexpr("cfg\\$parameters\\$(init|origin)\\[[^]]*\\] <- (NA|\"user\")",
-                                              said(heavy)))[[1]]
+    calls <- regmatches(said(heavy), gregexpr(
+      "cfg <- parameter_values\\([^)]*\\)|cfg\\$parameters\\$origin\\[[^]]*\\] <- \"user\"",
+      said(heavy)))[[1]]
     expect_length(calls, 2)
     run <- function(call) {
       cfg <- heavy
@@ -217,7 +220,7 @@ test_that("print() and summary() say what the default is made from", {
     line(cfg)
   }
   start <- "Fecundity: the weight of the fish, calculated by opal_setup() from "
-  expect_identical(shown(fec_config()), paste0(start, "length-weight and growth"))
+  expect_identical(shown(fec_config()), paste0(start, "length-weight at the starting growth"))
   expect_identical(shown(fec_config(9)), paste0(start, "length-weight"))
   expect_identical(shown(fec_config(weight = data.frame(age = 1:6, value = 1:6))),
                    paste0(start, "the weight vector"))
@@ -229,6 +232,17 @@ test_that("NA over a value of the user is an error, and the verbs leave the defa
   cfg <- engine_quiet(parameter_values(fec_config(), "fecundity", init = 1:6))
   cfg$parameters$init[which(cfg$parameters$parameter == "fecundity")[3]] <- NA
   expect_match(conditionMessage(setup_error(cfg)), "missing (init NA)", fixed = TRUE)
+  # The verb restores the default, in part too, under both presets, but not in an import.
+  for (preset in c("default", "legacy")) {
+    given <- engine_quiet(parameter_values(fec_config(preset = preset), "fecundity", init = 1:6))
+    back <- engine_quiet(parameter_values(given, "fecundity", init = NA))
+    expect_identical(fec_rows(back), fec_rows(fec_config(preset = preset)))
+    one <- engine_quiet(parameter_values(given, "fecundity", index = 2L, init = NA))
+    expect_equal(fec_new(one), c(1, fec_weight()[2], 3:6), tolerance = 1e-10)
+  }
+  given$legacy <- list()
+  expect_error(parameter_values(given, "fecundity", init = NA), "finite number")
+  expect_error(parameter_values(fec_config(), "maturity", init = NA), "finite number")
   # A verb that writes no value of fecundity.
   bounds <- engine_quiet(parameter_values(fec_config(), "fecundity", lower = 0))
   expect_equal(fec_new(bounds), fec_weight(), tolerance = 1e-10)
@@ -280,7 +294,8 @@ test_that("setup says when fecundity is the weight, also after an edit that did 
     m <- setup_quiet(cfg)$messages
     trimws(paste(m$text[m$id == "setup_defaults"], collapse = " "))
   }
-  said <- "Fecundity is the weight of the fish (its rows in cfg$parameters have no value, init NA)."
+  said <- paste("Fecundity is the weight of the fish, calculated by opal_setup() from length-weight at",
+                "the starting growth; its rows in cfg$parameters have no value (init NA).")
   cfg <- fec_config()
   rows <- cfg$parameters$parameter == "fecundity"
   expect_match(text(cfg), said, fixed = TRUE)
@@ -319,9 +334,9 @@ test_that("setup stops where the weight cannot be calculated, and its advice wor
   for (engine in c("0.2.0", "event_walk")) {
     expect_error(engine_quiet(opal_setup(cfg, engine = engine)), paste(
       "Fecundity version 'base' has no values (init NA), which stands for the weight of the fish,",
-      "but the weight at length cannot be calculated: that needs one version each of",
-      "length_weight (or weight, at length) for the whole population and every step. Give the",
-      "fecundity, one value per length bin: parameter_values(cfg, \"fecundity\", version =",
+      "but the weight cannot be calculated: that needs one length_weight (or a weight, not at age",
+      "when fecundity is at length) for the whole population and every step, and for a fecundity",
+      "at age also one growth and growth_variability. Give the fecundity, one value per length bin: parameter_values(cfg, \"fecundity\", version =",
       "\"base\", init = )."), fixed = TRUE, class = "opal_setup_default_fecundity")
   }
   cfg <- engine_quiet(parameter_values(cfg, "fecundity", version = "base", init = 1:9))
@@ -336,10 +351,10 @@ test_that("several versions of growth or length-weight are not mixed up", {
                fixed = TRUE, class = "opal_setup_default_fecundity")
   # A second growth matters for a fecundity at age only.
   second <- function(cfg) engine_late("growth", c(30, 90, 0.3, 1, 5), cfg = cfg)
-  expect_error(inputs(second(fec_config())), "one version each of growth",
+  expect_error(inputs(second(fec_config())), "also one growth and growth_variability",
                class = "opal_setup_default_fecundity")
   expect_error(inputs(engine_late("growth_variability", c(0.2, 0.2), cfg = fec_config())),
-               "one version each of growth, growth_variability",
+               "also one growth and growth_variability",
                class = "opal_setup_default_fecundity")
   expect_equal(inputs(second(fec_config(9))), 1e-5 * seq(15, 95, by = 10)^3, tolerance = 1e-12)
   # A version that nothing uses does not count, nor do fecundities that nothing uses.

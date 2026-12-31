@@ -98,5 +98,10 @@ test_that("(e) the oldest class above the grid stops setup", {
 
 # A control: passes on 50122a44.
 test_that("(f) M by age passes on the grid of (a)", {
-  expect_s3_class(s299m_setup(cv = c(0.1, 0.3), m_by = "age"), "opal_setup")
+  expect_s3_class(s299m_setup(m_by = "age"), "opal_setup")
+  # With the CVs of (a) the SD at ages 1 and 2 is below 0. That alone stops setup (#360).
+  error <- tryCatch(s299m_setup(cv = c(0.1, 0.3), m_by = "age"), error = identity)
+  expect_s3_class(error, "opal_setup_growth_sd")
+  expect_match(conditionMessage(error), "found 1 problem|^The SD of length at age")
+  expect_no_match(conditionMessage(error), "Natural mortality")
 })

@@ -804,10 +804,12 @@ test_that("M by length needs length bins where the fish are", {
     expect_match(conditionMessage(e), "Natural mortality is given by length, but age class 1 (mean length 5.49) has almost no fish on the length bins (60 to 150), so its mortality would come out too low. Start the length bins lower, or give M by age.", fixed = TRUE)
   }
   # Bins from 0 hold them all. With CVs of 0.1 and 0.3 the SD at age 1 is negative: the CV is on a
-  # line through both, 0.1 + 0.2 (5.5 - 50) / 20. The key is that of the SD without its sign.
+  # line through both, 0.1 + 0.2 (5.5 - 50) / 20. The key is that of the SD without its sign, but
+  # setup stops at such an SD (#360).
   for (cv in list(c(0.1, 0.1), c(0.1, 0.3))) {
     cfg <- by_length(cv, start = 0, width = 10, count = 15)
-    expect_s3_class(setup_quiet(cfg), "opal_setup")
+    if (cv[2] == 0.1) expect_s3_class(setup_quiet(cfg), "opal_setup") else
+      expect_s3_class(setup_error(cfg), "opal_setup_growth_sd")
     e <- .opal_engine_inputs(cfg)
     expect_equal(.opal_engine_mortality_at_start(e)[[1]], rep(0.2, 6), tolerance = 1e-6)
   }

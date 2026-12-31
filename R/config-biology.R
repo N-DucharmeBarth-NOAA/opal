@@ -88,7 +88,8 @@
 #' classes it is the weight at age of the starting growth, also when growth is
 #' estimated. `opal_setup(cfg)$inputs$data$fecundity` shows the values (with
 #' `engine = "event_walk"`, `$engine_inputs$constants$fecundity`). A value
-#' written in a row, with [parameter_values()] or in the table, is used as it is. `sex_ratio` (the fraction of spawning
+#' written in a row, with [parameter_values()] or in the table, is used as it is;
+#' `parameter_values(cfg, "fecundity", init = NA)` restores the default. `sex_ratio` (the fraction of spawning
 #' output counted, e.g. 0.5 for females only) is 1 by default.
 #'
 #' **Ages.** `n_age` is the number of age classes; the last is a plus
@@ -559,32 +560,43 @@ print.opal_biology <- function(x, ...) {
     rows$origin %in% c("default", "preset")
 }
 
+# The origin of the rows that opal_config() writes as defaults.
+.opal_default_origin <- function(cfg) {
+  if (identical(.opal_setting(cfg, "preset"), "legacy")) "preset" else "default"
+}
+
 # The origin of parameter rows that a verb writes: the user's, but for a default fecundity that
 # still has no value.
 .opal_origin_by_user <- function(rows) {
   ifelse(.opal_rows_default_fecundity(rows), rows$origin, "user")
 }
 
-# Whether the fecundity that the model uses is the default at every element. Nothing reads it when
-# there is a spawning potential.
-.opal_fecundity_is_weight <- function(cfg) {
+# What the fecundity that the model uses is: "default" when no element has a value; for the
+# numbers that opal_config() wrote before #435, of origin "default" or "preset" (which a table
+# edit does not change), "still the weight" or "no longer the weight"; else "other": given,
+# imported, or not read because there is a spawning potential.
+.opal_fecundity_state <- function(cfg) {
+  p <- cfg$parameters
   rows <- .opal_rows_in_use(cfg, "fecundity")
-  length(rows) > 0L && all(.opal_is_default_fecundity(cfg)[rows]) &&
-    !length(.opal_rows_in_use(cfg, "spawning_potential"))
+  version <- unique(p$version[rows])
+  if (length(version) != 1L || !is.null(cfg$legacy) ||
+        length(.opal_rows_in_use(cfg, "spawning_potential")) ||
+        !all(p$origin[rows] %in% c("default", "preset"))) return("other")
+  if (all(.opal_is_default_fecundity(cfg)[rows])) return("default")
+  weight <- if (!anyNA(p$init[rows])) .opal_weight_as_fecundity(cfg, version)
+  if (is.null(weight)) return("other")
+  if (isTRUE(all.equal(p$init[rows], weight, tolerance = 1e-8))) "still the weight" else
+    "no longer the weight"
 }
 
 # What the default fecundity is made from, in words; NULL when the model has another one.
 .opal_fecundity_text <- function(cfg) {
-  if (!.opal_fecundity_is_weight(cfg)) return(NULL)
-  version <- .opal_versions_in_use(cfg, "fecundity")
-  from <- if (length(.opal_versions_in_use(cfg, "weight"))) {
-    "the weight vector"
-  } else if (.opal_fecundity_element(cfg, version[1]) == "age class") {
-    "length-weight and growth"
-  } else {
-    "length-weight"
-  }
-  sprintf("the weight of the fish, calculated by opal_setup() from %s", from)
+  if (.opal_fecundity_state(cfg) != "default") return(NULL)
+  element <- .opal_fecundity_element(cfg, .opal_versions_in_use(cfg, "fecundity"))
+  given <- length(.opal_versions_in_use(cfg, "weight")) > 0L
+  paste0("the weight of the fish, calculated by opal_setup() from ",
+         if (given) "the weight vector" else "length-weight",
+         if (!given && element == "age class") " at the starting growth")
 }
 
 # The configuration with the default fecundity of the versions in use calculated; an error where
@@ -602,13 +614,9 @@ print.opal_biology <- function(x, ...) {
 }
 
 .opal_default_fecundity_error <- function(cfg, version) {
-  element <- .opal_fecundity_element(cfg, version)
-  at_age <- element == "age class"
   .opal_abort("setup_default_fecundity", sprintf(
-    "Fecundity version '%s' has no values (init NA), which stands for the weight of the fish, but the weight at %s cannot be calculated: that needs one version each of %s for the whole population and every step. Give the fecundity, one value per %s: parameter_values(cfg, \"fecundity\", version = \"%s\", init = ).",
-    version, if (at_age) "age" else "length",
-    if (at_age) "growth, growth_variability and length_weight (or weight)" else
-      "length_weight (or weight, at length)", element, version))
+    "Fecundity version '%s' has no values (init NA), which stands for the weight of the fish, but the weight cannot be calculated: that needs one length_weight (or a weight, not at age when fecundity is at length) for the whole population and every step, and for a fecundity at age also one growth and growth_variability. Give the fecundity, one value per %s: parameter_values(cfg, \"fecundity\", version = \"%s\", init = ).",
+    version, .opal_fecundity_element(cfg, version), version))
 }
 
 # What an element of a version of fecundity is for.

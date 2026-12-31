@@ -56,20 +56,10 @@
   rows[order(p$index[rows])]
 }
 
-# Spawning output is mature biomass, and so has the biomass unit, only with opal's default
-# fecundity (R/config-biology.R) at every element and no spawning potential. A configuration
-# written before #435 holds that default as numbers of origin "default", or "preset" under the
-# legacy preset, which a table edit does not change: they count while they are the weight.
+# Spawning output is mature biomass, and so has the biomass unit, while fecundity is opal's
+# default, the weight (R/config-biology.R).
 .opal_spawning_is_biomass <- function(cfg) {
-  p <- cfg$parameters
-  rows <- .opal_rows_in_use(cfg, "fecundity")
-  version <- unique(p$version[rows])
-  if (length(version) != 1L || !is.null(cfg$legacy) ||
-        length(.opal_rows_in_use(cfg, "spawning_potential"))) return(FALSE)
-  if (.opal_fecundity_is_weight(cfg)) return(TRUE)
-  weight <- .opal_weight_as_fecundity(cfg, version)
-  all(p$origin[rows] %in% c("default", "preset")) && !is.null(weight) &&
-    isTRUE(all.equal(p$init[rows], weight, tolerance = 1e-8))
+  .opal_fecundity_state(cfg) %in% c("default", "still the weight")
 }
 
 # The origin of every element of a block from the record (NA when unknown).

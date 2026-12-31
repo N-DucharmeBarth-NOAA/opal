@@ -87,8 +87,8 @@ choices the import makes, not the user's, and are not shown.
 \strong{First age class.} opal 0.2.0 counts the ages of growth from 1,
 whatever \code{data$min_age} is, while selectivity at age and the ages that are
 shown start at \code{min_age}. An import keeps this, on both engines: when
-\code{min_age} is not 1 a message says so, and the setting \code{growth_first_age}
-holds the age of growth. In a configuration made with
+\code{min_age} is not 1 the setting \code{growth_first_age} holds the age of growth,
+and \code{\link[=opal_setup]{opal_setup()}} says that the two differ. In a configuration made with
 \code{\link[=opal_config]{opal_config()}} all ages follow its \code{min_age}.
 }
 \examples{

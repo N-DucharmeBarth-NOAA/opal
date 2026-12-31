@@ -71,6 +71,39 @@
           collapse = "; ")))
 }
 
+# The reference ages of growth in years, counted as the ages of the model are; NULL without
+# two of them. Growth can start at another age than the model (.opal_first_growth_age()).
+.opal_init_reference_ages <- function(cfg) {
+  p <- cfg$parameters
+  ages <- p$init[c(.opal_rows_in_use(cfg, "growth_ref_age_1"),
+                   .opal_rows_in_use(cfg, "growth_ref_age_2"))]
+  if (length(ages) != 2L) return(NULL)
+  ages + (.opal_first_age(cfg) - .opal_first_growth_age(cfg)) * .opal_setting(cfg, "dt")
+}
+
+# The lengths L1 and L2 of a fit are those at its reference ages. Says so where `cfg` has them at
+# other ages: growth is then another curve.
+.opal_init_inform_reference_ages <- function(cfg, fit, named, to) {
+  moves <- "growth_L1" %in% named$elements$parameter && "growth_L1" %in% to$parameter
+  own <- .opal_init_reference_ages(cfg)
+  theirs <- if (.opal_is_v7(fit)) .opal_init_reference_ages(fit[["config"]]) else {
+    d <- .opal_data_of(fit)
+    # 0.2.0 counts the ages of growth from 1.
+    (c(d$A1, d$A2) + (d$min_age %||% 1) - 1) * named$dt
+  }
+  if (!moves || is.null(own) || length(theirs) != 2L ||
+        all(abs(own - theirs) < 1e-8)) return(invisible())
+  shift <- (.opal_first_growth_age(cfg) - .opal_first_age(cfg)) * .opal_setting(cfg, "dt")
+  years <- function(x) vapply(x, format, "", digits = 6)
+  .opal_inform("init_from_reference_ages", sprintf(paste(
+    "init_from(): the lengths growth_L1 and growth_L2 of the fit are at the ages %s years, those",
+    "of `cfg` at %s years, so growth is another curve than in the fit. To have that of the fit:",
+    "cfg <- parameter_values(cfg, \"growth_ref_age_1\", init = %s);",
+    "cfg <- parameter_values(cfg, \"growth_ref_age_2\", init = %s)."),
+    paste(years(theirs), collapse = " and "), paste(years(own), collapse = " and "),
+    years(theirs[1] + shift), years(theirs[2] + shift)))
+}
+
 # Whether the values of a fit of 0.2.0's engine, with the elements `e`, go to the same rows of
 # the configuration (`to`) by position as by name, and on the same grid of a selectivity.
 # `row_at` is a function(name, n) with the rows of a vector of the engine by position.

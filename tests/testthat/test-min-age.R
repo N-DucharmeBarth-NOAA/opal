@@ -248,6 +248,17 @@ test_that("estimates are named by the ages of the model", {
   }
 })
 
+# What setup says of the ages of growth, and the configuration after the calls it gives.
+growth_ages_said <- function(cfg) {
+  m <- age0_setup(cfg)$messages
+  trimws(m$text[m$id == "setup_growth_ages"])
+}
+follow_growth_advice <- function(cfg) {
+  calls <- sub("[.]$", "", sub(".*To correct that: ", "", growth_ages_said(cfg)))
+  eval(parse(text = calls))
+  cfg
+}
+
 # The 0.2.0 engine and imports -------------------------------------------------------------
 
 test_that("the engine of 0.2.0 refuses age 0, and the way out works", {
@@ -264,15 +275,16 @@ test_that("the engine of 0.2.0 refuses age 0, and the way out works", {
   expect_false(is.null(setup_quiet(age0_config(1))$inputs))
 })
 
-test_that("an import keeps its growth, counted from one step, and says so", {
+test_that("an import keeps its growth, counted from one step, and setup says so", {
   cfg <- engine_config()
   source <- engine_source(cfg, 0)
-  import <- function(source) opal_from_legacy(source$data, list(first_year = 2001, dt = 1),
-                                              source$parameters, source$map)
-  expect_message(imported <- suppressWarnings(import(source)), paste(
-    "The first age class has age 0 years (min_age = 0), but opal 0.2.0 counts the ages of",
-    "growth, and with them `A1` and `A2`, from one step: for growth this class has age 1 year.",
-    "The import keeps that."), fixed = TRUE, class = "opal_legacy_growth_ages")
+  imported <- engine_import(cfg, 0)
+  for (engine in c("0.2.0", "event_walk")) {
+    expect_message(suppressWarnings(opal_setup(imported, engine = engine)), paste(
+      "The first age class has age 0 years (min_age), but for growth it has age 1 year, because",
+      "this model was imported from opal 0.2.0, which counts the ages of growth, and with them the",
+      "reference ages A1 and A2, from one step."), fixed = TRUE, class = "opal_setup_growth_ages")
+  }
   # Both engines run it, with the lengths at 1 to 6 years by the reference ages 1 and 5.
   setup <- setup_quiet(imported)
   expect_identical(setup$inputs$data, source$data)
@@ -295,9 +307,7 @@ test_that("an import keeps its growth, counted from one step, and says so", {
   expect_equal(.opal_engine_growth_at_start(e)$mean, linf + (20 - linf) * exp(-c(0, cumsum(k))),
                tolerance = 1e-10)
   # The advice makes age 0 the age that growth has: one step higher in 0.2.0's terms.
-  source$data$A1 <- source$data$A1 + 1
-  source$data$A2 <- source$data$A2 + 1
-  corrected <- engine_quiet(import(source))
+  corrected <- follow_growth_advice(imported)
   young <- 20 + 60 * (1 - exp(-0.3 * -1:4)) / (1 - exp(-1.2))
   expect_equal(.opal_config_growth_curve(corrected), young, tolerance = 1e-12)
 })
@@ -344,24 +354,132 @@ test_that("summary() shows a first age other than one step", {
   expect_length(shown(engine_config(age0_biology(dt = 1 / 12), dt = 1 / 12)), 0)
 })
 
-test_that("the import's message has the ages of its model, and none is said for one step", {
-  said <- function(cfg, first) {
-    source <- engine_source(cfg, first)
-    m <- NULL
-    withCallingHandlers(suppressWarnings(opal_from_legacy(
-      source$data, list(first_year = 2001, dt = .opal_setting(cfg, "dt")), source$parameters,
-      source$map)),
-      opal_legacy_growth_ages = function(c) m <<- c(m, conditionMessage(c)),
-      message = function(c) invokeRestart("muffleMessage"))
-    m
-  }
-  expect_null(said(engine_config(), 1))
-  three <- said(engine_config(), 3)
-  expect_match(three, "has age 3 years (min_age = 3)", fixed = TRUE)
-  expect_match(three, "the fish are 2 years too young for their age", fixed = TRUE)
-  expect_match(three, "data$A1 <- data$A1 - 2; data$A2 <- data$A2 - 2.", fixed = TRUE)
-  quarterly <- engine_config(age0_biology(dt = 0.25), dt = 0.25)
-  expect_match(said(quarterly, 0),
-               "has age 0.25 years. The import keeps that. If `A1` and `A2` of your data are ages as min_age counts them, the fish are 0.25 years too old for their age; correct the data before the import: data$A1 <- data$A1 + 1; data$A2 <- data$A2 + 1.",
+test_that("the message comes whenever labels and growth differ, with the ages of its model", {
+  said <- growth_ages_said
+  # Imports whose first class is one step old, then edited in the table; and later classes.
+  one <- engine_import(engine_config(), 1)
+  expect_length(said(one), 0)
+  one$settings$value[[which(one$settings$setting == "min_age")]] <- 0
+  expect_match(said(one), "has age 0 years (min_age), but for growth it has age 1 year",
                fixed = TRUE)
+  three <- engine_import(engine_config(), 3)
+  expect_match(said(three), "the fish are 2 years too young for their age", fixed = TRUE)
+  curve <- function(cfg) .opal_config_growth_curve(cfg)
+  # L1 = 20 is then at age 1 as it is shown, so the first class, age 3, is two years beyond.
+  expect_equal(curve(follow_growth_advice(three))[1],
+               20 + 60 * (1 - exp(-0.3 * 2)) / (1 - exp(-1.2)), tolerance = 1e-12)
+  quarterly <- engine_import(engine_config(age0_biology(dt = 0.25), dt = 0.25), 0)
+  expect_match(said(quarterly), "growth it has age 0.25 years", fixed = TRUE)
+  expect_match(said(quarterly), "cfg$parameters$init[at] + 0.25.", fixed = TRUE)
+  for (min_age in 0:1) expect_length(said(age0_config(min_age)), 0)
+})
+
+test_that("setup refuses first ages that the settings do not have", {
+  edit <- function(cfg, name, value) .opal_config_set(cfg, name, value)
+  for (bad in c(0.5, 3, -1)) {
+    expect_match(conditionMessage(setup_error(edit(engine_config(), "min_age", bad))),
+                 "the first age class is 0 or one step (1) old", fixed = TRUE)
+  }
+  imported <- engine_import(engine_config(), 0)
+  for (cfg in list(age0_config(0), imported)) for (bad in c(0.5, 3)) {
+    expect_match(conditionMessage(setup_error(edit(cfg, "growth_first_age", bad))),
+                 "Setting 'growth_first_age' is", fixed = TRUE)
+  }
+  # An import can start later, and names its own ages of growth.
+  expect_s3_class(setup_quiet(engine_import(engine_config(), 3)), "opal_setup")
+  first <- engine_import(engine_multipliers(engine_config()), 0)
+  first$parameters$init[first$parameters$parameter == "growth_ref_age_1"] <- 0
+  expect_match(conditionMessage(setup_error(first)),
+               "growth_ref_age_1 = 0 years, which is not an age of growth (1, 2, ..., 6 years)",
+               fixed = TRUE)
+})
+
+test_that("an SD of length at age that is not above 0 is named", {
+  # The case of the review: CV 0.05 at 30 cm and 0.3 at 80 cm, 4.97 cm at age 0.
+  bio <- engine_biology(growth = c(L1 = 30, L2 = 80, k = 0.3, A1 = 1, A2 = 5),
+                        growth_cv = c(0.05, 0.3))
+  config <- function(...) engine_config(bio, engine_data(compositions = FALSE), ...)
+  cfg <- config(min_age = 0)
+  e <- tryCatch(engine_quiet(opal_setup(cfg, engine = "event_walk")), error = identity)
+  expect_s3_class(e, "opal_setup_growth_sd")
+  expect_match(conditionMessage(e), "starting values for age 0 years (SD -0.373).", fixed = TRUE)
+  # What it says to do works.
+  held <- engine_quiet(form(cfg, "growth_variability", form = "sd"))
+  sd <- .opal_engine_growth_at_start(age0_setup(held)$engine_inputs)$sd
+  expect_equal(sd[1:2], c(1.5, 1.5), tolerance = 1e-10)
+  # The older case, a first class of one step below A1, on both engines; the legacy preset warns.
+  bio$growth$input[c("A1", "A2")] <- c(2, 6)
+  expect_s3_class(setup_error(config()), "opal_setup_growth_sd")
+  expect_warning(suppressMessages(opal_setup(config(preset = "legacy"))), "age 1 years (SD -0.373)",
+                 fixed = TRUE, class = "opal_setup_growth_sd")
+})
+
+test_that("a class shorter than the length bins is named", {
+  said <- function(cfg) {
+    m <- age0_setup(cfg)$messages
+    trimws(m$text[m$id == "setup_bins_grid_start"])
+  }
+  bio <- engine_biology(growth = c(L1 = 30, L2 = 80, k = 0.3, A1 = 1, A2 = 5))
+  config <- function(start, ...) engine_config(
+    bio, engine_data(compositions = FALSE), length_bins = c(start = start, width = 5, count = 20),
+    ...)
+  # 4.97 cm at age 0, with an SD of 0.45.
+  expect_match(said(config(10, min_age = 0)), paste(
+    "The model length grid starts at 10 cm, above all fish of age 0 years (mean length 4.97 cm):",
+    "their weight and selectivity at length are 0."), fixed = TRUE)
+  expect_message(suppressWarnings(opal_setup(config(10, min_age = 0), engine = "event_walk")),
+                 "Start the grid lower", class = "opal_setup_bins_grid_start")
+  expect_length(said(config(0, min_age = 0)), 0)
+  expect_length(said(config(10)), 0)
+  tails <- engine_quiet(setting(config(10, min_age = 0), "length_grid_tails", "accumulate"))
+  expect_length(said(tails), 0)
+})
+
+test_that("print() shows the ages", {
+  ages <- function(cfg) grep("^Ages: ", capture.output(print(cfg)), value = TRUE)
+  expect_identical(ages(age0_config(0)), "Ages: 0 to 5 years (6 classes)")
+  expect_identical(ages(age0_config(0.25, 0.25)), "Ages: 0.25 to 6 years (24 classes)")
+})
+
+test_that("init_from() says when the lengths of growth are at other ages", {
+  fitted <- function(cfg, engine) {
+    x <- engine_quiet(opal_obj(opal_setup(cfg, engine = engine)))
+    par <- opal_rtmb(x)$par
+    engine_quiet(opal_attach_fit(x, list(par = par, objective = as.numeric(opal_rtmb(x)$fn(par)),
+                                         convergence = 0L), check = FALSE))
+  }
+  said <- function(cfg, fit) {
+    m <- NULL
+    withCallingHandlers(init_from(cfg, fit),
+                        opal_init_from_reference_ages = function(c) m <<- conditionMessage(c),
+                        message = function(c) invokeRestart("muffleMessage"))
+    trimws(m)
+  }
+  own <- function(min_age, A1) {
+    bio <- engine_biology(growth = c(L1 = 40, L2 = 80, k = 0.3, A1 = A1, A2 = A1 + 4))
+    engine_config(bio, min_age = min_age)
+  }
+  import <- engine_import(own(1, 1), 0)
+  for (engine in c("0.2.0", "event_walk")) {
+    fit <- fitted(import, engine)
+    # The import has its lengths at one year of growth, which it shows as age 0.
+    expect_length(said(own(0, 0), fit), 0)
+    expect_length(said(import, fit), 0)
+    text <- said(own(0, 1), fit)
+    expect_match(text, "of the fit are at the ages 0 and 4 years, those of `cfg` at 1 and 5 years",
+                 fixed = TRUE)
+    # The calls give the ages of the fit, in the counting of `cfg`.
+    advice <- function(cfg) {
+      calls <- regmatches(said(cfg, fit), gregexpr("cfg <- parameter_values\\([^)]*\\)",
+                                                   said(cfg, fit)))[[1]]
+      expect_length(calls, 2)
+      for (call in calls) eval(parse(text = call))
+      cfg
+    }
+    expect_length(said(advice(own(0, 1)), fit), 0)
+    expect_length(said(advice(own(1, 2)), fit), 0)
+    other <- import
+    other$parameters$init[other$parameters$parameter == "growth_ref_age_2"] <- 6
+    expect_length(said(advice(other), fit), 0)
+  }
 })

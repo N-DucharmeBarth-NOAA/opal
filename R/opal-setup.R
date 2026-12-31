@@ -174,7 +174,10 @@ opal_setup <- function(cfg, engine = c("0.2.0", "event_walk")) {
   phase("diagnostics", c(
     list(function(cfg, issue) .opal_setup_check_terminal_mortality(
            engine_inputs, issue, identical(.opal_setting(cfg, "preset"), "legacy")),
+         function(cfg, issue) .opal_setup_check_growth_sd(cfg, engine_inputs, issue),
+         function(cfg, issue) .opal_setup_message_growth_ages(cfg, engine_inputs$options),
          function(cfg, issue) .opal_setup_message_grid_short(cfg, engine_inputs),
+         function(cfg, issue) .opal_setup_message_grid_start(cfg, engine_inputs),
          function(cfg, issue) .opal_setup_message_grid_tails(cfg, engine_inputs),
          function(cfg, issue) .opal_setup_message_bias_adjustment(engine_inputs),
          .opal_setup_message_bias_fixed),
@@ -1570,6 +1573,7 @@ print.opal_setup <- function(x, ...) {
       }
     }
   }
+  .opal_setup_check_first_ages(cfg, issue)
   .opal_setup_check_growth_ages(cfg, issue, value)
 }
 
@@ -1588,6 +1592,10 @@ print.opal_setup <- function(x, ...) {
   } else {
     paste(.opal_enumerate(years(classes)), if (options$n_age == 1L && dt == 1) "year" else "years")
   }
+  # In an import they can be others than those of the classes.
+  own <- options$first_growth_age == options$first_age
+  class_age <- if (own) "the age of an age class" else "an age of growth"
+  advice <- if (own) "Give the age of a class." else "Give one of these ages."
   between <- function(age) !is.na(age) && !(.opal_whole_steps(age / dt) %in% classes)
   for (k in seq_len(nrow(v))) {
     version <- v$version[k]
@@ -1601,8 +1609,8 @@ print.opal_setup <- function(x, ...) {
     multipliers <- pt$parameter == "growth_k_multiplier" & pt$version %in% version
     if (v$form[k] == "von_bertalanffy" && any(multipliers) && between(first)) {
       issue("setup_parameter_value", sprintf(
-        "Growth version '%s' has K multipliers and growth_ref_age_1 = %s years, which is not the age of an age class (%s); the curve is built class by class from that age. Give the age of a class.",
-        version, format(first), ages))
+        "Growth version '%s' has K multipliers and growth_ref_age_1 = %s years, which is not %s (%s); the curve is built class by class from that age. %s",
+        version, format(first), class_age, ages, advice))
     }
     index <- sort(pt$index[multipliers])
     at <- .opal_k_multiplier_ages(index, options$first_age)
@@ -1618,12 +1626,63 @@ print.opal_setup <- function(x, ...) {
         age <- value(version, parameter)
         if (between(age)) {
           issue("setup_parameter_value", sprintf(
-            "Growth version '%s' (form \"cessation\") has %s = %s years, which is not the age of an age class (%s). Give the age of a class.",
-            version, parameter, format(age), ages))
+            "Growth version '%s' (form \"cessation\") has %s = %s years, which is not %s (%s). %s",
+            version, parameter, format(age), class_age, ages, advice))
         }
       }
     }
   }
+}
+
+# The first age class is 0 or one step old (R43), and growth has another first age only in an
+# import: one step. A direct edit of `cfg$settings` can say anything.
+.opal_setup_check_first_ages <- function(cfg, issue) {
+  dt <- .opal_setting(cfg, "dt")
+  growth <- .opal_setting(cfg, "growth_first_age")
+  if (!is.null(growth) && .opal_whole_steps(growth / dt) != 1) {
+    issue("setup_setting", sprintf(
+      "Setting 'growth_first_age' is %s; opal_from_legacy() writes one step (%s), and other models have no such row: delete it.",
+      format(growth), format(dt)))
+  }
+  own <- is.null(growth) && is.null(cfg$legacy)
+  if (own && !(.opal_first_age(cfg) %in% 0:1)) {
+    issue("setup_setting", sprintf(
+      "Setting 'min_age' is %s; the first age class is 0 or one step (%s) old. Rebuild the configuration with opal_config(min_age = ).",
+      format(.opal_setting(cfg, "min_age")), format(dt)))
+  }
+}
+
+# The SD of length at age is above 0 at the starting values. With growth variability "cv" the CV
+# runs on in a straight line below the first reference age and beyond the second, and can fall
+# below 0. Models of the legacy preset run with it, as in opal 0.2.0.
+.opal_setup_check_growth_sd <- function(cfg, engine, issue) {
+  options <- engine$options
+  ages <- (options$first_age + seq_len(options$n_age) - 1) * .opal_setting(cfg, "dt")
+  text <- vapply(seq_len(nrow(engine$biology)), function(row) {
+    sd <- .opal_engine_growth_at_start(engine, row)$sd
+    wrong <- which(!(sd > 0))
+    if (!length(wrong)) return(NA_character_)
+    sprintf(
+      "The SD of length at age is not above 0 at the starting values for %s. With growth variability \"cv\" the CV follows a straight line in mean length, also outside the reference ages: form(cfg, \"growth_variability\", form = \"sd\") holds the SD there.",
+      .opal_enumerate(sprintf("age %s years (SD %s)", vapply(ages[wrong], format, "", digits = 6),
+                              vapply(sd[wrong], format, "", digits = 3))))
+  }, "")
+  legacy <- identical(.opal_setting(cfg, "preset"), "legacy")
+  tell <- if (legacy) .opal_warn else issue
+  for (problem in unique(text[!is.na(text)])) tell("setup_growth_sd", problem)
+}
+
+# The labels and growth of a model start at different ages: an import from opal 0.2.0, which
+# counts the ages of growth from one step whatever `min_age` is.
+.opal_setup_message_growth_ages <- function(cfg, options) {
+  steps <- options$first_growth_age - options$first_age
+  if (steps == 0) return(invisible(NULL))
+  dt <- .opal_setting(cfg, "dt")
+  years <- function(x) sprintf("%s %s", format(signif(x, 6)), if (x == 1) "year" else "years")
+  .opal_inform("setup_growth_ages", sprintf(
+    "The first age class has age %s (min_age), but for growth it has age %s, because this model was imported from opal 0.2.0, which counts the ages of growth, and with them the reference ages A1 and A2, from one step. If A1 and A2 were meant as ages that count from min_age, the fish are %s too %s for their age. To correct that: at <- cfg$parameters$parameter %%in%% c(\"growth_ref_age_1\", \"growth_ref_age_2\"); cfg$parameters$init[at] <- cfg$parameters$init[at] %s %s.",
+    years(options$first_age * dt), years(options$first_growth_age * dt), years(abs(steps) * dt),
+    if (steps > 0) "old" else "young", if (steps > 0) "+" else "-", format(abs(steps) * dt)))
 }
 
 # The plus group divides by 1 - exp(-M) at the terminal age (R7), so natural mortality there
@@ -2417,6 +2476,24 @@ print.opal_setup <- function(x, ...) {
   invisible(NULL)
 }
 
+# Age classes with no fish on the length bins because they are shorter: under "renormalise" they
+# get weight and selectivity 0 from what is given at length. A class of age 0 often is one.
+.opal_setup_message_grid_start <- function(cfg, engine) {
+  if (is.null(engine$length_bins) || engine$options$length_grid_tails == "accumulate") {
+    return(invisible(NULL))
+  }
+  on_bins <- .opal_engine_share_on_bins(engine$biology[1L, ], engine)
+  start <- min(engine$length_bins$lower)
+  k <- which(on_bins$share < 1e-9 & on_bins$length < start)
+  if (!length(k)) return(invisible(NULL))
+  units <- .opal_setting(cfg, "length_units", "cm")
+  ages <- (engine$options$first_age + k - 1) * .opal_setting(cfg, "dt")
+  .opal_inform("setup_bins_grid_start", sprintf(
+    "The model length grid starts at %s %s, above all fish of age %s years (mean length %s %s): their weight and selectivity at length are 0. Start the grid lower with opal_config(length_bins = ).",
+    format(start), units, .opal_enumerate(vapply(ages, format, "", digits = 6)),
+    .opal_enumerate(vapply(on_bins$length[k], format, "", digits = 3)), units))
+}
+
 # A `length_grid_tails` that is not the preset's (ENGINE-SPEC 9.1, #304).
 .opal_setup_message_grid_tails <- function(cfg, engine) {
   bins <- engine$length_bins
@@ -2457,18 +2534,12 @@ print.opal_setup <- function(x, ...) {
 # the weight of the configuration: growth, say, was changed since. Or they were edited in the
 # table, which leaves the origin.
 .opal_setup_message_old_default_fecundity <- function(cfg, issue) {
-  p <- cfg$parameters
-  rows <- .opal_rows_in_use(cfg, "fecundity")
-  version <- unique(p$version[rows])
-  if (!is.null(cfg$legacy) || length(version) != 1L || anyNA(p$init[rows]) ||
-        !all(p$origin[rows] %in% c("default", "preset")) ||
-        length(.opal_rows_in_use(cfg, "spawning_potential")) ||
-        is.null(.opal_weight_as_fecundity(cfg, version)) ||
-        .opal_spawning_is_biomass(cfg)) return(invisible(NULL))
+  if (.opal_fecundity_state(cfg) != "no longer the weight") return(invisible(NULL))
+  origin <- cfg$parameters$origin[.opal_rows_in_use(cfg, "fecundity")[1]]
   at <- "[cfg$parameters$parameter == \"fecundity\"]"
   .opal_inform("setup_fecundity_not_weight", sprintf(
-    "Fecundity has values of origin \"%s\" that are not the weight of the fish, so spawning output is not mature biomass: growth or length-weight was changed after opal_config() wrote them, or they were edited in the table. For the weight: cfg$parameters$init%s <- NA. To keep the values without this message: cfg$parameters$origin%s <- \"user\".",
-    p$origin[rows[1]], at, at))
+    "Fecundity has values of origin \"%s\" that are not the weight of the fish, so spawning output is not mature biomass: growth or length-weight was changed after opal_config() wrote them, or they were edited in the table. For the weight: cfg <- parameter_values(cfg, \"fecundity\", init = NA). To keep the values without this message: cfg$parameters$origin%s <- \"user\".",
+    origin, at))
 }
 
 # A model that the 0.2.0 engine cannot run, set up for it.
@@ -2558,6 +2629,8 @@ print.opal_setup <- function(x, ...) {
     if (nrow(d)) sprintf(
       "Estimated parameters starting from opal's defaults (origin \"default\" or \"data\"): %s. Change them with parameter_values() and priors(), or by editing cfg$parameters.",
       paste(sprintf("%s %d", names(counts), as.integer(counts)), collapse = ", ")),
-    if (.opal_fecundity_is_weight(cfg)) "Fecundity is the weight of the fish (its rows in cfg$parameters have no value, init NA).")
+    if (.opal_fecundity_state(cfg) == "default") sprintf(
+      "Fecundity is %s; its rows in cfg$parameters have no value (init NA).",
+      .opal_fecundity_text(cfg)))
   if (length(text)) .opal_inform("setup_defaults", paste(text, collapse = " "))
 }

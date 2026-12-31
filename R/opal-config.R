@@ -200,6 +200,9 @@
 #' and the ages that tables and plots show. A model with `min_age = 0` equals one
 #' with `min_age = dt` whose ages are all one step higher, except that
 #' `growth_plus_group = "ss3_approximation"` reads the age of the oldest class.
+#' Below the first reference age the growth curve goes on, so a fish of age 0 can
+#' differ from that of Stock Synthesis, which grows it in a straight line from the
+#' first length bin, and `biology()` stops when its mean length is not above 0.
 #' `min_age = 0` needs the new engine (`opal_setup(cfg, engine = "event_walk")`):
 #' that of opal 0.2.0 counts the ages of growth from one step. A model imported by
 #' [opal_from_legacy()] keeps its growth, counted from one step.
@@ -988,6 +991,12 @@ print.opal_config <- function(x, ...) {
   if (!is.null(start) && !is.null(width) && !is.null(n_bin)) {
     cat(sprintf("Length bins: %s-%s %s by %s (%d)\n", format(start),
                 format(start + n_bin * width), setting("length_units"), format(width), n_bin))
+  }
+  n_age <- setting("n_age")
+  if (!is.null(n_age)) {
+    oldest <- setting("min_age") + (n_age - 1) * dt
+    cat(sprintf("Ages: %s to %s years (%s)\n", format(setting("min_age"), digits = 4),
+                format(oldest, digits = 4), count(n_age, "class", "classes")))
   }
   fecundity <- .opal_fecundity_text(x)
   if (!is.null(fecundity)) cat(sprintf("Fecundity: %s\n", fecundity))

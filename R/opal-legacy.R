@@ -104,8 +104,8 @@
 #' @details **First age class.** opal 0.2.0 counts the ages of growth from 1,
 #'   whatever `data$min_age` is, while selectivity at age and the ages that are
 #'   shown start at `min_age`. An import keeps this, on both engines: when
-#'   `min_age` is not 1 a message says so, and the setting `growth_first_age`
-#'   holds the age of growth. In a configuration made with
+#'   `min_age` is not 1 the setting `growth_first_age` holds the age of growth,
+#'   and [opal_setup()] says that the two differ. In a configuration made with
 #'   [opal_config()] all ages follow its `min_age`.
 #' @return An [opal_config()] object with the legacy preset.
 #' @seealso [opal_config()], [init_from()]
@@ -196,22 +196,7 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     cfg[[table]]$origin[cfg[[table]]$origin == "default"] <- "preset"
   }
   cfg$legacy <- .opal_legacy_record(cfg, data, parameters, map, bounds, random, phases)
-  .opal_legacy_message_growth_ages(ctx)
   cfg
-}
-
-# The growth of an import whose first age is not one step: opal 0.2.0 counts the ages of
-# growth from one step whatever `min_age` is (.opal_first_growth_age()), and the import keeps
-# that growth.
-.opal_legacy_message_growth_ages <- function(ctx) {
-  steps <- 1 - ctx$min_age
-  if (steps == 0) return(invisible(NULL))
-  years <- function(x) sprintf("%s %s", format(signif(x, 6)), if (x == 1) "year" else "years")
-  shift <- sprintf("%s %d", if (steps > 0) "+" else "-", as.integer(abs(steps)))
-  .opal_inform("legacy_growth_ages", sprintf(
-    "The first age class has age %s (min_age = %s), but opal 0.2.0 counts the ages of growth, and with them `A1` and `A2`, from one step: for growth this class has age %s. The import keeps that. If `A1` and `A2` of your data are ages as min_age counts them, the fish are %s too %s for their age; correct the data before the import: data$A1 <- data$A1 %s; data$A2 <- data$A2 %s.",
-    years(ctx$min_age * ctx$dt), format(ctx$min_age), years(ctx$dt), years(abs(steps) * ctx$dt),
-    if (steps > 0) "old" else "young", shift, shift))
 }
 
 # The calendar: a table with one row per 0.2.0 step, or the list form.
@@ -845,7 +830,7 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 
 .opal_legacy_hash_values <- function(cfg, row_names = FALSE) {
   s <- cfg$settings
-  grid <- s[s$setting %in% c("dt", "min_age", "growth_first_age", "n_age", "first_year", "first_catch_step",
+  grid <- s[s$setting %in% c("dt", "min_age", "n_age", "first_year", "first_catch_step",
                              "length_bin_start", "length_bin_width", "length_bin_count",
                              "growth_plus_group", "prior_mapped_only"), , drop = FALSE]
   .opal_legacy_hash(list(cfg$parameters, cfg$phases, grid, cfg$versions, cfg$version_map,
@@ -2198,6 +2183,7 @@ init_from <- function(cfg, fit) {
   if (!is.null(named)) {
     .opal_init_check_units(cfg, fit)
     to <- .opal_init_rows(cfg)
+    .opal_init_inform_reference_ages(cfg, fit, named, to)
   }
   if (.opal_is_v7(fit)) return(.opal_init_by_name(cfg, fit, named, to))
   ctx <- tryCatch(.opal_adapter_context(cfg), error = identity)
