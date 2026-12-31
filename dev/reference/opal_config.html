@@ -213,7 +213,8 @@ stock-recruit version per pool (<code>cfg$versions</code>), each applying to its
 fleet, index or pool at every step (<code>cfg$version_map</code>; an index uses the
 selectivity of its fleet); and the four quantities opal 0.2.0 reports with
 standard errors (<code>cfg$outputs</code>; its <code>target</code>, <code>age_lower</code> and <code>age_upper</code>
-are <code>NA</code>, the population at all ages). Blocks, seasons, mirrors and
+are <code>NA</code>, the population at all ages; <code><a href="opal_update.html">opal_update()</a></code> says what else the new
+engine reports). Blocks, seasons, mirrors and
 partition-specific versions are rows of <code>cfg$version_map</code>. Each row of
 these tables and of <code>cfg$timing</code> says who wrote it in <code>origin</code>
 (<code>"default"</code>, <code>"preset"</code>, <code>"data"</code> or <code>"user"</code>).</p>

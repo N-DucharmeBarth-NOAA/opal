@@ -74,7 +74,8 @@ Defaults are resolved again when their upstream configuration changes.</p>
 <span>  <span class="va">priors</span>,</span>
 <span>  <span class="va">metadata</span>,</span>
 <span>  <span class="va">lambdas</span>,</span>
-<span>  <span class="va">phases</span></span>
+<span>  <span class="va">phases</span>,</span>
+<span>  <span class="va">outputs</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -105,6 +106,11 @@ Defaults are resolved again when their upstream configuration changes.</p>
 <dt id="arg-phases">phases<a class="anchor" aria-label="anchor" href="#arg-phases"></a></dt>
 <dd><p>Optional replacement for the phased-estimation setting, as
 in <code><a href="opal_obj.html">opal_obj()</a></code>; <code>NULL</code> removes it.</p></dd>
+
+
+<dt id="arg-outputs">outputs<a class="anchor" aria-label="anchor" href="#arg-outputs"></a></dt>
+<dd><p>For an object of the new engine: another table of reported
+quantities in place of <code>x$config$outputs</code>. See the section on them.</p></dd>
 
 </dl></div>
     <div class="section level2">
@@ -137,6 +143,33 @@ object. To start a fit from other values, use <code>opal_fit(x, start = )</code>
 model stays the same, while <code>parameter_values(init = )</code> under the default
 preset also moves the default prior of the parameter. <code>control</code>, <code>phases</code>,
 <code>makeadfun_args</code> and <code>metadata</code> work as above.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="reported-quantities">Reported quantities<a class="anchor" aria-label="anchor" href="#reported-quantities"></a></h2>
+
+
+<p>The table <code>outputs</code> of a configuration says which quantities get a standard
+error. With the new engine it can be changed before and after a fit:
+<code>opal_update(fit, outputs = )</code> keeps the fit, its check and the posterior
+draws, optimises nothing, and stores the values and standard errors at the
+estimates. <code>opal_derived(fit, "outputs")</code> gives them as a table, one row
+for each quantity, time and partition.</p>
+<p>A row is reported when <code>adreport</code> is <code>TRUE</code>. The quantities are
+<code>"spawning_biomass"</code>, <code>"dynamic_unfished_spawning_biomass"</code>,
+<code>"static_depletion"</code> and <code>"dynamic_depletion"</code> (reported by default),
+<code>"recruitment"</code>, <code>"numbers"</code> (over the ages from <code>age_lower</code> to <code>age_upper</code>, in
+years; <code>NA</code> is no limit) and <code>"vulnerable_biomass"</code>, what the index named in
+<code>target</code> sees at the time of each of its observations, in the model's unit of
+biomass or, for an index in numbers, of numbers (column <code>units</code>). <code>by_partition = TRUE</code> gives the values of each partition.</p>
+<p><code><a href="opal_fit.html">opal_fit()</a></code> and <code><a href="opal_attach_fit.html">opal_attach_fit()</a></code> calculate the values after their check
+when the table is not the default one. For the default rows, which would make every fit take
+longer, use <code>opal_update(fit, outputs = fit$config$outputs)</code>.</p>
+<p>The standard errors are those of the delta method (<code>RTMB::sdreport()</code>). They are
+<code>NA</code>, with a message that says why, where <code><a href="opal_estimates.html">opal_estimates()</a></code> gives none: when
+the Hessian is not positive definite, a parameter is at a bound, or the fit
+stopped short of its optimum. They are also <code>NA</code> for a value that is 0 or that no
+estimate changes. A fit whose stored objective the model no longer gives is
+an error of class <code>opal_update_outputs_objective</code>.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
@@ -177,6 +210,34 @@ preset also moves the default prior of the parameter. <code>control</code>, <cod
 <span class="r-out co"><span class="r-pr">#&gt;</span> Engine: 0.2.0 (opal_model_contract_v6)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Active parameters: NA </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Fit check: not run  | MCMC check: not run </span>
+<span class="r-in"><span><span class="co"># \donttest{</span></span></span>
+<span class="r-in"><span><span class="co"># Numbers at ages 2 to 5 with standard errors, after a fit on the new engine.</span></span></span>
+<span class="r-in"><span><span class="va">cfg</span> <span class="op">&lt;-</span> <span class="fu"><a href="opal_from_legacy.html">opal_from_legacy</a></span><span class="op">(</span><span class="va">inputs</span><span class="op">$</span><span class="va">data</span>, <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>first_year <span class="op">=</span> <span class="fl">1949</span>, dt <span class="op">=</span> <span class="fl">1</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>                        <span class="va">inputs</span><span class="op">$</span><span class="va">parameters</span>, <span class="va">inputs</span><span class="op">$</span><span class="va">map</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="opal_fit.html">opal_fit</a></span><span class="op">(</span><span class="fu"><a href="opal_obj.html">opal_obj</a></span><span class="op">(</span><span class="fu"><a href="opal_setup.html">opal_setup</a></span><span class="op">(</span><span class="va">cfg</span>, engine <span class="op">=</span> <span class="st">"event_walk"</span><span class="op">)</span><span class="op">)</span>, newton_steps <span class="op">=</span> <span class="fl">5</span><span class="op">)</span></span></span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> All parameters are estimable</span>
+<span class="r-in"><span><span class="va">outputs</span> <span class="op">&lt;-</span> <span class="va">fit</span><span class="op">$</span><span class="va">config</span><span class="op">$</span><span class="va">outputs</span></span></span>
+<span class="r-in"><span><span class="va">row</span> <span class="op">&lt;-</span> <span class="va">outputs</span><span class="op">$</span><span class="va">quantity</span> <span class="op">==</span> <span class="st">"numbers"</span></span></span>
+<span class="r-in"><span><span class="va">outputs</span><span class="op">$</span><span class="va">adreport</span><span class="op">[</span><span class="va">row</span><span class="op">]</span> <span class="op">&lt;-</span> <span class="cn">TRUE</span></span></span>
+<span class="r-in"><span><span class="va">outputs</span><span class="op">$</span><span class="va">age_lower</span><span class="op">[</span><span class="va">row</span><span class="op">]</span> <span class="op">&lt;-</span> <span class="fl">2</span></span></span>
+<span class="r-in"><span><span class="va">outputs</span><span class="op">$</span><span class="va">age_upper</span><span class="op">[</span><span class="va">row</span><span class="op">]</span> <span class="op">&lt;-</span> <span class="fl">5</span></span></span>
+<span class="r-in"><span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu">opal_update</span><span class="op">(</span><span class="va">fit</span>, outputs <span class="op">=</span> <span class="va">outputs</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">tail</a></span><span class="op">(</span><span class="fu"><a href="opal_derived.html">opal_derived</a></span><span class="op">(</span><span class="va">fit</span>, <span class="st">"outputs"</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     year step    t partition  sex area morph quantity target age_lower</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 375 2019   71 2019       all &lt;NA&gt; &lt;NA&gt;  &lt;NA&gt;  numbers   &lt;NA&gt;         2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 376 2020   72 2020       all &lt;NA&gt; &lt;NA&gt;  &lt;NA&gt;  numbers   &lt;NA&gt;         2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 377 2021   73 2021       all &lt;NA&gt; &lt;NA&gt;  &lt;NA&gt;  numbers   &lt;NA&gt;         2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 378 2022   74 2022       all &lt;NA&gt; &lt;NA&gt;  &lt;NA&gt;  numbers   &lt;NA&gt;         2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 379 2023   75 2023       all &lt;NA&gt; &lt;NA&gt;  &lt;NA&gt;  numbers   &lt;NA&gt;         2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 380 2024   76 2024       all &lt;NA&gt; &lt;NA&gt;  &lt;NA&gt;  numbers   &lt;NA&gt;         2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     age_upper units    value        se</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 375         5 1000s 711.7286  58.51877</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 376         5 1000s 688.2216  55.52131</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 377         5 1000s 683.3651  56.05652</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 378         5 1000s 560.1235  49.90936</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 379         5 1000s 427.2192  49.19638</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 380         5 1000s 693.7991 103.86771</span>
+<span class="r-in"><span><span class="co"># }</span></span></span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

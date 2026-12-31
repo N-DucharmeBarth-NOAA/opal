@@ -165,10 +165,12 @@ and one stock-recruit version per pool (`cfg$versions`), each applying
 to its fleet, index or pool at every step (`cfg$version_map`; an index
 uses the selectivity of its fleet); and the four quantities opal 0.2.0
 reports with standard errors (`cfg$outputs`; its `target`, `age_lower`
-and `age_upper` are `NA`, the population at all ages). Blocks, seasons,
-mirrors and partition-specific versions are rows of `cfg$version_map`.
-Each row of these tables and of `cfg$timing` says who wrote it in
-`origin` (`"default"`, `"preset"`, `"data"` or `"user"`).
+and `age_upper` are `NA`, the population at all ages;
+[`opal_update()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_update.md)
+says what else the new engine reports). Blocks, seasons, mirrors and
+partition-specific versions are rows of `cfg$version_map`. Each row of
+these tables and of `cfg$timing` says who wrote it in `origin`
+(`"default"`, `"preset"`, `"data"` or `"user"`).
 
 **Length bins.** The model's length bins are uniform, set by the
 settings `length_bin_start`, `length_bin_width` and `length_bin_count`

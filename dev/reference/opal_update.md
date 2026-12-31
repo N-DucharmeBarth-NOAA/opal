@@ -20,7 +20,8 @@ opal_update(
   priors,
   metadata,
   lambdas,
-  phases
+  phases,
+  outputs
 )
 ```
 
@@ -52,6 +53,11 @@ opal_update(
   Optional replacement for the phased-estimation setting, as in
   [`opal_obj()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_obj.md);
   `NULL` removes it.
+
+- outputs:
+
+  For an object of the new engine: another table of reported quantities
+  in place of `x$config$outputs`. See the section on them.
 
 ## Value
 
@@ -90,6 +96,41 @@ and make a new object. To start a fit from other values, use
 `parameter_values(init = )` under the default preset also moves the
 default prior of the parameter. `control`, `phases`, `makeadfun_args`
 and `metadata` work as above.
+
+## Reported quantities
+
+The table `outputs` of a configuration says which quantities get a
+standard error. With the new engine it can be changed before and after a
+fit: `opal_update(fit, outputs = )` keeps the fit, its check and the
+posterior draws, optimises nothing, and stores the values and standard
+errors at the estimates. `opal_derived(fit, "outputs")` gives them as a
+table, one row for each quantity, time and partition.
+
+A row is reported when `adreport` is `TRUE`. The quantities are
+`"spawning_biomass"`, `"dynamic_unfished_spawning_biomass"`,
+`"static_depletion"` and `"dynamic_depletion"` (reported by default),
+`"recruitment"`, `"numbers"` (over the ages from `age_lower` to
+`age_upper`, in years; `NA` is no limit) and `"vulnerable_biomass"`,
+what the index named in `target` sees at the time of each of its
+observations, in the model's unit of biomass or, for an index in
+numbers, of numbers (column `units`). `by_partition = TRUE` gives the
+values of each partition.
+
+[`opal_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_fit.md)
+and
+[`opal_attach_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_attach_fit.md)
+calculate the values after their check when the table is not the default
+one. For the default rows, which would make every fit take longer, use
+`opal_update(fit, outputs = fit$config$outputs)`.
+
+The standard errors are those of the delta method (`RTMB::sdreport()`).
+They are `NA`, with a message that says why, where
+[`opal_estimates()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_estimates.md)
+gives none: when the Hessian is not positive definite, a parameter is at
+a bound, or the fit stopped short of its optimum. They are also `NA` for
+a value that is 0 or that no estimate changes. A fit whose stored
+objective the model no longer gives is an error of class
+`opal_update_outputs_objective`.
 
 ## See also
 
@@ -130,4 +171,32 @@ summary(labelled)
 #> Engine: 0.2.0 (opal_model_contract_v6)
 #> Active parameters: NA 
 #> Fit check: not run  | MCMC check: not run 
+# \donttest{
+# Numbers at ages 2 to 5 with standard errors, after a fit on the new engine.
+cfg <- opal_from_legacy(inputs$data, list(first_year = 1949, dt = 1),
+                        inputs$parameters, inputs$map)
+fit <- opal_fit(opal_obj(opal_setup(cfg, engine = "event_walk")), newton_steps = 5)
+#> All parameters are estimable
+outputs <- fit$config$outputs
+row <- outputs$quantity == "numbers"
+outputs$adreport[row] <- TRUE
+outputs$age_lower[row] <- 2
+outputs$age_upper[row] <- 5
+fit <- opal_update(fit, outputs = outputs)
+tail(opal_derived(fit, "outputs"))
+#>     year step    t partition  sex area morph quantity target age_lower
+#> 375 2019   71 2019       all <NA> <NA>  <NA>  numbers   <NA>         2
+#> 376 2020   72 2020       all <NA> <NA>  <NA>  numbers   <NA>         2
+#> 377 2021   73 2021       all <NA> <NA>  <NA>  numbers   <NA>         2
+#> 378 2022   74 2022       all <NA> <NA>  <NA>  numbers   <NA>         2
+#> 379 2023   75 2023       all <NA> <NA>  <NA>  numbers   <NA>         2
+#> 380 2024   76 2024       all <NA> <NA>  <NA>  numbers   <NA>         2
+#>     age_upper units    value        se
+#> 375         5 1000s 711.7286  58.51877
+#> 376         5 1000s 688.2216  55.52131
+#> 377         5 1000s 683.3651  56.05652
+#> 378         5 1000s 560.1235  49.90936
+#> 379         5 1000s 427.2192  49.19638
+#> 380         5 1000s 693.7991 103.86771
+# }
 ```
