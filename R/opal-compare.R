@@ -232,8 +232,8 @@
 #' `parameters = TRUE` then finds each estimate in the reference by its label in
 #' [opal_estimates()] and adds `n_compared`, how many there were. An estimate
 #' that only one of two fits has, or that has another unit in each, is not
-#' compared, and a message (`opal_compare_estimates`) names it. The differences are on the engine scale
-#' of the reference.
+#' compared, and a message (`opal_compare_estimates`) names it. The
+#' differences are on the engine scale of the reference.
 #' @family assessment workflow
 #' @examples
 #' \donttest{
