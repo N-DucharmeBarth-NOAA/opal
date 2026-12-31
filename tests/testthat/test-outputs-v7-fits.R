@@ -444,6 +444,8 @@ test_that("rows with names that look alike keep their own standard errors (#303)
   expected <- lapply(seq_len(nrow(table)), function(i) outputs_of(fit, table[i, ])$se)
   withr::local_options(digits = 1, OutDec = ",")
   expect_equal(outputs_of(fit, table)$se, unlist(expected))
+  # The names do not depend on the user's options.
+  expect_identical(.opal_output_name(table[1, ]), "numbers, ages 1 to 2.4")
   # An index whose name ends as that of another row.
   names <- function(target, by) {
     cfg <- outputs_config()
