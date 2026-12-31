@@ -51,7 +51,7 @@
   init_from = "works",
 
   opal_profile = "#301 C", plot_opal_profile = "#301 C", opal_jitter = "#301 C",
-  opal_multistart = "#301 C", opal_grid = "#301 C", opal_grid_mcmc = "#301 C",
+  opal_multistart = "#301 C", opal_grid = "works", opal_grid_mcmc = "#301 C",
   opal_grid_draws = "#301 C", opal_mcmc = "#301 C", opal_attach_mcmc = "#301 C",
 
   opal_catchability = "#302", opal_posterior = "#303",

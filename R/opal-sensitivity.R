@@ -140,7 +140,9 @@ plot_opal_profile <- function(x, name = "profile") {
 
 #' Fit a reproducible grid of assessment scenarios
 #' @param x A configured or fitted `opal_obj`.
-#' @param scenarios Named list of argument lists passed to [opal_update()].
+#' @param scenarios Named list of argument lists passed to [opal_update()]. For
+#'   an `x` of the new engine (`opal_setup(engine = "event_walk")`) a named list
+#'   of configurations; see Details.
 #' @param directory Optional directory for per-scenario portable checkpoints.
 #' @param resume Reuse checkpoints only when target and fitting settings match.
 #' @param fit_args Named arguments passed to [opal_fit()].
@@ -148,14 +150,23 @@ plot_opal_profile <- function(x, name = "profile") {
 #'   Every scenario is retained, including failures. `passes` uses the full
 #'   fit check, not just the optimiser code. Checkpoint identities include the
 #'   scientific configuration and fitting controls, including the phase plan.
+#' @details On the new engine a scenario is a whole [opal_config()] object:
+#'   take the configuration of `x`, `x$config`, change copies of it with the
+#'   verbs, such as [parameter_values()] or [weights()], and give them by name.
+#'   Each is set up with [opal_setup()]. Of `x` only `control`,
+#'   `makeadfun_args` and the metadata are used; the phases are those of each
+#'   configuration, also when [opal_update()] gave `x` others. A message or
+#'   warning of the set-up that several scenarios have is given once. A
+#'   scenario in which nothing is estimated is evaluated, not fitted.
 #' @family assessment sensitivity
 #' @export
 opal_grid <- function(x, scenarios, directory = NULL, resume = TRUE, fit_args = list()) {
-  .opal_gate("opal_grid", list(x))
   validate_opal_obj(x)
+  v7 <- .opal_is_v7(x)
   .opal_validate_named_list(scenarios, "scenarios")
   .opal_validate_named_list(fit_args, "fit_args")
   if (!length(scenarios) || anyDuplicated(names(scenarios))) stop("Supply distinct named scenarios.")
+  if (v7) .opal_grid_check_scenarios(scenarios)
   if (length(intersect(names(fit_args), c("data", "x", "check")))) stop("Grid controls cannot override model inputs or checks.")
   .opal_obj_flag(resume, "resume")
   if (!is.null(directory)) dir.create(directory, recursive = TRUE, showWarnings = FALSE)
@@ -166,16 +177,20 @@ opal_grid <- function(x, scenarios, directory = NULL, resume = TRUE, fit_args = 
     label <- names(scenarios)[i]
     reused <- FALSE
     attempt <- tryCatch({
-      args <- scenarios[[i]]
-      .opal_validate_named_list(args, "scenario")
-      if ("x" %in% names(args)) stop("A scenario cannot replace x.")
-      candidate <- do.call(opal_update, c(list(x), args))
+      candidate <- if (v7) .opal_grid_object(x, scenarios[[i]], said) else {
+        args <- scenarios[[i]]
+        .opal_validate_named_list(args, "scenario")
+        if ("x" %in% names(args)) stop("A scenario cannot replace x.")
+        do.call(opal_update, c(list(x), args))
+      }
       candidate <- opal_build(candidate)
       # The phase plan is a fitting setting outside the identity. It enters the
       # key only when set, so checkpoints of unphased scenarios keep their keys.
       key <- list(identity = candidate$identity, control = candidate$control,
         fit_args = fit_args, validation = .opal_validation_version)
       if (!is.null(candidate$phases)) key$phases <- candidate$phases
+      # Also outside the identity of an object of the new engine.
+      if (v7) key$outputs <- candidate$configuration$outputs_id
       key <- .opal_obj_hash(key)
       path <- if (!is.null(directory)) file.path(directory, paste0(key, ".rds")) else NULL
       if (resume && !is.null(path) && file.exists(path)) {
@@ -185,8 +200,9 @@ opal_grid <- function(x, scenarios, directory = NULL, resume = TRUE, fit_args = 
         candidate <- saved$model
         reused <- TRUE
       } else {
-        candidate <- .opal_say_once(
-          do.call(opal_fit, c(list(candidate, check = TRUE), fit_args)), said)
+        candidate <- .opal_say_once(if (v7 && !length(candidate$bounds$lower)) {
+          .opal_attach_start(candidate, fit_args$check_args %||% list())
+        } else do.call(opal_fit, c(list(candidate, check = TRUE), fit_args)), said)
         if (!is.null(path)) {
           saved <- list(key = key, model = candidate, payload_id = .opal_obj_hash(candidate))
           temporary <- tempfile(tmpdir = directory)
@@ -204,6 +220,34 @@ opal_grid <- function(x, scenarios, directory = NULL, resume = TRUE, fit_args = 
   }
   structure(list(models = models, summary = do.call(rbind, rows),
     settings = list(scenarios = scenarios, fit_args = fit_args, directory = directory)), class = "opal_grid")
+}
+
+# The scenarios of a grid on the new engine: a model is changed in its configuration only.
+.opal_grid_check_scenarios <- function(scenarios) {
+  wrong <- names(scenarios)[!vapply(scenarios, inherits, NA, "opal_config")]
+  if (!length(wrong)) return(invisible())
+  .opal_abort("grid_scenarios", sprintf(paste(
+    "opal_grid(): on the new engine every scenario is an opal_config object; %s %s not. Change",
+    "a copy of the configuration of `x` with the verbs, for example",
+    "low <- parameter_values(x$config, \"steepness\", init = 0.7), and give",
+    "scenarios = list(base = x$config, low = low)."),
+    .opal_enumerate(wrong, 10L, quote = TRUE), if (length(wrong) == 1L) "is" else "are"))
+}
+
+# The object of one of them, with the settings of a fit from `x`. A text of the set-up that an
+# earlier scenario had (in `said$setup`) is not repeated.
+.opal_grid_object <- function(x, cfg, said) {
+  known <- said$setup
+  repeated <- function(condition) {
+    said$setup <- c(said$setup, conditionMessage(condition))
+    conditionMessage(condition) %in% known
+  }
+  setup <- withCallingHandlers(
+    opal_setup(cfg, engine = .opal_engine_of(x)),
+    message = function(m) if (repeated(m)) invokeRestart("muffleMessage"),
+    warning = function(w) if (repeated(w) && getOption("warn") < 2) invokeRestart("muffleWarning"))
+  opal_obj(setup, control = x$control, makeadfun_args = x$makeadfun_args,
+           metadata = x$provenance$metadata)
 }
 
 #' Sample accepted members of an assessment grid

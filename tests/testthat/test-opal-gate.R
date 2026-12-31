@@ -307,7 +307,8 @@ test_that("the functions that work are not stopped, and every row names an expor
     opal_estimates = function() opal_estimates(fit, sdreport = FALSE),
     opal_data_weights = function() opal_data_weights(fit),
     opal_compare = function() opal_compare(fit, fit),
-    init_from = function() s301_quiet(init_from(fit$config, fit)))
+    init_from = function() s301_quiet(init_from(fit$config, fit)),
+    opal_grid = function() s301_quiet(opal_grid(x, list(a = x$config))))
   expect_setequal(names(calls), setdiff(names(.opal_engine_functions), gate_refused()))
   for (fn in names(calls)) expect_no_error(calls[[fn]]())
 })
