@@ -44,7 +44,8 @@ matched row. \code{par1 = "init"} centres each row's prior on its \code{init}.}
 \item{index}{Elements (column \code{index}); \code{NULL} matches any. For a
 step-indexed parameter (a quantity's deviations and
 \code{recruitment_bias_adjustment}) \code{index} is the \strong{model step}
-(\code{cfg$calendar$step}), not a year.}
+(\code{cfg$calendar$step}), not a year; with
+\code{\link[=recruitment]{recruitment()}}\code{(deviations = "per_year")} it is the number of the model year.}
 
 \item{quantity}{Quantity (e.g. \code{"selectivity_length"} or
 \code{"selectivity_age"}, which share the parameter name \code{"selectivity"});
@@ -65,7 +66,8 @@ probability); see \code{dev/CONFIG-SPEC.md} section 5.12a.}
 \item{years, step_in_year}{For step-indexed parameters, instead of
 \code{index}: the model years (\code{cfg$calendar$year}) of the rows and, with
 \code{dt < 1}, the step within the year (\code{cfg$calendar$step_in_year}, \code{1} to
-\code{1 / dt}); \code{years} alone matches every step of the year. A year or step
+\code{1 / dt}); \code{years} alone matches every step of the year. \code{step_in_year}
+does not apply to the recruitment deviations of whole years. A year or step
 outside the model, a parameter that is not step-indexed, a deviation
 map other than \code{"per_step"} (see \code{\link[=recruitment]{recruitment()}}), and \code{index} given
 with either are errors. Values given for the matched rows (\code{init},
