@@ -170,6 +170,15 @@ test_that("a value that the user gave is converted at the starting values, exact
   expect_equal(cu_start_objective(out), cu_start_objective(cfg), tolerance = 1e-12)
 })
 
+test_that("a bound that the user gave to a default start stays where it was, relative to it", {
+  cfg <- cu_restart(s301_config())
+  k <- cfg$parameters$parameter == "catchability"
+  cfg$parameters$upper[k] <- 4 * cfg$parameters$init[k]
+  q <- cu_rows(cu_unit(cfg))
+  expect_equal(q$upper / q$init, 4, tolerance = 1e-12)
+  expect_equal(cu_unit(cu_unit(cfg), "centred"), cfg, tolerance = 1e-12)
+})
+
 test_that("bounds without a limit stay without one", {
   cfg <- s301_quiet(parameter_values(s301_config(), "catchability", lower = 0, upper = Inf))
   q <- cu_rows(cu_unit(cfg))
