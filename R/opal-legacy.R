@@ -94,13 +94,14 @@
 #'   `data`.
 #' @param parameters The 0.2.0 parameter list.
 #' @param map The 0.2.0 map (a list of factors); `NULL` estimates every
-#'   element.
+#'   element. A name that is no parameter of opal 0.2.0 is an error, here and
+#'   in `parameters`, `random` and `phases`.
 #' @param bounds `NULL` (opal 0.2.0's default bounds), or the bounds given to
 #'   [opal_obj()]: a data frame or list with `lower` and `upper` in active
 #'   parameter order, over the fixed effects only (random effects excluded,
 #'   as in `obj$par`).
 #' @param random Names of random-effect parameters, as in opal 0.2.0's
-#'   `parameters`; another name is an error.
+#'   `parameters`.
 #' @param phases `NULL`, or a phases setting as [opal_obj()] takes it.
 #' @return An [opal_config()] object with the legacy preset.
 #' @seealso [opal_config()], [init_from()]
@@ -127,19 +128,19 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   if (!is.character(random)) {
     .opal_abort("legacy_argument", "opal_from_legacy(): `random` must be parameter names.")
   }
-  unknown <- setdiff(random, .opal_legacy_parameter_order)
-  if (length(unknown)) {
-    former <- .opal_vector_name(unknown, "0.2.0")
-    k <- former != unknown
-    .opal_abort("legacy_argument", paste0(
-      "opal_from_legacy(): unknown parameter(s) in `random`: ", .opal_enumerate(unknown), ".",
-      paste(sprintf(" On the engine of opal 0.2.0 `%s` is `%s`.", unknown[k], former[k]),
-            collapse = "")))
+  if (length(map) && (!is.list(map) || is.null(names(map)) || !all(nzchar(names(map))))) {
+    .opal_abort("legacy_argument", "opal_from_legacy(): `map` must be a named list.")
   }
-  unknown <- setdiff(names(parameters), .opal_legacy_parameter_order)
-  if (length(unknown)) {
-    .opal_abort("legacy_argument", sprintf("opal_from_legacy(): unknown parameter(s) %s.",
-                                           paste(unknown, collapse = ", ")))
+  # A name that is none would be left out below, and the model be another one without a word.
+  # The phases are a list by parameter, or one such list for each phase.
+  given <- list(random = random, parameters = names(parameters), map = names(map),
+                phases = names(phases) %||% unlist(lapply(phases, names)))
+  for (what in names(given)) {
+    unknown <- setdiff(given[[what]], .opal_legacy_parameter_order)
+    if (!length(unknown)) next
+    .opal_abort("legacy_argument", paste0(
+      "opal_from_legacy(): unknown parameter(s) in `", what, "`: ", .opal_enumerate(unknown), ".",
+      .opal_former_name_text(unknown, .opal_legacy_parameter_order, "0.2.0")))
   }
   if (!is.null(data$sel_fa_external)) {
     .opal_abort("legacy_not_imported", paste0(
@@ -2173,7 +2174,7 @@ init_from <- function(cfg, fit) {
                 "init_from(): `fit` must be an opal_obj with a fit, or a named parameter list.")
   }
   .opal_setup_check_fleet_selectivity(cfg)
-  # The list of a fit of the new engine: the same names, other places and scales.
+  # The list of a fit of the new engine: mostly the same names, other places and scales.
   if (identical(attr(fit, "engine"), "event_walk")) {
     .opal_abort("legacy_argument", paste(
       "init_from(): `fit` is the parameter list of a model of the engine \"event_walk\", which",
@@ -2215,8 +2216,9 @@ init_from <- function(cfg, fit) {
   }
   unknown <- setdiff(names(values), .opal_legacy_parameter_order)
   if (length(unknown)) {
-    .opal_abort("legacy_argument", sprintf("init_from(): unknown parameter(s) %s.",
-                                           paste(unknown, collapse = ", ")))
+    .opal_abort("legacy_argument", paste0(
+      "init_from(): unknown parameter(s) ", paste(unknown, collapse = ", "), ".",
+      .opal_former_name_text(unknown, .opal_legacy_parameter_order, "0.2.0")))
   }
   # An element of another size than the configuration's writes into the
   # wrong rows: stop, listing every such element (a single value is
@@ -2291,5 +2293,7 @@ init_from <- function(cfg, fit) {
   if (is.null(x$fit$parameters)) {
     .opal_abort("legacy_argument", "init_from(): the opal_obj has no fit; fit it first.")
   }
+  # The names only: the values of a fit can have been changed for this.
+  .opal_check_present_names(x)
   x$fit$parameters
 }
