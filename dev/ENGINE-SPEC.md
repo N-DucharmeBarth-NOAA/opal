@@ -1542,9 +1542,8 @@ name the b of each.
 
 **R36. Legacy preset.** *(proposed, #361)* Every step has its own column in M
 unless its deviation is fixed or tied. A deviation fixed in the `parameters`
-table has a zero row in M and its value in `r0`, and tied ones share a column,
-as under the default preset, so that `simulate()` neither redraws nor
-separates them. What differs is `deviation_terms`: a fixed value has a
+table keeps its value, and tied ones share a column, as under the default preset,
+so that `simulate()` neither redraws nor separates them. What differs is `deviation_terms`: a fixed value has a
 row too, and a value shared by m steps has count m. The objective is that of
 0.2.0, whose penalty runs over every step, and `simulate()` draws a shared value
 with the SD that this implies, `sigma_r / sqrt(m)`. Initial-age deviations are treated in the same way. In penalised fits a fixed deviation

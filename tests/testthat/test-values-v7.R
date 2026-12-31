@@ -776,8 +776,8 @@ test_that("a fixed deviation that is not 0 acts with a bias adjustment of 1", {
   V <- s301_walk(rdev = c(0, 0.4, 0, 0, 0), b = c(0, 1, 0, 0, 0))$V
   by_hand <- s301_q_by_hand(V, c(1.3, 1.1, 0.9, 0.8, 1), c(0.1, 0.2, 0.2, 0.1, 0.4))
   expect_lt(abs(s301_par(fit, "log_cpue_q") - by_hand$log_q), 1e-7)
-  density <- 5 * (log(0.6) + 0.5 * log(2 * pi)) + 0.16 / 0.72
-  expect_lt(abs(fit$fit$opt$objective - by_hand$index - density), 1e-8)
+  # All five deviations are fixed, so the density counts none (R33).
+  expect_lt(abs(fit$fit$opt$objective - by_hand$index), 1e-8)
 })
 
 # `b` in the order of `a`, by name and element.
