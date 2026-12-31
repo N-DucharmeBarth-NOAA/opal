@@ -193,7 +193,7 @@ configuration of its own, \code{tuned$config}, with \code{sigma_r} fixed at the 
 adjustment in its rows. With the engine of opal 0.2.0, to build the tuned model from the
 configuration \code{cfg} of \code{fit}:
 
-\if{html}{\out{<div class="sourceCode">}}\preformatted{cfg <- init_from(cfg, tuned)
+\if{html}{\out{<div class="sourceCode">}}\preformatted{cfg <- init_from(cfg, tuned, fixed = "replace")
 cfg <- parameter_values(cfg, "sigma_r", estimate = FALSE)
 cfg <- parameter_values(cfg, "recruitment_bias_adjustment",
                         init = tuned$data$bias_adj_y)

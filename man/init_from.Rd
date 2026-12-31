@@ -4,7 +4,7 @@
 \alias{init_from}
 \title{Starting values from a fit}
 \usage{
-init_from(cfg, fit)
+init_from(cfg, fit, fixed = c("keep", "replace"))
 }
 \arguments{
 \item{cfg}{An \code{\link[=opal_config]{opal_config()}} object.}
@@ -13,6 +13,10 @@ init_from(cfg, fit)
 parameter list, \code{fit$parameters}, is used), or a 0.2.0 parameter list on
 the engine scale (as \code{obj$env$parList()} returns it). The bare list of a
 fit with \code{engine = "event_walk"} is an error: give the fit.}
+
+\item{fixed}{What happens to the parameters that \code{cfg} holds fixed
+(\code{estimate} \code{FALSE}): \code{"keep"} (the default) leaves their values, \code{"replace"}
+takes those of the fit. See Details.}
 }
 \value{
 \code{cfg} with \code{init} updated (and \code{origin} \code{"user"} on changed rows).
@@ -21,12 +25,27 @@ fit with \code{engine = "event_walk"} is an error: give the fit.}
 \code{init_from()} writes the estimates of a fitted model into the \code{init}
 column of a configuration's parameters table, so a model can be refitted
 from them or changed and refitted (for example, after adding a version of
-catchability). Values that the fit held fixed are taken too: where they
-replace a fixed value of \code{cfg} (a steepness, say), a message
-(\code{opal_init_from_fixed}) names them and gives the call that sets them back.
+catchability). Values that \code{cfg} holds fixed, a steepness say, stay as they are
+unless you ask for those of the fit: see \code{fixed}.
 }
 \details{
-Call \code{init_from()} before changing the structure the fit was
+\strong{Fixed values: \code{"keep"} or \code{"replace"}.} Every parameter that \code{cfg}
+estimates starts from the value of the fit. For those that it holds fixed there
+are two purposes:
+\itemize{
+\item \code{fixed = "keep"}: start my model from that fit. Use it for a sensitivity run:
+\code{cfg} is the base model with another steepness, natural mortality or
+\code{sigma_r}, and only its estimates should start from the base fit.
+\item \code{fixed = "replace"}: land on the fitted model. Use it when \code{cfg} has to give the
+stock of the fit, for example before you change its structure, or to keep the
+\code{sigma_r} that \code{\link[=opal_tune_sigma_r]{opal_tune_sigma_r()}} has found.
+}
+
+Either way a message (\code{opal_init_from_fixed}) names the fixed values that differ,
+with both numbers, and the other option. A fixed deviation that keeps its value
+keeps its bias adjustment too. The examples show both.
+
+\strong{When to call it.} Before changing the structure the fit was
 made with (for example, before adding catchability or selectivity
 versions with \code{\link[=vary]{vary()}}): a version added afterwards
 copies the values of the version it comes from. One that \code{cfg} already has
@@ -80,7 +99,7 @@ gives the same row. The paragraphs on
 the bias adjustment and on sizes are about these.
 
 \strong{Bias adjustment.} A fixed deviation and its adjustment belong together.
-From a fitted object, every fixed deviation that is not 0 after the call,
+With \code{fixed = "replace"} and a fitted object, every fixed deviation that is not 0 after the call,
 or changed in it, takes the fit's adjustment (\code{bias_adj_y} or
 \code{init_bias_adj_a}; without them, 1 for recruitment and 0 for initial
 ages), whatever \code{cfg} had; one that was 0 and stays 0 keeps its own, so a
@@ -130,8 +149,20 @@ cfg <- opal_from_legacy(inputs$data, list(first_year = 1949, dt = 1),
                         inputs$parameters, inputs$map)
 start <- inputs$parameters
 start$log_B0 <- 9.5
-cfg <- init_from(cfg, start)
-cfg$parameters[cfg$parameters$parameter == "B0", c("parameter", "init")]
+init_from(cfg, start)$parameters[1, c("parameter", "init")]
+\donttest{
+# A base model with steepness fixed at 0.8, and a sensitivity with 0.7.
+steepness <- function(cfg) cfg$parameters$init[cfg$parameters$parameter == "steepness"]
+base <- parameter_values(cfg, "steepness", init = 0.8, estimate = FALSE)
+fit <- opal_fit(opal_obj(opal_setup(base)))
+low <- parameter_values(base, "steepness", init = 0.7)
+
+# Start the sensitivity from the base fit: it keeps its own steepness.
+steepness(init_from(low, fit))
+
+# Land on the fitted model instead: its steepness replaces that of `low`.
+steepness(init_from(low, fit, fixed = "replace"))
+}
 }
 \seealso{
 \code{\link[=opal_from_legacy]{opal_from_legacy()}}, \link{opal_config_parameters}
