@@ -1718,10 +1718,11 @@ in `x$fit$hessian`: with random effects that of the marginal objective. It is
 the one that `opal_check()` calculates, or is made when it is first needed. With
 it are the gradient and a mark, `valid`, by the rule of `opal_estimates()`
 (#388): positive definite, no parameter held at or outside a bound, and at
-most 0.01 standard errors from the optimum. The record says which objective it
-is of (joint or marginal) and how it was made, and has a key of what it was made
-for: the values of all parameters, the map, the random set and the bounds. A
-record of anything else is not used, and is made again. What needs the
+most 0.01 standard errors from the optimum. With parameters held at a bound,
+`positive` is the answer for the others, as in `opal_check()`. The record has a hash of
+its content and a key of what it was made for: the engine's code, the values of
+all parameters, the map, the random set and the bounds. A record that was changed
+or is of anything else is made again. What needs the
 covariance of the estimates reads it through one function (`.opal_fixed_covariance()`), which is an
 error of class `opal_covariance_invalid` when it is not valid. It is not part of the
 identity of the fit, which can be without it.

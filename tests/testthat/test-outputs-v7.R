@@ -112,6 +112,13 @@ test_that("the stored table names its rows by the configuration and by time (#30
   expect_equal(index$year, 2001:2005)
   # The index is in numbers.
   expect_identical(unique(index$unit), "1000s")
+  # Spawning output is biomass with the default fecundity only.
+  expect_identical(unique(got$unit[got$quantity == "spawning_biomass"]), NA_character_)
+  weighed <- engine_config(engine_quiet(engine_biology(fecundity = NULL)))
+  expect_true(.opal_spawning_is_biomass(weighed))
+  expect_identical(.opal_output_unit(list(quantity = "spawning_biomass"), weighed, NULL), "t")
+  expect_identical(.opal_output_unit(list(quantity = "static_depletion"), weighed, NULL),
+                   NA_character_)
   # The end of a quarterly model: another year only after its last quarter.
   steps <- data.frame(step = 1:6, year = rep(2001:2002, c(4, 2)), step_in_year = c(1:4, 1:2),
                       t_start = 2001 + (0:5) / 4, dt = 0.25)
@@ -192,6 +199,18 @@ test_that("quantities by partition are those of each partition (#303)", {
   # The table has the partitions in the order of the values.
   table <- .opal_output_table(cfg, e, walk)
   expect_equal(table$value, unlist(got, use.names = FALSE))
+  # A total and its parts in one table.
+  both <- cfg
+  both$outputs <- rbind(cfg$outputs[6, ], transform(cfg$outputs[6, ], by_partition = FALSE))
+  expect_no_error(.opal_check_structure(both))
+  expect_error(.opal_check_structure(within(both, outputs <- outputs[c(1, 1), ])),
+               class = "opal_setup_duplicate")
+  e2 <- e
+  e2$outputs <- .opal_engine_outputs(both, e)
+  parts <- .opal_output_table(both, e2, walk)
+  expect_identical(as.vector(table(parts$partition)), rep(6L, 5))
+  expect_equal(parts$value[parts$partition == "all"],
+               rowSums(matrix(parts$value[parts$partition != "all"], 6)))
   numbers <- table[table$quantity == "numbers", ]
   expect_identical(unique(numbers$partition), e$partitions$name)
   expect_identical(numbers$sex, rep(rep(c("female", "male"), each = 12), 2))

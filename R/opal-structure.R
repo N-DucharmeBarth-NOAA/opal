@@ -716,7 +716,8 @@
 
   # Outputs.
   out <- cfg$outputs
-  .opal_check_keys(out, "outputs", c("quantity", "target", "age_lower", "age_upper"), problem)
+  .opal_check_keys(out, "outputs",
+                   c("quantity", "target", "age_lower", "age_upper", "by_partition"), problem)
   check_options("outputs", "quantity", out$quantity,
                 c(.opal_structure_options$outputs, .opal_reserved_outputs))
   # target: NA (the population) or a fleet or index (R8); an age range in

@@ -43,6 +43,9 @@ test_that("only a table that is not the default one makes a fit calculate more (
   })
   cfg <- outputs_config()
   expect_null(s301_fit(cfg)$derived$outputs)
+  other_order <- cfg
+  other_order$outputs <- cfg$outputs[c(6, 2, 1, 5, 4, 3), ]
+  expect_null(s301_fit(other_order)$derived$outputs)
   expect_identical(calls, 0)
   cfg$outputs$adreport[5] <- TRUE
   # Phases and passes calculate nothing.
@@ -51,7 +54,9 @@ test_that("only a table that is not the default one makes a fit calculate more (
   expect_length(fit$fit$diagnostics$optimisation$phases, 2)
   expect_identical(calls, 1)
   expect_identical(sum(opal_derived(fit, "outputs")$quantity == "recruitment"), 6L)
-  expect_null(s301_fit(cfg, check = FALSE)$derived$outputs)
+  unchecked <- s301_fit(cfg, check = FALSE)
+  expect_error(opal_derived(unchecked, "outputs"), "only with check = TRUE",
+               class = "opal_outputs_missing")
   expect_identical(calls, 1)
   attached <- s301_quiet(opal_attach_fit(s301_object(cfg), fit$fit$opt))
   expect_identical(calls, 2)
@@ -162,11 +167,7 @@ expect_no_se <- function(fit, text) {
   invisible(x)
 }
 
-test_that("the Hessian says what it is of, and one of another fit is not used (#303)", {
-  expect_identical(outputs_fit()$fit$hessian[c("objective", "method")],
-                   list(objective = "joint", method = "exact"))
-  expect_identical(outputs_fit(random = TRUE)$fit$hessian$objective, "marginal")
-  expect_match(outputs_fit(random = TRUE)$fit$hessian$method, "differences")
+test_that("a Hessian of another fit, or one that was changed, is not used (#303)", {
   fit <- outputs_fit()
   # The mark of another optimum, carried over with its record.
   other <- s301_attach(s301_object(outputs_config()), 0.05)
@@ -181,11 +182,18 @@ test_that("the Hessian says what it is of, and one of another fit is not used (#
     fixed = function(x) { x$fit$parameters$log_h <- x$fit$parameters$log_h - 0.01; x },
     map = function(x) { x$map$rdev_y <- factor(c(NA, 1:4)); x },
     random = function(x) { x$random <- "rdev_y"; x },
-    bounds = function(x) { x$bounds$upper[1] <- x$bounds$upper[1] + 1; x })
+    bounds = function(x) { x$bounds$upper[1] <- x$bounds$upper[1] + 1; x },
+    content = function(x) { x$fit$hessian$hessian <- x$fit$hessian$hessian * 4; x },
+    mark = function(x) { x$fit$hessian$distance <- 0; x })
   expect_true(.opal_hessian_current(fit))
   for (name in names(changes)) {
     expect_false(.opal_hessian_current(changes[[name]](fit)), info = name)
   }
+  expected <- outputs_of(fit, outputs_table())
+  expect_equal(outputs_of(changes$content(fit), outputs_table()), expected)
+  # Another version of the engine's code.
+  local_mocked_bindings(.opal_engine_signature = function() "another")
+  expect_false(.opal_hessian_current(fit))
 })
 
 test_that("who looks for the default rows is told how to get them (#303)", {
@@ -215,6 +223,22 @@ test_that("no standard error where the fit is not at an inner optimum (#303, #38
   expect_no_se(near, "standard errors short of its optimum.*opal_fit\\(x, newton_steps = 5\\)")
   there <- s301_quiet(opal_fit(near, newton_steps = 5))
   expect_true(there$fit$hessian$valid)
+  # The limit is 0.01 standard errors.
+  se <- sqrt(diag(solve(there$fit$hessian$hessian)))
+  at <- function(distance) {
+    .opal_keep_hessian(s301_attach(there, c(distance * se[1], rep(0, length(se) - 1))))
+  }
+  expect_equal(at(0.02)$fit$hessian$distance, 0.02, tolerance = 0.2)
+  expect_no_se(at(0.02), "short of its optimum")
+  expect_true(at(0.005)$fit$hessian$valid)
+  # A caller can accept more, but never a parameter at a bound.
+  expect_equal(diag(.opal_fixed_covariance(at(0.02), "f", max_distance = 0.05)), se^2,
+               tolerance = 0.05, ignore_attr = TRUE)
+  expect_error(.opal_fixed_covariance(x, "f", max_distance = Inf), "held at a bound",
+               class = "opal_covariance_invalid")
+  # Newton steps do nothing with random effects.
+  random <- s301_attach(s301_object(outputs_config(random = TRUE)), 0.05)
+  expect_no_se(random, "short of its optimum.*opal_fit\\(x, n_passes = 5\\)")
 })
 
 test_that("no standard error where the Hessian is not positive definite (#303, #388)", {
@@ -306,6 +330,13 @@ test_that("a table changed by hand is not taken for the stored one (#303)", {
   x <- outputs_fit()
   x$config$outputs$adreport[6] <- TRUE
   expect_error(validate_opal_obj(x), "opal_update(x, outputs = )", fixed = TRUE)
+  expect_error(opal_update(x, metadata = list(label = "a")), "modified directly")
+  # The advice works, also when the table is the changed one.
+  y <- opal_update(x, outputs = x$config$outputs)
+  expect_true("numbers" %in% opal_derived(y, "outputs")$quantity)
+  # Any other change by hand is still found.
+  x$config$settings$value[[1]] <- "another"
+  expect_error(opal_update(x, outputs = x$config$outputs), "Model state was modified directly")
 })
 
 test_that("many values give a message with the time they took (#303)", {
@@ -329,6 +360,17 @@ test_that("a fit is kept when its outputs fail (#303)", {
   expect_warning(fit <- suppressMessages(opal_fit(x, newton_steps = 5)), "no memory",
                  class = "opal_outputs_failed")
   expect_true(fit$validation$fit$passes)
+})
+
+test_that("a Hessian that cannot be calculated gives the values and says so (#303)", {
+  fit <- outputs_fit()
+  fit$fit$hessian <- NULL
+  local_mocked_bindings(.opal_fit_hessian = function(...) stop("lapack broke"))
+  expect_message(x <- opal_update(fit, outputs = outputs_table()), "lapack broke",
+                 class = "opal_outputs_no_se")
+  got <- opal_derived(x, "outputs")
+  expect_true(all(is.na(got$se)) && all(is.finite(got$value)))
+  expect_null(x$fit$hessian)
 })
 
 test_that("a failure of sdreport() gives the values and says so (#303)", {

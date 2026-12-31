@@ -1115,7 +1115,7 @@ ADREPORTed quantities.
 | `target` | chr | yes | yes | NA | NA = the population; a fleet or index for a per-fleet quantity (reservation R8) |
 | `age_lower`, `age_upper` | dbl | yes | yes | NA | Age range in years, inclusive; NA = no limit (reservation R8) |
 | `adreport` | lgl | | no | TRUE for the first four, FALSE otherwise | ADREPORT it |
-| `by_partition` | lgl | | no | FALSE | Per partition (opt-in; cost grows with the reported count) |
+| `by_partition` | lgl | yes *(proposed, #303)* | no | FALSE | Per partition (opt-in; cost grows with the reported count) |
 | `origin` | chr | | no | `"default"` | `"data"`, `"default"`, `"preset"`, `"user"` (informational, as in `timing`; #241) |
 
 Default (#241, both presets): one row per quantity above, in that order,
@@ -1147,7 +1147,6 @@ the columns of ENGINE-SPEC R44: `year` (model year), `step` and `t` (calendar ti
 was not calculated, the error `outputs_missing` names the call. `se` is NA
 where opal gives no standard error (section 5.12a: `outputs_no_se`), and for a value that is 0 or that no
 estimate moves, such as static depletion at the start without initial fishing.
-`RTMB::sdreport(opal_rtmb(fit))` gives the same rows, under the names of the quantities.
 
 ### 5.12 Units: table values and engine scales
 
@@ -2625,8 +2624,8 @@ likelihood reads them (step 12.5 is step 12).
 | `update_outputs_engine` | E | *(proposed, #303)* `opal_update(outputs = )` of an object of the 0.2.0 engine, which always reports its four series |
 | `update_outputs_objective` | E | *(proposed, #303)* `opal_update(outputs = )` of a fit whose stored objective the model does not give at the stored estimates (`fit_objective_differs`). Nothing is changed; names the calls that make a new object and fit it |
 | `fit_objective_differs` | E | building a runtime of a fit: the objective at the stored estimates differs from the stored one by more than 1e-6 of it |
-| `outputs_no_se` | M | *(proposed, #303)* the reported quantities have no standard errors, by the rule of section 5.12a (a Hessian that is not positive definite or is singular, a parameter held at a bound or outside its bounds, more than 0.01 standard errors short of the optimum), or `RTMB::sdreport()` failed. Says why and what to do; the values are given |
-| `outputs_missing` | E | *(proposed, #303)* `opal_derived(x, "outputs")` of an object of the new engine without them: before a fit, or after one with the default table. Names the call that calculates them |
+| `outputs_no_se` | M | *(proposed, #303)* the reported quantities have no standard errors, by the rule of section 5.12a (a Hessian that is not positive definite or is singular, a parameter held at a bound or outside its bounds, more than 0.01 standard errors short of the optimum), or the Hessian or `RTMB::sdreport()` failed. Says why and what to do; the values are given |
+| `outputs_missing` | E | *(proposed, #303)* `opal_derived(x, "outputs")` of an object of the new engine without them: before a fit, or after one with the default table or `check = FALSE`. Names the call that calculates them |
 | `outputs_many_values` | M | *(proposed, #303)* more than 1000 reported values that are not of default rows: how many there are and how long their standard errors took |
 | `outputs_failed` | W | *(proposed, #303)* after a fit the reported quantities could not be calculated; the fit is kept |
 | `covariance_invalid` | E | *(proposed, #303)* a function needs the covariance of the estimates of a fit that has no valid one, by the same rule. Names the function, the reason and what to do |

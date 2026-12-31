@@ -80,8 +80,9 @@
 # What `x$fit$hessian` holds: the Hessian of the fixed effects at the estimates (with random
 # effects that of the marginal objective), the gradient, and whether standard errors can be
 # taken from them, by the rule of opal_estimates() (#388): `valid`, with what it depends on.
-# `made_for` is the fit that it belongs to, `objective` and `method` say what was differentiated
-# and how. It is made once, by opal_check() or when it is first needed, and read through
+# `made_for` is the fit that it belongs to, and `id` the hash of all this. With random effects
+# the Hessian is made from differences of the gradient, else it is exact (.opal_fit_hessian()).
+# It is made once, by opal_check() or when it is first needed, and read through
 # .opal_fixed_covariance().
 .opal_hessian_record <- function(x, hessian, gradient, positive = NULL) {
   par <- x$fit$opt$par
@@ -91,27 +92,35 @@
   outside <- par < x$bounds$lower | par > x$bounds$upper
   if (is.null(positive)) positive <- .opal_estimates_hessian_pd(x, report)
   distance <- if (positive) .opal_estimates_distance(x, report)
-  random <- .opal_obj_has_random(x)
-  list(made_for = .opal_hessian_target(x), objective = if (random) "marginal" else "joint",
-       method = if (random) "differences of the gradient" else "exact",
-       hessian = unname(as.matrix(hessian)), gradient = gradient, positive = positive,
-       held = unname(which(held)), outside = unname(which(outside)),
-       distance = distance$distance %||% NA_real_, farthest = distance$index %||% NA_integer_,
-       valid = positive && !any(held) && !any(outside) &&
-         isTRUE(distance$distance <= .opal_estimates_max_distance))
+  record <- list(
+    made_for = .opal_hessian_target(x), hessian = unname(as.matrix(hessian)), gradient = gradient,
+    # With parameters held at a bound that of the others, as in opal_check().
+    positive = positive, held = unname(which(held)), outside = unname(which(outside)),
+    distance = distance$distance %||% NA_real_, farthest = distance$index %||% NA_integer_)
+  record$valid <- .opal_hessian_valid(record)
+  record$id <- .opal_obj_hash(.opal_one_form(record))
+  record
 }
 
-# What a Hessian depends on beside the model: the values of all parameters, estimated or not,
-# the map, the random set and, for its mark, the bounds.
+.opal_hessian_valid <- function(record, max_distance = .opal_estimates_max_distance) {
+  record$positive && !length(record$held) && !length(record$outside) &&
+    isTRUE(record$distance <= max_distance)
+}
+
+# What a Hessian depends on beside the data: the engine's code, the values of all parameters,
+# estimated or not, the map, the random set and, for its mark, the bounds.
 .opal_hessian_target <- function(x) {
   .opal_obj_hash(.opal_one_form(list(
+    engine = .opal_engine_signature(),
     estimates = x$fit$opt$par, parameters = unname(lapply(x$fit$parameters, as.numeric)),
     map = x$map, random = x$random, bounds = x$bounds)))
 }
 
-# Whether `x` has a record and it is that of its fit.
+# Whether `x` has a record, as it was made, and it is that of its fit.
 .opal_hessian_current <- function(x) {
-  !is.null(x$fit$hessian) && identical(x$fit$hessian$made_for, .opal_hessian_target(x))
+  record <- x$fit$hessian
+  !is.null(record) && identical(record$made_for, .opal_hessian_target(x)) &&
+    identical(record$id, .opal_obj_hash(.opal_one_form(record[setdiff(names(record), "id")])))
 }
 
 # `x` with the record of its fit; computed only where there is none.
@@ -151,10 +160,11 @@
 
 # The covariance of the fixed effects of a fit, in the order of `x$fit$opt$par`, or an error of
 # class `opal_covariance_invalid` that says why there is none. `fn` is the function that needs
-# it. A caller that will ask again keeps the value of .opal_keep_hessian() first.
-.opal_fixed_covariance <- function(x, fn) {
+# it, and `max_distance` how many standard errors from the optimum it accepts, as in
+# opal_estimates(). A caller that will ask again keeps the value of .opal_keep_hessian() first.
+.opal_fixed_covariance <- function(x, fn, max_distance = .opal_estimates_max_distance) {
   x <- .opal_keep_hessian(x)
-  if (!x$fit$hessian$valid) {
+  if (!.opal_hessian_valid(x$fit$hessian, max_distance)) {
     problems <- .opal_hessian_problems(x)
     .opal_abort("covariance_invalid", sprintf(
       "%s(): the fit has no valid covariance of its estimates: %s. %s", fn, problems$why,
@@ -174,8 +184,9 @@
   .opal_abort("outputs_missing", if (is.null(x$fit$opt)) {
     "The reported quantities are calculated after a fit: run x <- opal_fit(x) first."
   } else paste(
-    "The reported quantities of this fit were not calculated: a fit does it only when the",
-    "table `outputs` is not the default one. For their values and standard errors, run",
+    "The reported quantities of this fit were not calculated: a fit does it only with",
+    "check = TRUE and a table `outputs` that is not the default one. For their values and",
+    "standard errors, run",
     "x <- opal_update(x, outputs = x$config$outputs), then opal_derived(x, \"outputs\")."))
 }
 
@@ -183,25 +194,33 @@
 # standard errors at the stored estimates, as the analysis "outputs". Nothing is optimised but
 # the random effects at the estimates.
 .opal_store_outputs <- function(x) {
-  x <- .opal_keep_hessian(x)
+  failure <- NULL
+  x <- tryCatch(.opal_keep_hessian(x), error = function(e) {
+    failure <<- conditionMessage(e)
+    x
+  })
   parameters <- x$fit$parameters
   inputs <- .opal_engine_inputs_at(x, parameters, x$map, x$random)
   table <- .opal_output_table(x[["config"]], inputs, .opal_object_pass(x))
-  if (nrow(table)) table$se <- .opal_output_se(x, table)
+  if (nrow(table)) table$se <- .opal_output_se(x, table, failure)
   .opal_store_derived(x, "outputs", table, "fit",
                       list(outputs_id = .opal_outputs_id(x[["config"]])))
 }
 
 # The standard error of each row of `table`, by the delta method in RTMB::sdreport(). NA where
 # opal gives none (#388), and for a value that is 0 or that no estimate moves: 0 would say that
-# it is known.
-.opal_output_se <- function(x, table) {
+# it is known. `failure`: why there is no Hessian.
+.opal_output_se <- function(x, table, failure = NULL) {
   none <- rep(NA_real_, nrow(table))
   record <- x$fit$hessian
   say <- function(why, advice) {
     .opal_inform("outputs_no_se", sprintf(
       "The reported quantities have no standard errors: %s. %s", why, advice))
     none
+  }
+  if (!is.null(failure)) {
+    return(say(paste0("the Hessian could not be calculated (", trimws(failure), ")"),
+               "Check the fit with opal_check()."))
   }
   if (!record$valid) {
     problems <- .opal_hessian_problems(x)
@@ -256,13 +275,13 @@
            unit = all(.opal_output_unit(row, cfg, inputs)),
            value = .opal_output_value(row, pass, inputs), se = all(NA_real_))), length(p))
   }
-  rows <- lapply(seq_len(nrow(asked)), one)
-  if (length(rows)) return(do.call(rbind, rows))
-  .opal_data_frame(list(
-    year = integer(), step = integer(), t = numeric(), partition = character(),
-    sex = character(), area = character(), morph = character(), quantity = character(),
-    target = character(), age_lower = numeric(), age_upper = numeric(), unit = character(),
-    value = numeric(), se = numeric()), 0L)
+  if (nrow(asked)) return(do.call(rbind, lapply(seq_len(nrow(asked)), one)))
+  # Nothing is asked for: the columns of any table.
+  cfg$outputs <- data.frame(quantity = "spawning_biomass", target = NA_character_,
+                            age_lower = NA_real_, age_upper = NA_real_, adreport = TRUE,
+                            by_partition = FALSE)
+  inputs$outputs <- .opal_engine_outputs(cfg, inputs)
+  .opal_output_table(cfg, inputs, pass)[0L, ]
 }
 
 # When the values of a row are: `year` (model year), `step` and the calendar time `t`. The end
@@ -300,7 +319,11 @@
 # After a fit: the outputs, when the table asks for others than the default ones, which would
 # make every fit take longer. The fit is kept whatever happens here.
 .opal_outputs_after_fit <- function(x) {
-  if (!.opal_is_v7(x) || .opal_outputs_are_default(x[["config"]]$outputs)) return(x)
+  if (!.opal_is_v7(x)) return(x)
+  # The order of the rows says nothing.
+  table <- x[["config"]]$outputs
+  table <- table[order(match(table$quantity, .opal_structure_options$outputs)), , drop = FALSE]
+  if (.opal_outputs_are_default(table)) return(x)
   tryCatch(.opal_store_outputs(x), error = function(e) {
     .opal_warn("outputs_failed", paste0(
       "The fit is kept, but its reported quantities could not be calculated: ",
@@ -310,6 +333,15 @@
 }
 
 # opal_update(x, outputs = ) ----------------------------------------------------------------
+
+# `x` whose table is about to be replaced, so that it does not matter that it was changed by
+# hand. Every other change by hand is still found.
+.opal_outputs_replaced <- function(x) {
+  if (inherits(x, "opal_obj") && .opal_is_v7(x)) {
+    x$configuration$outputs_id <- .opal_outputs_id(x[["config"]])
+  }
+  x
+}
 
 # `x` with another table of outputs. The model is the same, so the fit, its check and the draws
 # stay. A fit gets the values and standard errors, if the model still gives its objective.

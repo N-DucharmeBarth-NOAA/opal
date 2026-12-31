@@ -88,6 +88,7 @@
 #' @export
 opal_update <- function(x, data, parameters, map, random, bounds, control,
                         makeadfun_args, priors, metadata, lambdas, phases, outputs) {
+  if (!missing(outputs)) x <- .opal_outputs_replaced(x)
   validate_opal_obj(x)
   old <- x
   supplied <- as.list(match.call())[-1L]
