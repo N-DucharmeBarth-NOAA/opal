@@ -2292,6 +2292,7 @@ init_from <- function(cfg, fit) {
   if (is.null(x$fit$parameters)) {
     .opal_abort("legacy_argument", "init_from(): the opal_obj has no fit; fit it first.")
   }
-  if (.opal_is_v7(x)) validate_opal_obj(x)
+  # The names only: the values of a fit can have been changed for this.
+  .opal_check_present_names(x)
   x$fit$parameters
 }
