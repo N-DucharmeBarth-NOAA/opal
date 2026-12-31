@@ -52,7 +52,7 @@ opal_update <- function(x, data, parameters, map, random, bounds, control,
   supplied$x <- NULL
   # After this no part of the model of a v7 object can change but `makeadfun_args`, and what
   # is said of `data` below compares NULL with NULL.
-  if (.opal_is_v7(x)) .opal_update_check_v7(names(supplied))
+  if (.opal_is_v7(x)) .opal_update_check_v7(names(supplied), x)
   configuration <- c("data", "parameters", "map", "random", "bounds", "makeadfun_args")
   for (name in intersect(names(supplied), configuration)) {
     value <- get(name, inherits = FALSE)
@@ -366,7 +366,7 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
     ". opal_report(x) and opal_diagnose(x) give the model at its starting values. ",
     "To estimate a parameter, set it in the configuration, for example with ",
     "cfg <- parameter_values(cfg, \"B0\", estimate = TRUE), and run opal_setup() and opal_obj() ",
-    "again."))
+    "again.", .opal_point_advice(x)))
 }
 
 # Validates opal_fit()'s object-path arguments; returns the verbosity level.

@@ -666,6 +666,7 @@ opal_fit <- function(data, obj, opt, bounds = NULL, control = NULL,
     return(.opal_optimise(data, n_passes, control, check, check_args,
                           newton_steps = newton_steps, verbose = verbose, start = start))
   }
+  .opal_refuse_point(data)
   if (!missing(obj)) .opal_refuse_new_runtime(obj)
   if (!is.null(start)) {
     stop("`start` applies only to an opal_obj; use opal_attach_fit() ",

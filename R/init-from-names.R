@@ -25,6 +25,7 @@
   cfg$parameters$origin[row[changed]] <- "user"
 
   .opal_init_inform_clamped(from[at[k], , drop = FALSE])
+  .opal_init_inform_held(fit)
   .opal_init_inform_fixed(before, cfg, to)
   .opal_init_inform_lost(cfg, fit, from[setdiff(seq_len(nrow(from)), at), , drop = FALSE])
   unnamed <- .opal_init_inform_unnamed(named$elements)
@@ -119,6 +120,16 @@
   .opal_inform("config_selectivity_clamped", sprintf(paste(
     "init_from(): selectivity values beyond the range that their natural unit can express were",
     "set to its limit: %s."), .opal_enumerate(beyond$label, 10L)))
+}
+
+# A point of a profile: what it holds is no estimate.
+.opal_init_inform_held <- function(fit) {
+  held <- .opal_held_text(fit)
+  if (is.null(held)) return(invisible())
+  .opal_inform("init_from_held", sprintf(paste(
+    "init_from(): the fit is a point of a profile, which holds %s. That is now only a starting",
+    "value: a row of `cfg` that is estimated will be estimated. To keep it, fix the row with",
+    "parameter_values(cfg, ..., estimate = FALSE)."), held))
 }
 
 # The values of the fit for which `cfg` has no row. Those that a verb can make rows for are

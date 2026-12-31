@@ -151,7 +151,17 @@ use instead: the tables would no longer describe the model. The `outputs`
 table is the exception: `opal_update(x, outputs = )` puts a new one on a
 fitted object, keeps the fit and the draws, and runs `sdreport()` again
 (#303). Functions that change the map themselves (`opal_profile()`) rebuild
-internally (R35).
+internally (R35): a point of a profile has the fit's `config` and
+`engine_inputs`, its own map and bounds, and an element `pinned`, part of the
+identity, with what is held (`at`: names, value and unit of `opal_estimates()`,
+and the place and value in the engine's vectors) and the parameter list that follows from the configuration
+(`configured`). Its configuration alone is another model, so whatever goes back
+from an object to its configuration looks at `pinned`. When the signature
+differs, the inputs that are made again get the same elements held before they
+are compared. A stored point (class `opal_point`) is without what describes the
+configuration (`config`, `engine_inputs`, `configuration`), which it has from
+its fit; `opal_derived()` puts these back, and a migration of an object migrates
+its stored points as whole ones.
 
 **R52. Simulation and residuals.** Every model can be simulated from and can
 give one-step-ahead residuals. No optimisation, likelihood form or estimation
@@ -1415,6 +1425,9 @@ The rules one by one:
   2026-12-22). It pins its parameter inside an internal rebuild: the
   parameter's column, density, prior and b stay, so the objective at the
   estimate is that of the fit *(proposed, #373)*.
+* On this engine `opal_profile()` takes the name of one estimate in
+  `opal_estimates()` and values in its unit, and its results show both (decided
+  2026-12-31). A name of the engine is an error that gives the readable one.
 * `init_from()` given a fitted object also writes the b that the fit used into
   the `recruitment_bias_adjustment` and `initial_bias_adjustment` rows (1
   after a Laplace fit), and says when this replaces a ramp;
