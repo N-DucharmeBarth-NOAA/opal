@@ -719,7 +719,7 @@ test_that("an estimate at a bound is advised to change in the configuration only
   cfg <- s301_quiet(parameter_values(cfg, "catchability", init = 1, lower = 0.5, upper = 1.2))
   x <- s301_conditions(fit <- opal_fit(s301_object(cfg)))
   text <- x$text[x$class == "opal_converged_at_bounds"]
-  expect_match(text, "log_cpue_q at its upper bound", fixed = TRUE)
+  expect_match(text, "cpue:catchability (log_cpue_q) at its upper bound", fixed = TRUE)
   expect_match(text, "widen the bounds (lower/upper in parameter_values()) or fix it (parameter_values(",
                fixed = TRUE)
   expect_no_match(text, "opal_update|map to NA")

@@ -13,7 +13,9 @@ its objective is the Laplace marginal, not the sum of the terms.}
 
 \item{cfg}{Optional: the \code{\link[=opal_config]{opal_config()}} the fit was set up from, to name
 fleets and indices; otherwise they are named by their position
-(\code{"fleet_1"}, \code{"index_1"}).}
+(\code{"fleet_1"}, \code{"index_1"}). A fit set up with \code{engine = "event_walk"} has
+its own configuration and needs none; there a \code{cfg} that is not the fit's
+is an error (\code{opal_config_mismatch}).}
 }
 \value{
 A data frame (class \code{opal_data_weights}) with columns

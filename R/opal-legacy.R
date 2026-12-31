@@ -2034,17 +2034,22 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 #' `init_from()` writes the estimates of a fitted model into the `init`
 #' column of a configuration's parameters table, so a model can be refitted
 #' from them or changed and refitted (for example, after adding a version of
-#' catchability). Rows the fit does not estimate keep their values.
+#' catchability). Values that the fit held fixed are taken too: where they
+#' replace a fixed value of `cfg` (a steepness, say), a message
+#' (`opal_init_from_fixed`) names them and gives the call that sets them back.
 #'
 #' @param cfg An [opal_config()] object.
 #' @param fit The fitted model: an [opal_obj()] with a fit (its fitted
 #'   parameter list, `fit$parameters`, is used), or a 0.2.0 parameter list on
-#'   the engine scale (as `obj$env$parList()` returns it).
+#'   the engine scale (as `obj$env$parList()` returns it). The bare list of a
+#'   fit with `engine = "event_walk"` is an error: give the fit.
 #' @details Call `init_from()` before changing the structure the fit was
 #'   made with (for example, before adding catchability or selectivity
-#'   versions with [vary()]): elements are placed as the fit's model places
-#'   them, so versions added afterwards keep their own `init` (new versions
-#'   copy the values of the version they come from).
+#'   versions with [vary()]): a version added afterwards
+#'   copies the values of the version it comes from. One that `cfg` already has
+#'   but the fit does not keeps its `init`, because the fit has no value of that
+#'   name, and a message says so. The same goes for a selectivity whose form was
+#'   changed with [form()].
 #'
 #'   **Give the fitted object** (`fit`, an [opal_obj()] with a fit) where you
 #'   can: it says how the model was set up. A bare parameter list (for fits
@@ -2064,6 +2069,28 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 #'   Dirichlet(-multinomial). The call for the initial state is
 #'   [initial_state()]; other rows come from [form()], `opal_config(biology = )`
 #'   or a direct edit.
+#'
+#'   **By name.** A fitted object that was made from a configuration has names.
+#'   Its values go to the rows of the same name: the same version, fleet or
+#'   index, slot, year and step, or age. So `cfg` can have other years, fleets,
+#'   versions or length bins than the fit. Values without a row are named
+#'   (`opal_init_from_no_rows`), and so are the estimated rows for which the fit
+#'   has no value (`opal_init_from_no_values`). Selectivities that the fit does
+#'   not name, because [opal_update()] gave fleets with one version other
+#'   values, are not carried over, and a message says so. No bias adjustment is then taken
+#'   from the fit; a message (`opal_init_from_bias_kept`) says where those of
+#'   the fit are others.
+#'
+#'   **Units.** A fit that was made from a configuration with another unit of
+#'   length, mass or numbers is an error (`opal_init_from_units`): its values
+#'   are not converted. Give the values of `cfg` in the units of the fit and
+#'   set these with [setting()].
+#'
+#'   **By position.** The values of a bare list, and of a fit without a
+#'   configuration, are placed by their position. So are those of a fit of
+#'   0.2.0's engine whose rows are the same as those of `cfg`, where the name
+#'   gives the same row. The paragraphs on
+#'   the bias adjustment and on sizes are about these.
 #'
 #'   **Bias adjustment.** A fixed deviation and its adjustment belong together.
 #'   From a fitted object, every fixed deviation that is not 0 after the call,
@@ -2121,7 +2148,6 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 #' cfg$parameters[cfg$parameters$parameter == "B0", c("parameter", "init")]
 #' @export
 init_from <- function(cfg, fit) {
-  .opal_gate("init_from", list(if (!missing(fit)) fit))
   if (!inherits(cfg, "opal_config")) {
     .opal_abort("legacy_argument", "init_from(): `cfg` must be an opal_config object.")
   }
@@ -2136,12 +2162,41 @@ init_from <- function(cfg, fit) {
                 "init_from(): `fit` must be an opal_obj with a fit, or a named parameter list.")
   }
   .opal_setup_check_fleet_selectivity(cfg)
-  ctx <- .opal_adapter_context(cfg)
+  # The list of a fit of the new engine: the same names, other places and scales.
+  if (identical(attr(fit, "engine"), "event_walk")) {
+    .opal_abort("legacy_argument", paste(
+      "init_from(): `fit` is the parameter list of a model of the engine \"event_walk\", which",
+      "does not say what its values are of. Give the fitted object: init_from(cfg, fit)."))
+  }
+  named <- if (inherits(fit, "opal_obj")) .opal_init_elements(fit)
+  if (!is.null(named)) {
+    .opal_init_check_units(cfg, fit)
+    to <- .opal_init_rows(cfg)
+  }
+  if (.opal_is_v7(fit)) return(.opal_init_by_name(cfg, fit, named, to))
+  ctx <- tryCatch(.opal_adapter_context(cfg), error = identity)
   pt <- cfg$parameters
   key <- function(quantity, parameter, version, target, index) {
     paste(quantity, parameter, version, target, index, sep = "\r")
   }
   row_key <- key(pt$quantity, pt$parameter, pt$version, pt$target, pt$index)
+  # The place and the row of each of the `n` elements of a vector of 0.2.0's engine.
+  place <- function(name, n) {
+    lay <- .opal_legacy_slots(name, n, ctx)
+    parameter <- .opal_legacy_spec(name)$parameter
+    c(lay, list(row = match(key(lay$quantity, parameter, lay$version, lay$target, lay$index),
+                            row_key)))
+  }
+  # A fit with names goes by them where only the new engine can run `cfg`, or where the rows of
+  # `cfg` are others than the fit's.
+  if (!is.null(named) &&
+      (inherits(ctx, "error") ||
+         !.opal_init_same_rows(named$elements, to, function(name, n) {
+           if (n == .opal_legacy_size(name, ctx)) place(name, n)$row
+         }))) {
+    return(.opal_init_by_name(cfg, fit, named, to))
+  }
+  if (inherits(ctx, "error")) stop(ctx)
   if (anyNA(names(values)) || any(!nzchar(names(values))) || anyDuplicated(names(values))) {
     .opal_abort("legacy_argument", paste0(
       "init_from(): every element of `fit` needs its own parameter name (no empty or duplicated ",
@@ -2168,8 +2223,8 @@ init_from <- function(cfg, fit) {
     # One value recycled over the indices goes to every index (the import's
     # rule).
     if (length(value) == 1L) value <- rep_len(value, .opal_legacy_size(name, ctx))
-    lay <- .opal_legacy_slots(name, length(value), ctx)
-    i <- match(key(lay$quantity, spec$parameter, lay$version, lay$target, lay$index), row_key)
+    lay <- place(name, length(value))
+    i <- lay$row
     keep <- !is.na(i) & !duplicated(i)
     gone <- .opal_init_lost(name, value, lay, is.na(i), cfg, ctx, fit_data)
     if (any(gone)) lost <- c(lost, list(.opal_init_item(name, lay, gone)))
@@ -2211,8 +2266,10 @@ init_from <- function(cfg, fit) {
   }
   if (length(b_up) || length(b_down)) .opal_init_bias_message(b_up, b_down, fit_data)
   .opal_init_kept_bias_message(b_kept)
+  before <- cfg
   # After the edit: the printed calls keep what is now in the rows.
   cfg$parameters <- pt
+  .opal_init_inform_fixed(before, cfg)
   if (length(lost)) .opal_init_message(cfg, lost, fit_data)
   cfg
 }

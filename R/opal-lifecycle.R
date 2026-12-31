@@ -231,6 +231,8 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   }
   object <- attached$object
   opt <- attached$opt
+  # The mark of the new engine's lists, which RTMB drops; NULL, so no change, for 0.2.0's.
+  attr(attached$parameters, "engine") <- attr(x$parameters, "engine")
   x$fit <- list(opt = opt, parameters = attached$parameters,
                 last_par_best = object$env$last.par.best,
                 diagnostics = diagnostics, estimability = NULL)
@@ -672,7 +674,7 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   named <- .opal_named_rows(x)
   if (is.null(named)) return(out)
   rows <- named$rows[match(at_bounds$parameter, named$rows$engine_name), , drop = FALSE]
-  known <- !is.na(rows$engine_name) & rows$label != rows$engine_name
+  known <- !is.na(rows$parameter)
   if (!any(known)) return(out)
   rows <- rows[known, , drop = FALSE]
   rows$value <- at_bounds$bound_value[known]

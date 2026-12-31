@@ -27,7 +27,10 @@ removed); and, when the fit has the record, other fleet or index names,
 catchability or selectivity versions, \code{dt}, \code{first_year},
 \code{year_start_month} or units. So is one the engine cannot run. A fit
 without the record cannot tell two periods of the same length apart: check
-that the years are the fit's. Nor can it recognise a \code{cfg} with the same
+that the years are the fit's. A fit set up with \code{engine = "event_walk"}
+has its whole configuration, so there any other \code{cfg} is an error
+(\code{opal_config_mismatch}), which names the tables that differ. Nor can a
+fit without the record recognise a \code{cfg} with the same
 number of fleets or indices in another order (or with other names), so
 check those too.}
 

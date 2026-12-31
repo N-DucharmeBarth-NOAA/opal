@@ -11,7 +11,8 @@ init_from(cfg, fit)
 
 \item{fit}{The fitted model: an \code{\link[=opal_obj]{opal_obj()}} with a fit (its fitted
 parameter list, \code{fit$parameters}, is used), or a 0.2.0 parameter list on
-the engine scale (as \code{obj$env$parList()} returns it).}
+the engine scale (as \code{obj$env$parList()} returns it). The bare list of a
+fit with \code{engine = "event_walk"} is an error: give the fit.}
 }
 \value{
 \code{cfg} with \code{init} updated (and \code{origin} \code{"user"} on changed rows).
@@ -20,14 +21,18 @@ the engine scale (as \code{obj$env$parList()} returns it).}
 \code{init_from()} writes the estimates of a fitted model into the \code{init}
 column of a configuration's parameters table, so a model can be refitted
 from them or changed and refitted (for example, after adding a version of
-catchability). Rows the fit does not estimate keep their values.
+catchability). Values that the fit held fixed are taken too: where they
+replace a fixed value of \code{cfg} (a steepness, say), a message
+(\code{opal_init_from_fixed}) names them and gives the call that sets them back.
 }
 \details{
 Call \code{init_from()} before changing the structure the fit was
 made with (for example, before adding catchability or selectivity
-versions with \code{\link[=vary]{vary()}}): elements are placed as the fit's model places
-them, so versions added afterwards keep their own \code{init} (new versions
-copy the values of the version they come from).
+versions with \code{\link[=vary]{vary()}}): a version added afterwards
+copies the values of the version it comes from. One that \code{cfg} already has
+but the fit does not keeps its \code{init}, because the fit has no value of that
+name, and a message says so. The same goes for a selectivity whose form was
+changed with \code{\link[=form]{form()}}.
 
 \strong{Give the fitted object} (\code{fit}, an \code{\link[=opal_obj]{opal_obj()}} with a fit) where you
 can: it says how the model was set up. A bare parameter list (for fits
@@ -47,6 +52,28 @@ than 0 and prints no call: they matter only if the fitted model was
 Dirichlet(-multinomial). The call for the initial state is
 \code{\link[=initial_state]{initial_state()}}; other rows come from \code{\link[=form]{form()}}, \code{opal_config(biology = )}
 or a direct edit.
+
+\strong{By name.} A fitted object that was made from a configuration has names.
+Its values go to the rows of the same name: the same version, fleet or
+index, slot, year and step, or age. So \code{cfg} can have other years, fleets,
+versions or length bins than the fit. Values without a row are named
+(\code{opal_init_from_no_rows}), and so are the estimated rows for which the fit
+has no value (\code{opal_init_from_no_values}). Selectivities that the fit does
+not name, because \code{\link[=opal_update]{opal_update()}} gave fleets with one version other
+values, are not carried over, and a message says so. No bias adjustment is then taken
+from the fit; a message (\code{opal_init_from_bias_kept}) says where those of
+the fit are others.
+
+\strong{Units.} A fit that was made from a configuration with another unit of
+length, mass or numbers is an error (\code{opal_init_from_units}): its values
+are not converted. Give the values of \code{cfg} in the units of the fit and
+set these with \code{\link[=setting]{setting()}}.
+
+\strong{By position.} The values of a bare list, and of a fit without a
+configuration, are placed by their position. So are those of a fit of
+0.2.0's engine whose rows are the same as those of \code{cfg}, where the name
+gives the same row. The paragraphs on
+the bias adjustment and on sizes are about these.
 
 \strong{Bias adjustment.} A fixed deviation and its adjustment belong together.
 From a fitted object, every fixed deviation that is not 0 after the call,

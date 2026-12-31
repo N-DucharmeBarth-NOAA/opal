@@ -19,7 +19,10 @@
 #' is that of opal 0.2. `"event_walk"` is the new one, which will replace it. It
 #' is still being connected: a model set up for it can be built, updated, saved,
 #' read, fitted ([opal_fit()], [opal_attach_fit()]) and checked, and
-#' [opal_report()], [opal_diagnose()] and [opal_derived()] give its values.
+#' [opal_report()], [opal_diagnose()] and [opal_derived()] give its values,
+#' [opal_estimates()] and [opal_data_weights()] its estimates and data weights;
+#' [opal_compare()] compares it with other fits and [init_from()] takes start
+#' values from it.
 #' Profiles, grids, jitter and multistart, MCMC, projections, most tables and all plots
 #' do not work on it yet: such a function stops with an error of class
 #' `opal_engine_unsupported`. Under the default preset the

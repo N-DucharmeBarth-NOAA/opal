@@ -134,8 +134,10 @@
 # `cfg` (checked against the fit by the caller) when the fit has none. NULL when
 # neither exists (a 0.2.0 object, a data list): such a fit keeps engine names.
 # `sel` is the selectivity context (.opal_estimates_context()), NULL when the
-# selectivity slots cannot be named.
+# selectivity slots cannot be named. A fit of the new engine is named by its own
+# configuration (R/opal-names-v7.R), which `cfg` can only be the same as.
 .opal_names_context <- function(x, sel = NULL, cfg = NULL) {
+  if (.opal_is_v7(x)) return(.opal_names_context_v7(x))
   s <- x$configuration$setup
   if (!is.null(cfg)) {
     adapter <- tryCatch(.opal_adapter_context(cfg), error = function(e) NULL)
@@ -176,6 +178,10 @@
 .opal_step_suffix <- function(year, step_in_year, per_year) {
   if (per_year > 1L) sprintf("[%d, step %d]", as.integer(year), as.integer(step_in_year)) else
     sprintf("[%d]", as.integer(year))
+}
+
+.opal_age_suffix <- function(age) {
+  sprintf("[age %s]", format(signif(age, 6), trim = TRUE, drop0trailing = TRUE))
 }
 
 # A table of `n` elements with no names: the engine's.
@@ -272,8 +278,7 @@
   } else if (quantity == "initial_state") {
     out$index <- seq_len(n)
     out$age <- (ctx$min_age + out$index - 1L) * ctx$dt
-    out$label <- sprintf("%s[age %s]", parameter, format(signif(out$age, 6), trim = TRUE,
-                                                         drop0trailing = TRUE))
+    out$label <- paste0(parameter, .opal_age_suffix(out$age))
   } else if (parameter == "growth_k_multiplier") {
     # The ages the engine used, one per multiplier; else the elements are not named.
     ages <- ctx$k_mult_ages
@@ -281,8 +286,7 @@
     out$version <- record$base_version[["growth"]] %||% "base"
     out$index <- as.integer(round(ages - ctx$min_age + 1))
     out$age <- (ctx$min_age + out$index - 1L) * ctx$dt
-    out$label <- sprintf("%s[age %s]", parameter, format(signif(out$age, 6), trim = TRUE,
-                                                         drop0trailing = TRUE))
+    out$label <- paste0(parameter, .opal_age_suffix(out$age))
   } else {
     version <- if (parameter %in% c("B0", "steepness", "sigma_r")) {
       record$stock_version %||% .opal_default_pool
@@ -309,7 +313,8 @@
     level <- if (is.null(map)) factor(seq_len(n)) else factor(map)
     position <- as.integer(level)
     n_active <- nlevels(level)
-    out <- .opal_element_names(name, n, ctx)
+    out <- if (is.null(ctx$elements)) .opal_element_names(name, n, ctx) else ctx$elements[[name]]
+    if (NROW(out) != n) out <- .opal_engine_elements(n)
     # A fixed effect has its name in opt$par; a random one has no such name, so
     # it takes its place among the parameter's elements.
     opt <- if (name %in% random) {
@@ -320,7 +325,7 @@
     out$position <- position
     out$engine_name <- opt
     out$value <- as.vector(value)
-    out$origin <- if (is.null(ctx)) rep(NA_character_, n) else
+    if (is.null(out$origin)) out$origin <- if (is.null(ctx)) rep(NA_character_, n) else
       .opal_record_origin(ctx$record, name, n)
     out$random <- name %in% random
     out
@@ -378,13 +383,13 @@
 # that cannot be named is left out.
 .opal_sel_labels <- function(x) {
   rows <- .opal_named_rows(x)$rows
-  rows <- rows[rows$label != rows$engine_name, , drop = FALSE]
+  rows <- rows[!is.na(rows$parameter), , drop = FALSE]
   if (!NROW(rows)) return(NULL)
   stats::setNames(rows$label, rows$engine_name)
 }
 
-# The rows of a fit's estimated fixed effects and the fit's dt, from its record;
-# NULL without one.
+# The rows of a fit's estimated fixed effects, the elements they are made of and the fit's dt,
+# from its record or configuration; NULL without one.
 .opal_named_rows <- function(x) {
   if (is.null(x$configuration$setup) || is.null(x$parameters) && is.null(x$fit$parameters)) {
     return(NULL)
@@ -394,7 +399,8 @@
   if (is.null(ctx)) return(NULL)
   elements <- tryCatch(.opal_fit_elements(x, ctx), error = function(e) NULL)
   if (is.null(elements)) return(NULL)
-  list(rows = .opal_estimate_rows(elements[!elements$random, , drop = FALSE]), dt = ctx$dt)
+  elements <- elements[!elements$random, , drop = FALSE]
+  list(rows = .opal_estimate_rows(elements), dt = ctx$dt, elements = elements)
 }
 
 # The table value, standard-error factor and method of estimate rows.

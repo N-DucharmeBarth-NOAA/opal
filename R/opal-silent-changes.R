@@ -361,7 +361,8 @@
   } else if (x$name == "par_sel") {
     sprintf(" of version %s", .opal_enumerate(x$version, quote = TRUE))
   } else ""
-  sprintf("%s (%s)%s", label, x$name, where)
+  # The engine's name, except where a fit was placed by the names of the configuration.
+  paste0(label, if (is.null(x$by_name)) sprintf(" (%s)", x$name), where)
 }
 
 # The rows of `parameters` to add by hand, where no single call writes them
