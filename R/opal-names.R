@@ -368,11 +368,13 @@
   e <- e[order(block, e$position), , drop = FALSE]
   id <- paste(e$block, e$position)
   first <- !duplicated(id)
-  labels <- split(e$label, factor(id, levels = id[first]))
+  # With the other names of every element: two years with one deviation have those of all steps.
+  labels <- split(paste(e$label, ifelse(is.na(e$also), "", e$also), sep = "; "),
+                  factor(id, levels = id[first]))
   out <- e[first, , drop = FALSE]
   out$shared <- unname(vapply(seq_len(nrow(out)), function(i) {
-    also <- if (!is.na(out$also[i])) strsplit(out$also[i], "; ", fixed = TRUE)[[1L]]
-    other <- setdiff(unique(c(labels[[i]], also)), out$label[i])
+    other <- unique(unlist(strsplit(labels[[i]], "; ", fixed = TRUE)))
+    other <- setdiff(other[nzchar(other)], out$label[i])
     if (length(other)) paste(other, collapse = "; ") else NA_character_
   }, character(1)))
   row.names(out) <- NULL

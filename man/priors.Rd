@@ -68,9 +68,9 @@ probability); see \code{dev/CONFIG-SPEC.md} section 5.12a.}
 \code{dt < 1}, the step within the year (\code{cfg$calendar$step_in_year}, \code{1} to
 \code{1 / dt}); \code{years} alone matches every step of the year. \code{step_in_year}
 does not apply to the recruitment deviations of whole years. A year or step
-outside the model, a parameter that is not step-indexed, a deviation
-map other than \code{"per_step"} (see \code{\link[=recruitment]{recruitment()}}), and \code{index} given
-with either are errors. Values given for the matched rows (\code{init},
+outside the model, a parameter that is not step-indexed, deviations of
+several settlements in a step (\code{"per_event"}, see \code{\link[=recruitment]{recruitment()}}), and
+\code{index} given with either are errors. Values given for the matched rows (\code{init},
 \code{lower}, ...) are in table order, as with \code{index}, not paired with
 \code{years}.}
 }

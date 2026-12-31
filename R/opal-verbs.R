@@ -1189,9 +1189,9 @@ weights.opal_config <- function(object, component, target = NULL, group = "all",
 #'   `dt < 1`, the step within the year (`cfg$calendar$step_in_year`, `1` to
 #'   `1 / dt`); `years` alone matches every step of the year. `step_in_year`
 #'   does not apply to the recruitment deviations of whole years. A year or step
-#'   outside the model, a parameter that is not step-indexed, a deviation
-#'   map other than `"per_step"` (see [recruitment()]), and `index` given
-#'   with either are errors. Values given for the matched rows (`init`,
+#'   outside the model, a parameter that is not step-indexed, deviations of
+#'   several settlements in a step (`"per_event"`, see [recruitment()]), and
+#'   `index` given with either are errors. Values given for the matched rows (`init`,
 #'   `lower`, ...) are in table order, as with `index`, not paired with
 #'   `years`.
 #' @param quantity Quantity (e.g. `"selectivity_length"` or

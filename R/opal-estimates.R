@@ -528,8 +528,12 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL, max_distance = 0.01
   if (verb) value <- paste0(value, key)
   # An estimate shared by several rows is fixed by fixing every one of them.
   shared <- table$shared[row]
-  # That of a whole year is one row, whatever steps have it.
-  shared[!is.na(year) & is.na(table$step_in_year[row])] <- NA
+  # That of a whole year is one row, whatever steps have it: of the names only those of other years.
+  whole <- !is.na(year) & is.na(table$step_in_year[row])
+  shared[whole] <- vapply(strsplit(shared[whole], "; ", fixed = TRUE), function(x) {
+    x <- x[!grepl(", step [0-9]+\\]", x)]
+    if (!length(x) || anyNA(x)) NA_character_ else paste(x, collapse = "; ")
+  }, "")
   value <- paste0(value, ifelse(is.na(shared), "",
                                 paste0("; shared with ", shared, ", to be fixed with it")))
   n <- length(names)

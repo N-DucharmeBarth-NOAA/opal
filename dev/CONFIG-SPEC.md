@@ -1915,7 +1915,7 @@ changing the fit object's identity or its engine side (#337, #342, #348).
     effects;
   * given with a note where these are the same but the weights (`lambda`, input
     sample sizes with their caps and variance adjustments, SDs of an index),
-    priors, number of deviations, rule of the penalty, catches, a fixed `sigma_r`
+    priors, number of deviations that the density counts, rule of the penalty, catches, a fixed `sigma_r`
     or the bias adjustments are others;
   * given without a note where none of these differ. The model may differ. The
     rule of the penalty is not noted where the penalty is at most

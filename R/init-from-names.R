@@ -137,12 +137,14 @@
 
 # The values `from` of a fit with the time step `dt`, with the recruitment deviations of whole
 # years named as `cfg` has them: a year of an annual model is that of a model with a deviation per
-# year, and the deviation of a year goes to each step of it where `cfg` has one per step.
+# year, and the deviation of a year goes to each step of it where `cfg` has one per step. Steps that
+# all have one value, as when they share an estimate, give it to their year.
 .opal_years_for <- function(cfg, from, dt) {
   k <- which(from$quantity == "recruitment_deviation")
   if (!length(k)) return(from)
   if (.opal_deviations_by_year(cfg)) {
-    if (dt == 1) from$step_in_year[k] <- NA
+    if (dt == 1) from$step_in_year[k] <- NA else from <- .opal_steps_as_years(from, k, 1 / dt)
+    k <- which(from$quantity == "recruitment_deviation")
     # A fit with one per year has the names of its steps too.
     return(from[!(seq_len(nrow(from)) %in% k & !is.na(from$also) & !is.na(from$step_in_year)), ])
   }
@@ -153,6 +155,23 @@
     return(from[!duplicated(.opal_element_key(from)), ])
   }
   from[-k[of_year], ]
+}
+
+# `from` with the deviations `k`, one for each of the `n_step` steps of a year, as those of whole years
+# where all steps of a year have the same value; the others stay as they are.
+.opal_steps_as_years <- function(from, k, n_step) {
+  # Not the further names of a deviation that is that of a year already.
+  k <- k[!is.na(from$step_in_year[k]) & is.na(from$also[k])]
+  one <- function(x) diff(range(x)) <= 1e-12 * max(1, abs(x))
+  drop <- integer()
+  for (steps in split(k, from$year[k])) {
+    if (length(steps) != round(n_step) || !one(from$value[steps])) next
+    from$step_in_year[steps[1L]] <- NA
+    # A ramp can have several values in a year: then none is that of the year.
+    if (!anyNA(from$bias[steps]) && !one(from$bias[steps])) from$bias[steps[1L]] <- NA
+    drop <- c(drop, steps[-1L])
+  }
+  if (length(drop)) from[-drop, , drop = FALSE] else from
 }
 
 # Every element of a fit by name, fixed and random ones too, with its value in table units

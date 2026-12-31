@@ -218,6 +218,18 @@ test_that("init_from() places the deviations of years on steps and back", {
                                           "B0", init = 1e5))
   expect_equal(value(start(annual, yearly)), z)
   expect_equal(value(start(deviation_config(years = TRUE), s301_attach(given(annual)))), z)
+  # Steps with one value, here because they share an estimate, give it to their year; and the bias
+  # adjustment goes with it.
+  shared <- s301_attach(deviation_config(function(cfg) {
+    cfg <- parameter_values(cfg, "recruitment_deviation", init = rep(z, each = 4))
+    cfg <- parameter_values(cfg, "recruitment_bias_adjustment", init = rep(1:5 / 10, each = 4))
+    cfg$parameters$share[deviation_rows(cfg)] <- rep(letters[1:5], each = 4)
+    cfg
+  }))
+  to <- start(deviation_config(years = TRUE), shared)
+  expect_equal(value(to), z)
+  expect_equal(to$parameters$init[deviation_rows(to, "recruitment_bias_adjustment")], 1:5 / 10)
+  expect_length(s301_said(init_from(deviation_config(years = TRUE), shared), "init_from_no_rows"), 0L)
   # Values that differ between the steps of a year have no place in one per year: said.
   steps <- s301_attach(deviation_config(function(cfg) {
     parameter_values(cfg, "recruitment_deviation", init = 1:20 / 50)
@@ -235,6 +247,67 @@ test_that("opal_compare() compares the deviation of a year with those of its ste
   said <- s301_conditions(out <- .opal_compare_estimates(list(a = a, b = b), 2L))
   expect_false(any(grepl("compare_estimates", said$class)))
   expect_equal(out$max_abs_par_diff[1], 0.01, tolerance = 1e-10)
+})
+
+test_that("opal_compare() notes a density that counts other deviations, and only that", {
+  z <- 1:20 / 50
+  base <- deviation_config(function(cfg) parameter_values(cfg, "recruitment_deviation", init = z))
+  free <- s301_attach(base)
+  fixed <- s301_attach(engine_quiet(parameter_values(base, "recruitment_deviation", index = 2:4,
+                                                     estimate = FALSE)))
+  compared <- function(...) {
+    said <- s301_conditions(table <- opal_compare(...))
+    list(table = table, said = said$text[said$class == "opal_compare_objective"])
+  }
+  # One stock, and the density of the three fixed deviations is gone.
+  x <- compared(free = free, fixed = fixed)
+  expect_equal(abs(diff(x$table$objective)), abs(deviation_density(z[2:4], 0.6)), tolerance = 1e-6)
+  expect_match(x$table$differs[2], "recruitment")
+  expect_match(x$said, "is not only a difference in fit")
+  # The legacy preset counts fixed ones: nothing to note.
+  legacy <- lapply(list(free = base, fixed = fixed$config), function(cfg) {
+    cfg$settings$value[[which(cfg$settings$setting == "preset")]] <- "legacy"
+    s301_attach(cfg)
+  })
+  expect_length(compared(free = legacy$free, fixed = legacy$fixed)$said, 0L)
+  # One deviation per year and steps that share by year are one model.
+  year <- yearly_object()
+  shared <- s301_attach(deviation_config(function(cfg) {
+    cfg$parameters$share[deviation_rows(cfg)] <- rep(letters[1:5], each = 4)
+    cfg
+  }))
+  x <- compared(year = year, shared = shared)
+  expect_length(x$said, 0L)
+  expect_equal(diff(x$table$objective), 0, tolerance = 1e-8)
+  # The same of the initial ages.
+  ages <- function(fixed) s301_attach(deviation_config(function(cfg) {
+    cfg <- parameter_values(initial_state(cfg, deviations = TRUE), "initial_deviation",
+                            estimate = TRUE)
+    if (fixed) parameter_values(cfg, "initial_deviation", index = 1, init = 0, estimate = FALSE) else
+      cfg
+  }))
+  expect_match(compared(free = ages(FALSE), fixed = ages(TRUE))$table$differs[2],
+               "initial_recruitment")
+})
+
+test_that("the advice on a bound names years, not their steps", {
+  bounded <- function(edit = identity) {
+    s301_fit(deviation_config(function(cfg) {
+      edit(parameter_values(cfg, "recruitment_deviation", upper = 0.01))
+    }, years = TRUE))
+  }
+  said <- function(fit) s301_said(opal_estimates(fit), "estimates_at_bound")
+  text <- said(bounded())
+  expect_match(text, "recruitment_deviation\\[200[1-5]\\] \\(rdev_est\\[[1-5]\\]\\) at its upper bound \\(init = 0.01; years = 200[1-5]\\)")
+  expect_no_match(text, "step_in_year|, step |shared with")
+  # Two years with one deviation: the other year has to be fixed too.
+  two <- bounded(function(cfg) deviation_share(cfg, 4:5))
+  expect_match(said(two), "years = 2004; shared with recruitment_deviation[2005], to be fixed with it",
+               fixed = TRUE)
+  e <- names_estimates(two)
+  steps <- function(year) sprintf("recruitment_deviation[%d, step %d]", year, 1:4)
+  expect_setequal(strsplit(e$shared[e$label == "recruitment_deviation[2004]"], "; ")[[1]],
+                  c(steps(2004), "recruitment_deviation[2005]", steps(2005)))
 })
 
 # Setup ----------------------------------------------------------------------------------------
