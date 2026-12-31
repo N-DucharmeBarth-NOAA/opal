@@ -133,8 +133,8 @@ benchmark_timing_cases <- function(profile = Sys.getenv("OPAL_BENCHMARK_TIMING_P
     cases <- intersect(cases, c("opaka_fn", "opaka_gr",
                                 "io_yft_fn", "io_yft_gr",
                                 "io_yft_setup", "opaka_setup",
-                                "opaka_walk_fn", "opaka_walk_gr", "io_yft_walk_gr",
-                                "opaka_random_walk_gr"))
+                                # The gradient contains the objective.
+                                "opaka_walk_gr", "io_yft_walk_gr", "opaka_random_walk_gr"))
   }
   if (!length(cases)) stop("No timing cases selected for this profile.")
   cases
@@ -304,14 +304,18 @@ benchmark_walk_operation <- function(model, operation) {
     fn = function() obj$fn(next_par()),
     gr = function() obj$gr(next_par()),
     fit = function() {
-      fit_model <- if (model == "bet_walk") benchmark_fit_bounded else benchmark_fit
-      fit <<- fit_model(obj, bounds = object$bounds)
+      fit <<- benchmark_walk_fit(model)(obj, bounds = object$bounds)
       fit$opt
     },
     report = function() opal::opal_report(object),
     stop("Unknown operation of the new engine: ", operation))
   attr(run, "benchmark_state") <- function() list(obj = obj, fit = fit, inputs = NULL)
   run
+}
+
+# The bundled bigeye starts from its estimates, so its fit is one of 40 iterations (as bet_fit).
+benchmark_walk_fit <- function(model) {
+  if (model == "bet_walk") benchmark_fit_bounded else benchmark_fit
 }
 
 # Parameters that differ at each call, so that nothing kept from the last one is returned.
@@ -826,6 +830,15 @@ benchmark_load <- function(library = NULL) {
   invisible("pkgload")
 }
 
+# The timed iterations of a case that is too slow for bench to choose their number, else NULL.
+benchmark_fixed_iterations <- function(case, iterations) {
+  if (grepl("_(makeadfun|fit|trajectory|sdreport)$", case) || benchmark_is_r_side(case)) {
+    return(min(iterations, 3L))
+  }
+  # Every evaluation optimises the random effects: a third of a second for a gradient.
+  if (startsWith(case, "opaka_random")) min(iterations, 5L)
+}
+
 benchmark_child <- function(case = NULL, library = NULL, iterations = 20L, idle = FALSE,
                             count_starts = TRUE) {
   mode <- benchmark_load(library)
@@ -872,15 +885,7 @@ benchmark_child <- function(case = NULL, library = NULL, iterations = 20L, idle 
                      mem_alloc = sum(allocation$bytes, na.rm = TRUE))
   } else {
     # bench runs a memory allocation probe and timed iterations separately.
-    fixed_iterations <- if (grepl("_(makeadfun|fit|trajectory|sdreport)$", case) ||
-                            benchmark_is_r_side(case)) {
-      min(iterations, 3L)
-    } else if (startsWith(case, "opaka_random")) {
-      # Every evaluation optimises the random effects: a third of a second for a gradient.
-      min(iterations, 5L)
-    } else {
-      NULL
-    }
+    fixed_iterations <- benchmark_fixed_iterations(case, iterations)
     measured <- bench::mark(measured_run(), iterations = fixed_iterations,
                             min_iterations = max(20L, iterations), min_time = 1,
                             check = FALSE, filter_gc = !benchmark_is_r_side(case),

@@ -177,21 +177,23 @@ simulation tests. Its `memory` job runs on every pull request to `dev` or
 `main`, weekly against `dev`, and on manual dispatch. The PR `timing-ab`
 job installs the exact PR BASE and HEAD in separate libraries outside the
 checkouts and measures them interleaved on the same runner. PR timing uses five
-paired rounds of ten indicative cases: objectives and gradients for Opakapaka
-and IO YFT, `opal_setup()` for both (`opaka_setup`, `io_yft_setup`), and four cases of
+paired rounds of nine indicative cases: objectives and gradients for Opakapaka
+and IO YFT, `opal_setup()` for both (`opaka_setup`, `io_yft_setup`), and three cases of
 the new engine (below). BET timing, tape
 construction, reports, repeated fits, trajectories and Hessians
 remain in the full weekly suite and the memory suite (43 cases, 292 baseline rows). In hosted validation the PR
-timing measurement step took 14–23 minutes (the range is runner speed; the four cases of the new engine are 4–8 of them), within its
+timing measurement step took 13–22 minutes (the range is runner speed; the three cases of the new engine are 3–7 of them), within its
 30-minute PR timeout (raised from 20 minutes in #319, since slow runners reached 16 minutes); setup and uncached dependency restoration add to the job time.
 
 **The new engine** (`opal_setup(cfg, engine = "event_walk")`, #301) is measured beside
 that of opal 0.2.0: `<model>_walk_<operation>` is the case `<model>_<operation>` on the
 new engine, with the same inputs. `opaka_random_walk_*` is Opakapaka with random
 recruitment deviations, the only model with random effects: its build includes the
-tape of their Hessian, and each value or gradient optimises them. On pull requests
-`opaka_walk_fn`, `opaka_walk_gr`, `io_yft_walk_gr` and `opaka_random_walk_gr` are timed.
-Left out there: the objective of IO YFT (its gradient contains it), the set-up of the
+tape of their Hessian. Each measured call starts from the best random effects of a point
+1e-10 away, so the inner optimisation takes few steps: a slower search for them would
+hardly show, a more expensive Hessian or joint gradient does. On pull requests
+`opaka_walk_gr`, `io_yft_walk_gr` and `opaka_random_walk_gr` are timed.
+Left out there: the objectives (a gradient contains its objective), the set-up of the
 new engine (`opal_setup()` makes its inputs for either engine, so the `*_setup` cases
 cover it), the build (see "Known limitations") and BET. The full profile and the
 `memory` job have all 17 cases, and the instruction counts the objective and gradient

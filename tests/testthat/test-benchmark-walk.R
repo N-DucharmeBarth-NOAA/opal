@@ -129,3 +129,24 @@ test_that("the measured child does not trace the adapter for the new engine", {
   child("opaka_setup", iterations = 1L)
   expect_identical(traced, 1L)
 })
+
+test_that("slow cases have a fixed number of iterations, and bigeye a fit of fixed length", {
+  expect_identical(benchmark_fixed_iterations("opaka_random_walk_gr", 20L), 5L)
+  expect_identical(benchmark_fixed_iterations("opaka_random_walk_fn", 2L), 2L)
+  expect_identical(benchmark_fixed_iterations("opaka_random_walk_makeadfun", 20L), 3L)
+  expect_identical(benchmark_fixed_iterations("io_yft_walk_setup", 20L), 3L)
+  expect_null(benchmark_fixed_iterations("opaka_walk_gr", 20L))
+  # The child measures that number, after bench's probe and one call before it.
+  calls <- 0L
+  env <- new.env(parent = environment(benchmark_child))
+  env$benchmark_load <- function(library = NULL) "installed"
+  env$benchmark_operation <- function(case) {
+    structure(function() calls <<- calls + 1L, benchmark_state = function() list())
+  }
+  child <- benchmark_child
+  environment(child) <- env
+  child("opaka_random_walk_gr", iterations = 20L)
+  expect_identical(calls, 7L)
+  expect_identical(benchmark_walk_fit("bet_walk"), benchmark_fit_bounded)
+  expect_identical(benchmark_walk_fit("opaka_walk"), benchmark_fit)
+})
