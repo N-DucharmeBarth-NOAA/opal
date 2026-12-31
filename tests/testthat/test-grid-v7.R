@@ -406,3 +406,35 @@ test_that("rules on length bins are not compared in a model without them (#301)"
   expect_no_match(paste(capture.output(print(s301_quiet(do.call(opal_compare, fits)))), collapse = " "),
                   "length grid tails", fixed = TRUE)
 })
+
+test_that("a start that is for no scenario is said before the first fit (#301)", {
+  cfg <- grid_config()
+  fewer <- s301_quiet(parameter_values(cfg, "B0", estimate = FALSE))
+  x <- s301_object(cfg)
+  start <- s301_quiet(opal_rtmb(opal_build(x)))$par
+  run <- function(start, ...) opal_grid(x, list(...), fit_args = list(start = start))
+  called <- 0L
+  local({
+    local_mocked_bindings(opal_setup = function(...) called <<- called + 1L)
+    for (wrong in list(start[1], unname(start), c(start, start))) {
+      expect_error(run(wrong, a = cfg, b = cfg), "of any scenario", class = "opal_grid_start")
+    }
+  })
+  expect_identical(called, 0L)
+  said <- s301_said(grid <- run(start, a = cfg, b = fewer), "grid_start")
+  expect_match(said, "of 'b', which cannot be fitted", fixed = TRUE)
+  expect_identical(is.na(grid$summary$error), c(TRUE, FALSE))
+  expect_length(s301_said(run(list(mine = start), a = cfg), "grid_start"), 0L)
+})
+
+test_that("an object from before the rename is named by the member that it is (#301)", {
+  fit <- s301_quiet(opal_check(s301_fit(s301_config(
+    estimate = c("B0", "catchability", "recruitment_deviation"), rec_lambda = 1))))
+  former <- names_former(fit)
+  grid <- structure(list(models = list(now = fit, then = former),
+                         summary = data.frame(model = c("now", "then"))), class = "opal_grid")
+  expect_error(s301_quiet(opal_grid_mcmc(grid, sampler = mock_opal_sampler)),
+               "scenario 'then': This object was made", class = "opal_engine_inputs_changed")
+  expect_error(opal_compare(now = fit, then = former), "`then`: This object was made",
+               class = "opal_engine_inputs_changed")
+})
