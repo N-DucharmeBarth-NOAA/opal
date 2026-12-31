@@ -1120,6 +1120,9 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     if (.opal_length_grid_tails(cfg) != "renormalise") {
       sprintf("the setting length_grid_tails = \"%s\"", .opal_length_grid_tails(cfg))
     },
+    if (.opal_catchability_unit(cfg) != "centred") {
+      sprintf("the setting catchability_unit = \"%s\"", .opal_catchability_unit(cfg))
+    },
     if (!identical(.opal_setting(cfg, "preset"), "legacy") &&
           any(cfg$data$compositions$type == "weight") && !all(grid %in% cfg$settings$setting)) {
       sprintf("weight compositions without the settings %s", .opal_enumerate(grid))
@@ -2184,6 +2187,7 @@ init_from <- function(cfg, fit) {
     .opal_init_check_units(cfg, fit)
     to <- .opal_init_rows(cfg)
   }
+  .opal_init_check_catchability(cfg, values, named)
   if (.opal_is_v7(fit)) return(.opal_init_by_name(cfg, fit, named, to))
   ctx <- tryCatch(.opal_adapter_context(cfg), error = identity)
   pt <- cfg$parameters
@@ -2198,10 +2202,10 @@ init_from <- function(cfg, fit) {
     c(lay, list(row = match(key(lay$quantity, parameter, lay$version, lay$target, lay$index),
                             row_key)))
   }
-  # A fit with names goes by them where only the new engine can run `cfg`, or where the rows of
-  # `cfg` are others than the fit's.
+  # A fit with names goes by them where only the new engine can run `cfg`, where its catchability
+  # has another unit, or where the rows of `cfg` are others than the fit's.
   if (!is.null(named) &&
-      (inherits(ctx, "error") ||
+      (inherits(ctx, "error") || .opal_catchability_unit(cfg) != "centred" ||
          !.opal_init_same_rows(named$elements, to, function(name, n) {
            if (n == .opal_legacy_size(name, ctx)) place(name, n)$row
          }))) {

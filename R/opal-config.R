@@ -87,6 +87,9 @@
   # .opal_length_grid_tails().
   length_grid_tails = list(type = "chr", write = FALSE, global = TRUE,
                            options = c("renormalise", "accumulate")),
+  # Written too; a configuration of format 2 has none (R/config-catchability.R).
+  catchability_unit = list(type = "chr", write = FALSE, global = TRUE,
+                           options = c("centred", "uncentred")),
   initial_state = list(type = "chr", write = TRUE,
                        options = c("equilibrium", "equilibrium_catch", "solve_initial_f",
                                    "depletion", "spin_up")),
@@ -97,9 +100,12 @@
 # 2026-12-30), because the 0.2.0 engine cannot run it.
 .opal_preset_length_grid_tails <- c(default = "renormalise", legacy = "renormalise")
 
-# That of the preset of `cfg`, or NULL for a preset that does not exist.
-.opal_length_grid_tails_of_preset <- function(cfg) {
-  as.list(.opal_preset_length_grid_tails)[[.opal_setting(cfg, "preset", "")]]
+# The value of `length_grid_tails` or `catchability_unit` that the preset of `cfg` writes, or
+# NULL for a preset that does not exist.
+.opal_setting_of_preset <- function(cfg, name) {
+  values <- switch(name, length_grid_tails = .opal_preset_length_grid_tails,
+                   catchability_unit = .opal_preset_catchability_unit)
+  as.list(values)[[.opal_setting(cfg, "preset", "")]]
 }
 
 # How a configuration treats fish beyond its length grid. One without the setting was written
@@ -109,8 +115,9 @@
 # The configuration format this package writes and reads (CONFIG-SPEC section
 # 5.2, reservation R1): a new table, a new column or a change of what a key
 # means increments it. opal_setup() (#243) rejects a configuration of a
-# newer format; stage 4 upgrades older ones.
-.opal_config_format <- 2L
+# newer format and of format 1, and reads one of format 2 as format 3, in which
+# catchability has a unit (#302, .opal_migrate_config()).
+.opal_config_format <- 3L
 
 # The stage that adds each catch method (CONFIG-SPEC section 9.5).
 .opal_catch_method_stage <- c(pope = "6 (Pope's approximation with data-driven pulses)",
@@ -334,7 +341,9 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
     length_units = "cm", mass_units = "kg", count_units = "1000s",
     composition_require_aligned = FALSE, growth_plus_group = "none",
     initial_state = "equilibrium", prior_mapped_only = FALSE,
-    length_grid_tails = .opal_preset_length_grid_tails[[preset]])
+    length_grid_tails = .opal_preset_length_grid_tails[[preset]],
+    # .opal_config_defaults() writes that of the preset.
+    catchability_unit = "centred")
   structure_tables <- .opal_structure_tables(data, preset, length_bins, values$length_units,
                                              years, dt, year_start_month)
   values <- c(values, structure_tables$settings)

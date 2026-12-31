@@ -294,6 +294,9 @@ form <- function(cfg, quantity, target = NULL, form, basis = NULL) {
                               p[mine & !deviation, , drop = FALSE], verb, announce)
   cfg$parameters <- .opal_replace_rows(p, mine & !deviation, rows,
                                        .opal_last_row(p$quantity == quantity))
+  if (quantity == "catchability" && nrow(rows) && .opal_catchability_unit(cfg) == "uncentred") {
+    cfg <- .opal_uncentred_start(cfg, version)
+  }
   cfg
 }
 

@@ -1,0 +1,300 @@
+# The unit of catchability (#302) --------------------------------------------------------
+#
+# dev/ENGINE-SPEC.md section 8, dev/CONFIG-SPEC.md section 5.12. The setting
+# `catchability_unit` says what the `catchability` rows of the parameters table are, with their
+# bounds and the centre of their prior:
+#
+#   "uncentred"  log prediction = log q + log V,
+#   "centred"    log prediction = log q + log V - centre, as opal 0.2.0.
+#
+# V is what the index sees of the stock (biomass or numbers, with creep and hyperstability) and
+# `centre` the log of the mean of V over the rows of the index that use the same version of
+# catchability. So log q "uncentred" = log q "centred" - centre. The centre depends on the
+# other parameters: a conversion is exact at the values it is made at, here the starting values
+# of the configuration, or the estimates of a fit (init_from()).
+#
+# A start is a number in the table, also under "uncentred": bounds and the prior go with it, and
+# a prior that followed the start would make another model of each new start.
+
+# The value that each preset writes, the only place that says so. The default preset gets
+# "uncentred" together with the new engine as the default engine, because the 0.2.0 engine
+# cannot run it.
+.opal_preset_catchability_unit <- c(default = "centred", legacy = "centred")
+
+# The unit of a configuration. One without the setting was written when there was only this one.
+.opal_catchability_unit <- function(cfg) .opal_setting(cfg, "catchability_unit", "centred")
+
+# The unit of a fit of either engine.
+.opal_fit_catchability_unit <- function(fit) {
+  if (.opal_is_v7(fit)) fit[["engine_inputs"]]$options$catchability_unit else "centred"
+}
+
+# The unit of a version of catchability under "uncentred" in a table of estimates: the index per
+# unit of biomass or per unit of numbers. The centred one has none.
+.opal_uncentred_unit <- function(cfg, version) {
+  vm <- cfg$version_map
+  targets <- vm$target[vm$quantity == "catchability" & vm$version %in% version]
+  units <- unique(cfg$data$indices$units[cfg$data$indices$index %in% targets])
+  count <- .opal_setting(cfg, "count_units")
+  stock <- if (length(units)) {
+    ifelse(.opal_engine_in_weight(units),
+           .opal_biomass_unit_name(.opal_setting(cfg, "mass_units"), count), count)
+  } else {
+    "unit of the stock"
+  }
+  paste("per", paste(unique(stock), collapse = " or "))
+}
+
+# The centres ----------------------------------------------------------------------------
+
+# A row for each index and version of catchability with observations, in the order of
+# `index_records`: `index`, `version` (name), `rows`, `position` in `log_cpue_q`, `centre`, and
+# `level`, the mean of the log observations. `vulnerable` is the walk's at `parameters`.
+.opal_catchability_centres <- function(vulnerable, parameters, inputs) {
+  r <- inputs$index_records
+  # Without q and without a centre: the log of V.
+  parameters$log_cpue_q <- 0 * parameters$log_cpue_q
+  inputs$options$catchability_unit <- "uncentred"
+  log_v <- .opal_index_expected(vulnerable, parameters, inputs)$mean
+  group <- .opal_key(r$index, r$catchability)
+  first <- which(!duplicated(group))
+  by_group <- function(f) vapply(first, function(i) f(which(group == group[i])), 1)
+  values <- inputs$version_values
+  values <- values[values$parameter == "log_cpue_q", , drop = FALSE]
+  .opal_data_frame(list(
+    index = r$index[first], version = inputs$versions$name[r$catchability[first]],
+    rows = as.integer(by_group(length)),
+    position = values$position[match(r$catchability[first], values$version)],
+    centre = by_group(function(k) log(mean(exp(log_v[k])))),
+    level = by_group(function(k) mean(inputs$index_obs[r$obs[k]]))), length(first))
+}
+
+# The centres of a configuration at its starting values, also those of an index that the
+# likelihood leaves out. An error with the reason when the model cannot be set up or has no
+# finite values there.
+.opal_start_centres <- function(cfg) {
+  cfg$likelihood$use[cfg$likelihood$component %in% "index"] <- TRUE
+  setup <- suppressMessages(suppressWarnings(opal_setup(cfg, engine = "event_walk")))
+  inputs <- setup$engine_inputs
+  walk <- .opal_engine(inputs$parameters, inputs)
+  out <- .opal_catchability_centres(walk$vulnerable, inputs$parameters, inputs)
+  if (!all(is.finite(out$centre))) {
+    stop("the stock that an index sees is not finite at the starting values", call. = FALSE)
+  }
+  out
+}
+
+# The centre of each version in `centres`, by its name: for a version, or versions with one
+# `share` label in the rows `q`, that stand for several centres, their mean by observation.
+.opal_version_centres <- function(centres, q) {
+  label <- q$share[match(centres$version, q$version)]
+  value <- ifelse(is.na(label), .opal_key("version", centres$version), .opal_key("share", label))
+  total <- function(x) as.numeric(tapply(x, value, sum)[value])
+  over_rows <- total(centres$centre * centres$rows) / total(centres$rows)
+  several <- unname(as.integer(table(value)[value])) > 1L
+  out <- data.frame(version = centres$version,
+                    centre = ifelse(several, over_rows, centres$centre), several = several)
+  out[!duplicated(out$version), , drop = FALSE]
+}
+
+# Changing the rows ------------------------------------------------------------------------
+
+# `cfg` with the catchability of each version in `shift` (names) multiplied by exp(shift): start,
+# bounds and centre of the prior.
+.opal_shift_catchability <- function(cfg, shift) {
+  p <- cfg$parameters
+  k <- which(p$parameter == "catchability" & p$version %in% names(shift))
+  by <- exp(unname(shift[p$version[k]]))
+  for (column in c("init", "lower", "upper")) p[[column]][k] <- p[[column]][k] * by
+  centred <- p$prior[k] == "lognormal"
+  p$prior_par1[k[centred]] <- p$prior_par1[k[centred]] * by[centred]
+  cfg$parameters <- p
+  cfg
+}
+
+# setting(cfg, "catchability_unit", unit): the setting, and the rows converted at the starting
+# values, with a message. A default prior gets the SD of a default prior in the new unit.
+.opal_change_catchability_unit <- function(cfg, unit) {
+  cfg <- .opal_migrate_config(cfg, inform = FALSE)
+  from <- .opal_catchability_unit(cfg)
+  set <- function(cfg) {
+    cfg$settings <- .opal_place_setting(cfg$settings, "catchability_unit", unit)
+    cfg
+  }
+  if (from == unit) return(set(cfg))
+  q <- cfg$parameters[cfg$parameters$parameter == "catchability", , drop = FALSE]
+  observed <- cfg$data$indices$index
+  if (!nrow(q) || !length(observed)) return(set(cfg))
+  centres <- tryCatch(.opal_start_centres(cfg), error = function(e) {
+    .opal_abort("verb_catchability_unit", sprintf(paste(
+      "setting(): catchability is converted to \"%s\" at the starting values of the model, which",
+      "cannot be calculated: %s\nChange catchability_unit when the model is complete."),
+      unit, conditionMessage(e)))
+  })
+  .opal_refuse_fixed_catchability(q, centres, unit)
+  of_version <- .opal_version_centres(centres, q)
+  default <- .opal_has_default_prior(cfg, cfg$parameters$parameter == "catchability")
+  sign <- if (unit == "uncentred") -1 else 1
+  out <- set(.opal_shift_catchability(cfg, stats::setNames(sign * of_version$centre,
+                                                           of_version$version)))
+  out$parameters$prior_par2[default] <- .opal_default_prior_rule("catchability", out)$sd
+  .opal_inform_catchability_unit(q, out, of_version, unit)
+  out
+}
+
+# A fixed value has no other unit: converted at the start, it would hold the stock at the size it
+# has there.
+.opal_refuse_fixed_catchability <- function(q, centres, unit) {
+  fixed <- q$version[!(q$estimate %in% TRUE) & q$version %in% centres$version]
+  if (!length(fixed)) return(invisible())
+  versions <- paste(deparse(fixed), collapse = "")
+  .opal_abort("verb_catchability_fixed", sprintf(paste(
+    "setting(): catchability of %s is fixed, and a fixed value cannot be converted to \"%s\":",
+    "the size of the stock at the starting values would decide it. Estimate it before the change:",
+    "cfg <- parameter_values(cfg, \"catchability\", version = %s, estimate = TRUE);",
+    "cfg <- setting(cfg, \"catchability_unit\", \"%s\"). To fix it again, give a value in the new",
+    "unit with parameter_values(), as `init` with estimate = FALSE."),
+    .opal_enumerate(fixed, 10L, quote = TRUE), unit, versions, unit))
+}
+
+.opal_inform_catchability_unit <- function(before, cfg, of_version, unit) {
+  after <- cfg$parameters[cfg$parameters$parameter == "catchability", , drop = FALSE]
+  k <- match(of_version$version, before$version)
+  now <- after$init[match(of_version$version, after$version)]
+  several <- of_version$version[of_version$several]
+  left <- setdiff(before$version, of_version$version)
+  .opal_inform("verb_catchability_unit", paste(c(
+    sprintf("setting(): catchability is now %s (\"%s\"), converted at the starting values of the model: %s.",
+            .opal_catchability_unit_text(unit), unit,
+            .opal_enumerate(sprintf("%s %s (was %s)", of_version$version, signif(now, 4),
+                                    signif(before$init[k], 4)), 10L)),
+    "Bounds and the centres of priors are converted with it.",
+    if (length(several)) sprintf(paste(
+      "%s stands for several series, each with a mean of its own, so the model changes: \"centred\"",
+      "lets their levels differ, \"uncentred\" does not."),
+      .opal_enumerate(several, 10L, quote = TRUE)),
+    if (length(left)) sprintf("Not converted, because no observation uses it: %s.",
+                              .opal_enumerate(left, 10L, quote = TRUE))), collapse = " "))
+}
+
+.opal_catchability_unit_text <- function(unit) {
+  if (unit == "uncentred") "the index over the vulnerable stock" else
+    "the index over the mean of its predictions"
+}
+
+# Starts under "uncentred" -----------------------------------------------------------------
+
+# The rows of `versions`, with the start of the unit "centred" (the geometric mean of the index),
+# as a start of the unit "uncentred": the predictions at the starting values then have the
+# level of the index. Where the model has no values yet, or no observation uses a version, q is 1,
+# with a message.
+.opal_uncentred_start <- function(cfg, versions) {
+  if (!length(versions)) return(cfg)
+  rows <- function(cfg) cfg$parameters[cfg$parameters$parameter == "catchability" &
+                                         cfg$parameters$version %in% versions, , drop = FALSE]
+  reason <- NULL
+  centres <- tryCatch(.opal_start_centres(cfg), error = function(e) {
+    reason <<- conditionMessage(e)
+    data.frame(version = character())
+  })
+  shift <- stats::setNames(-log(rows(cfg)$init), rows(cfg)$version)
+  if (nrow(centres)) {
+    of_version <- .opal_version_centres(centres, rows(cfg))
+    known <- of_version$version %in% versions
+    shift[of_version$version[known]] <- -of_version$centre[known]
+  }
+  none <- setdiff(versions, centres$version)
+  if (length(none)) {
+    .opal_inform("catchability_start_unknown", sprintf(paste(
+      "Catchability of %s starts at 1, with bounds of 0.001 and 10: its level is that of the index",
+      "over the stock at the starting values, %s. When the model is complete, calculate it with %s."),
+      .opal_enumerate(none, 10L, quote = TRUE),
+      if (is.null(reason)) "and no observation uses it" else
+        paste("which cannot be calculated:", sub("[.]?\\s*$", "", reason)),
+      .opal_catchability_restart_call(cfg, none)))
+  }
+  .opal_shift_catchability(cfg, shift)
+}
+
+# The calls that give `versions` their start again.
+.opal_catchability_restart_call <- function(cfg, versions) {
+  vm <- cfg$version_map
+  index <- unique(vm$target[vm$quantity == "catchability" & vm$version %in% versions])
+  paste(sprintf("cfg <- form(cfg, \"catchability\", \"%s\", \"estimated\")", index), collapse = "; ")
+}
+
+# opal_setup() -----------------------------------------------------------------------------
+
+# A `catchability_unit` that is not the preset's (ENGINE-SPEC 9.1).
+.opal_setup_message_catchability_unit <- function(cfg, issue) {
+  unit <- .opal_catchability_unit(cfg)
+  of_preset <- .opal_setting_of_preset(cfg, "catchability_unit")
+  if (is.null(of_preset) || unit == of_preset || !nrow(cfg$data$indices)) return(invisible())
+  .opal_inform("setup_catchability_unit", sprintf(
+    "Catchability is %s (catchability_unit = \"%s\"; the %s preset has \"%s\").",
+    .opal_catchability_unit_text(unit), unit, .opal_setting(cfg, "preset"), of_preset))
+}
+
+# Estimated values under "uncentred" that are more than 10 times off the one that gives the level
+# of the index at the starting values, or whose bounds leave that one out: B0, growth or
+# selectivity was changed after q was calculated, or the setting was edited in the table, without
+# the rows.
+.opal_setup_message_catchability_start <- function(cfg, inputs) {
+  if (.opal_catchability_unit(cfg) != "uncentred" || is.null(inputs) ||
+        !nrow(inputs$index_records) || length(inputs$not_run)) return(invisible())
+  centres <- .opal_informing(.opal_catchability_centres(
+    .opal_engine(inputs$parameters, inputs)$vulnerable, inputs$parameters, inputs))
+  if (is.null(centres)) return(invisible())
+  p <- cfg$parameters
+  row <- match(.opal_key("catchability", centres$version), .opal_key(p$parameter, p$version))
+  fits <- exp(centres$level - centres$centre)
+  start <- p$init[row]
+  off <- which(p$estimate[row] & is.finite(fits) &
+                 (fits < p$lower[row] | fits > p$upper[row] | abs(log(fits / start)) > log(10)))
+  if (!length(off)) return(invisible())
+  .opal_inform("setup_catchability_start", sprintf(paste(
+    "Catchability starts far from the level of its index at the other starting values, or its bounds",
+    "leave that out: %s. B0 or another start may have been changed after catchability was calculated.",
+    "Calculate catchability again with %s."),
+    .opal_enumerate(sprintf("%s starts at %s in %s to %s, and the level needs %s",
+                            centres$version[off], signif(start[off], 3),
+                            signif(p$lower[row][off], 3), signif(p$upper[row][off], 3),
+                            signif(fits[off], 3)), 10L),
+    .opal_catchability_restart_call(cfg, centres$version[off])))
+}
+
+# Migration ----------------------------------------------------------------------------------
+
+# A configuration of format 2 in format 3: with `catchability_unit`, and "centred", because that
+# is what its catchability means. Its model does not change. Any other is returned as it is.
+.opal_migrate_config <- function(cfg, inform = TRUE) {
+  if (!identical(as.numeric(.opal_stored_config_format(cfg)), 2)) return(cfg)
+  if (!("catchability_unit" %in% cfg$settings$setting)) {
+    cfg$settings <- .opal_place_setting(cfg$settings, "catchability_unit", "centred")
+  }
+  cfg$settings <- .opal_place_setting(cfg$settings, "config_format", .opal_config_format)
+  if (inform) {
+    .opal_inform("setup_config_migrated", sprintf(paste(
+      "This configuration was written by an earlier version of opal, in format 2. It is read as",
+      "format %d with catchability_unit = \"%s\", so its model does not change. For catchability",
+      "as the index over the vulnerable stock, which needs engine = \"event_walk\":",
+      "cfg <- setting(cfg, \"catchability_unit\", \"uncentred\")."),
+      .opal_config_format, .opal_catchability_unit(cfg)))
+  }
+  cfg
+}
+
+# `settings` with a global setting at `value`, a new row where opal_config() has it.
+.opal_place_setting <- function(settings, name, value) {
+  new <- !any(settings$setting == name & is.na(settings$target))
+  settings <- .opal_set_settings(settings, stats::setNames(list(value), name))
+  if (!new) return(settings)
+  known <- names(.opal_settings_spec)
+  before <- match(settings$setting, known) < match(name, known)
+  before[nrow(settings)] <- FALSE
+  at <- max(0L, which(before))
+  rows <- append(seq_len(nrow(settings) - 1L), nrow(settings), after = at)
+  settings <- settings[rows, , drop = FALSE]
+  row.names(settings) <- NULL
+  settings
+}

@@ -1486,8 +1486,10 @@ setting <- function(cfg, name, value, target = NA_character_) {
       is.finite(value) && value == round(value)) {
     value <- as.integer(value)
   }
+  before <- cfg
   cfg$settings <- .opal_set_settings(s, stats::setNames(list(value), name), target)
   .opal_check_settings(cfg$settings)
+  if (name == "catchability_unit") return(.opal_change_catchability_unit(before, value))
   if (name == "length_grid_tails") {
     old <- .opal_fecundity_of_other_tails(cfg)
     if (!is.null(old)) cfg$parameters$init[old$rows] <- old$values

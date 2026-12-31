@@ -49,12 +49,15 @@
   omega <- value("log_cpue_omega", r$hyperstability, 1)
   tau <- value("log_cpue_tau", r$extra_sd, 0)
   log_pred <- log(1 + creep * r$creep_step) + omega * log(vulnerable)
-  centred <- identical(inputs$options$catchability_unit, "centred")
+  unit <- inputs$options$catchability_unit
+  if (!isTRUE(unit %in% c("centred", "uncentred"))) {
+    stop("internal: the option catchability_unit is missing or unknown.", call. = FALSE)
+  }
   group <- .opal_key(r$index, r$catchability)
   for (g in unique(group)) {
     k <- which(group == g)
     log_q <- .opal_engine_version_values(r$catchability[k[1L]], parameters, inputs)$par$log_cpue_q
-    if (centred) log_pred[k] <- log_pred[k] - log(mean(exp(log_pred[k])))
+    if (unit == "centred") log_pred[k] <- log_pred[k] - log(mean(exp(log_pred[k])))
     log_pred[k] <- log_pred[k] + log_q
   }
   list(mean = log_pred, sd = sqrt(r$sd_log^2 + tau^2))

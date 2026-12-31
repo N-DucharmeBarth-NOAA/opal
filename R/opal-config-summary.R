@@ -7,8 +7,8 @@
 
 # opal_config()'s default values of the settings that do not depend on the
 # data (CONFIG-SPEC section 5.2); the calendar, grid and unit settings are
-# shown separately, and length_grid_tails goes by the preset
-# (.opal_preset_length_grid_tails). A test checks these against opal_config().
+# shown separately, and length_grid_tails and catchability_unit go by the preset
+# (.opal_setting_of_preset()). A test checks these against opal_config().
 .opal_settings_defaults <- list(
   first_catch_step = 1L, catch_method = "harvest_rate", catch_newton_steps = 3L, f_cap = 2,
   catch_penalty_cv = 0.05, catch_spread_warning = 1 / 6, biology_timing = "auto",
@@ -117,8 +117,8 @@ summary.opal_config <- function(object, ...) {
   n_random <- count(p[est & p$random, , drop = FALSE])
   s <- cfg$settings
   changed <- vapply(seq_len(nrow(s)), function(i) {
-    d <- if (s$setting[i] == "length_grid_tails") {
-      .opal_length_grid_tails_of_preset(cfg)
+    d <- if (s$setting[i] %in% c("length_grid_tails", "catchability_unit")) {
+      .opal_setting_of_preset(cfg, s$setting[i])
     } else {
       .opal_settings_defaults[[s$setting[i]]]
     }

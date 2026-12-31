@@ -134,7 +134,8 @@
        # varies them separately; not settings.
        cap_eps = 0.001,
        catch_penalty_eps = 0.001,
-       catchability_unit = "centred",
+       # What `log_cpue_q` is relative to (R37).
+       catchability_unit = .opal_catchability_unit(cfg),
        prior_mapped_only = isTRUE(setting("prior_mapped_only")),
        lambda_recruitment = weight("recruitment"),
        lambda_initial_recruitment = weight("initial_recruitment"),

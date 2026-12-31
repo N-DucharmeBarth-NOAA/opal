@@ -103,7 +103,11 @@
                    .opal_biomass_unit_name(.opal_setting(cfg, "mass_units"),
                                            .opal_setting(cfg, "count_units"))
                  })
+  uncentred <- .opal_catchability_unit(cfg) == "uncentred"
   vapply(seq_len(nrow(elements)), function(i) {
+    if (uncentred && elements$quantity[i] %in% "catchability") {
+      return(.opal_uncentred_unit(cfg, elements$version[i]))
+    }
     kind <- elements$kind[i]
     if (is.na(kind)) return(.opal_parameter_unit(elements$parameter[i], record))
     if (.opal_sel_kinds[[kind]]$unit) .opal_sel_unit(cfg, elements$quantity[i]) else NA_character_
@@ -147,8 +151,9 @@
   if (!inherits(cfg, "opal_config")) {
     .opal_abort(argument, sprintf("%s(): `cfg` must be an opal_config object.", fn))
   }
-  given <- .opal_identity_config(cfg)
-  own <- .opal_identity_config(fit[["config"]])
+  # One of format 2 is the same configuration as what opal_setup() makes of it.
+  given <- .opal_identity_config(.opal_migrate_config(cfg, inform = FALSE))
+  own <- .opal_identity_config(.opal_migrate_config(fit[["config"]], inform = FALSE))
   if (identical(.opal_obj_hash_kept(given), .opal_obj_hash_kept(own))) return(invisible())
   tables <- union(names(own), names(given))
   differ <- tables[!vapply(tables, function(name) {

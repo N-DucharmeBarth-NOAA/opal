@@ -31,7 +31,9 @@
 # growth_t50's SD of 2 steps is 2 * dt years).
 .opal_default_prior_rules <- list(
   B0 = list(type = "lognormal", sd = 1),
-  catchability = list(type = "lognormal", sd = 1.5),
+  # 5 for the q of the vulnerable stock (#302): its prior is one on the size of the stock too,
+  # and every index adds one.
+  catchability = list(type = "lognormal", sd = 1.5, sd_uncentred = 5),
   selectivity = list(type = "normal", sd = 2),
   growth_L1 = list(type = "lognormal", sd = 0.1),
   growth_L2 = list(type = "lognormal", sd = 0.2),
@@ -51,6 +53,14 @@
   length_comp_theta = list(type = "lognormal", sd = 2),
   weight_comp_theta = list(type = "lognormal", sd = 2))
 
+# The rule of a parameter, in the unit that catchability has in `cfg`.
+.opal_default_prior_rule <- function(parameter, cfg = NULL) {
+  rule <- .opal_default_prior_rules[[parameter]]
+  if (!is.null(rule$sd_uncentred) && !is.null(cfg) &&
+        .opal_catchability_unit(cfg) == "uncentred") rule$sd <- rule$sd_uncentred
+  rule
+}
+
 # The defaults opal_config() writes after the structure tables: biology
 # (when given), selectivity starts, B0 and the default priors, with their
 # messages.
@@ -69,7 +79,6 @@
   # Catchability: started from the index's scale.
   q <- .opal_config_catchability(cfg)
   cfg <- q$cfg
-  derived <- c(derived, q$derived)
   # Selectivity: rows of every version with a form, started from the data.
   sel <- .opal_config_selectivity(cfg)
   cfg <- sel$cfg
@@ -81,6 +90,11 @@
   }
   preset <- .opal_setting(cfg, "preset")
   if (preset == "default") cfg <- .opal_config_compositions(cfg)
+  if (.opal_preset_catchability_unit[[preset]] == "uncentred") {
+    q <- .opal_config_uncentred(cfg, q$versions)
+    cfg <- q$cfg
+  }
+  derived <- c(q$derived, derived)
   if (length(defaults)) {
     .opal_inform("config_biology_default", sprintf(
       "Defaults from the biological inputs: %s.", paste(defaults, collapse = "; ")))
@@ -95,7 +109,7 @@
       cfg$parameters <- p$rows
       .opal_inform("config_default_priors", sprintf(
         "Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): %s. Change them with priors().",
-        .opal_prior_summary(p$set, .opal_setting(cfg, "dt"))))
+        .opal_prior_summary(p$set, .opal_setting(cfg, "dt"), cfg)))
     }
   } else {
     # Legacy preset: rows written as defaults are the preset's (CONFIG-SPEC
@@ -166,7 +180,7 @@
       set <- c(set, parameter)
       next
     }
-    rule <- .opal_default_prior_rules[[parameter]]
+    rule <- .opal_default_prior_rule(parameter, cfg)
     p$prior[i] <- rule$type
     p$prior_par1[i] <- p$init[i]
     p$prior_par2[i] <- if (isTRUE(rule$age)) rule$sd * dt else rule$sd
@@ -175,12 +189,12 @@
   list(rows = p, set = set)
 }
 
-.opal_prior_summary <- function(set, dt) {
+.opal_prior_summary <- function(set, dt, cfg) {
   parts <- vapply(set, function(parameter) {
     if (parameter == "selectivity") {
       return("selectivity normal SD 2 grid SDs (locations), lognormal SD 2 of the log (widths, shapes; 1 for the double normal's widths), logitnormal SD 2 on the logit (probabilities)")
     }
-    rule <- .opal_default_prior_rules[[parameter]]
+    rule <- .opal_default_prior_rule(parameter, cfg)
     sprintf("%s %s SD %s%s", parameter, rule$type,
             format(if (isTRUE(rule$age)) rule$sd * dt else rule$sd),
             if (rule$type == "lognormal") " (of the log)" else "")
@@ -214,7 +228,19 @@
   derived <- if (length(set)) sprintf(
     "catchability %s (the geometric mean of the index; bounds 0.001 to 10 times it)",
     .opal_enumerate(set, max = 10L)) else character()
-  list(cfg = cfg, derived = derived)
+  list(cfg = cfg, derived = derived, versions = p$version[i])
+}
+
+# The same in the unit "uncentred", when the rest of the model has its starting values.
+.opal_config_uncentred <- function(cfg, versions) {
+  cfg$settings <- .opal_place_setting(cfg$settings, "catchability_unit", "uncentred")
+  cfg <- .opal_uncentred_start(cfg, versions)
+  p <- cfg$parameters
+  k <- which(p$parameter == "catchability" & p$version %in% versions & p$origin == "data")
+  list(cfg = cfg, derived = if (length(k)) sprintf(
+    "catchability %s (the level of the index over the vulnerable stock at the starting values; bounds 0.001 to 10 times it)",
+    .opal_enumerate(sprintf("%s %s", p$version[k], format(signif(p$init[k], 4))), max = 10L)) else
+      character())
 }
 
 # The geometric mean of the values of the indices that use catchability
