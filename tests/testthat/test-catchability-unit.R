@@ -97,7 +97,7 @@ test_that("the start is the level of the index over the unfished stock, in numbe
     there <- cu_unit(centred)
     expect_equal(cu_rows(there)$init, q$init, tolerance = 1e-12)
     expect_identical(cu_rows(there)$prior_par2, 5)
-    expect_identical(cu_unit(there, "centred"), centred)
+    expect_equal(cu_unit(there, "centred"), centred, tolerance = 1e-14)
   }
 })
 
@@ -110,6 +110,11 @@ test_that("a start that the catches bring to nothing does not move the default s
   expect_equal(cu_rows(low)$init, exp(mean(log(cu_value))) / (280 * 150 / 660 + 1e-6),
                tolerance = 1e-10)
   expect_equal(cu_rows(low)$init / q$init, 660 / 150, tolerance = 1e-6)
+  # The limit is 1% of the unfished stock.
+  left <- function(share) data.frame(version = "cpue", centre = log(share), unfished = 0)
+  expect_no_error(.opal_refuse_collapsed(left(0.0101)))
+  expect_error(.opal_refuse_collapsed(left(0.0099)), "0.0099 of the unfished one", fixed = TRUE,
+               class = "opal_verb_catchability_unit")
   # A value of the user cannot be converted there, where an index sees the last years only.
   late <- s301_config(index_years = 4:5, value = cu_value[4:5], sd = c(0.1, 0.4))
   expect_no_error(cu_unit(late))
@@ -152,18 +157,17 @@ test_that("a value that the user gave is converted at the starting values, exact
   # Nothing else changes, and the way back gives the same table.
   other <- out$parameters$parameter != "catchability"
   expect_identical(out$parameters[other, ], cfg$parameters[other, ])
-  expect_identical(cu_unit(out, "centred"), cfg)
+  expect_equal(cu_unit(out, "centred"), cfg, tolerance = 1e-14)
   # So does a default start, whatever its digits.
   for (value in list(cu_value, c(0.31, 0.2, 0.17, 0.14, 0.4), cu_value * 1234.5, cu_value / 7,
                      cu_value^3, exp(-cu_value))) {
     own <- cu_restart(s301_config(value = value))
-    expect_identical(cu_unit(cu_unit(own), "centred"), own)
+    expect_equal(cu_unit(cu_unit(own), "centred"), own, tolerance = 1e-14)
   }
-  # Typed numbers come back as they were; one with all digits, but for its last ones.
+  # So does a value of the user, but for its last digits.
   for (q in c(0.3, 1.7e-5, 123.456, 0.0123456789, 1 / 3, pi)) {
     own <- s301_quiet(parameter_values(cfg, "catchability", init = q, lower = q / 7, upper = 3 * q))
     back <- cu_rows(cu_unit(cu_unit(own), "centred"))
-    if (q == signif(q, 14)) expect_identical(back$init, q)
     expect_equal(back, cu_rows(own), tolerance = 1e-14)
   }
   expect_identical(cu_unit(cfg, "centred"), cfg)
@@ -201,6 +205,44 @@ test_that("both units give the same fit without a prior, and the prior is on wha
   expect_equal(cu_start_objective(prior),
                s301_normal(log(cu_value), log(q) + log(seen), c(0.1, 0.2, 0.2, 0.1, 0.4)) +
                  s301_normal(log(q), log(0.01), 0.5), tolerance = 1e-10)
+})
+
+test_that("the default prior and bounds are those of the unit, also when the start has moved", {
+  start <- cu_restart(s301_config(estimate = c("B0", "catchability")))
+  k <- start$parameters$parameter == "catchability"
+  from_fit <- s301_quiet(init_from(start, s301_fit(start)))
+  edited <- start
+  edited$parameters$init[k] <- 1.05 * edited$parameters$init[k]
+  for (cfg in list(start, from_fit, edited)) {
+    said <- s301_said(out <- setting(cfg, "catchability_unit", "uncentred"),
+                      "verb_catchability_unit")
+    expect_match(said, "The default prior has an SD of 5 in this unit", fixed = TRUE)
+    q <- cu_rows(out)
+    expect_identical(q$prior_par2, 5)
+    expect_equal(q$upper / q$lower, 1e6, tolerance = 1e-10)
+    expect_equal(q$prior_par1, q$lower / 0.001, tolerance = 1e-10)
+    expect_equal(cu_unit(out, "centred"), cfg, tolerance = 1e-12)
+  }
+  # After a change of B0 the start is that of another stock, but the prior is still the default one.
+  moved <- cu_unit(start)
+  moved$parameters$init[moved$parameters$parameter == "B0"] <- 2000
+  back <- cu_rows(cu_unit(moved, "centred"))
+  expect_identical(back$prior_par2, 1.5)
+  expect_equal(back$upper / back$lower, 1e4, tolerance = 1e-10)
+  # A prior and bounds of the user stay, also with the SD of the default one.
+  own <- s301_quiet(priors(from_fit, "catchability", prior = "lognormal", par1 = 0.2, par2 = 1.5))
+  own <- s301_quiet(parameter_values(own, "catchability", lower = 0.01, upper = 30))
+  said <- s301_said(out <- setting(own, "catchability_unit", "uncentred"), "verb_catchability_unit")
+  expect_no_match(said, "default prior", fixed = TRUE)
+  expect_identical(cu_rows(out)$prior_par2, 1.5)
+  expect_equal(cu_rows(out)$upper / cu_rows(out)$lower, 3000, tolerance = 1e-10)
+  # The legacy preset has no default prior.
+  legacy <- s301_config(preset = "legacy")
+  legacy <- s301_quiet(priors(legacy, "catchability", prior = "lognormal", par1 = "init",
+                              par2 = 1.5))
+  expect_identical(cu_rows(cu_unit(legacy))$prior_par2, 1.5)
+  # Numbers this small are told apart.
+  expect_identical(.opal_same_number(c(2e-13, 1e-13, 0), c(1e-13, 1e-13, 0)), c(FALSE, TRUE, TRUE))
 })
 
 test_that("creep and hyperstability are part of what the index sees", {
@@ -242,6 +284,37 @@ test_that("every version of catchability has its own conversion", {
   expect_match(said, "stands for several series", fixed = TRUE)
   centre <- (3 * log(mean(V[1:3])) + 2 * log(mean(V[4:5]))) / 5
   expect_equal(cu_rows(tied)$init, rep(exp(-centre), 2), tolerance = 1e-10)
+})
+
+test_that("a tied version without observations goes with its label", {
+  cfg <- s301_config(index_years = 1:3, value = cu_value[1:3], sd = c(0.1, 0.2, 0.2))
+  cfg <- s301_quiet(vary(cfg, "catchability", "cpue", by_blocks(2004)))
+  cfg$parameters$share[cfg$parameters$parameter == "catchability"] <- "one"
+  said <- s301_said(out <- setting(cfg, "catchability_unit", "uncentred"),
+                    "verb_catchability_unit")
+  expect_no_match(said, "Not converted", fixed = TRUE)
+  q <- cu_rows(out)
+  expect_equal(1 / q$init, rep(mean(s301_walk()$V[1:3] + 1e-6), 2), tolerance = 1e-10)
+  expect_identical(q[1, c("init", "lower", "upper")], q[2, c("init", "lower", "upper")],
+                   ignore_attr = TRUE)
+  expect_no_error(s301_setup(out))
+})
+
+test_that("one q for an index in weight and one in numbers is an error under \"uncentred\"", {
+  mixed <- cu_two(one_q = TRUE, units = c("weight", "weight", "weight", "numbers", "numbers"))
+  expect_error(setting(mixed, "catchability_unit", "uncentred"),
+               "'early' and 'late' are in weight and in numbers",
+               class = "opal_setup_catchability_mixed")
+  expect_no_error(s301_setup(mixed))
+  expect_error(s301_setup(cu_edited(mixed)), class = "opal_setup_catchability_mixed")
+  # Also when a label makes them one; not with a q for each.
+  two <- cu_two(units = c("weight", "weight", "weight", "numbers", "numbers"))
+  expect_no_error(s301_setup(cu_unit(two)))
+  k <- two$parameters$parameter == "catchability"
+  two$parameters$share[k] <- "one"
+  two$parameters$init[k] <- two$parameters$init[k][1]
+  expect_error(setting(two, "catchability_unit", "uncentred"),
+               class = "opal_setup_catchability_mixed")
 })
 
 test_that("one q of two indices is one value from all their rows, and the message says so", {
@@ -413,7 +486,10 @@ test_that("setup says when a start or its bounds are far from the level of the i
                  "far from the level of the index", class = "opal_setup_catchability_start")
   expect_match(text, "cpue starts at", fixed = TRUE)
   again <- cu_run_advice(text, B0(cfg, 660 * 20))
-  expect_equal(cu_rows(again)$init, cu_rows(cfg)$init / 20, tolerance = 1e-6)
+  # The message gives 4 digits.
+  expect_equal(cu_rows(again)$init, cu_rows(cfg)$init / 20, tolerance = 1e-3)
+  expect_equal(cu_rows(again)$prior_par1, cu_rows(again)$init, tolerance = 1e-14)
+  expect_equal(cu_rows(again)$upper / cu_rows(again)$init, 1000, tolerance = 1e-3)
   expect_length(said(again), 0L)
   # The unit edited in the table only: a value of 1, where 1 / 280 is the level.
   expect_length(said(cu_edited(s301_config())), 1L)
@@ -423,6 +499,30 @@ test_that("setup says when a start or its bounds are far from the level of the i
                                                  upper = q / 4))), 1L)
   expect_length(said(s301_quiet(parameter_values(cfg, "catchability", init = q * 6, lower = q * 5,
                                                  upper = q * 9))), 1L)
+  # A stock above the unfished one at the start, from strong recruitment: its level is lower.
+  high <- cfg
+  k <- high$parameters$parameter == "recruitment_deviation"
+  high$parameters$init[k] <- 3
+  seen <- s301_walk(rdev = rep(3, 5))$V
+  expect_gt(mean(seen), 280 * 5)
+  level <- exp(mean(log(cu_value))) / mean(seen)
+  near <- s301_quiet(parameter_values(high, "catchability", init = level / 9))
+  expect_length(said(near), 0L)
+  expect_length(said(s301_quiet(parameter_values(high, "catchability", init = level / 11))), 1L)
+  # The advice keeps a label, a prior and the bounds of the user where they hold the new start.
+  tied <- s301_quiet(vary(cfg, "catchability", "cpue", by_blocks(2004)))
+  k <- tied$parameters$parameter == "catchability"
+  tied$parameters$share[k] <- "one"
+  tied$parameters[k, c("prior_par1", "prior_par2")] <- list(0.004, 0.3)
+  tied$parameters$upper[k] <- 0.5
+  tied <- B0(tied, 660 * 20)
+  text <- said(tied)
+  new <- cu_run_advice(text, tied)
+  expect_length(said(new), 0L)
+  expect_identical(cu_rows(new)[c("share", "prior_par1", "prior_par2", "upper")],
+                   cu_rows(tied)[c("share", "prior_par1", "prior_par2", "upper")])
+  expect_identical(cu_rows(new)$init[1], cu_rows(new)$init[2])
+  expect_lt(cu_rows(new)$init[1], cu_rows(tied)$init[1] / 10)
   # Not for a stock that the catches have brought low, nor for a fixed value or the other unit.
   low <- s301_config(catch = c(150, 90, 60, 45, 40), value = c(1.3, 0.7, 0.4, 0.2, 0.1))
   expect_length(said(cu_unit(low)), 0L)

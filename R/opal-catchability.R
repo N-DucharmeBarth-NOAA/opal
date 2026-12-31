@@ -27,7 +27,10 @@
 #' centre is computed at the estimates of the fit, so the
 #' model is evaluated once and not changed. With
 #' `catchability_unit = "uncentred"` (see [setting()]) the engine estimates
-#' `log q` itself, and `log_q_centred` is `log q + centre`.
+#' `log q` itself, and `log_q_centred` is `log q + centre`. Its standard error
+#' in [opal_estimates()] is then larger, because it holds that of the size of the
+#' stock. For the same reason a q at one of its bounds ([opal_check()]) can mean a wrong B0,
+#' and a profile over it ([opal_profile()]) lets B0 follow.
 #'
 #' @param x A fitted [opal_obj()] (see [opal_fit()]).
 #' @return A data frame with one row per index: `index` (the index number of

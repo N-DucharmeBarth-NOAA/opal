@@ -37,17 +37,20 @@ relationship was changed since. One that you gave or edited stays.
 \strong{The unit of catchability.} \code{setting(cfg, "catchability_unit", )} also
 converts the \code{catchability} rows of \code{parameters} (\code{init}, bounds and the
 centre of a prior), and a message gives the new values. A start that opal
-calculated becomes that of the new unit (see \link{opal_config_parameters}); a
-value that you or a fit gave is converted at the starting values of the
-model, so that the predictions there stay the same. A default prior gets the
-SD of a default prior in the new unit. So the model has to be complete: change the
+calculated becomes that of the new unit (see \link{opal_config_parameters}),
+unless B0 or another start was changed since; it, and a
+value that you or a fit gave, is converted at the starting values of the
+model, so that the predictions there stay the same. Default bounds and a
+default prior become those of the new unit, also when the start has moved since. So the model has to be complete: change the
 unit after the biology, B0 and selectivity. When B0 or another start is
 changed later, the start of catchability, its bounds and the centre of its
-prior stay where they were: \code{form(cfg, "catchability", index, "estimated")} calculates them again, and \code{\link[=opal_setup]{opal_setup()}} says when they
-are far off (\code{opal_setup_catchability_start}). A fixed value is not converted
+prior stay where they were: \code{form(cfg, "catchability", index, "estimated")} calculates them again, without a \code{share} label or a prior of yours.
+\code{\link[=opal_setup]{opal_setup()}} says when they are far off (\code{opal_setup_catchability_start}),
+with calls that keep these. A fixed value is not converted
 (\code{opal_verb_catchability_fixed}): the size of the stock at the starting
 values would decide it. One value for several indices is converted at the mean
-of theirs, and the model changes.
+of theirs, and the model changes. It cannot be \code{"uncentred"} for an index in weight and
+one in numbers (\code{opal_setup_catchability_mixed}).
 
 The calendar, age and grid settings (\code{dt}, \code{first_year}, \code{last_year},
 \code{year_start_month}, \code{min_age}, \code{n_age}, the \verb{length_bin_*} and

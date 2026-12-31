@@ -36,7 +36,10 @@ of the mean of those vulnerable quantities over the index's rows. The
 centre is computed at the estimates of the fit, so the
 model is evaluated once and not changed. With
 \code{catchability_unit = "uncentred"} (see \code{\link[=setting]{setting()}}) the engine estimates
-\verb{log q} itself, and \code{log_q_centred} is \verb{log q + centre}.
+\verb{log q} itself, and \code{log_q_centred} is \verb{log q + centre}. Its standard error
+in \code{\link[=opal_estimates]{opal_estimates()}} is then larger, because it holds that of the size of the
+stock. For the same reason a q at one of its bounds (\code{\link[=opal_check]{opal_check()}}) can mean a wrong B0,
+and a profile over it (\code{\link[=opal_profile]{opal_profile()}}) lets B0 follow.
 
 Errors are conditions of class \code{opal_catchability_argument}
 (not a fitted \code{opal_obj}) and \code{opal_catchability_no_index} (the model

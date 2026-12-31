@@ -184,10 +184,12 @@ index in numbers is 0.002 index units for every 1000 vulnerable fish. With
 creep then raises row by row; with \code{index_hyperstability} the stock counts
 to that power. It needs the new engine
 (\code{opal_setup(cfg, engine = "event_walk")}). With one estimated value for
-each index, both give the same fit but for the prior on it. They
+each index, both give the same fit but for the prior on it and for bounds
+that are reached. They
 are different models when a value is fixed, or used by several indices: only
-\code{"uncentred"} then says something about the size of the stock. Change it with
-\code{setting(cfg, "catchability_unit", "uncentred")}, which converts the
+\code{"uncentred"} then says something about the size of the stock. So change it when
+catchability is known, when indices share it or when a prior on it is meant.
+\code{cfg <- setting(cfg, "catchability_unit", "uncentred")} converts the
 rows; an edit of \code{cfg$settings} does not. When the new engine becomes the
 default one, the default preset will change to \code{"uncentred"}; the legacy
 preset, and every configuration already written, keeps \code{"centred"}.

@@ -150,7 +150,8 @@ opal_setup <- function(cfg, engine = c("0.2.0", "event_walk")) {
   phase("engine", c(.opal_setup_stage_checks,
                     if (new) list(.opal_stage_check_new_outputs) else
                       list(.opal_stage_check_outputs, .opal_setup_message_new_engine_only),
-                    list(.opal_setup_message_catchability,
+                    list(.opal_setup_check_mixed_catchability,
+                         .opal_setup_message_catchability,
                          .opal_setup_message_catchability_unit,
                          .opal_setup_message_versions_without_data)))
   # `inputs` are those of the 0.2.0 engine: NULL for a model that only the new engine can

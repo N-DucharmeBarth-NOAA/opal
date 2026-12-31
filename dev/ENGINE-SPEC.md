@@ -1538,7 +1538,7 @@ stored q, its bounds and its prior:
 
 | Value | Prediction | Preset |
 |---|---|---|
-| `"uncentred"` | as in section 6: q times the vulnerable quantity | default |
+| `"uncentred"` | as in section 6: q times the vulnerable quantity | default, once the new engine is the default one (9.1); `"centred"` until then |
 | `"centred"` | 0.2.0: `log pred_i - centre`, with `centre = log(mean(exp(log pred)))` over the rows of the index that use the same catchability version, before q is added | legacy |
 
 A version with no index rows has no prediction, so no centre is formed for it.

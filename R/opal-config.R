@@ -240,10 +240,12 @@
 #' creep then raises row by row; with `index_hyperstability` the stock counts
 #' to that power. It needs the new engine
 #' (`opal_setup(cfg, engine = "event_walk")`). With one estimated value for
-#' each index, both give the same fit but for the prior on it. They
+#' each index, both give the same fit but for the prior on it and for bounds
+#' that are reached. They
 #' are different models when a value is fixed, or used by several indices: only
-#' `"uncentred"` then says something about the size of the stock. Change it with
-#' `setting(cfg, "catchability_unit", "uncentred")`, which converts the
+#' `"uncentred"` then says something about the size of the stock. So change it when
+#' catchability is known, when indices share it or when a prior on it is meant.
+#' `cfg <- setting(cfg, "catchability_unit", "uncentred")` converts the
 #' rows; an edit of `cfg$settings` does not. When the new engine becomes the
 #' default one, the default preset will change to `"uncentred"`; the legacy
 #' preset, and every configuration already written, keeps `"centred"`.
