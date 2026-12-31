@@ -283,9 +283,8 @@ opal_read <- function(file, rebuild = FALSE, strict = TRUE,
   # An object saved with an unsupported makeadfun_args value (e.g. before
   # 0.2.1, #265) cannot be read; say how to recover its configuration (#279).
   if (is.list(x)) .opal_read_check_args(x, "readRDS(file)$object")
+  if (is.list(x)) x <- .opal_obj_migrate(x, payloads = TRUE)
   validate_opal_obj(x, results = TRUE)
-  migrated <- .opal_obj_migrate(x, payloads = TRUE)
-  if (!identical(migrated, x)) x <- validate_opal_obj(migrated, results = TRUE)
   compatible <- tryCatch({ .opal_obj_compatible(x); TRUE }, error = identity)
   if (inherits(compatible, "error")) {
     if (strict || rebuild) stop(conditionMessage(compatible), call. = FALSE)

@@ -217,8 +217,8 @@
 
 # The random effects of a fit by the names of the configuration's `parameters`.
 .opal_random_parameters <- function(fit) {
-  .opal_parameter_spec$parameter[match(.opal_vector_name(fit$random),
-                                       .opal_vector_name(.opal_parameter_spec$engine))]
+  .opal_parameter_spec$parameter[match(.opal_vector_name(fit$random, "0.2.0"),
+                                       .opal_parameter_spec$engine)]
 }
 
 .opal_catch_data <- function(fit) {
