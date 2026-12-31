@@ -154,7 +154,7 @@ init_from(cfg, start)$parameters[1, c("parameter", "init")]
 # A base model with steepness fixed at 0.8, and a sensitivity with 0.7.
 steepness <- function(cfg) cfg$parameters$init[cfg$parameters$parameter == "steepness"]
 base <- parameter_values(cfg, "steepness", init = 0.8, estimate = FALSE)
-fit <- opal_fit(opal_obj(opal_setup(base)))
+fit <- opal_fit(opal_obj(opal_setup(base)), newton_steps = 5)
 low <- parameter_values(base, "steepness", init = 0.7)
 
 # Start the sensitivity from the base fit: it keeps its own steepness.
