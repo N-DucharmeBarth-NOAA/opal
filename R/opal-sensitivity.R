@@ -416,7 +416,10 @@ opal_grid <- function(x, scenarios, directory = NULL, resume = TRUE, fit_args = 
   if (!length(scenarios) || anyDuplicated(names(scenarios))) stop("Supply distinct named scenarios.")
   if (v7) .opal_grid_check_scenarios(x, scenarios)
   if (length(intersect(names(fit_args), c("data", "x", "check")))) stop("Grid controls cannot override model inputs or checks.")
-  if (v7) .opal_grid_check_fit_args(fit_args)
+  if (v7) {
+    .opal_grid_check_fit_args(fit_args)
+    .opal_grid_check_start(scenarios, fit_args[["start"]])
+  }
   .opal_obj_flag(resume, "resume")
   .opal_grid_check_directory(directory)
   models <- stats::setNames(vector("list", length(scenarios)), names(scenarios))
@@ -568,6 +571,25 @@ print.opal_grid <- function(x, ...) {
   .opal_validate_check_args(fit_args$check_args %||% list())
 }
 
+# A `start` for the fits is for models with the same estimates. Before the first fit: an error when it
+# is for none of the scenarios, a message when it is not for all.
+.opal_grid_check_start <- function(scenarios, start) {
+  if (is.null(start)) return(invisible())
+  values <- if (is.list(start)) unlist(unname(start)) else start
+  names <- .opal_vector_name(names(values) %||% character())
+  fits <- vapply(scenarios, function(cfg) {
+    bounds <- .opal_informing(suppressMessages(.opal_optimiser_bounds(.opal_engine_inputs(cfg))))
+    # A configuration with a fault of its own is the error of its row.
+    is.null(bounds) || identical(names(bounds$lower), .opal_expand_parameter_names(names))
+  }, NA)
+  if (all(fits)) return(invisible())
+  text <- paste0("opal_grid(): `start` in `fit_args` does not have the names and length of the ",
+                 "estimates, opal_rtmb(x)$par, of ")
+  if (!any(fits)) .opal_abort("grid_start", paste0(text, "any scenario."))
+  .opal_inform("grid_start", paste0(
+    text, .opal_enumerate(names(scenarios)[!fits], 5L, quote = TRUE), ", which cannot be fitted."))
+}
+
 # What of `fit_args` can change a fit: not how much is printed.
 .opal_grid_key_args <- function(fit_args) {
   if (is.null(fit_args[["verbose"]])) return(fit_args)
@@ -643,8 +665,10 @@ opal_grid_mcmc <- function(grid, ...) {
   any_sampled <- FALSE
   for (i in seq_along(grid$models)) {
     model <- grid$models[[i]]
-    if (is.null(model) || !identical(summary(model)$checks$fit, "passed")) next
     label <- names(grid$models)[i]
+    if (is.null(model)) next
+    checks <- .opal_name_member(summary(model)$checks, sprintf("scenario '%s'", label))
+    if (!identical(checks$fit, "passed")) next
     if (.opal_is_v7(model)) {
       .opal_inform("grid_mcmc_scenario", sprintf("opal_grid_mcmc(): scenario '%s' (%d of %d)",
                                                  label, i, length(grid$models)))
@@ -687,7 +711,9 @@ opal_grid_draws <- function(grid, n_per_model, seed = 123L) {
   .opal_with_seed(seed, {
     out <- lapply(seq_along(grid$models), function(i) {
       x <- grid$models[[i]]
-      if (is.null(x) || !identical(summary(x)$checks$mcmc, "passed")) {
+      member <- sprintf("scenario '%s'", names(grid$models)[i])
+      if (is.null(x) ||
+          !identical(.opal_name_member(summary(x)$checks$mcmc, member), "passed")) {
         stop("Every grid member requires a current passing posterior check; '",
              names(grid$models)[i], "' has none.", call. = FALSE)
       }
