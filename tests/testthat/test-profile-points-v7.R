@@ -197,3 +197,27 @@ test_that("the results show the bound that is held for one given as it is printe
   expect_equal(point$pinned$at$value, held[1], tolerance = 1e-12)
   expect_equal(exp(as.numeric(point$fit$parameters$log_B0)), held[1], tolerance = 1e-12)
 })
+
+test_that("sampling keeps what was made from the fit, and not what was made from draws (#301)", {
+  for (engine in c("event_walk", "0.2.0")) {
+    v7 <- engine == "event_walk"
+    fit <- s301_fit(s301_object(mcmc_config(), engine = engine))
+    x <- s301_quiet(if (v7) opal_profile(fit, "B0", c(700, 900)) else
+      opal_profile(fit, "log_B0", log(c(700, 900))))
+    if (v7) x <- s301_quiet(opal_update(x, outputs = x$config$outputs))
+    kept <- x$derived
+    expect_length(kept, 1L + v7)
+    sampled <- s301_quiet(opal_mcmc(x, sampler = mock_opal_sampler, seed = 1))
+    expect_identical(sampled$derived, kept)
+    for (name in names(kept)) {
+      expect_identical(opal_derived(sampled, name), opal_derived(x, name))
+    }
+    y <- s301_quiet(opal_posterior(sampled))
+    expect_setequal(names(y$derived), c(names(kept), "posterior"))
+    again <- s301_quiet(opal_mcmc(y, sampler = mock_opal_sampler, seed = 2))
+    expect_identical(again$derived, kept)
+    # Draws that are not selected change nothing.
+    left <- s301_quiet(opal_mcmc(y, sampler = mock_opal_sampler, seed = 2, check = FALSE))
+    expect_identical(left$derived, y$derived)
+  }
+})

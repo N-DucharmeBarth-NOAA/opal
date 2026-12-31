@@ -1231,7 +1231,7 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
   }
   if (!record$passes) {
     message <- paste0("The ", scope, " check failed; results are retained.",
-                      if (scope == "mcmc") .opal_draws_failed_text(record$metrics$biology),
+                      if (scope == "mcmc") .opal_mcmc_failed_text(x, record),
                       if (!is.null(record$error)) paste0(" ", record$error),
                       if (!is.null(record$metrics$hessian_error)) {
                         paste0(" The Hessian test failed: ", record$metrics$hessian_error)
