@@ -69,32 +69,59 @@
     level = by_group(function(k) mean(inputs$index_obs[r$obs[k]]))), length(first))
 }
 
+# The centres of `inputs` at the starting values, with those of a stock at its unfished equilibrium
+# (`unfished`): that one does not depend on the catches, which can bring a stock with a poor start
+# of B0 to nothing.
+.opal_start_and_unfished <- function(inputs) {
+  at <- function(inputs) {
+    walk <- .opal_engine(inputs$parameters, inputs)
+    .opal_catchability_centres(walk$vulnerable, inputs$parameters, inputs)
+  }
+  out <- at(inputs)
+  out$unfished <- at(.opal_without_fishing(inputs))$centre
+  out
+}
+
+# `inputs` of the unfished equilibrium: no catch, no initial fishing, and every recruitment that of
+# the stock-recruit curve.
+.opal_without_fishing <- function(inputs) {
+  inputs$removals$catch <- 0 * inputs$removals$catch
+  inputs$initial_removals <- inputs$initial_removals[0L, , drop = FALSE]
+  for (name in intersect(c("rdev_est", "init_rdev_a"), names(inputs$parameters))) {
+    inputs$parameters[[name]] <- 0 * inputs$parameters[[name]]
+  }
+  inputs$deviation_map$r0 <- 0 * inputs$deviation_map$r0
+  inputs$settlement$bias_adjustment <- 0 * inputs$settlement$bias_adjustment
+  inputs$initial_ages$bias_adjustment <- 0 * inputs$initial_ages$bias_adjustment
+  inputs
+}
+
 # The centres of a configuration at its starting values, also those of an index that the
 # likelihood leaves out. An error with the reason when the model cannot be set up or has no
 # finite values there.
 .opal_start_centres <- function(cfg) {
   cfg$likelihood$use[cfg$likelihood$component %in% "index"] <- TRUE
   setup <- suppressMessages(suppressWarnings(opal_setup(cfg, engine = "event_walk")))
-  inputs <- setup$engine_inputs
-  walk <- .opal_engine(inputs$parameters, inputs)
-  out <- .opal_catchability_centres(walk$vulnerable, inputs$parameters, inputs)
-  if (!all(is.finite(out$centre))) {
+  out <- .opal_start_and_unfished(setup$engine_inputs)
+  if (!all(is.finite(c(out$centre, out$unfished)))) {
     stop("the stock that an index sees is not finite at the starting values", call. = FALSE)
   }
   out
 }
 
 # The centre of each version in `centres`, by its name: for a version, or versions with one
-# `share` label in the rows `q`, that stand for several centres, their mean by observation.
+# `share` label in the rows `q`, that stand for several centres, their mean by observation
+# (`several`).
 .opal_version_centres <- function(centres, q) {
   label <- q$share[match(centres$version, q$version)]
   value <- ifelse(is.na(label), .opal_key("version", centres$version), .opal_key("share", label))
   total <- function(x) as.numeric(tapply(x, value, sum)[value])
-  over_rows <- total(centres$centre * centres$rows) / total(centres$rows)
-  several <- unname(as.integer(table(value)[value])) > 1L
-  out <- data.frame(version = centres$version,
-                    centre = ifelse(several, over_rows, centres$centre), several = several)
-  out[!duplicated(out$version), , drop = FALSE]
+  centres$several <- unname(as.integer(table(value)[value])) > 1L
+  for (name in intersect(c("centre", "unfished"), names(centres))) {
+    over_rows <- total(centres[[name]] * centres$rows) / total(centres$rows)
+    centres[[name]] <- ifelse(centres$several, over_rows, centres[[name]])
+  }
+  centres[!duplicated(centres$version), , drop = FALSE]
 }
 
 # Changing the rows ------------------------------------------------------------------------
@@ -112,8 +139,11 @@
   cfg
 }
 
-# setting(cfg, "catchability_unit", unit): the setting, and the rows converted at the starting
-# values, with a message. A default prior gets the SD of a default prior in the new unit.
+# setting(cfg, "catchability_unit", unit): the setting and the rows, with a message. A start that
+# opal_config() or form() has written becomes that of the new unit, by its rule there
+# (.opal_uncentred_start()); one that a user or a fit gave is converted at the starting values,
+# so the predictions there stay as they are. A default prior gets the SD of a default prior in the new
+# unit.
 .opal_change_catchability_unit <- function(cfg, unit) {
   cfg <- .opal_migrate_config(cfg, inform = FALSE)
   from <- .opal_catchability_unit(cfg)
@@ -133,13 +163,36 @@
   })
   .opal_refuse_fixed_catchability(q, centres, unit)
   of_version <- .opal_version_centres(centres, q)
+  by_rule <- .opal_start_by_rule(cfg, q[match(of_version$version, q$version), ], of_version)
+  .opal_refuse_collapsed(of_version[!by_rule, , drop = FALSE])
+  centre <- ifelse(by_rule, of_version$unfished, of_version$centre)
   default <- .opal_has_default_prior(cfg, cfg$parameters$parameter == "catchability")
   sign <- if (unit == "uncentred") -1 else 1
-  out <- set(.opal_shift_catchability(cfg, stats::setNames(sign * of_version$centre,
-                                                           of_version$version)))
+  out <- set(.opal_shift_catchability(cfg, stats::setNames(sign * centre, of_version$version)))
   out$parameters$prior_par2[default] <- .opal_default_prior_rule("catchability", out)$sd
   .opal_inform_catchability_unit(q, out, of_version, unit)
   out
+}
+
+# Whether each of the rows `q` still has the start that the rule of its unit gives; `centres` are
+# those of its version.
+.opal_start_by_rule <- function(cfg, q, centres) {
+  level <- vapply(q$version, function(v) .opal_index_scale(cfg, v) %||% NA_real_, 1)
+  rule <- if (.opal_catchability_unit(cfg) == "centred") level else level / exp(centres$unfished)
+  (q$origin %in% c("data", "default", "preset") & abs(q$init / rule - 1) < 1e-6) %in% TRUE
+}
+
+# Stops where the catches leave next to nothing of the stock at the starting values: a value
+# converted there, and its bounds, would be too large by as much.
+.opal_refuse_collapsed <- function(centres) {
+  left <- exp(centres$centre - centres$unfished)
+  k <- which(left < 0.01)
+  if (!length(k)) return(invisible())
+  .opal_abort("verb_catchability_unit", sprintf(paste(
+    "setting(): catchability is converted at the starting values of the model, and there the catches",
+    "leave almost nothing of the stock that %s stands for (%s of the unfished one). Give a higher",
+    "start of B0 first, with parameter_values(cfg, \"B0\", init = )."),
+    .opal_enumerate(centres$version[k], 10L, quote = TRUE), format(signif(min(left[k]), 2))))
 }
 
 # A fixed value has no other unit: converted at the start, it would hold the stock at the size it
@@ -164,7 +217,7 @@
   several <- of_version$version[of_version$several]
   left <- setdiff(before$version, of_version$version)
   .opal_inform("verb_catchability_unit", paste(c(
-    sprintf("setting(): catchability is now %s (\"%s\"), converted at the starting values of the model: %s.",
+    sprintf("setting(): catchability is now %s (\"%s\"): %s.",
             .opal_catchability_unit_text(unit), unit,
             .opal_enumerate(sprintf("%s %s (was %s)", of_version$version, signif(now, 4),
                                     signif(before$init[k], 4)), 10L)),
@@ -185,8 +238,10 @@
 # Starts under "uncentred" -----------------------------------------------------------------
 
 # The rows of `versions`, with the start of the unit "centred" (the geometric mean of the index),
-# as a start of the unit "uncentred": the predictions at the starting values then have the
-# level of the index. Where the model has no values yet, or no observation uses a version, q is 1,
+# as a start of the unit "uncentred": the level of the index over the unfished stock at the
+# starting values (ENGINE-SPEC R38). That is too low by the mean depletion of the stock, but it is
+# right within a small factor also where the catches bring the stock to nothing at a poor
+# start of B0. Where the model has no values yet, or no observation uses a version, q is 1,
 # with a message.
 .opal_uncentred_start <- function(cfg, versions) {
   if (!length(versions)) return(cfg)
@@ -201,13 +256,13 @@
   if (nrow(centres)) {
     of_version <- .opal_version_centres(centres, rows(cfg))
     known <- of_version$version %in% versions
-    shift[of_version$version[known]] <- -of_version$centre[known]
+    shift[of_version$version[known]] <- -of_version$unfished[known]
   }
   none <- setdiff(versions, centres$version)
   if (length(none)) {
     .opal_inform("catchability_start_unknown", sprintf(paste(
       "Catchability of %s starts at 1, with bounds of 0.001 and 10: its level is that of the index",
-      "over the stock at the starting values, %s. When the model is complete, calculate it with %s."),
+      "over the unfished stock at the starting values, %s. When the model is complete, calculate it with %s."),
       .opal_enumerate(none, 10L, quote = TRUE),
       if (is.null(reason)) "and no observation uses it" else
         paste("which cannot be calculated:", sub("[.]?\\s*$", "", reason)),
@@ -235,32 +290,31 @@
     .opal_catchability_unit_text(unit), unit, .opal_setting(cfg, "preset"), of_preset))
 }
 
-# Estimated values under "uncentred" that are more than 10 times off the one that gives the level
-# of the index at the starting values, or whose bounds leave that one out: B0, growth or
-# selectivity was changed after q was calculated, or the setting was edited in the table, without
-# the rows.
+# Estimated values under "uncentred" that are far from the level of their index, or whose bounds
+# leave it out: B0, growth or selectivity was changed after q was calculated, or the setting was
+# edited in the table, without the rows. The level is that of the index over a stock between the
+# unfished one and the one at the starting values; far is a factor of 10 beyond both.
 .opal_setup_message_catchability_start <- function(cfg, inputs) {
   if (.opal_catchability_unit(cfg) != "uncentred" || is.null(inputs) ||
         !nrow(inputs$index_records) || length(inputs$not_run)) return(invisible())
-  centres <- .opal_informing(.opal_catchability_centres(
-    .opal_engine(inputs$parameters, inputs)$vulnerable, inputs$parameters, inputs))
+  centres <- .opal_informing(.opal_start_and_unfished(inputs))
   if (is.null(centres)) return(invisible())
   p <- cfg$parameters
-  row <- match(.opal_key("catchability", centres$version), .opal_key(p$parameter, p$version))
-  fits <- exp(centres$level - centres$centre)
-  start <- p$init[row]
-  off <- which(p$estimate[row] & is.finite(fits) &
-                 (fits < p$lower[row] | fits > p$upper[row] | abs(log(fits / start)) > log(10)))
-  if (!length(off)) return(invisible())
+  q <- p[match(.opal_key("catchability", centres$version), .opal_key(p$parameter, p$version)), ]
+  low <- exp(centres$level - pmax(centres$centre, centres$unfished))
+  high <- exp(centres$level - pmin(centres$centre, centres$unfished))
+  far <- q$init < low / 10 | q$init > high * 10 | q$lower > high | q$upper < low
+  k <- which(q$estimate & far)
+  if (!length(k)) return(invisible())
+  number <- function(x) vapply(signif(x[k], 3), format, "")
   .opal_inform("setup_catchability_start", sprintf(paste(
-    "Catchability starts far from the level of its index at the other starting values, or its bounds",
-    "leave that out: %s. B0 or another start may have been changed after catchability was calculated.",
-    "Calculate catchability again with %s."),
-    .opal_enumerate(sprintf("%s starts at %s in %s to %s, and the level needs %s",
-                            centres$version[off], signif(start[off], 3),
-                            signif(p$lower[row][off], 3), signif(p$upper[row][off], 3),
-                            signif(fits[off], 3)), 10L),
-    .opal_catchability_restart_call(cfg, centres$version[off])))
+    "The start of catchability, or its bounds, are far from the level of the index over the stock:",
+    "%s. B0 or another start may have been changed after catchability was calculated. Calculate it",
+    "again with %s."),
+    .opal_enumerate(sprintf("%s starts at %s in %s to %s, the level is %s to %s",
+                            centres$version[k], number(q$init), number(q$lower), number(q$upper),
+                            number(low), number(high)), 10L),
+    .opal_catchability_restart_call(cfg, centres$version[k])))
 }
 
 # Migration ----------------------------------------------------------------------------------
