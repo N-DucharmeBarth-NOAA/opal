@@ -86,7 +86,7 @@
     # Only what holds names of the engine: a fleet or a label of the user keeps its own.
     k <- intersect(c("parameters", "map", "random", "bounds", "phases", "build", "fit"), names(x))
     x[k] <- present(unclass(x)[k])
-    k <- intersect(c("priors", "version_values"), names(x$engine_inputs))
+    k <- intersect(c("priors", "version_values", "deviation_terms"), names(x$engine_inputs))
     x$engine_inputs[k] <- present(x$engine_inputs[k])
     # What a point of a profile holds; its labels are the user's.
     if (!is.null(x[["pinned"]])) {
