@@ -20,6 +20,7 @@
 .opal_key <- function(...) paste(..., sep = "\r")
 
 .opal_engine_inputs <- function(cfg) {
+  cfg <- .opal_fill_default_fecundity(cfg)
   n_age <- .opal_setting(cfg, "n_age")
   if (n_age < 2) {
     .opal_abort("setup_setting", sprintf(paste(

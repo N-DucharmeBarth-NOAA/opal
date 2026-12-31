@@ -100,9 +100,16 @@ maturity.
 }
 
 Natural mortality is annual. Without \code{fecundity} and
-\code{spawning_potential}, fecundity is the weight at length from
-\code{length_weight}, so spawning output is mature biomass and \code{B0} is in
-tonnes under the default units. \code{sex_ratio} (the fraction of spawning
+\code{spawning_potential}, fecundity is the weight (from \code{weight}, else from
+\code{length_weight}), so spawning output is mature biomass and \code{B0} is in
+tonnes under the default units. Its rows in \code{cfg$parameters} have no value
+(\code{init} is \code{NA}): \code{\link[=opal_setup]{opal_setup()}} calculates the weight of the
+configuration as it then is, so that it follows a change of growth, the
+length-weight relationship or a setting. With as many length bins as age
+classes it is the weight at age of the starting growth, also when growth is
+estimated. \code{opal_setup(cfg)$inputs$data$fecundity} shows the values (with
+\code{engine = "event_walk"}, \verb{$engine_inputs$constants$fecundity}). A value
+written in a row, with \code{\link[=parameter_values]{parameter_values()}} or in the table, is used as it is. \code{sex_ratio} (the fraction of spawning
 output counted, e.g. 0.5 for females only) is 1 by default.
 
 \strong{Ages.} \code{n_age} is the number of age classes; the last is a plus

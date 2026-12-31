@@ -489,7 +489,7 @@ form <- function(cfg, quantity, target = NULL, form, basis = NULL) {
     needs(sprintf("%s at %s", quantity, basis))
     return(none)
   }
-  old$origin <- rep("user", nrow(old))
+  old$origin <- .opal_origin_by_user(old)
   old
 }
 

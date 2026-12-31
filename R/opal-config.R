@@ -228,8 +228,7 @@
 #' fish counted in it from beyond. The two hardly differ when the bins cover the
 #' fish. Change it with `setting(cfg, "length_grid_tails", "accumulate")`;
 #' the starting value of B0 that `opal_config()` has already written stays as it
-#' is, while a default fecundity at age, which is fixed, follows the setting,
-#' unless growth or the length-weight relationship was changed since.
+#' is.
 #' When the new engine becomes the default one, the default preset will change to
 #' `"accumulate"`; the legacy preset keeps `"renormalise"`.
 #'
@@ -990,6 +989,8 @@ print.opal_config <- function(x, ...) {
     cat(sprintf("Length bins: %s-%s %s by %s (%d)\n", format(start),
                 format(start + n_bin * width), setting("length_units"), format(width), n_bin))
   }
+  fecundity <- .opal_fecundity_text(x)
+  if (!is.null(fecundity)) cat(sprintf("Fecundity: %s\n", fecundity))
   fleets <- x$data$fleets
   cat(sprintf("Data: %s, %s, %s, %s\n", count(nrow(fleets), "fleet"),
               count(nrow(x$data$catch), "catch row"),

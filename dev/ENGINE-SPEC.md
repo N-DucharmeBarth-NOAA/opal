@@ -1597,13 +1597,9 @@ edges of the `n` length bins.
   SS3's data bins may be fewer than its population bins and then pool the rest at both
   ends; opal's samples have bins of their own (`tails`, CONFIG-SPEC section 5.10).
 * The 0.2.0 engine has `"renormalise"` only: `setup_new_engine_only`.
-* A default fecundity at age (`opal_config()` writes one, from the weight at length, when a
-  model has as many length bins as ages) is fixed input made with the key. `setting()`
-  calculates it again when the setting changes, unless growth or the length-weight
-  relationship was changed since (also by `growth_plus_group` or `growth_k_multiplier`), and
-  leaves an imported one; after an edit of `cfg$settings` setup says
-  that it is by the other rule (`setup_fecundity_length_grid_tails`). The starting value of
-  B0 that `opal_config()` has written stays.
+* The default fecundity at age (a model with as many length bins as ages) is fixed input made
+  with the key, at setup, from the configuration as it then is (CONFIG-SPEC section 5.9, #435),
+  so it follows the setting. The starting value of B0 that `opal_config()` has written stays.
 * At the lower end the two values hardly differ in what was fitted: with `io_yft` cut at
   35 cm the last year's spawning biomass is about 6% too low with both. Setup has no message
   on a grid that starts too high.

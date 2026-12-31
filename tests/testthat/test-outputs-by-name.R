@@ -344,6 +344,9 @@ test_that("B0 has a mass unit only while spawning output is mature biomass", {
   }
   expect_identical(unit(z$cfg), "t")
   user <- z$cfg
+  # The values of the default, given by the user.
+  weight <- .opal_fill_default_fecundity(user)$parameters
+  user$parameters$init <- weight$init
   user$parameters$origin[user$parameters$parameter == "fecundity"] <- "user"
   expect_identical(unit(user), NA_character_)
   potential <- z$cfg
@@ -427,7 +430,9 @@ test_that("B0 loses its unit when the fecundity values are edited in the table",
   skip_on_cran()
   z <- io_yft_named()
   expect_true(.opal_spawning_is_biomass(z$cfg))
-  edited <- z$cfg
+  # The default has no values in the table (#435): with them it is still the weight.
+  edited <- .opal_fill_default_fecundity(z$cfg)
+  expect_true(.opal_spawning_is_biomass(edited))
   w <- edited$parameters$parameter == "fecundity"
   edited$parameters$init[w] <- edited$parameters$init[w] * 1e6
   expect_false(.opal_spawning_is_biomass(edited))

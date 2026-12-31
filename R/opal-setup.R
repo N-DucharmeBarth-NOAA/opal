@@ -176,13 +176,14 @@ opal_setup <- function(cfg, engine = c("0.2.0", "event_walk")) {
            engine_inputs, issue, identical(.opal_setting(cfg, "preset"), "legacy")),
          function(cfg, issue) .opal_setup_message_grid_short(cfg, engine_inputs),
          function(cfg, issue) .opal_setup_message_grid_tails(cfg, engine_inputs),
-         .opal_setup_message_old_fecundity,
          function(cfg, issue) .opal_setup_message_bias_adjustment(engine_inputs),
          .opal_setup_message_bias_fixed),
     # The new engine's inputs say it, or setup_composition_snapshot under the default preset.
     if (!new) list(function(cfg, issue) .opal_warn_compositions_without_catch(
       inputs$data, as.character(cfg$data$fleets$fleet), cfg$calendar)),
-    list(.opal_setup_message_parameter_unused, .opal_setup_message_defaults)))
+    list(.opal_setup_message_parameter_unused, .opal_setup_message_part_default_fecundity,
+         .opal_setup_message_old_default_fecundity,
+         .opal_setup_message_defaults)))
 
   if (new) {
     return(structure(list(config = cfg, engine_inputs = engine_inputs,
@@ -1445,6 +1446,7 @@ print.opal_setup <- function(x, ...) {
   i <- 0L
   # Dispersion rows setup maps off are bounds-checked as fixed rows.
   est <- .opal_setup_effective_estimate(cfg)
+  calculated <- .opal_is_default_fecundity(cfg)
   for (i in seq_len(nrow(pt))) {
     spec <- .opal_setup_parameter_spec(pt$parameter[i])
     kind <- if (is_sel[i]) sel_ctx$kind[sel_row[i]] else NA_character_
@@ -1479,6 +1481,7 @@ print.opal_setup <- function(x, ...) {
     x <- pt$init[i]
     lo <- pt$lower[i]
     hi <- pt$upper[i]
+    if (calculated[i]) next
     if (is.na(x) || !is.finite(x)) {
       problem(sprintf("%s; give a finite init", if (is.na(x)) "missing (init NA)" else "not finite"))
       next
@@ -2435,13 +2438,37 @@ print.opal_setup <- function(x, ...) {
     "%s (length_grid_tails = \"%s\"; the %s preset has \"%s\").", what, tails, preset, of_preset))
 }
 
-# A default fecundity at age by the other rule of `length_grid_tails` than the configuration
-# has, as after an edit of cfg$settings. setting() itself keeps the two together.
-.opal_setup_message_old_fecundity <- function(cfg, issue) {
-  if (is.null(.opal_fecundity_of_other_tails(cfg))) return(invisible(NULL))
-  .opal_inform("setup_fecundity_length_grid_tails", sprintf(
-    "The default fecundity at age was calculated for another value of length_grid_tails, so spawning output is not mature biomass. Correct it with cfg <- setting(cfg, \"length_grid_tails\", \"%s\").",
-    .opal_length_grid_tails(cfg)))
+# Where only some elements of fecundity have a value, the others are the default, the weight
+# (.opal_fill_default_fecundity()).
+.opal_setup_message_part_default_fecundity <- function(cfg, issue) {
+  cfg <- .opal_setup_in_use(cfg)
+  default <- .opal_is_default_fecundity(cfg)
+  for (version in unique(cfg$parameters$version[default])) {
+    rows <- cfg$parameters$parameter == "fecundity" & cfg$parameters$version %in% version
+    if (all(default[rows])) next
+    .opal_inform("setup_fecundity_part_default", sprintf(
+      "Fecundity version '%s' has no value (init NA) at %s %s: the weight of the fish is used there.",
+      version, .opal_fecundity_element(cfg, version),
+      .opal_enumerate(sort(cfg$parameters$index[rows & default]))))
+  }
+}
+
+# Fecundity of origin "default" with values, as opal_config() wrote it before #435, that are not
+# the weight of the configuration: growth, say, was changed since. Or they were edited in the
+# table, which leaves the origin.
+.opal_setup_message_old_default_fecundity <- function(cfg, issue) {
+  p <- cfg$parameters
+  rows <- .opal_rows_in_use(cfg, "fecundity")
+  version <- unique(p$version[rows])
+  if (!is.null(cfg$legacy) || length(version) != 1L || anyNA(p$init[rows]) ||
+        !all(p$origin[rows] %in% c("default", "preset")) ||
+        length(.opal_rows_in_use(cfg, "spawning_potential")) ||
+        is.null(.opal_weight_as_fecundity(cfg, version)) ||
+        .opal_spawning_is_biomass(cfg)) return(invisible(NULL))
+  at <- "[cfg$parameters$parameter == \"fecundity\"]"
+  .opal_inform("setup_fecundity_not_weight", sprintf(
+    "Fecundity has values of origin \"%s\" that are not the weight of the fish, so spawning output is not mature biomass: growth or length-weight was changed after opal_config() wrote them, or they were edited in the table. For the weight: cfg$parameters$init%s <- NA. To keep the values without this message: cfg$parameters$origin%s <- \"user\".",
+    p$origin[rows[1]], at, at))
 }
 
 # A model that the 0.2.0 engine cannot run, set up for it.
@@ -2526,9 +2553,11 @@ print.opal_setup <- function(x, ...) {
   # Dispersion rows setup maps off (setup_dispersion_unused) are not estimated.
   est <- .opal_setup_effective_estimate(cfg)
   d <- pt[pt$origin %in% c("default", "data") & est, , drop = FALSE]
-  if (!nrow(d)) return(invisible(NULL))
   counts <- table(factor(d$quantity, levels = unique(d$quantity)))
-  .opal_inform("setup_defaults", sprintf(
-    "Estimated parameters starting from opal's defaults (origin \"default\" or \"data\"): %s. Change them with parameter_values() and priors(), or by editing cfg$parameters.",
-    paste(sprintf("%s %d", names(counts), as.integer(counts)), collapse = ", ")))
+  text <- c(
+    if (nrow(d)) sprintf(
+      "Estimated parameters starting from opal's defaults (origin \"default\" or \"data\"): %s. Change them with parameter_values() and priors(), or by editing cfg$parameters.",
+      paste(sprintf("%s %d", names(counts), as.integer(counts)), collapse = ", ")),
+    if (.opal_fecundity_is_weight(cfg)) "Fecundity is the weight of the fish (its rows in cfg$parameters have no value, init NA).")
+  if (length(text)) .opal_inform("setup_defaults", paste(text, collapse = " "))
 }

@@ -337,8 +337,9 @@
 #' variability, natural mortality, maturity, fecundity, sex ratio and
 #' length-weight rows of version `"base"` from the inputs (see [biology()]),
 #' and per spawning pool `B0` (estimated), `steepness` and `sigma_r`
-#' (fixed). Rules fill what the inputs leave out: fecundity is weight at
-#' length (spawning output is mature biomass), the sex ratio 1, the growth
+#' (fixed). Rules fill what the inputs leave out: fecundity is the weight
+#' (spawning output is mature biomass; `init` is `NA`, because [opal_setup()]
+#' calculates it, see [biology()]), the sex ratio 1, the growth
 #' SDs (growth variability `"sd"`) the CVs times the curve's lengths at the
 #' reference ages, and cessation growth starts at the cessation curve
 #' closest to the von Bertalanffy curve of the inputs.

@@ -35,7 +35,8 @@
 #'   selectivity: its slots by name in natural units, estimated ones starred,
 #'   with priors, and the derived quantity such as `L95` or `peak2`) (data frames), `n_estimated` (fixed effects), `n_random`
 #'   (random effects), `settings` (a data frame of the
-#'   non-default settings), `calendar` and `length_grid` (text).
+#'   non-default settings), `calendar` and `length_grid` (text), and
+#'   `fecundity` (text, only when it is opal's default, the weight).
 #' @seealso [opal_config()]
 #' @examples
 #' dat <- opal_data(
@@ -143,7 +144,8 @@ summary.opal_config <- function(object, ...) {
             setting("length_bin_count"))
   structure(list(fleets = fleet_table, indices = index_table, n_estimated = n_estimated,
                  n_random = n_random, selectivity = .opal_sel_describe(cfg),
-                 settings = settings, calendar = calendar, length_grid = grid),
+                 settings = settings, calendar = calendar, length_grid = grid,
+                 fecundity = .opal_fecundity_text(cfg)),
             class = "summary.opal_config")
 }
 
@@ -153,6 +155,7 @@ print.summary.opal_config <- function(x, ...) {
   cat("<opal_config> summary\n")
   cat(sprintf("Calendar: %s\n", x$calendar))
   cat(sprintf("Length grid: %s\n", x$length_grid))
+  if (!is.null(x$fecundity)) cat(sprintf("Fecundity: %s\n", x$fecundity))
   cat("\nFleets\n")
   if (nrow(x$fleets)) print(x$fleets, row.names = FALSE) else cat("  none\n")
   if (!is.null(x$selectivity) && nrow(x$selectivity)) {

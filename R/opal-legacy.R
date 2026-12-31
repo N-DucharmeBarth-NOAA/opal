@@ -943,6 +943,7 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 # configuration's structure (.opal_config_check()).
 .opal_adapter <- function(cfg, on_context = NULL) {
   .opal_adapter_supported(cfg)
+  cfg <- .opal_fill_default_fecundity(cfg)
   record <- cfg$legacy
   ctx <- .opal_adapter_context(cfg)
   # The caller may keep what the context says of the model (opal_setup() keeps each fleet's

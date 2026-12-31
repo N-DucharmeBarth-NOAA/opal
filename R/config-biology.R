@@ -79,9 +79,16 @@
 #'   maturity.
 #'
 #' Natural mortality is annual. Without `fecundity` and
-#' `spawning_potential`, fecundity is the weight at length from
-#' `length_weight`, so spawning output is mature biomass and `B0` is in
-#' tonnes under the default units. `sex_ratio` (the fraction of spawning
+#' `spawning_potential`, fecundity is the weight (from `weight`, else from
+#' `length_weight`), so spawning output is mature biomass and `B0` is in
+#' tonnes under the default units. Its rows in `cfg$parameters` have no value
+#' (`init` is `NA`): [opal_setup()] calculates the weight of the
+#' configuration as it then is, so that it follows a change of growth, the
+#' length-weight relationship or a setting. With as many length bins as age
+#' classes it is the weight at age of the starting growth, also when growth is
+#' estimated. `opal_setup(cfg)$inputs$data$fecundity` shows the values (with
+#' `engine = "event_walk"`, `$engine_inputs$constants$fecundity`). A value
+#' written in a row, with [parameter_values()] or in the table, is used as it is. `sex_ratio` (the fraction of spawning
 #' output counted, e.g. 0.5 for females only) is 1 by default.
 #'
 #' **Ages.** `n_age` is the number of age classes; the last is a plus
@@ -428,34 +435,14 @@ print.opal_biology <- function(x, ...) {
     basis <- c(basis, values$basis)
   }
   if (is.null(vectors$spawning_potential) && is.null(vectors$fecundity)) {
-    # Fecundity as weight: the supplied weight vector (its basis), else the
-    # weight at length from length_weight (Copilot C3 on PR 289).
-    if (!is.null(vectors$weight)) {
-      w <- .opal_biology_values(vectors$weight, ages, mids)
-      fec <- w$value
-      fec_basis <- w$basis
-      what <- "fecundity as the weight vector given (spawning output is mature biomass)"
-    } else {
-      fec <- bio$length_weight[["a"]] * mids^bio$length_weight[["b"]]
-      fec_basis <- "length"
-      what <- "fecundity as weight at length (spawning output is mature biomass)"
-      if (length(mids) == n_age) {
-        # A vector at length of n_age values would be read as at age by this
-        # engine (resolve_bio_vector()): this default is written at age, the
-        # weight at length averaged over the length distribution at age of
-        # the starting growth (fix check of PR 289, S1).
-        fec <- .opal_weight_at_age(curve, mids, cfg, bio, ref, reference, dt) %*% fec
-        fec <- as.numeric(fec)
-        fec_basis <- "age"
-        what <- paste0("fecundity as weight at age (weight at length over the starting growth's ",
-                       "length distribution at age; spawning output is mature biomass)")
-      }
-    }
-    vrows$fecundity <- .opal_parameter_rows("fecundity", "fecundity", fec, dt, version = "base",
-                                            index = seq_along(fec), origin = "default")
+    # Fecundity as weight, calculated by opal_setup(): the rows have no value.
+    fec <- .opal_default_fecundity_layout(vectors$weight, ages, mids)
+    vrows$fecundity <- .opal_parameter_rows("fecundity", "fecundity", rep(NA_real_, fec$n), dt,
+                                            version = "base", index = seq_len(fec$n),
+                                            origin = "default")
     vers <- c(vers, "fecundity")
-    basis <- c(basis, fec_basis)
-    defaults <- c(defaults, what)
+    basis <- c(basis, fec$basis)
+    defaults <- c(defaults, fec$what)
   }
   if (!is.null(vectors$spawning_potential)) {
     # opal_model() reads maturity and fecundity before the spawning
@@ -533,24 +520,148 @@ print.opal_biology <- function(x, ...) {
   list(cfg = cfg, defaults = defaults, curve = curve)
 }
 
-# The matrix taking a vector at length (the model bins) to age: t(pla) at
-# the starting growth and its variability, as opal_model() builds it (SD at
-# age from the CVs, or under "sd" from the SDs the CVs imply at the
-# reference lengths `ref`). Used only when a default at length would be
-# ambiguous for the engine.
-.opal_weight_at_age <- function(curve, mids, cfg, bio, ref, reference, dt) {
+# The default fecundity ------------------------------------------------------------------
+#
+# Without fecundity or a spawning potential, spawning output is mature biomass: fecundity is
+# the weight. opal_config() writes the rows of that default without a value (init NA), and
+# what builds a model or starts one from it fills them in with the weight of the
+# configuration as it then is, so that nothing goes stale when growth, the length-weight
+# relationship, `length_grid_tails` or `min_age` change (#435). A value that a user writes
+# there stays, and the verbs keep the origin of a row that has none (.opal_origin_by_user()).
+
+# Its number of elements, its basis and how the message of opal_config() names it: the basis of
+# the weight vector given, else at length. With as many length bins as age classes it is at
+# age, because the engine of 0.2.0 reads a vector of that length as at age
+# (resolve_bio_vector()).
+.opal_default_fecundity_layout <- function(weight, ages, mids) {
+  biomass <- "calculated by opal_setup(); spawning output is mature biomass"
+  if (!is.null(weight)) {
+    w <- .opal_biology_values(weight, ages, mids)
+    return(list(n = length(w$value), basis = w$basis,
+                what = sprintf("fecundity as the weight vector given (%s)", biomass)))
+  }
+  if (length(mids) != length(ages)) {
+    return(list(n = length(mids), basis = "length",
+                what = sprintf("fecundity as weight at length (%s)", biomass)))
+  }
+  list(n = length(ages), basis = "age", what = sprintf(paste(
+    "fecundity as weight at age (weight at length over the starting growth's length",
+    "distribution at age, %s)"), biomass))
+}
+
+# The rows of `parameters` that hold the default: fecundity without a value that opal_config()
+# wrote. NA over a value of the user, or in an import, is an error of the data.
+.opal_is_default_fecundity <- function(cfg) {
+  is.null(cfg$legacy) & .opal_rows_default_fecundity(cfg$parameters)
+}
+.opal_rows_default_fecundity <- function(rows) {
+  rows$parameter == "fecundity" & is.na(rows$init) & !is.nan(rows$init) &
+    rows$origin %in% c("default", "preset")
+}
+
+# The origin of parameter rows that a verb writes: the user's, but for a default fecundity that
+# still has no value.
+.opal_origin_by_user <- function(rows) {
+  ifelse(.opal_rows_default_fecundity(rows), rows$origin, "user")
+}
+
+# Whether the fecundity that the model uses is the default at every element. Nothing reads it when
+# there is a spawning potential.
+.opal_fecundity_is_weight <- function(cfg) {
+  rows <- .opal_rows_in_use(cfg, "fecundity")
+  length(rows) > 0L && all(.opal_is_default_fecundity(cfg)[rows]) &&
+    !length(.opal_rows_in_use(cfg, "spawning_potential"))
+}
+
+# What the default fecundity is made from, in words; NULL when the model has another one.
+.opal_fecundity_text <- function(cfg) {
+  if (!.opal_fecundity_is_weight(cfg)) return(NULL)
+  version <- .opal_versions_in_use(cfg, "fecundity")
+  from <- if (length(.opal_versions_in_use(cfg, "weight"))) {
+    "the weight vector"
+  } else if (.opal_fecundity_element(cfg, version[1]) == "age class") {
+    "length-weight and growth"
+  } else {
+    "length-weight"
+  }
+  sprintf("the weight of the fish, calculated by opal_setup() from %s", from)
+}
+
+# The configuration with the default fecundity of the versions in use calculated; an error where
+# it cannot be.
+.opal_fill_default_fecundity <- function(cfg) {
+  default <- .opal_is_default_fecundity(cfg)
+  for (version in intersect(cfg$parameters$version[default],
+                            .opal_versions_in_use(cfg, "fecundity"))) {
+    rows <- which(default & cfg$parameters$version %in% version)
+    weight <- .opal_weight_as_fecundity(cfg, version)
+    if (is.null(weight)) .opal_default_fecundity_error(cfg, version)
+    cfg$parameters$init[rows] <- weight[cfg$parameters$index[rows]]
+  }
+  cfg
+}
+
+.opal_default_fecundity_error <- function(cfg, version) {
+  element <- .opal_fecundity_element(cfg, version)
+  at_age <- element == "age class"
+  .opal_abort("setup_default_fecundity", sprintf(
+    "Fecundity version '%s' has no values (init NA), which stands for the weight of the fish, but the weight at %s cannot be calculated: that needs one version each of %s for the whole population and every step. Give the fecundity, one value per %s: parameter_values(cfg, \"fecundity\", version = \"%s\", init = ).",
+    version, if (at_age) "age" else "length",
+    if (at_age) "growth, growth_variability and length_weight (or weight)" else
+      "length_weight (or weight, at length)", element, version))
+}
+
+# What an element of a version of fecundity is for.
+.opal_fecundity_element <- function(cfg, version) {
+  v <- cfg$versions[cfg$versions$quantity == "fecundity" & cfg$versions$version %in% version, ]
+  if (identical(v$basis[1], "age")) "age class" else "length bin"
+}
+
+# The weight as the fecundity of `version`, on the basis of that version: the weight vector
+# where the model has one, else a * length^b in the middle of the length bins, averaged over the
+# lengths of each age at the starting growth for a fecundity at age. NULL when the
+# configuration does not give one weight.
+.opal_weight_as_fecundity <- function(cfg, version) {
+  p <- cfg$parameters
+  v <- cfg$versions
+  value <- function(name) p$init[.opal_rows_in_use(cfg, name)]
+  one <- function(quantity) length(.opal_versions_in_use(cfg, quantity)) == 1L
+  basis_of <- function(quantity, version) {
+    v$basis[v$quantity == quantity & v$version %in% version][1]
+  }
+  basis <- basis_of("fecundity", version)
+  given <- .opal_versions_in_use(cfg, "weight")
+  if (length(given)) {
+    if (!one("weight")) return(NULL)
+    weight <- value("weight")
+    if (identical(basis_of("weight", given), basis)) return(weight)
+    at_length <- identical(basis_of("weight", given), "length")
+  } else {
+    a <- value("length_weight_a")
+    b <- value("length_weight_b")
+    mids <- .opal_grid_mids(cfg)
+    if (length(a) != 1L || length(b) != 1L || is.null(mids)) return(NULL)
+    weight <- a * mids^b
+    at_length <- TRUE
+  }
+  if (!at_length) return(NULL)
+  if (!identical(basis, "age")) return(weight)
+  if (!one("growth") || !one("growth_variability")) return(NULL)
+  .opal_mean_over_lengths(cfg, weight)
+}
+
+# Values at the middle of the length bins averaged over the lengths of each age at the starting
+# growth, as the engine does it with the growth it has. NULL without growth or length bins.
+.opal_mean_over_lengths <- function(cfg, at_length) {
+  cfg <- .opal_setup_in_use(cfg)
+  mids <- .opal_grid_mids(cfg)
+  curve <- .opal_config_growth_curve(cfg, adjusted = TRUE)
+  sd_a <- if (!is.null(curve)) .opal_config_sd_at_age(cfg, curve)
+  if (is.null(mids) || is.null(sd_a)) return(NULL)
   width <- .opal_setting(cfg, "length_bin_width")
   lower <- mids - width / 2
-  cv <- bio$growth_cv
-  # get_sd_at_age() counts the age classes from 1.
-  A <- unname(reference[c("A1", "A2")]) / dt - .opal_first_growth_age(cfg) + 1
-  sd_a <- if (bio$growth_variability == "sd") {
-    get_sd_at_age(curve, ref[1], ref[2], sd_model = "sd", log_SD1 = log(cv[1] * ref[1]),
-                  log_SD2 = log(cv[2] * ref[2]), A1 = A[1], A2 = A[2])
-  } else {
-    get_sd_at_age(curve, ref[1], ref[2], log(cv[1]), log(cv[2]))
-  }
-  t(.opal_length_key(lower, lower + width, curve, sd_a, .opal_length_grid_tails(cfg)))
+  key <- .opal_length_key(lower, lower + width, curve, sd_a, .opal_length_grid_tails(cfg))
+  c(t(key) %*% at_length)
 }
 
 # A1 and A2 must be ages of age classes for the cessation curve and the SD
@@ -571,19 +682,21 @@ print.opal_biology <- function(x, ...) {
 
 # Mean length at the age classes from the growth rows' values, as the engine
 # computes it. `first` is the age of the first class for growth, in steps
-# (.opal_first_growth_age()).
+# (.opal_first_growth_age()); `adjust`, the K multipliers and the plus group's adjustment of
+# von Bertalanffy growth, as arguments of get_growth().
 # The switch names the forms because it calls the 0.2.0 engine's get_growth(). The
 # `engine` functions of the form registry give the same curves from values on the log
 # scale, so the start values derived here would change in their last digits: it goes
 # with get_growth() (#309). A growth form from a user's script needs it before (#384).
-.opal_growth_curve <- function(values, form, n_age, dt, first) {
+.opal_growth_curve <- function(values, form, n_age, dt, first, adjust = list()) {
   e <- function(parameter) .opal_parameter_to_engine(values[[parameter]], parameter, dt)
   A1 <- .opal_whole_steps(e("growth_ref_age_1"))
   A2 <- .opal_whole_steps(e("growth_ref_age_2"))
   offset <- if (is.null(values$growth_age_offset)) 0 else e("growth_age_offset")
   switch(form,
-         von_bertalanffy = get_growth(n_age, A1, A2, values$growth_L1, values$growth_L2,
-                                      e("growth_k"), min_age = first),
+         von_bertalanffy = do.call(get_growth, c(
+           list(n_age, A1, A2, values$growth_L1, values$growth_L2, e("growth_k"),
+                min_age = first), adjust)),
          richards = get_growth(n_age, A1, A2, values$growth_L1, values$growth_L2,
                                e("growth_k"), min_age = first, growth_model = "richards",
                                b = values$growth_richards_b),
