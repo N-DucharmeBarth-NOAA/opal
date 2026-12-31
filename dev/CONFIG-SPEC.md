@@ -1225,6 +1225,9 @@ which one the tables hold: init, bounds and the centre of a prior.
   the start: with 10, as in the centred unit, a stock below 10% of the unfished one
   over the years of its index has its q at the bound, and a wrong B0. Where the model cannot be calculated, or no observation uses
   the version, q starts at 1 with a message (`catchability_start_unknown`).
+* **Default prior** (default preset): lognormal, centred on the start, SD 5; 1.5
+  for the centred q. Decided on 2026-12-22, and final since 2026-12-31 after a trial on
+  real models (`dev/ENGINE-SPEC.md` section 8).
 * The start is a number in the table, as that of B0, and stays when B0,
   growth or selectivity is edited later: bounds and the prior go with it, and
   a prior that followed the start would make another model of each new start
@@ -3148,8 +3151,8 @@ papers cited are listed at the end of `dev/ENGINE-SPEC.md`.
 - A value shared by several elements has one prior under the default preset;
   the legacy preset keeps one per element (#300).
 - The default prior on the uncentred q under the default preset is lognormal
-  with an SD of 5 on the log scale, not 1.5, tested on real models before it
-  is final. The legacy preset keeps the centred q (#302). The default preset
+  with an SD of 5 on the log scale, not 1.5 (final since 2026-12-31, after a
+  trial on real models). The legacy preset keeps the centred q (#302). The default preset
   gets the uncentred q together with the new engine as the default engine,
   because the 0.2.0 engine has the centred one only.
 - The harvest-rate cap limits the largest harvest rate at age, summed over
