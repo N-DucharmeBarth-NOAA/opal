@@ -541,9 +541,16 @@ timing <- function(cfg, process, target = NULL, fraction, steps = NULL, fraction
 #'   `recruitment_bias_adjustment` rows (`init` 1, or 0 where the deviations
 #'   are fixed; fixed).
 #'
-#' On this version of the engine only the default (settlement at the
-#' spawning event, `"per_step"`) runs; other rows are kept and
-#' `opal_setup()` (#243) reports the stage that adds them (stage 7).
+#' With settlement at the spawning event, the default, the new engine
+#' (`opal_setup(engine = "event_walk")`) runs every `deviations`; that of opal
+#' 0.2.0 runs `"per_step"` only. Other rows are kept, and `opal_setup()` reports
+#' the stage that adds them (stage 7).
+#'
+#' **Deviations per year** (`"per_year"`): all steps of a model year take one
+#' deviation, so `sigma_r` is the standard deviation of a whole year. One
+#' deviation for the four quarters of a year varies recruitment of the year more
+#' than four independent ones with the same `sigma_r`, whose errors partly
+#' cancel: a `sigma_r` of 0.6 for quarters is about 0.32 for years.
 #'
 #' @param cfg An [opal_config()] object.
 #' @param pool The spawning pool (a pool of `cfg$spawning`).
@@ -1175,11 +1182,13 @@ weights.opal_config <- function(object, component, target = NULL, group = "all",
 #' @param index Elements (column `index`); `NULL` matches any. For a
 #'   step-indexed parameter (a quantity's deviations and
 #'   `recruitment_bias_adjustment`) `index` is the **model step**
-#'   (`cfg$calendar$step`), not a year.
+#'   (`cfg$calendar$step`), not a year; with
+#'   [recruitment()]`(deviations = "per_year")` it is the number of the model year.
 #' @param years,step_in_year For step-indexed parameters, instead of
 #'   `index`: the model years (`cfg$calendar$year`) of the rows and, with
 #'   `dt < 1`, the step within the year (`cfg$calendar$step_in_year`, `1` to
-#'   `1 / dt`); `years` alone matches every step of the year. A year or step
+#'   `1 / dt`); `years` alone matches every step of the year. `step_in_year`
+#'   does not apply to the recruitment deviations of whole years. A year or step
 #'   outside the model, a parameter that is not step-indexed, a deviation
 #'   map other than `"per_step"` (see [recruitment()]), and `index` given
 #'   with either are errors. Values given for the matched rows (`init`,

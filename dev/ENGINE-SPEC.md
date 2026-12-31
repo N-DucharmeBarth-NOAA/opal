@@ -354,6 +354,7 @@ biomass in their product, rates per step, ages in steps.
 | `initial_ages` | initial deviation: age class, position in `init_rdev_a` and bias adjustment (0 without a row, #358); sorted by age class. No rows without initial deviations |
 | `settlement` | settlement event: its `event` and `step` (that of the spawning, R34), `spawning_record` (the `ref` of the spawning record its recruits come from), the row of the deviation map, spawning pool, partition set, share and bias adjustment (1 without a row); in order of time |
 | `deviation_map` | entry of M (section 7) |
+| `deviation_terms` | value that the density of the deviations counts, and how often (section 7) *(proposed, #361)* |
 | `parameters`, `map`, `bounds`, `priors`, `random`, `phases` | as today, from the `parameters` and `phases` tables; each parameter is a vector. `phases` is below |
 | `constants` | input that 0.2.0 holds as data (M, maturity, `growth_age_offset` in steps, ...): the same shape as `parameters`, so that estimating one later only moves it |
 | `index_obs`, `comp_obs` | flat vectors of the observations (R7) |
@@ -1346,8 +1347,8 @@ expectation of the guard in R32.
   lambda and SDs, and a multinomial sample is written with n = fish / lambda,
   `n_cap` NA and `var_adjust` 1 (`.opal_simulated_counts()`).
 * *Fixed and shared deviations.* `simulate()` keeps a random deviation that
-  the map fixes at its value. It stops when random deviations share a value,
-  until #361.
+  the map fixes at its value. It draws each
+  estimate once: elements that share it have the same value (#361).
 * *Open for #361:* deviations with a weight are drawn with SD `sigma_r /
   sqrt(lambda)`, but the walk still corrects their mean by `b sigma_r^2 / 2`, so
   that with a weight below 1 the simulated mean recruitment lies above the
@@ -1363,13 +1364,13 @@ initial state.
 
 ## 7. Recruitment deviations and bias adjustment
 
-This section is the work of #361; setup writes the identity map until
-then.
+This section is the work of #361: the map and the density first, then the bias
+adjustment.
 
 **R33.** A map from the configuration says which deviation each settlement
 event uses, so deviations can be per step, per year or per event. *(proposed,
 #361)* They are a linear map of the estimated values, `rdev = r0 + M z`. M has
-one row per settlement event and one column per estimated deviation; `z`,
+one row per settlement event; `z`,
 named `rdev_est` (**new**, decided 2026-12-30) in the parameter list under both
 presets, replaces `rdev_y` as the estimated vector (0.2.0's `random = "rdev_y"`
 is translated on import; a fit of the new engine that was stored with `rdev_y`
@@ -1386,8 +1387,8 @@ not estimated pulls an estimated `sigma_r` down.
 | `deviations = "per_step"` | identity |
 | `deviations = "per_year"` | indicator: the steps of one model year share a column; `sigma_r` is then an annual SD |
 | `deviations = "per_event"` | as `"per_step"` with one `recruitment` row |
-| row with `estimate = FALSE` | a zero row, the value in `r0` |
-| no row for a step | a zero row, 0 in `r0` |
+| row with `estimate = FALSE` | a column of its own, which the density leaves out |
+| no row for a step | a zero row |
 | rows with one `share` label | one column |
 
 Initial-age deviations follow R33 in the same way: under the default preset a
@@ -1404,6 +1405,18 @@ preset all are counted, as in 0.2.0 *(proposed, #361)*.
 | 3 | 1 | 1 |
 | 4 | 1 | 1 |
 | 5 | 2 | 1 |
+
+As every parameter vector, `rdev_est` has one element per row of `parameters`.
+Rows that share an estimate are tied by the object's map, and M uses the first of
+them only. A fixed deviation keeps an entry of M, so that its value stands in one
+place, the parameter list; `r0` is the constant part, 0 in every map that setup
+makes. *(proposed, #361)*
+
+`deviation_terms` says what the density counts, for both blocks: `parameter`
+(`rdev_est` or `init_rdev_a`), `position` in it, and `count`, how often. Under the
+default preset every estimate has one row with count 1. The penalty is
+`-lambda * sum(count * log N(z; 0, sigma_r))`, and `simulate()` draws z with SD
+`sigma_r / sqrt(lambda * count)`. *(proposed, #361)*
 
 **R34. Index.** A recruitment deviation is indexed by its spawning step, as in
 0.2.0, SS3 and MULTIFAN-CL. With the legacy timing (spawning and settlement at
@@ -1531,13 +1544,10 @@ name the b of each.
 unless its deviation is fixed or tied. A deviation fixed in the `parameters`
 table has a zero row in M and its value in `r0`, and tied ones share a column,
 as under the default preset, so that `simulate()` neither redraws nor
-separates them. What differs is the density: the terms 0.2.0 counts for fixed
-values are added after the density of z, from `rdev`, and a value shared by m
-steps gets its m terms as one density with SD `sigma_r / sqrt(m)` plus the
-remainder, which depends on `sigma_r` only. The objective is that of 0.2.0,
-the penalty still runs over every step, and `simulate()` draws with the SD
-that the objective implies (it would use `sigma_r` if the further copies were
-added after the density). Initial-age deviations are treated in the same way. In penalised fits a fixed deviation
+separates them. What differs is `deviation_terms`: a fixed value has a
+row too, and a value shared by m steps has count m. The objective is that of
+0.2.0, whose penalty runs over every step, and `simulate()` draws a shared value
+with the SD that this implies, `sigma_r / sqrt(m)`. Initial-age deviations are treated in the same way. In penalised fits a fixed deviation
 keeps its ramp value; in fits with random effects or MCMC it follows the last
 two rows of the table in R35. Penalised legacy fits are then unchanged; legacy
 fits with random effects and MCMC of legacy models change through b (R35), by
