@@ -473,7 +473,7 @@
   phases$phase <- match(phases$phase, sort(unique(phases$phase)))
   x$config$phases <- phases
   model <- .opal_configured_model(x)
-  x$engine_inputs <- model$engine_inputs
+  x[c("engine_inputs", "map")] <- model[c("engine_inputs", "map")]
   x$parameters$log_sigma_r <- model$parameters$log_sigma_r
   x
 }

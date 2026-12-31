@@ -272,7 +272,8 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
   }
   bias <- if (.opal_is_v7(x)) .opal_bias_in_inputs(target$x[["engine_inputs"]])
   if (isTRUE(target$standard)) {
-    result <- .opal_portable_mcmc(result)
+    # A plain list: draws of the class of stored ones have to name their model.
+    result <- unclass(.opal_portable_mcmc(result))
     result$samples <- .opal_natural_draws(result$samples, x$parameters$log_sigma_r[1L])
   }
   .opal_muffle_init_note(.opal_attach_draws(x, result, settings, check, check_args, bias), warned)

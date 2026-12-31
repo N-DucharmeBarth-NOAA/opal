@@ -141,6 +141,35 @@ test_that("opal_tune_sigma_r() gives the same on both engines and writes the con
   }
 })
 
+test_that("a tuned fit has sigma_r fixed at the answer in its configuration", {
+  skip_on_cran()
+  # An index that follows known deviations with SD 0.5, over 25 years.
+  set.seed(361)
+  catch <- rep(5, 25)
+  V <- s301_walk(rdev = stats::rnorm(25, 0, 0.5), b = rep(1, 25), catch = catch)$V
+  cfg <- s301_config(catch = catch, value = V / mean(V), sd = rep(0.05, 25), rec_lambda = 1,
+                     estimate = c("catchability", "recruitment_deviation", "sigma_r"))
+  cfg <- engine_quiet(parameter_values(cfg, "catchability", init = 1 / mean(V), lower = 1e-6))
+  fit <- s301_fit(cfg)
+  for (method in c("update", "ss3")) {
+    x <- s301_quiet(opal_tune_sigma_r(fit, method = method))
+    found <- x$fit$diagnostics$sigma_r_tuning$sigma_r
+    expect_gt(found, 0.25)
+    expect_lt(found, 1)
+    p <- x$config$parameters[x$config$parameters$parameter == "sigma_r", ]
+    expect_false(p$estimate)
+    expect_equal(p$init, found)
+    expect_false("log_sigma_r" %in% names(x$fit$opt$par))
+    again <- s301_object(x$config)
+    expect_identical(again$engine_inputs, x$engine_inputs)
+    expect_identical(again$bounds, x$bounds)
+    expect_identical(again$identity$target, x$identity$target)
+    # It goes into another configuration with the option for fixed values.
+    to <- s301_quiet(init_from(cfg, x, fixed = "replace"))
+    expect_equal(to$parameters$init[to$parameters$parameter == "sigma_r"], found)
+  }
+})
+
 test_that("opal_tune_sigma_r() counts a shared deviation once, with its weight", {
   skip_on_cran()
   share <- function(cfg) deviation_share(cfg, 18:20)
