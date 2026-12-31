@@ -209,7 +209,7 @@ opal_setup <- function(cfg, engine = c("0.2.0", "event_walk")) {
 # adapter's message for the 0.2.0 engine.
 .opal_setup_message_random_bounds <- function(inputs) {
   for (name in inputs$random) {
-    spec <- .opal_legacy_spec(.opal_former_name(name))
+    spec <- .opal_legacy_spec(.opal_vector_name(name, "0.2.0"))
     r <- inputs$bounds[inputs$bounds$parameter == name, , drop = FALSE]
     if (any(r$lower != spec$engine_lower | r$upper != spec$engine_upper)) {
       .opal_inform("setup_legacy_random_bounds", sprintf(

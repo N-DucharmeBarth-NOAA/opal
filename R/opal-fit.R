@@ -799,7 +799,7 @@ opal_fit <- function(data, obj, opt, bounds = NULL, control = NULL,
   }
   opt$convergence <- as.integer(opt$convergence)
   # A stored optimum can have a former name of a vector.
-  if (.opal_is_new_runtime(obj)) names(opt$par) <- .opal_present_name(names(opt$par))
+  if (.opal_is_new_runtime(obj)) names(opt$par) <- .opal_vector_name(names(opt$par))
   opt
 }
 

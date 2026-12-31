@@ -718,27 +718,21 @@ test_that("one catchability of 0.2.0 for several indices is matched with each of
   expect_equal(table$max_abs_par_diff[2], log(5 / 1.25), tolerance = 1e-10)
 })
 
-test_that("fits are matched by the configuration's names when the engine renames a vector", {
+test_that("fits are matched by the configuration's names, not by those of the engines", {
   cfg <- s301_config(estimate = c("catchability", "recruitment_deviation"), rec_lambda = 1,
                      preset = "legacy")
-  renamed <- names_attach(cfg)
-  stored <- names_former(renamed)
+  new <- names_attach(cfg)
   old <- names_attach(cfg, "0.2.0")
-  of_old <- list(estimates = .opal_named_estimates(old), data = .opal_term_data(old),
-                 values = .opal_named_values(.opal_init_elements(old)))
-  expect_identical(of_old$data$recruitment$deviations, 5L)
   expect_identical(.opal_random_parameters(list(random = "rdev_y")), "recruitment_deviation")
   expect_identical(.opal_random_parameters(list(random = "rdev_est")), "recruitment_deviation")
-  for (x in list(stored, renamed)) {
-    e <- .opal_named_estimates(x)
-    expect_setequal(e$elements$label, of_old$estimates$elements$label)
-    expect_length(names_tables(.opal_term_data(x), of_old$data), 0L)
-    values <- .opal_named_values(.opal_init_elements(x))
-    expect_setequal(.opal_element_key(values), .opal_element_key(of_old$values))
-    expect_equal(s301_quiet(init_from(cfg, x))$parameters$init, cfg$parameters$init,
-                 tolerance = 1e-12)
-  }
-  expect_true("rdev_est[2]" %in% e$elements$engine_name)
+  e <- lapply(list(new, old), function(x) .opal_named_estimates(x)$elements)
+  expect_setequal(e[[1]]$label, e[[2]]$label)
+  expect_true("rdev_est[2]" %in% e[[1]]$engine_name)
+  expect_true("rdev_y[2]" %in% e[[2]]$engine_name)
+  expect_identical(.opal_term_data(old)$recruitment$deviations, 5L)
+  expect_length(names_tables(.opal_term_data(new), .opal_term_data(old)), 0L)
+  values <- lapply(list(new, old), function(x) .opal_named_values(.opal_init_elements(x)))
+  expect_setequal(.opal_element_key(values[[1]]), .opal_element_key(values[[2]]))
 })
 
 test_that("an estimate that several rows share is counted once; a rate is per step", {

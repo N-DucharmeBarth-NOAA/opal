@@ -43,6 +43,7 @@
 # The elements of a fit with their names, and its `dt`; NULL for a fit without names.
 .opal_init_elements <- function(fit) {
   .opal_init_parameter_list(fit)
+  .opal_check_present_names(fit)
   ctx <- tryCatch(.opal_names_context(fit, .opal_sel_fit_context(fit)), error = function(e) NULL)
   if (!is.null(ctx)) list(elements = .opal_fit_elements(fit, ctx), dt = ctx$dt)
 }

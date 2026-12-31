@@ -165,19 +165,6 @@ test_that("random effects have the same names, values and errors on both engines
   expect_equal(.opal_term_values(fits[[1]]), .opal_term_values(fits[[2]]), tolerance = 1e-6)
 })
 
-test_that("another name in the engine changes no name of an estimate, also of a stored fit (R5)", {
-  cfg <- s301_config(estimate = c("catchability", "recruitment_deviation"), rec_lambda = 1)
-  fit <- names_attach(cfg)
-  stored <- names_former(fit)
-  after <- names_estimates(stored)
-  expect_identical(after$engine_name, sub("rdev_est", "rdev_y", names_estimates(fit)$engine_name))
-  after$engine_name <- names_estimates(fit)$engine_name
-  expect_identical(after, names_estimates(fit))
-  i <- s301_conditions(cfg2 <- init_from(cfg, stored))
-  expect_identical(nrow(i), 0L)
-  expect_equal(cfg2$parameters$init, cfg$parameters$init, tolerance = 1e-12)
-})
-
 test_that("a configuration that is not the fit's is an error that names what differs", {
   cfg <- s301_config()
   fit <- names_attach(cfg)

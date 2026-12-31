@@ -99,7 +99,8 @@
 #'   [opal_obj()]: a data frame or list with `lower` and `upper` in active
 #'   parameter order, over the fixed effects only (random effects excluded,
 #'   as in `obj$par`).
-#' @param random Names of random-effect parameters.
+#' @param random Names of random-effect parameters, as in opal 0.2.0's
+#'   `parameters`; another name is an error.
 #' @param phases `NULL`, or a phases setting as [opal_obj()] takes it.
 #' @return An [opal_config()] object with the legacy preset.
 #' @seealso [opal_config()], [init_from()]
@@ -125,6 +126,15 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   if (is.null(map)) map <- list()
   if (!is.character(random)) {
     .opal_abort("legacy_argument", "opal_from_legacy(): `random` must be parameter names.")
+  }
+  unknown <- setdiff(random, .opal_legacy_parameter_order)
+  if (length(unknown)) {
+    former <- .opal_vector_name(unknown, "0.2.0")
+    k <- former != unknown
+    .opal_abort("legacy_argument", paste0(
+      "opal_from_legacy(): unknown parameter(s) in `random`: ", .opal_enumerate(unknown), ".",
+      paste(sprintf(" On the engine of opal 0.2.0 `%s` is `%s`.", unknown[k], former[k]),
+            collapse = "")))
   }
   unknown <- setdiff(names(parameters), .opal_legacy_parameter_order)
   if (length(unknown)) {

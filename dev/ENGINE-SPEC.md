@@ -1351,8 +1351,8 @@ one row per settlement event and one column per estimated deviation; `z`,
 named `rdev_est` (**new**, decided 2026-12-30) in the parameter list under both
 presets, replaces `rdev_y` as the estimated vector (0.2.0's `random = "rdev_y"`
 is translated on import; a fit of the new engine that was stored with `rdev_y`
-gets the new name from `opal_read()`, and `rdev_y` in a call on the new engine
-is an error that names `rdev_est`); `r0` is 0 except for a deviation fixed at another value. The density
+gets the new name from `opal_read()`, and `rdev_y` in `phases` on the new
+engine is an error that names `rdev_est`); `r0` is 0 except for a deviation fixed at another value. The density
 is on z: independent normal, mean 0, SD `sigma_r`. Fixed means `estimate =
 FALSE`; a deviation held only by its phase, or by a profile, keeps its column,
 density term and b. By decision (2026-12-22) a fixed deviation is therefore

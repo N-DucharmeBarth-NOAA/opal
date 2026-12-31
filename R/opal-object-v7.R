@@ -297,6 +297,7 @@
 # code that makes them, so only an object whose signature differs can be concerned, and for one
 # with the same inputs the warning about that is enough.
 .opal_check_engine_inputs <- function(x) {
+  .opal_check_present_names(x)
   if (.opal_signature_matches(x$model$signature, .opal_engine_signature())) return(invisible())
   # A later version of opal can have given the tables another meaning: these inputs would be
   # wrong. The other checks of opal_setup() are left out, since only the inputs are compared.
@@ -393,17 +394,16 @@
   "parameter_values(init = ) also moves the default prior of the parameter, which is another",
   "model.")
 
-# `supplied`: the names of the arguments given, also those given as NULL; `former`: what to say
-# of a former name of a vector in them.
-.opal_update_check_v7 <- function(supplied, former = "") {
+# `supplied`: the names of the arguments given, also those given as NULL.
+.opal_update_check_v7 <- function(supplied) {
   refused <- intersect(names(.opal_update_refused), supplied)
   if (!length(refused)) return(invisible())
   condition <- .opal_condition("update_configured", sprintf(paste(
     "opal_update(): %s cannot be changed on an object of the new engine: its configuration",
     "would no longer describe the model. Instead, %s. Then run opal_setup() again",
-    "and make a new object with opal_obj().%s%s"), .opal_enumerate(paste0("`", refused, "`"), 10L),
+    "and make a new object with opal_obj().%s"), .opal_enumerate(paste0("`", refused, "`"), 10L),
     .opal_enumerate(.opal_update_refused[refused], 10L),
-    if ("parameters" %in% refused) .opal_update_start_advice else "", former))
+    if ("parameters" %in% refused) .opal_update_start_advice else ""))
   condition$argument <- refused
   stop(condition)
 }

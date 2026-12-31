@@ -762,10 +762,10 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
 # the deviations with their map, bias adjustments, lambdas and priors.
 .opal_bias_engine_inputs <- function(engine) {
   # .opal_bias_blocks has the names of 0.2.0.
-  names(engine$parameters) <- .opal_former_name(names(engine$parameters))
-  names(engine$map) <- .opal_former_name(names(engine$map))
-  engine$random <- .opal_former_name(engine$random)
-  engine$priors$parameter <- .opal_former_name(engine$priors$parameter)
+  names(engine$parameters) <- .opal_vector_name(names(engine$parameters), "0.2.0")
+  names(engine$map) <- .opal_vector_name(names(engine$map), "0.2.0")
+  engine$random <- .opal_vector_name(engine$random, "0.2.0")
+  engine$priors$parameter <- .opal_vector_name(engine$priors$parameter, "0.2.0")
   priors <- unique(engine$priors$parameter[engine$priors$use])
   # The row of `settlement` that a deviation belongs to, by the map between them (R33).
   entries <- engine$deviation_map$entries

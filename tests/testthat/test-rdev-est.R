@@ -41,29 +41,52 @@ test_that("a model of 0.2.0 is imported with its name translated", {
   expect_length(old$parameters$rdev_y, length(src$parameters$rdev_y))
 })
 
-test_that("the former name in a call is an error that names the present one", {
-  setup <- s301_setup(rdev_config())
-  x <- s301_quiet(opal_build(opal_obj(setup)))
+test_that("an unknown name in `random` of an import is an error, not left out", {
+  src <- setup_legacy_sources()$opakapaka
+  import <- function(random) tryCatch(
+    s301_quiet(opal_from_legacy(src$data, list(first_year = 1, dt = 1), src$parameters, src$map,
+                                random = random)),
+    opal_legacy_argument = conditionMessage)
+  expect_match(import(c("rdev_y", "nonsense")), "in `random`: nonsense[.]\\s*$")
+  expect_match(import("rdev_est"), "On the engine of opal 0.2.0 `rdev_est` is `rdev_y`.",
+               fixed = TRUE)
+  # A vector of 0.2.0 that this model does not have is no mistake in the name.
+  expect_s3_class(import(c("rdev_y", "log_k_mult")), "opal_config")
+})
+
+test_that("phases with the former name are an error that names the present one", {
+  x <- s301_quiet(opal_build(s301_object(rdev_config())))
   hint <- "On the new engine `rdev_y` is `rdev_est`."
-  calls <- list(
-    phases = function() opal_phases(x, rdev_y = 2),
-    explicit = function() opal_update(x, phases = list(rdev_y = rep(2L, 5))),
-    sets = function() opal_update(x, phases = list(list(rdev_y = rep(FALSE, 5)), list())),
-    random = function() opal_update(x, random = "rdev_y"),
-    map = function() opal_update(x, map = list(rdev_y = factor(1:5))),
-    bounds = function() opal_update(x, bounds = list(lower = c("rdev_y[1]" = -1), upper = 1)),
-    parameters = function() opal_update(x, parameters = list(rdev_y = rep(0, 5))),
-    object = function() opal_obj(setup, random = "rdev_y"))
-  for (name in names(calls)) expect_error(calls[[name]](), hint, fixed = TRUE, info = name)
+  expect_error(opal_phases(x, rdev_y = 2), hint, fixed = TRUE)
+  expect_error(opal_update(x, phases = list(rdev_y = rep(2L, 5))), hint, fixed = TRUE)
+  expect_error(opal_update(x, phases = list(list(rdev_y = rep(FALSE, 5)), list())), hint,
+               fixed = TRUE)
   expect_identical(opal_phases(x, rdev_est = 2)$rdev_est, rep(2L, 5))
   # Nothing is said of other names, or on 0.2.0's engine.
   said <- function(code) conditionMessage(expect_error(code))
   expect_no_match(said(opal_phases(x, rdev = 2)), "new engine")
-  expect_no_match(said(opal_update(x, random = "log_B0")), "`rdev_y`", fixed = TRUE)
   old <- s301_quiet(opal_build(s301_object(rdev_config(), engine = "0.2.0")))
   expect_no_match(said(opal_phases(old, rdev_est = 2)), "new engine")
-  expect_no_match(said(opal_obj(s301_setup(rdev_config(), "0.2.0"), random = "rdev_y")),
-                  "rdev_est")
+})
+
+test_that("an object that did not come through opal_read() is told so", {
+  cfg <- rdev_config()
+  fit <- s301_attach(cfg)
+  stored <- names_former(fit)
+  calls <- list(opal_report, opal_estimates, opal_data_weights, opal_diagnose,
+                function(x) opal_rtmb(x, fresh = TRUE), function(x) init_from(cfg, x),
+                function(x) opal_compare(a = fit, b = x),
+                function(x) opal_compare(a = x, b = fit, parameters = TRUE))
+  for (f in calls) {
+    error <- expect_error(s301_quiet(f(stored)), class = "opal_engine_inputs_changed")
+    expect_match(conditionMessage(error), "opal_save(x, file)", fixed = TRUE)
+    expect_no_match(conditionMessage(error), "opal_setup")
+  }
+  # What it says works.
+  file <- withr::local_tempfile(fileext = ".rds")
+  opal_save(stored, file)
+  expect_identical(opal_report(opal_read(file))$objective_terms,
+                   opal_report(fit)$objective_terms)
 })
 
 test_that("a fit that was stored with the former name reads with the present one", {

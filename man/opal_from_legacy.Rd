@@ -31,7 +31,8 @@ element.}
 parameter order, over the fixed effects only (random effects excluded,
 as in \code{obj$par}).}
 
-\item{random}{Names of random-effect parameters.}
+\item{random}{Names of random-effect parameters, as in opal 0.2.0's
+\code{parameters}; another name is an error.}
 
 \item{phases}{\code{NULL}, or a phases setting as \code{\link[=opal_obj]{opal_obj()}} takes it.}
 }

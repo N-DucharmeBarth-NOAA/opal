@@ -457,11 +457,8 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
                model = !missing(model), phases = !missing(phases))
     if (any(given)) {
       .opal_abort("setup_argument", sprintf(
-        "opal_obj(): %s come from the configuration when `data` is an opal_setup object; change them in the configuration (e.g. parameter_values()) and run opal_setup() again.%s",
-        .opal_enumerate(paste0("`", names(given)[given], "`")),
-        .opal_former_name_text(
-          mget(setdiff(names(given)[given], "model"), inherits = FALSE),
-          names(data$engine_inputs$parameters))))
+        "opal_obj(): %s come from the configuration when `data` is an opal_setup object; change them in the configuration (e.g. parameter_values()) and run opal_setup() again.",
+        .opal_enumerate(paste0("`", names(given)[given], "`"))))
     }
     if (identical(data$engine, "event_walk")) {
       return(.opal_obj_from_setup_v7(data, control, makeadfun_args, metadata))
