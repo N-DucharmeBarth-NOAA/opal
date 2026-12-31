@@ -107,14 +107,15 @@ test_that("a deviation at a bound has the SE that it has without the bound, and 
                   methot_taylor_ramp(free)$recruitment$bias_adjustment[j]), 0.05)
 })
 
-test_that("another parameter at its bound stays out of the standard errors", {
-  skip_on_cran()
-  free <- bias_fit()
-  at <- exp(free$fit$parameters$log_B0) * 0.9
-  fit <- bias_fit(function(cfg) parameter_values(cfg, "B0", init = at, upper = at))
-  held <- bias_fit(function(cfg) parameter_values(cfg, "B0", init = at, estimate = FALSE))
-  expect_equal(methot_taylor_ramp(fit)$recruitment$bias_adjustment,
-               methot_taylor_ramp(held)$recruitment$bias_adjustment, tolerance = 1e-3)
+test_that("another parameter at its bound stays out of the standard errors, a deviation does not", {
+  x <- s301_attach(s301_config(estimate = c("catchability", "recruitment_deviation"),
+                               rec_lambda = 1))
+  # By hand: the first two of three parameters are at a bound.
+  H <- matrix(c(2, 1, 0, 1, 2, 1, 0, 1, 2), 3)
+  point <- list(par = c(log_B0 = 1, rdev_est = 0.1, rdev_est = 0.2), held = c(TRUE, TRUE, FALSE),
+                active = c(TRUE, TRUE, FALSE), object = list(he = function(par) H))
+  se <- .opal_bias_se_of_deviations(x, point)
+  expect_equal(as.numeric(se), c(NA, sqrt(2 / 3), sqrt(2 / 3)))
 })
 
 test_that("the ramp is in model years, and its top follows the weight", {
