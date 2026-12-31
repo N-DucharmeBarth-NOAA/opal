@@ -174,15 +174,22 @@ opal_setup <- function(cfg, engine = c("0.2.0", "event_walk")) {
       engine_inputs <<- .opal_engine_inputs_beside(cfg, inputs)
     }
   }))
+  # Without a sound mortality there are no unfished numbers to say anything of.
+  sound_mortality <- TRUE
   phase("diagnostics", c(
     list(function(cfg, issue) .opal_setup_check_terminal_mortality(
-           engine_inputs, issue, identical(.opal_setting(cfg, "preset"), "legacy")),
+           engine_inputs, function(id, text) {
+             sound_mortality <<- FALSE
+             issue(id, text)
+           }, identical(.opal_setting(cfg, "preset"), "legacy")),
          function(cfg, issue) .opal_setup_message_grid_short(cfg, engine_inputs),
          function(cfg, issue) .opal_setup_message_grid_tails(cfg, engine_inputs),
          .opal_setup_message_old_fecundity,
          function(cfg, issue) .opal_setup_message_bias_adjustment(engine_inputs),
          .opal_setup_message_bias_fixed),
-    if (new) list(function(cfg, issue) .opal_engine_spawning_message(engine_inputs),
+    if (new) list(function(cfg, issue) {
+                    if (sound_mortality) .opal_engine_spawning_message(engine_inputs)
+                  },
                   function(cfg, issue) .opal_setup_message_weight_of_selected(engine_inputs),
                   function(cfg, issue) .opal_setup_check_prior_random(cfg, engine_inputs, issue)),
     # The new engine's inputs say it, or setup_composition_snapshot under the default preset.

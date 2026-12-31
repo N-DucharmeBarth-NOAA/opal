@@ -29,7 +29,10 @@ message_differences <- function() {
       "bin; setup_truncate_tails says so where that differs from the prediction.")),
     row("setup_dirichlet_empty", "event_walk", "both", paste(
       "New advice on a Dirichlet with empty bins, which 0.2.0's engine never gave (its",
-      "messages stay as they are).")))
+      "messages stay as they are).")),
+    row("setup_spawning_youngest", "event_walk", "default", paste(
+      "Fish do not spawn in the step in which they recruit (R23); in 0.2.0 the youngest class",
+      "counts in B0.")))
 }
 
 messages_config <- function(..., compositions = identity, preset = "legacy") {

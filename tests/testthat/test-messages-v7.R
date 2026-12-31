@@ -102,6 +102,12 @@ test_that("setup says what the youngest age class leaves out, on the new engine 
   expect_length(said(walk(s301_config()), "setup_spawning_youngest"), 0L)
   cfg$parameters$init[k] <- c(1, 0, 0)
   expect_error(s301_setup(cfg), class = "opal_setup_spawning_youngest_only")
+  # Without mortality the plus group has no end: one problem, not two.
+  cfg <- s301_config()
+  cfg$parameters$init[cfg$parameters$parameter == "natural_mortality"] <- 0
+  errors <- tryCatch(s301_setup(cfg), opal_setup_errors = identity)
+  expect_match(conditionMessage(errors), "Natural mortality at the terminal age is 0")
+  expect_no_match(conditionMessage(errors), "youngest")
 })
 
 test_that("weight samples out of use need no length-weight relationship on the new engine", {
