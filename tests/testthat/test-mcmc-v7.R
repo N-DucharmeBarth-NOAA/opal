@@ -177,6 +177,10 @@ test_that("sampling leaves TMB's settings as they were, also when it fails (#301
 test_that("Opakapaka has the posterior of 0.2.0's engine (#301)", {
   skip_unless_extended()
   cfg <- setup_legacy_config("opakapaka")
+  # The ramp of this model is for a penalised fit. The new engine samples with 1 whatever the table
+  # says (#361); 0.2.0's takes the table.
+  adjustment <- c("recruitment_bias_adjustment", "initial_bias_adjustment")
+  cfg$parameters$init[cfg$parameters$parameter %in% adjustment] <- 1
   x <- lapply(c(new = "event_walk", old = "0.2.0"), function(engine) {
     mcmc_quiet(s301_fit(s301_object(cfg, engine = engine), newton_steps = 0L), seed = 11,
                chains = 2, cores = 1, num_warmup = 400, num_samples = 400, check = FALSE)$mcmc
