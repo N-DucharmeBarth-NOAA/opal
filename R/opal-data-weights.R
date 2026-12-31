@@ -168,8 +168,10 @@ opal_data_weights <- function(fit, cfg = NULL) {
   index <- if (nrow(i)) {
     data.frame(target = .opal_index_label(i$index, inputs$versions$name[i$catchability],
                                           i$index %in% used$index[duplicated(used$index)]),
-               nll = .opal_index_terms(inputs$index_obs, pass$vulnerable, parameters, inputs),
-               sd_log = .opal_index_expected(pass$vulnerable, parameters, inputs)$sd)
+               nll = .opal_index_terms(inputs$index_obs, pass$vulnerable, parameters, inputs,
+                                       pass$vulnerable_unfished),
+               sd_log = .opal_index_expected(pass$vulnerable, parameters, inputs,
+                                             pass$vulnerable_unfished)$sd)
   }
   # As the configuration lists its series and fleets; the versions of a series by time.
   index <- index[order(match(i$index, unique(cfg$data$indices$index))), ]

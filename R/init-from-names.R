@@ -52,7 +52,8 @@
       .opal_fit_catchability_unit(fit), unit,
       .opal_enumerate(sprintf("%s %s", from$version[k], signif(from$natural[k], 4))[known], 10L)))
   }
-  # One without an observation in the fit cannot be converted: `cfg` keeps its own.
+  # One without an observation in the fit cannot be converted, nor one of opal 0.2.0 with
+  # hyperstability: `cfg` keeps its own.
   if (all(known)) from else from[-k[!known], , drop = FALSE]
 }
 
@@ -61,6 +62,9 @@
 .opal_centres_by_name <- function(fit, q) {
   if (.opal_is_v7(fit)) return(.opal_fit_centres(fit))
   centres <- opal_catchability(fit)
+  # opal 0.2.0's hyperstability is not relative to the unfished stock, which its fit does not have.
+  omega <- rep_len(fit$fit$parameters$log_cpue_omega %||% 0, max(centres$index))
+  centres$centre[omega[centres$index] != 0] <- NA
   versions <- fit$configuration$setup$index_versions
   if (is.null(versions)) versions <- q$version
   data.frame(version = versions[centres$index], rows = centres$rows, centre = centres$centre)

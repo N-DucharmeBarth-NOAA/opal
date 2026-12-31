@@ -1147,7 +1147,7 @@ is a mean over the series (R37), and such a mode refuses it.
 hyperstability omega and extra SD tau:
 
 ```
-log pred_i = log(1 + c * creep_step_i) + omega * log(V_i) + log q
+log pred_i = log(1 + c * creep_step_i) + omega * log(V_i) + (1 - omega) * log(V0) + log q
 sigma_i    = sqrt(sd_log_i^2 + tau^2)
 term_i     = -dnorm(log value_i, log pred_i, sigma_i, log = TRUE)
 ```
@@ -1543,6 +1543,24 @@ stored q, its bounds and its prior:
 
 A version with no index rows has no prediction, so no centre is formed for it.
 
+**Hyperstability under `"uncentred"`** (decided on 2026-12-31). It is relative to the unfished stock:
+`log pred = log q + log(V0) + omega log(V / V0)`. `V0` is one number for each index, what it
+would see of the unfished equilibrium at the start of step 1 (no deviations), with the biology,
+selectivity and weight of its first record. So q is the index per unit of the stock when the stock is unfished,
+its default start, bounds and prior mean the same for every omega, and nothing depends on the unit
+of numbers. With `V^omega` alone, q takes up `V^(omega - 1)`: the prior and the bounds then pulled an estimated omega
+(0.4 became 0.465 in a stock of 280,000 fish).
+
+* The estimated results do not depend on the reference: with one estimated q for each index, the
+  stock, omega and the predictions are those relative to the mean stock, or centred, but for the prior and
+  bounds of q. This holds with selectivity that changes in time, because `V0` does not follow it.
+* It matters where q is fixed, or shared by several indices, and omega is not 1: these are then tied at the
+  unfished stock.
+* With omega 1 the formula adds an exact 0.
+* The mean of the series would do as well, but it is another mean over the series (section 6), and q would
+  change its meaning with every new year.
+* Under `"centred"` there is no `V0`: the centre takes up any constant, and the predictions are 0.2.0's.
+
 **R38. Start.** *(proposed, #302)* Under `"uncentred"` a default start is the
 mean level of its index over the unfished vulnerable quantity, with
 bounds of 0.001 to 1000 times that value; where the model cannot be calculated
@@ -1562,7 +1580,8 @@ swordfish model at 3% of their weight and such a start, SD 5 moved B0 by 1.7% an
 took it to three times the estimate. The legacy preset is unchanged.
 
 **R39.** *(proposed, #302)* `opal_catchability()` returns the same columns
-under both settings and for both engines: the centre is formed as in R37, also under
+under both settings and for both engines (with omega other than 1, the q of a 0.2.0 fit is that of
+`V^omega`, without `V0`): the centre is formed as in R37, also under
 `"uncentred"`. `setup_catchability_centred` is issued only under
 `"centred"` and says how to switch.
 
@@ -2057,6 +2076,7 @@ Decided, with the row of DESIGN.md section 9 or the invariant (section 6):
 | 2026-12-29 (#377) | When the b of a deviation goes to and fro between refits, `opal_tune_sigma_r()` goes half of the way to the b asked for; `opal_bias_adjust()` stays without such a step, because the effect is small | R35 |
 | 2026-12-30 (#377) | `opal_tune_sigma_r()`: no reliable value is an error, also when the approximate standard error of `log(sigma_r)` is above 0.5; `"ss3"` returns its value also where Stock Synthesis, which keeps b during a run, would have no estimate, without a warning; it counts deviations fixed at a value other than 0; the search covers 0.05 to 3 and starts at the value of the fit, or at 0.6; a message gives the answer with its interval, and `opal_fit()` says when `sigma_r` is estimated with penalised deviations | R35 |
 | 2026-12-30 (#304) | The default preset accumulates the tails of length at age (`length_grid_tails`), from the change of the default engine on; the legacy preset renormalises | 9.1, R49 |
+| 2026-12-31 (#302) | Under `"uncentred"` hyperstability is relative to the unfished stock, on the condition that the estimated results do not change | section 8 |
 | 2026-12-31 (#302) | The SD of 5 of the default prior on the uncentred q is final, after the trial on real models | section 8 |
 
 Earlier rows of section 9 (D1 to D3, #239) cover R10, R14, R18 and R20;

@@ -1176,7 +1176,7 @@ element's `index` is the model length bin.
 | `catchability` | `catchability` | by the setting `catchability_unit` (below): `"centred"`, q relative to the index's centred prediction (0.2.0 centres log predictions per index), or `"uncentred"` | `log` (`log_cpue_q`) |
 | `index_observation` | `index_creep` | increment of the multiplier per row of the index, in time order (0.2.0) | unchanged (`cpue_creep`) |
 | | `index_extra_sd` | SD added in quadrature to `sd_log` (0 = none) | `log` (`log_cpue_tau`; 0 -> `-Inf`) |
-| | `index_hyperstability` | exponent on vulnerable numbers | `log` (`log_cpue_omega`) |
+| | `index_hyperstability` | exponent on what the index sees of the stock, relative to the unfished stock under `catchability_unit = "uncentred"` | `log` (`log_cpue_omega`) |
 | `composition_dispersion` | `length_comp_theta`, `weight_comp_theta` | Dirichlet(-multinomial) dispersion | `log` (`log_lf_tau`, `log_wf_tau`) |
 | `selectivity_length`, `selectivity_age` | `selectivity` | the form's slots by name in natural units (section 5.12a: lengths in `length_units`, ages in years, probabilities, shapes; 6 slots for the 0.2.0 forms; unused slots hold the source value) | by the slot's conversion on the version's grid (section 5.12a; `par_sel`) |
 | | `selectivity_at_age` | proportion | unchanged (`sel_fa_external`) |
@@ -1211,7 +1211,9 @@ which one the tables hold: init, bounds and the centre of a prior.
   0.2.0 engine and stage 1a have.
 * `"uncentred"`: the index's prediction is q times what it sees of the stock,
   biomass (`mass_units` x `count_units`) for an index in weight, else numbers
-  (`count_units`), with creep and hyperstability.
+  (`count_units`), with creep. Hyperstability is relative to the unfished stock (decided on
+  2026-12-31, `dev/ENGINE-SPEC.md` section 8), so q is the index per unit of the stock when
+  the stock is unfished.
 * **Start** *(proposed)*. A default start (`opal_config()`, `form()`) is, for
   each version, `q = exp(mean(log index)) / V`, with `mean(log index)` over
   the values of the indices that use the version (rows inside the calendar)
@@ -1253,7 +1255,8 @@ which one the tables hold: init, bounds and the centre of a prior.
   (`setup_catchability_mixed`): it would be per unit of two quantities at once.
 * `init_from()` converts between the units at the estimates of the fit
   (`init_from_catchability`); a bare parameter list is refused for an
-  `"uncentred"` configuration.
+  `"uncentred"` configuration, and a q of a 0.2.0 fit with hyperstability other than 1 is not
+  carried over (`init_from_no_values`), because that fit does not have the unfished reference.
 * `opal_catchability(fit)` gives both, and the `centre`, for a fit of either
   engine and unit. In `opal_estimates()` the uncentred q has a unit ("per
   t", "per 1000s"), the centred one none, so that `opal_compare()` does not

@@ -181,8 +181,12 @@ biomass (\code{mass_units} x \code{count_units}) for an index in weight, else in
 numbers (\code{count_units}). So with the default units a value of 0.002 for an
 index in numbers is 0.002 index units for every 1000 vulnerable fish. With
 \code{index_creep} it is the catchability at the first row of the index, which the
-creep then raises row by row; with \code{index_hyperstability} the stock counts
-to that power. It needs the new engine
+creep then raises row by row. With \code{index_hyperstability} other than 1 the
+catchability changes with the stock, and the value is that of the unfished
+stock: the index per tonne (or per 1000 fish) when the stock is unfished. So
+estimated hyperstability, stock and predictions are those of \code{"centred"}, but
+for the prior; a value that is fixed or shared by several indices ties
+them at the unfished stock. It needs the new engine
 (\code{opal_setup(cfg, engine = "event_walk")}). With one estimated value for
 each index, both give the same fit but for the prior on it and for bounds
 that are reached. They

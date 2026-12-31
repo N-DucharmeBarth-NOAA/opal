@@ -32,6 +32,10 @@
 #' stock. For the same reason a q at one of its bounds ([opal_check()]) can mean a wrong B0,
 #' and a profile over it ([opal_profile()]) lets B0 follow.
 #'
+#' With hyperstability other than 1, `q` of the new engine is the index over the vulnerable stock
+#' when that is unfished, `"centred"` or not (see [opal_config()]); that of a fit of the engine of
+#' opal 0.2.0 is the index over the vulnerable stock raised to the exponent.
+#'
 #' @param x A fitted [opal_obj()] (see [opal_fit()]).
 #' @return A data frame with one row per index: `index` (the index number of
 #'   `cpue_data$index`), `fishery` (the fleet of its first row), `rows` (its
@@ -102,7 +106,7 @@ opal_catchability <- function(x) {
   opal_rtmb(x)
   inputs <- .opal_object_inputs(x)
   parameters <- x$fit$parameters
-  q <- .opal_catchability_centres(.opal_engine(parameters, inputs)$vulnerable, parameters, inputs)
+  q <- .opal_catchability_centres(parameters, inputs)
   log_q <- parameters$log_cpue_q[q$position]
   centred <- .opal_fit_catchability_unit(x) == "centred"
   q$log_q_centred <- if (centred) log_q else log_q + q$centre

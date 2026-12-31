@@ -254,10 +254,154 @@ test_that("creep and hyperstability are part of what the index sees", {
   cfg <- set(set(cfg, "index_creep", 0.1), "index_hyperstability", 1.4)
   creep <- 1 + 0.1 * 0:4
   out <- cu_unit(cfg)
-  expect_equal(1 / cu_rows(out)$init, mean(creep * (s301_walk()$V + 1e-6)^1.4), tolerance = 1e-10)
+  # Hyperstability relative to the unfished 280 fish.
+  expect_equal(1 / cu_rows(out)$init, 280 * mean(creep * (s301_walk()$V / 280)^1.4),
+               tolerance = 1e-7)
   expect_equal(cu_start_objective(out), cu_start_objective(cfg), tolerance = 1e-12)
   expect_equal(1 / cu_rows(cu_restart(out))$init * exp(mean(log(cu_value))),
-               mean(creep * (280 + 1e-6)^1.4), tolerance = 1e-10)
+               mean(creep * 280), tolerance = 1e-7)
+})
+
+# Estimated hyperstability ---------------------------------------------------------------------
+
+# A model with the index of a stock that is fished down, made with the exponent `omega` and errors,
+# B0, q and omega estimated, without a prior or bounds on q. `blocks`: the survey sees the older
+# fish only from the third year on.
+cu_power <- function(omega = 0.6, blocks = FALSE, estimate = TRUE) {
+  catch <- c(90, 100, 80, 40, 10, 5, 5)
+  error <- c(0.02, -0.03, 0.01, 0.03, -0.02, 0.01, -0.02)
+  seen <- s301_walk(catch = catch)$V
+  cfg <- s301_config(catch = catch, value = (seen / mean(seen))^omega * exp(error),
+                     sd = rep(0.05, 7), estimate = c("B0", "catchability"))
+  if (blocks) {
+    cfg <- s301_quiet(vary(cfg, "selectivity_age", "srv", by_blocks(2003)))
+    late <- cfg$parameters$quantity == "selectivity_age" & grepl("2003", cfg$parameters$version) &
+      cfg$parameters$index == 1L
+    stopifnot(sum(late) == 1L)
+    cfg$parameters$init[late] <- 1.8
+  }
+  power <- cfg$parameters$parameter == "index_hyperstability"
+  cfg$parameters$init[power] <- omega
+  cfg$parameters$lower[power] <- 0.01
+  cfg$parameters$upper[power] <- 10
+  cfg$parameters$estimate[power] <- estimate
+  q <- cfg$parameters$parameter == "catchability"
+  cfg$parameters$lower[q] <- 0
+  cfg$parameters$upper[q] <- Inf
+  cfg
+}
+# The prediction relative to the mean of what the index sees instead of the unfished stock.
+cu_relative_to_mean <- function(vulnerable, parameters, inputs, unfished = NULL) {
+  r <- inputs$index_records
+  omega <- exp(parameters$log_cpue_omega[r$hyperstability])
+  list(mean = parameters$log_cpue_q[1] + (1 - omega) * log(mean(vulnerable)) +
+         omega * log(vulnerable), sd = r$sd_log)
+}
+# The fit of `inputs` of cu_power() by RTMB alone, with catchability in `unit`: opal_setup() has no
+# selectivity that changes in time before stage 5, but the engine runs it.
+cu_power_fit <- function(inputs, unit, expected = .opal_index_expected) {
+  local_mocked_bindings(.opal_index_expected = expected)
+  inputs$options$catchability_unit <- unit
+  if (unit == "uncentred") {
+    centre <- .opal_catchability_centres(inputs$parameters, inputs)$centre
+    inputs$parameters$log_cpue_q <- inputs$parameters$log_cpue_q - centre
+  }
+  r <- .opal_engine_object(inputs, .opal_engine_objective, silent = TRUE)
+  best <- s301_optimum(r)
+  parameters <- r$env$parList(best$par)
+  walk <- .opal_engine(parameters, inputs)
+  list(par = best$par, objective = best$objective, stock = walk$spawning_output,
+       predicted = .opal_index_expected(walk$vulnerable, parameters, inputs,
+                                        walk$vulnerable_unfished)$mean)
+}
+
+test_that("an estimated hyperstability is the same relative to any stock, and centred", {
+  for (blocks in c(FALSE, TRUE)) {
+    inputs <- s301_quiet(.opal_engine_inputs(cu_power(blocks = blocks)))
+    expect_length(unique(inputs$index_records$selectivity), 1L + blocks)
+    centred <- cu_power_fit(inputs, "centred")
+    unfished <- cu_power_fit(inputs, "uncentred")
+    average <- cu_power_fit(inputs, "uncentred", cu_relative_to_mean)
+    for (other in list(unfished, average)) {
+      expect_equal(other$objective, centred$objective, tolerance = 1e-9, info = blocks)
+      expect_equal(other$predicted, centred$predicted, tolerance = 1e-6, info = blocks)
+      expect_equal(other$stock, centred$stock, tolerance = 1e-6, info = blocks)
+      same <- c("log_B0", "log_cpue_omega")
+      expect_equal(other$par[same], centred$par[same], tolerance = 1e-6, info = blocks)
+    }
+    # They are not the same q, and omega is not 1.
+    expect_gt(abs(unfished$par[["log_cpue_q"]] - average$par[["log_cpue_q"]]), 0.05)
+    expect_gt(abs(centred$par[["log_cpue_omega"]]), 0.1)
+  }
+  # Through opal_fit(), with the setting.
+  cfg <- cu_power()
+  centred <- s301_fit(cfg)
+  unfished <- s301_fit(cu_unit(cfg))
+  same <- c("log_B0", "log_cpue_omega")
+  expect_equal(unfished$fit$opt$par[same], centred$fit$opt$par[same], tolerance = 1e-6)
+  expect_equal(opal_catchability(unfished), opal_catchability(centred), tolerance = 1e-6)
+})
+
+test_that("the unfished stock of an index is one number, by hand", {
+  # The older block sees 1 / (1 + 19^((1.8 - age) / 0.5)) of an age class.
+  walk <- function(cfg, unit = "uncentred") {
+    inputs <- s301_quiet(.opal_engine_inputs(cfg))
+    inputs$options$catchability_unit <- unit
+    .opal_engine(inputs$parameters, inputs)
+  }
+  seen <- walk(cu_power(blocks = TRUE))
+  expect_equal(seen$vulnerable_unfished, rep(280, 7), tolerance = 1e-7)
+  expect_null(walk(cu_power(), "centred")$vulnerable_unfished)
+  # It is that of the first record of each index: here the first one sees the older fish.
+  late <- cu_power(blocks = TRUE)
+  late$data$indices <- late$data$indices[late$data$indices$year >= 2003, ]
+  late$data <- s301_quiet(opal_data(late$data))
+  late$timing <- late$timing[!(late$timing$process == "index" & late$timing$year %in% 2001:2002), ]
+  older <- 1 / (1 + 19^((1.8 - 1:3) / 0.5))
+  expect_equal(walk(late)$vulnerable_unfished, rep(sum(c(100, 80, 100) * older), 5),
+               tolerance = 1e-7)
+  # In weight.
+  weight <- s301_config(index_units = "weight", units = "numbers")
+  expect_equal(walk(weight)$vulnerable_unfished, rep(740, 5), tolerance = 1e-7)
+  # Without fishing the prediction is q times that, whatever the exponent.
+  inputs <- .opal_without_fishing(s301_setup(cu_unit(cu_power(omega = 0.4)))$engine_inputs)
+  still <- .opal_engine(inputs$parameters, inputs)
+  expect_equal(.opal_index_expected(still$vulnerable, inputs$parameters, inputs,
+                                    still$vulnerable_unfished)$mean,
+               rep(inputs$parameters$log_cpue_q + log(280), 7), tolerance = 1e-7)
+  # The engine does not go on without it.
+  expect_error(.opal_index_expected(still$vulnerable, inputs$parameters, inputs),
+               "hyperstability needs", fixed = TRUE)
+})
+
+test_that("with an exponent of 1 nothing changes, to the last bit", {
+  cfg <- cu_unit(cu_power(omega = 1, estimate = FALSE))
+  inputs <- s301_setup(cfg)$engine_inputs
+  objective <- function(expected) {
+    local_mocked_bindings(.opal_index_expected = expected)
+    r <- .opal_engine_object(inputs, .opal_engine_objective, silent = TRUE)
+    p <- r$par + 0.01
+    list(r$fn(p), r$gr(p))
+  }
+  plain <- function(vulnerable, parameters, inputs, unfished = NULL) {
+    omega <- exp(parameters$log_cpue_omega[inputs$index_records$hyperstability])
+    list(mean = omega * log(vulnerable) + parameters$log_cpue_q[1],
+         sd = inputs$index_records$sd_log)
+  }
+  expect_identical(objective(.opal_index_expected), objective(plain))
+})
+
+test_that("a fit of 0.2.0 with hyperstability does not give its catchability to \"uncentred\"", {
+  cfg <- cu_power(estimate = FALSE)
+  old <- s301_quiet(opal_fit(s301_object(cfg, engine = "0.2.0")))
+  target <- cu_unit(cfg)
+  said <- s301_said(start <- init_from(target, old), "init_from_no_values")
+  expect_match(said, "cpue:catchability", fixed = TRUE)
+  expect_identical(cu_rows(start)$init, cu_rows(target)$init)
+  # One of the new engine does.
+  new <- s301_fit(cfg)
+  start <- s301_quiet(init_from(target, new))
+  expect_equal(cu_start_objective(start), new$fit$opt$objective, tolerance = 1e-8)
 })
 
 test_that("the start has no deviations and no initial fishing in it", {

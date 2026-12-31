@@ -41,6 +41,10 @@ in \code{\link[=opal_estimates]{opal_estimates()}} is then larger, because it ho
 stock. For the same reason a q at one of its bounds (\code{\link[=opal_check]{opal_check()}}) can mean a wrong B0,
 and a profile over it (\code{\link[=opal_profile]{opal_profile()}}) lets B0 follow.
 
+With hyperstability other than 1, \code{q} of the new engine is the index over the vulnerable stock
+when that is unfished, \code{"centred"} or not (see \code{\link[=opal_config]{opal_config()}}); that of a fit of the engine of
+opal 0.2.0 is the index over the vulnerable stock raised to the exponent.
+
 Errors are conditions of class \code{opal_catchability_argument}
 (not a fitted \code{opal_obj}) and \code{opal_catchability_no_index} (the model
 has no index rows).

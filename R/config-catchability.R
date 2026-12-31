@@ -7,9 +7,11 @@
 #   "uncentred"  log prediction = log q + log V,
 #   "centred"    log prediction = log q + log V - centre, as opal 0.2.0.
 #
-# V is what the index sees of the stock (biomass or numbers, with creep and hyperstability) and
-# `centre` the log of the mean of V over the rows of the index that use the same version of
-# catchability. So log q "uncentred" = log q "centred" - centre. The centre depends on the
+# V is what the index sees of the stock (biomass or numbers), with creep, and `centre` the log of
+# the mean of V over the rows of the index that use the same version of catchability. So log q
+# "uncentred" = log q "centred" - centre. With hyperstability omega, V is V0 (v / V0)^omega, where v
+# is what the index sees and V0 the same of the unfished stock; opal 0.2.0 has v^omega. For one
+# index the two differ by a factor, which the centre takes up. The centre depends on the
 # other parameters: a conversion is exact at the values it is made at, here the starting values
 # of the configuration, or the estimates of a fit (init_from()).
 #
@@ -54,13 +56,14 @@
 
 # A row for each index and version of catchability with observations, in the order of
 # `index_records`: `index`, `version` (name), `rows`, `position` in `log_cpue_q`, `centre`, and
-# `level`, the mean of the log observations. `vulnerable` is the walk's at `parameters`.
-.opal_catchability_centres <- function(vulnerable, parameters, inputs) {
+# `level`, the mean of the log observations; at `parameters`, whatever the unit of `inputs`.
+.opal_catchability_centres <- function(parameters, inputs) {
   r <- inputs$index_records
   # Without q and without a centre: the log of V.
   parameters$log_cpue_q <- 0 * parameters$log_cpue_q
   inputs$options$catchability_unit <- "uncentred"
-  log_v <- .opal_index_expected(vulnerable, parameters, inputs)$mean
+  walk <- .opal_engine(parameters, inputs)
+  log_v <- .opal_index_expected(walk$vulnerable, parameters, inputs, walk$vulnerable_unfished)$mean
   group <- .opal_key(r$index, r$catchability)
   first <- which(!duplicated(group))
   by_group <- function(f) vapply(first, function(i) f(which(group == group[i])), 1)
@@ -78,12 +81,9 @@
 # (`unfished`): that one does not depend on the catches, which can bring a stock with a poor start
 # of B0 to nothing.
 .opal_start_and_unfished <- function(inputs) {
-  at <- function(inputs) {
-    walk <- .opal_engine(inputs$parameters, inputs)
-    .opal_catchability_centres(walk$vulnerable, inputs$parameters, inputs)
-  }
-  out <- at(inputs)
-  out$unfished <- at(.opal_without_fishing(inputs))$centre
+  out <- .opal_catchability_centres(inputs$parameters, inputs)
+  without <- .opal_without_fishing(inputs)
+  out$unfished <- .opal_catchability_centres(without$parameters, without)$centre
   out
 }
 
