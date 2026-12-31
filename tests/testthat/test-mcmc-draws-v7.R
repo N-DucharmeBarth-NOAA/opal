@@ -196,6 +196,12 @@ test_that("opal_posterior() gives the rows of `outputs` for the draws (#301)", {
   # A draw with a value that is not finite is an error, not left out.
   draws[3, "rdev_est[2]"] <- 800
   expect_error(s301_quiet(opal_posterior(mcmc_attach(x, draws))), "retained draw 3")
+  # Also in the first draw, and where it is Inf / Inf.
+  draws <- draws[c(3, 1, 2), ]
+  for (quantity in c("dynamic_depletion", "spawning_biomass")) {
+    expect_error(s301_quiet(opal_posterior(mcmc_attach(x, draws), quantity)),
+                 paste0("retained draw 1: ", quantity))
+  }
 })
 
 test_that("SparseNUTS's tools take the draws, as the refusal of the object says (#301)", {
@@ -203,6 +209,7 @@ test_that("SparseNUTS's tools take the draws, as the refusal of the object says 
   expect_error(opal_as_tmbfit(x), "opal_as_tmbfit(x$mcmc)", fixed = TRUE,
                class = "opal_engine_unsupported")
   expect_s3_class(opal_as_tmbfit(x$mcmc), "tmbfit")
+  expect_error(opal_as_tmbfit(s301_object(mcmc_config())), "x <- opal_mcmc(x)", fixed = TRUE)
 })
 
 test_that("draws keep the bias adjustment of the initial ages too (#301)", {
@@ -249,4 +256,55 @@ test_that("0.2.0's engine refuses draws of the new one (#301)", {
   y <- mcmc_attach(s301_object(cfg))
   expect_error(opal_attach_mcmc(s301_object(cfg, engine = "0.2.0"), y$mcmc),
                class = "opal_mcmc_other_model")
+})
+
+test_that("draws in a fit of the class of 0.2.0 are not taken by the new engine (#301)", {
+  cfg <- s301_config(estimate = c("B0", "catchability"))
+  old <- s301_quiet(opal_mcmc(s301_fit(s301_object(cfg, engine = "0.2.0")),
+                              sampler = mock_opal_sampler, check = FALSE))
+  fit <- s301_quiet(opal_fit(old$data, opal_rtmb(old, fresh = TRUE), old$fit$opt, mcmc = old$mcmc))
+  expect_null(fit$mcmc$target_id)
+  expect_error(opal_attach_mcmc(s301_object(cfg), fit$mcmc), class = "opal_mcmc_other_model")
+  # An object of 0.2.0 takes them as before.
+  expect_s3_class(s301_quiet(opal_attach_mcmc(old, fit$mcmc, check = FALSE)), "opal_obj")
+})
+
+test_that("a partition that does not spawn has no depletion in any draw (#301)", {
+  names_all_stages()
+  # One without spawning output: a maturity of 0 for the males.
+  row <- list(quantity = "static_depletion", by_partition = TRUE)
+  walk <- list(spawning_output = c(3, 2), spawning_output_unfished = c(4, 4),
+               records = list(spawning_output = list(c(3, 0), c(2, 0)),
+                              spawning_output_unfished = list(c(4, 0), c(4, 0)),
+                              unfished_equilibrium = c(4, 0)))
+  for (quantity in c("static_depletion", "dynamic_depletion")) {
+    row$quantity <- quantity
+    expect_identical(.opal_output_numbers(row, walk, list()), c(0.75, 0.5, NA, NA))
+    # What is no number for another reason stays, for the caller to stop at.
+    infinite <- walk
+    infinite$records$spawning_output[[2L]][1L] <- Inf
+    infinite$records$spawning_output_unfished[[2L]][1L] <- Inf
+    infinite$records$unfished_equilibrium[1L] <- Inf
+    expect_true(is.nan(.opal_output_numbers(row, infinite, list())[2L]))
+  }
+})
+
+test_that("a draw close to a tolerance is judged in plain numbers (#301)", {
+  x <- mcmc_attach(s301_object(mcmc_config()))
+  engine <- .opal_engine
+  calls <- 0L
+  local_mocked_bindings(.opal_engine = function(...) {
+    calls <<- calls + 1L
+    engine(...)
+  })
+  context <- .opal_posterior_context(x)
+  p <- context$values[1L, ]
+  error <- context$diagnose(p, 1e-10, 1e-6)$metrics$max_relative_catch_error
+  expect_gt(error, 0)
+  expect_identical(calls, 1L)
+  expect_true(context$diagnose(p, 1e-10, error * 1.005)$passes)
+  expect_identical(calls, 2L)
+  expect_true(context$diagnose(p, 1e-10, error * 1.05)$passes)
+  expect_identical(calls, 2L)
+  expect_false(context$diagnose(p, 1e-10, error * 0.95)$passes)
 })

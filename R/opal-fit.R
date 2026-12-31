@@ -53,7 +53,7 @@
     stop("`", label, "` must be a list.", call. = FALSE)
   }
   if (length(x) &&
-      (is.null(names(x)) || any(!nzchar(names(x))) || anyDuplicated(names(x)))) {
+      (is.null(names(x)) || anyNA(names(x)) || any(!nzchar(names(x))) || anyDuplicated(names(x)))) {
     stop(
       "`", label, "` must have non-empty, unique names.",
       call. = FALSE

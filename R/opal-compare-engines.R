@@ -86,6 +86,8 @@
 .opal_rules_of_v7 <- function(fit) {
   inputs <- fit[["engine_inputs"]]
   rules <- c(names(.opal_rules_v6), "growth_plus_group")
+  # Rules on the length bins say nothing of a model without them.
+  if (is.null(inputs$length_bins)) rules <- setdiff(rules, c("length_grid_tails", "length_within_age"))
   v <- inputs$versions
   form <- v[v$quantity %in% c("growth", "growth_variability", "selectivity_length",
                               "selectivity_age") & v$form != "none", ]
