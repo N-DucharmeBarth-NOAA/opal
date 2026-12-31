@@ -30,10 +30,11 @@ tails_edited <- function(cfg) {
 }
 tails_inputs <- function(...) engine_quiet(.opal_engine_inputs(tails_config(...)))
 # Mean length and SD at age of engine_biology(): L1 = 20 at age 1, L2 = 80 at age 5, k = 0.3; CV of
-# 0.1 and 0.12 at these lengths, on a line between them and beyond.
+# 0.1 and 0.12 at these lengths, on a line between them.
 tails_growth <- function(L1 = 20, L2 = 80) {
   mean <- L1 + (L2 - L1) * (1 - exp(-0.3 * (0:5))) / (1 - exp(-0.3 * 4))
-  list(mean = mean, sd = mean * (0.1 + 0.02 * (mean - L1) / (L2 - L1)))
+  # The CV of age 6 is that of age 5 (default preset, #360).
+  list(mean = mean, sd = mean * (0.1 + 0.02 * c((mean[1:5] - L1) / (L2 - L1), 1)))
 }
 # Central differences of `f` at `p`.
 tails_slope <- function(f, p, h = 1e-5) {
@@ -416,7 +417,7 @@ test_that("setup says when the setting is not the preset's", {
 test_that("a grid that is too short: the message says what becomes of longer fish", {
   # The oldest age is 86.7 cm with an SD of 10.6.
   said <- function(...) tails_said(tails_config(...), "setup_bins_grid_short")$text
-  start <- "The model length grid ends at 70 cm, below 107.9 cm \\(mean length \\+ 2 SD of the oldest age\\); "
+  start <- "The model length grid ends at 70 cm, below 107.5 cm \\(mean length \\+ 2 SD of the oldest age\\); "
   expect_match(said(10, 6, "renormalise"),
                paste0(start, "length-at-age is renormalised over the grid \\(no plus bin\\)\\."))
   expect_match(said(10, 6), paste0(

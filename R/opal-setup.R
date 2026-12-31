@@ -1653,9 +1653,11 @@ print.opal_setup <- function(x, ...) {
 }
 
 # Mean length at age and its SD are above 0 at the starting values. The mean comes first, because
-# one below 0 can be the cause of an SD below 0. With growth variability "cv" the CV runs on in a
-# straight line below the first reference age and beyond the second, and can fall below 0. Models
-# of the legacy preset run with both, as in opal 0.2.0.
+# one below 0 can be the cause of an SD below 0. With growth variability "cv" the CV is on a
+# straight line in mean length, under the legacy preset also outside the reference ages, and can
+# fall below 0. Under the default preset only a length outside L1 to L2 at an age between the
+# reference ages can do that (K multipliers). Models of the legacy preset run with both, as in
+# opal 0.2.0.
 .opal_setup_check_length_at_age <- function(cfg, engine, issue) {
   tell <- if (identical(.opal_setting(cfg, "preset"), "legacy")) .opal_warn else issue
   ages <- (engine$options$first_age + seq_len(engine$options$n_age) - 1) * .opal_setting(cfg, "dt")
@@ -1673,7 +1675,7 @@ print.opal_setup <- function(x, ...) {
       sprintf("Mean length at age is not above 0 at the starting values for %s. Give growth values whose curve is above 0 at every age class, for example a larger growth_L1.",
               classes(short, "mean length", g$mean))
     } else if (length(wrong)) {
-      sprintf("The SD of length at age is not above 0 at the starting values for %s. With growth variability \"cv\" the CV follows a straight line in mean length, also outside the reference ages: form(cfg, \"growth_variability\", form = \"sd\") holds the SD there.",
+      sprintf("The SD of length at age is not above 0 at the starting values for %s. With growth variability \"cv\" the CV follows a straight line in mean length, under the legacy preset also outside the reference ages: form(cfg, \"growth_variability\", form = \"sd\") holds the SD there.",
               classes(wrong, "SD", g$sd))
     }
     if (length(text) && !(text %in% said)) tell(id, text)
@@ -1688,7 +1690,7 @@ print.opal_setup <- function(x, ...) {
   options <- engine$options
   steps <- options$first_growth_age - options$first_age
   at <- c(.opal_rows_in_use(cfg, "growth_ref_age_1"), .opal_rows_in_use(cfg, "growth_ref_age_2"))
-  if (steps == 0 || all(cfg$parameters$origin[at] == "user")) return(invisible(NULL))
+  if (steps == 0 || all(cfg$parameters$origin[at] %in% "user")) return(invisible(NULL))
   dt <- .opal_setting(cfg, "dt")
   years <- function(x) sprintf("%s %s", format(signif(x, 6)), if (x == 1) "year" else "years")
   now <- cfg$parameters$init[at]

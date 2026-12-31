@@ -61,16 +61,22 @@
 }
 
 # Growth variability: the SD of length at age, `x` being the mean length at age. The CV,
-# or the SD, is linear in the mean length between the reference lengths.
+# or the SD, is linear in the mean length between the reference ages and constant outside
+# them, except for the CV when `options$cv_outside` is "line".
 .opal_growth_sd_cv <- function(x, par, options) {
   L <- options$reference_length
-  get_sd_at_age(x, L[[1]], L[[2]], par$log_CV1, par$log_CV2)
+  class <- if (options$cv_outside == "held") .opal_reference_classes(options)
+  get_sd_at_age(x, L[[1]], L[[2]], par$log_CV1, par$log_CV2, A1 = class[[1]], A2 = class[[2]])
 }
 
-# Outside the reference ages the SD is constant. get_sd_at_age() counts age classes from 1.
+# The reference ages as get_sd_at_age() takes them: it counts age classes from 1.
+.opal_reference_classes <- function(options) {
+  lapply(options$reference_age, function(age) age - options$age[1] + 1)
+}
+
 .opal_growth_sd_sd <- function(x, par, options) {
   L <- options$reference_length
-  class <- lapply(options$reference_age, function(age) age - options$age[1] + 1)
+  class <- .opal_reference_classes(options)
   get_sd_at_age(x, L[[1]], L[[2]], sd_model = "sd", log_SD1 = par$log_SD1,
                 log_SD2 = par$log_SD2, A1 = class[[1]], A2 = class[[2]])
 }
@@ -201,7 +207,8 @@
   age <- o$first_growth_age + seq_len(o$n_age) - 1
   g <- .opal_engine_growth_curve(row, parameters, inputs, once)
   sd <- .opal_engine_curve(row$growth_variability, g$length, parameters, inputs, list(
-    age = age, reference_age = g$reference_age, reference_length = g$reference_length))
+    age = age, reference_age = g$reference_age, reference_length = g$reference_length,
+    cv_outside = o$growth_cv_outside))
   list(length = g$length, sd = sd)
 }
 

@@ -29,10 +29,14 @@ fec_ratio <- function(cfg) {
   fecundity / c(b$weight)
 }
 # Weight at age by hand: `a` L^`b` at the middles, over a normal distribution of length at age cut
-# at 10 and 100 cm and rescaled (0.2.0's rule).
-fec_weight <- function(L1 = 30, L2 = 80, k = 0.3, a = 1e-5, b = 3, count = 6, age = 1:6) {
+# at 10 and 100 cm and rescaled (0.2.0's rule). The CV is that at age 1 below it and that at
+# age 5 from there on; under the legacy preset (`held` FALSE) it is on a line everywhere.
+fec_weight <- function(L1 = 30, L2 = 80, k = 0.3, a = 1e-5, b = 3, count = 6, age = 1:6,
+                       held = TRUE) {
   mean <- L1 + (L2 - L1) * (1 - exp(-k * (age - 1))) / (1 - exp(-k * 4))
-  sd <- mean * (0.1 + 0.02 * (mean - L1) / (L2 - L1))
+  cv <- 0.1 + 0.02 * (mean - L1) / (L2 - L1)
+  if (held) cv <- ifelse(age < 1, 0.1, ifelse(age >= 5, 0.12, cv))
+  sd <- mean * cv
   edges <- seq(10, 100, length.out = count + 1)
   mid <- edges[-1] - 45 / count
   vapply(age - min(age) + 1, function(i) {
@@ -48,7 +52,7 @@ test_that("the rows have no value, and both engines get the weight", {
     expect_identical(rows$init, rep(NA_real_, 6))
     expect_identical(unique(rows$origin), c(default = "default", legacy = "preset")[[preset]])
     expect_identical(cfg$versions$basis[cfg$versions$quantity == "fecundity"], "age")
-    expect_equal(fec_new(cfg), fec_weight(), tolerance = 1e-10)
+    expect_equal(fec_new(cfg), fec_weight(held = preset == "default"), tolerance = 1e-10)
     expect_identical(fec_old(cfg), fec_new(cfg))
   }
   # At length with another number of bins.

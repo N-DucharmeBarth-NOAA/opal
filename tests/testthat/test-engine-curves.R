@@ -23,7 +23,7 @@ test_that("growth, its SD and K multipliers equal the hand calculation", {
   expect_equal(g$length, 20 + 60 * c(0, 0.5 / 0.75, 1), tolerance = 1e-12)
   expect_equal(g$reference_length, list(20, 80), tolerance = 1e-12)
   expect_identical(g$reference_age, list(1, 3))
-  sd_options <- c(list(age = 1:3), g[c("reference_age", "reference_length")])
+  sd_options <- c(list(age = 1:3, cv_outside = "line"), g[c("reference_age", "reference_length")])
   # The CV goes from 0.1 to 0.2 with length, so it is 1/6 at 60.
   expect_equal(process("growth_variability", "cv")(
     g$length, list(log_CV1 = log(0.1), log_CV2 = log(0.2)), sd_options),
@@ -33,6 +33,15 @@ test_that("growth, its SD and K multipliers equal the hand calculation", {
     c(2, 2 + 6 * 40 / 60, 8), tolerance = 1e-12)
   # Below and from the reference ages on, the SD is constant.
   wide <- vb(0:4, growth_values, options)
+  # And the CV, by the rule "held"; by "line" it goes on: 0.1 + 0.1 (L - 20) / 60.
+  for (rule in c("held", "line")) {
+    cv <- 0.1 + 0.1 * (wide$length - 20) / 60
+    if (rule == "held") cv[c(1, 4, 5)] <- c(0.1, 0.2, 0.2)
+    expect_equal(process("growth_variability", "cv")(
+      wide$length, list(log_CV1 = log(0.1), log_CV2 = log(0.2)),
+      list(age = 0:4, reference_age = list(1, 3), reference_length = list(20, 80),
+           cv_outside = rule)), wide$length * cv, tolerance = 1e-12)
+  }
   expect_equal(process("growth_variability", "sd")(
     wide$length, list(log_SD1 = log(2), log_SD2 = log(8)),
     list(age = 0:4, reference_age = list(1, 3), reference_length = list(20, 80)))[c(1, 4, 5)],
@@ -152,8 +161,8 @@ test_that("rows of biology with one growth and two variabilities have two keys",
   expect_identical(e$biology$growth[1], e$biology$growth[2])
   b <- .opal_engine_curves(e$parameters, e)$biology
   expect_equal(c(b[[2]]$sd / b[[2]]$length), rep(0.2, 6), tolerance = 1e-12)
-  # The CV goes from 0.1 at 20 to 0.12 at 80 and on.
-  expect_equal(b[[1]]$sd / b[[1]]$length, 0.1 + 0.02 * (b[[1]]$length - 20) / 60,
+  # The CV goes from 0.1 at 20 to 0.12 at 80 (age 5) and stays there.
+  expect_equal(b[[1]]$sd / b[[1]]$length, pmin(0.1 + 0.02 * (b[[1]]$length - 20) / 60, 0.12),
                tolerance = 1e-12)
   expect_gt(max(abs(b[[1]]$key[[1]]$value - b[[2]]$key[[1]]$value)), 0.01)
 })

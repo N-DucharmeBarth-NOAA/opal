@@ -121,6 +121,19 @@
   .opal_whole_steps(.opal_setting(cfg, "growth_first_age", other) / dt)
 }
 
+# The CV of length outside the reference ages: held at that of the nearest one, as Stock
+# Synthesis does, or, as in opal 0.2.0, on the straight line in mean length through both.
+.opal_growth_cv_outside <- function(cfg) {
+  if (identical(.opal_setting(cfg, "preset"), "legacy")) "line" else "held"
+}
+
+# Whether that makes a difference: a class outside the reference ages `A1` and `A2` (places
+# among the `n_age` classes), or an oldest class whose length `plus_group`, the adjustment of
+# the plus group, moves beyond that at `A2`.
+.opal_growth_has_outside <- function(A1, A2, n_age, plus_group) {
+  A1 > 1 || A2 < n_age || plus_group == "ss3_approximation"
+}
+
 # The choices that are not values: each is a named form, never the preset (R4).
 .opal_engine_options <- function(cfg) {
   setting <- function(name, default = NULL) .opal_setting(cfg, name) %||% default
@@ -129,6 +142,7 @@
        first_age = .opal_first_age(cfg),
        first_growth_age = .opal_first_growth_age(cfg),
        growth_plus_group = setting("growth_plus_group", "none"),
+       growth_cv_outside = .opal_growth_cv_outside(cfg),
        initial_state = setting("initial_state", "equilibrium"),
        initial_f_pulses = 1L,
        catch_method = setting("catch_method"),

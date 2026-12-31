@@ -587,7 +587,9 @@
   }
   cv <- c(value("growth_cv_1"), value("growth_cv_2"))
   if (length(cv) != 2L) return(NULL)
-  get_sd_at_age(curve, L[1], L[2], log(cv[1]), log(cv[2]))
+  held <- .opal_growth_cv_outside(cfg) == "held"
+  get_sd_at_age(curve, L[1], L[2], log(cv[1]), log(cv[2]), A1 = if (held) A[1],
+                A2 = if (held) A[2])
 }
 
 # Per-recruit quantities of the unfished population from the biology rows

@@ -57,7 +57,8 @@
 #                                               ("none",                     reference_age =,
 #                                               "ss3_approximation")         reference_length =)
 #     growth_variability   mean length at age   age, reference_age,          SD at age
-#                                               reference_length
+#                                               reference_length, cv_outside
+#                                               ("held", "line")
 #     natural_mortality,   ages, or the bin     length (mean length at age;  value at x
 #     maturity, fecundity, midpoints when the   NULL without length bins)
 #     weight, sex_ratio,   version's basis is

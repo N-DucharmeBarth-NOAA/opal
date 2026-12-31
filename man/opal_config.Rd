@@ -160,6 +160,12 @@ first length bin, and \code{biology()} stops when its mean length is not above 0
 that of opal 0.2.0 counts the ages of growth from one step. A model imported by
 \code{\link[=opal_from_legacy]{opal_from_legacy()}} keeps its growth, counted from one step.
 
+\strong{CV of length.} With growth variability \code{"cv"}, fish younger than the first
+reference age have its CV and those of the second and older that of the second,
+as in Stock Synthesis. The legacy preset continues the straight line between
+the two, as opal 0.2.0 does, and \code{\link[=opal_setup]{opal_setup()}} warns where that gives an SD not
+above 0.
+
 \strong{Length bins.} The model's length bins are uniform, set by the settings
 \code{length_bin_start}, \code{length_bin_width} and \code{length_bin_count} (in
 \code{length_units}). By default they come from the length compositions (with

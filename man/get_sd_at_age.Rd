@@ -41,9 +41,10 @@ See Details.}
 \code{"sd"}.}
 
 \item{A1, A2}{Integer (data). Optional positions in \code{mu_a} of the
-reference ages. When both are supplied, the SD at positions below
-\code{A1} is held at its value at \code{L1}, and the SD at positions
-\code{A2} and above at its value at \code{L2}. When \code{NULL}
+reference ages. When both are supplied, the CV (\code{"cv"}) or the SD
+(\code{"sd"}) at positions below \code{A1} is held at its value at
+\code{L1}, and at positions \code{A2} and above at its value at
+\code{L2}. When \code{NULL}
 (default), the linear form is extrapolated to all ages.}
 }
 \value{
@@ -67,8 +68,9 @@ which is SS3's \code{CV_Growth_Pattern = 2} (SD = f(LAA)).}
 Under both patterns, SS3 holds the CV (or SD) at its young value for ages
 below \code{A1} and at its old value for ages at or above \code{A2}
 (\code{SS_ALK.tpl}, SS_Label_Info_16.5.3). Supply \code{A1} and \code{A2}
-to do the same. \code{\link{opal_model}} supplies them under \code{"sd"}
-only, so \code{"cv"} objectives are unchanged.
+to do the same. \code{\link{opal_model}} supplies them under \code{"sd"},
+and under \code{"cv"} when \code{data$growth_cv_hold} is \code{TRUE}, which
+\code{\link{opal_setup}} sets for models of the default preset.
 
 When SS3's \code{Growth_Age_for_L2 = 999}, its upper reference length is
 Linf, but the SD is still held at the old value from the oldest age. With

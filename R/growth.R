@@ -432,9 +432,10 @@ get_growth <- function(n_age, A1, A2, L1 = NULL, L2 = NULL, log_k = NULL,
 #' @param log_SD2 Numeric. Log SD at \code{L2} (may be AD). Used by
 #'   \code{"sd"}.
 #' @param A1,A2 Integer (data). Optional positions in \code{mu_a} of the
-#'   reference ages. When both are supplied, the SD at positions below
-#'   \code{A1} is held at its value at \code{L1}, and the SD at positions
-#'   \code{A2} and above at its value at \code{L2}. When \code{NULL}
+#'   reference ages. When both are supplied, the CV (\code{"cv"}) or the SD
+#'   (\code{"sd"}) at positions below \code{A1} is held at its value at
+#'   \code{L1}, and at positions \code{A2} and above at its value at
+#'   \code{L2}. When \code{NULL}
 #'   (default), the linear form is extrapolated to all ages.
 #' @details
 #' \describe{
@@ -449,8 +450,9 @@ get_growth <- function(n_age, A1, A2, L1 = NULL, L2 = NULL, log_k = NULL,
 #' Under both patterns, SS3 holds the CV (or SD) at its young value for ages
 #' below \code{A1} and at its old value for ages at or above \code{A2}
 #' (\code{SS_ALK.tpl}, SS_Label_Info_16.5.3). Supply \code{A1} and \code{A2}
-#' to do the same. \code{\link{opal_model}} supplies them under \code{"sd"}
-#' only, so \code{"cv"} objectives are unchanged.
+#' to do the same. \code{\link{opal_model}} supplies them under \code{"sd"},
+#' and under \code{"cv"} when \code{data$growth_cv_hold} is \code{TRUE}, which
+#' \code{\link{opal_setup}} sets for models of the default preset.
 #'
 #' When SS3's \code{Growth_Age_for_L2 = 999}, its upper reference length is
 #' Linf, but the SD is still held at the old value from the oldest age. With
@@ -485,9 +487,7 @@ get_sd_at_age <- function(mu_a, L1, L2, log_CV1 = NULL, log_CV2 = NULL,
     CV1 <- exp(log_CV1)
     CV2 <- exp(log_CV2)
     cv_a <- CV1 + (mu_a - L1) / (L2 - L1) * (CV2 - CV1)
-    SD1 <- L1 * CV1
-    SD2 <- L2 * CV2
-    sd_a <- mu_a * cv_a
+    sd_a <- mu_a * .hold_outside(cv_a, CV1, CV2, A1, A2)
   } else {
     if (is.null(log_SD1) || is.null(log_SD2)) {
       stop("`sd_model = \"sd\"` requires `log_SD1` and `log_SD2`.", call. = FALSE)
@@ -495,16 +495,20 @@ get_sd_at_age <- function(mu_a, L1, L2, log_CV1 = NULL, log_CV2 = NULL,
     SD1 <- exp(log_SD1)
     SD2 <- exp(log_SD2)
     sd_a <- SD1 + (mu_a - L1) / (L2 - L1) * (SD2 - SD1)
-  }
-  if (!is.null(A1) && !is.null(A2)) {
-    # Hold the end values outside [A1, A2), as SS3 does; arithmetic weights
-    # keep the result AD-safe.
-    idx <- seq_along(mu_a)
-    lo <- as.numeric(idx < A1)
-    hi <- as.numeric(idx >= A2)
-    sd_a <- (1 - lo - hi) * sd_a + lo * SD1 + hi * SD2
+    sd_a <- .hold_outside(sd_a, SD1, SD2, A1, A2)
   }
   return(sd_a)
+}
+
+# `x` at age with the value `young` below position A1 and `old` from position A2 on, as Stock
+# Synthesis (SS_ALK.tpl, SS_Label_Info_16.5.3); unchanged without A1 or A2. Arithmetic weights
+# keep the result AD-safe.
+.hold_outside <- function(x, young, old, A1, A2) {
+  if (is.null(A1) || is.null(A2)) return(x)
+  idx <- seq_along(x)
+  lo <- as.numeric(idx < A1)
+  hi <- as.numeric(idx >= A2)
+  (1 - lo - hi) * x + lo * young + hi * old
 }
 
 #' Compute weight at each length bin midpoint

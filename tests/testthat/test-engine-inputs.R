@@ -803,17 +803,18 @@ test_that("M by length needs length bins where the fish are", {
     expect_s3_class(e, "opal_setup_mortality_length_bins")
     expect_match(conditionMessage(e), "Natural mortality is given by length, but age class 1 (mean length 5.49) has almost no fish on the length bins (60 to 150), so its mortality would come out too low. Start the length bins lower, or give M by age.", fixed = TRUE)
   }
-  # Bins from 0 hold them all. With CVs of 0.1 and 0.3 the SD at age 1 is negative: the CV is on a
-  # line through both, 0.1 + 0.2 (5.5 - 50) / 20. The key is that of the SD without its sign, but
-  # setup stops at such an SD (#360).
+  # Bins from 0 hold them all. With CVs of 0.1 and 0.3 on a line through both, the rule of the
+  # legacy preset, the SD at age 1 is negative: 0.1 + 0.2 (5.5 - 50) / 20. The key is that of the
+  # SD without its sign.
   for (cv in list(c(0.1, 0.1), c(0.1, 0.3))) {
     cfg <- by_length(cv, start = 0, width = 10, count = 15)
-    if (cv[2] == 0.1) expect_s3_class(setup_quiet(cfg), "opal_setup") else
-      expect_s3_class(setup_error(cfg), "opal_setup_growth_sd")
+    expect_s3_class(setup_quiet(cfg), "opal_setup")
     e <- .opal_engine_inputs(cfg)
-    expect_equal(.opal_engine_mortality_at_start(e)[[1]], rep(0.2, 6), tolerance = 1e-6)
+    for (rule in c("held", "line")) {
+      e$options$growth_cv_outside <- rule
+      expect_equal(.opal_engine_mortality_at_start(e)[[1]], rep(0.2, 6), tolerance = 1e-6)
+    }
   }
-  e <- .opal_engine_inputs(cfg)
   expect_lt(.opal_engine_growth_at_age(e$biology[1, ], e$parameters, e)$sd[1], 0)
   # Fish above bins that end at 40 cm. Age 3 (50 cm, SD 2.5) is 4 SD away, age 4 (62 cm) is 7.
   e <- setup_error(by_length(c(0.05, 0.05), start = 0, width = 10, count = 4))
@@ -1060,6 +1061,8 @@ test_that("an imported model keeps the ages of its K multipliers after a verb", 
   source <- setup_quiet(cfg)$inputs
   # A 0.2.0 model whose first age is 7, with multipliers at the ages 7 to 9.
   source$data$min_age <- 7L
+  # Nor has 0.2.0 the CV of the default preset outside the reference ages.
+  source$data$growth_cv_hold <- NULL
   source$data$age_a <- 7:18
   source$data$k_mult_ages <- 7:9
   imported <- engine_quiet(opal_from_legacy(source$data, list(first_year = 2001, dt = 1 / 12),

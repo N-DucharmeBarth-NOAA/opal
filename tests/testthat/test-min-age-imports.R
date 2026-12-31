@@ -174,23 +174,31 @@ test_that("setup refuses first ages that the settings do not have", {
 })
 
 test_that("an SD of length at age that is not above 0 is named", {
-  # The case of the review: CV 0.05 at 30 cm and 0.3 at 80 cm, 4.97 cm at age 0.
+  # The case of the review: CV 0.05 at 30 cm and 0.3 at 80 cm, 4.97 cm at age 0. On the line of
+  # the legacy preset the CV there is below 0; under the default preset it is that at age 1.
   bio <- engine_biology(growth = c(L1 = 30, L2 = 80, k = 0.3, A1 = 1, A2 = 5),
                         growth_cv = c(0.05, 0.3))
   config <- function(...) engine_config(bio, engine_data(compositions = FALSE), ...)
-  cfg <- config(min_age = 0)
-  e <- tryCatch(engine_quiet(opal_setup(cfg, engine = "event_walk")), error = identity)
-  expect_s3_class(e, "opal_setup_growth_sd")
-  expect_match(conditionMessage(e), "starting values for age 0 years (SD -0.373).", fixed = TRUE)
+  sd <- function(cfg) .opal_engine_growth_at_start(age0_setup(cfg)$engine_inputs)$sd
+  expect_equal(sd(config(min_age = 0))[1], 0.05 * (30 - 50 * (exp(0.3) - 1) / (1 - exp(-1.2))),
+               tolerance = 1e-10)
+  legacy <- config(min_age = 0, preset = "legacy")
+  expect_warning(suppressMessages(opal_setup(legacy, engine = "event_walk")),
+                 "starting values for age 0 years (SD -0.373).", fixed = TRUE,
+                 class = "opal_setup_growth_sd")
   # What it says to do works.
-  held <- engine_quiet(form(cfg, "growth_variability", form = "sd"))
-  sd <- .opal_engine_growth_at_start(age0_setup(held)$engine_inputs)$sd
-  expect_equal(sd[1:2], c(1.5, 1.5), tolerance = 1e-10)
-  # The older case, a first class of one step below A1, on both engines; the legacy preset warns.
-  bio$growth$input[c("A1", "A2")] <- c(2, 6)
-  expect_s3_class(setup_error(config()), "opal_setup_growth_sd")
-  expect_warning(suppressMessages(opal_setup(config(preset = "legacy"))), "age 1 years (SD -0.373)",
-                 fixed = TRUE, class = "opal_setup_growth_sd")
+  held <- engine_quiet(form(legacy, "growth_variability", form = "sd"))
+  expect_no_warning(suppressMessages(opal_setup(held, engine = "event_walk")))
+  expect_equal(sd(held)[1:2], c(1.5, 1.5), tolerance = 1e-10)
+  # Under the default preset K multipliers can still do it: between the reference ages the fish
+  # get longer than L2, and the CV falls below 0 beyond it.
+  bio <- engine_biology(growth = c(L1 = 30, L2 = 80, k = 0.9, A1 = 1, A2 = 5),
+                        growth_cv = c(0.3, 0.01))
+  cfg <- engine_config(bio, engine_data(compositions = FALSE))
+  expect_s3_class(setup_quiet(cfg), "opal_setup")
+  cfg$parameters <- rbind(cfg$parameters, .opal_parameter_rows(
+    "growth", "growth_k_multiplier", 0.2, 1, version = "base", index = 5))
+  expect_s3_class(setup_error(cfg), "opal_setup_growth_sd")
 })
 
 test_that("a mean length that is not above 0 is named before the SD", {

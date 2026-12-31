@@ -2464,6 +2464,8 @@ s300_objective_of <- function(cfg) {
 }
 
 test_that("an empty Dirichlet bin that the 0.2.0 engine fills does not stop a truncate model", {
+  # The value is from before the CV of length was held outside the reference ages (#360).
+  local_mocked_bindings(.opal_growth_cv_outside = function(cfg) "line")
   truncate <- s300_objective_of(s300_below_min("truncate"))
   expect_true(is.finite(truncate$value) && all(is.finite(truncate$gradient)))
   # The value on upstream dev before #300 (ca85ff29).

@@ -142,6 +142,12 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
       "opal_from_legacy(): fixed selectivity at age (`sel_fa_external`) is not imported ",
       "in this version."))
   }
+  if (isTRUE(data$growth_cv_hold)) {
+    .opal_abort("legacy_not_imported", paste0(
+      "opal_from_legacy(): a CV of length that is held outside the reference ages ",
+      "(`growth_cv_hold`) is not imported: the legacy preset has that of opal 0.2.0. ",
+      "Use the configuration that the data were made from."))
+  }
   n_season <- data$n_season %||% 1
   if (n_season != 1) {
     .opal_abort("legacy_not_imported", paste0(
@@ -1604,6 +1610,11 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   if (!is.null(gv)) {
     form <- versions$form[versions$quantity == "growth_variability" & versions$version == gv][1]
     if (form != "cv") data$growth_sd_model <- form
+    # Only where it matters, so that the data of other models are those of 0.2.0.
+    if (form == "cv" && .opal_growth_cv_outside(cfg) == "held" &&
+          .opal_growth_has_outside(data$A1, data$A2, ctx$n_age, s("growth_plus_group"))) {
+      data$growth_cv_hold <- TRUE
+    }
   }
   data$sel_type_f <- match(ctx$sel_form, .opal_option_codes("sel_type_f"))
   if (any(ctx$sel_quantity == "selectivity_age")) {

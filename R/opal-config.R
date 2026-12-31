@@ -207,6 +207,12 @@
 #' that of opal 0.2.0 counts the ages of growth from one step. A model imported by
 #' [opal_from_legacy()] keeps its growth, counted from one step.
 #'
+#' **CV of length.** With growth variability `"cv"`, fish younger than the first
+#' reference age have its CV and those of the second and older that of the second,
+#' as in Stock Synthesis. The legacy preset continues the straight line between
+#' the two, as opal 0.2.0 does, and [opal_setup()] warns where that gives an SD not
+#' above 0.
+#'
 #' **Length bins.** The model's length bins are uniform, set by the settings
 #' `length_bin_start`, `length_bin_width` and `length_bin_count` (in
 #' `length_units`). By default they come from the length compositions (with

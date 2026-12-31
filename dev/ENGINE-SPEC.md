@@ -350,6 +350,7 @@ without rows has the same columns with the same types.
 
 `options` is a list: `n_age` (integer); `first_age` and `first_growth_age`, in
 steps; `growth_plus_group` (`"none"` or `"ss3_approximation"`);
+`growth_cv_outside` (section 9.5: `"held"`; `"line"` under the legacy preset);
 `length_grid_tails` (section 9.1: `"renormalise"` or `"accumulate"`);
 `initial_state`; `initial_f_pulses` (integer); `catch_method`;
 `penalty_reads` (R29: `"largest_rate"`; `"sum_of_rates"` under the legacy
@@ -1581,7 +1582,7 @@ edges of the `n` length bins.
   the selected weight, weight, maturity, fecundity and M at length, both kinds of
   composition, the start of B0. No quantity has a rule of its own.
 * Under `"accumulate"` the shares of an age sum to 1 without a division, with a smooth
-  gradient however far the age is beyond the grid. A negative SD at age (13.2) counts
+  gradient however far the age is beyond the grid. A negative SD at age (9.5) counts
   without its sign, as in `"renormalise"`, where it cancels.
 * A fish counted in an end bin has the weight, maturity, selectivity and M of the middle
   of that bin, as in SS3. This matters when an end bin holds much of an age: its weight is
@@ -1680,6 +1681,26 @@ The walk does not read it.
   run a configuration with another first age (`setup_new_engine_only`), except an import, which
   keeps the growth it had on both engines, and setup says so (`setup_growth_ages`). The setting
   `growth_first_age` holds it, so that the tables alone give the model *(proposed, #360)*.
+
+### 9.5 The CV of length outside the reference ages
+
+Decided on 2026-12-31 (#360). With growth variability `"cv"` the CV is linear in mean length
+between the reference ages `A1` and `A2`. Outside them:
+
+* **Default preset:** the CV at `A1` for every class younger than `A1`, and that at `A2` for every
+  class of `A2` and older: by age, as Stock Synthesis with `CV_Growth_Pattern` 0 (`SS_ALK.tpl`,
+  SS_Label_Info_16.5.3). `options$growth_cv_outside` is `"held"`. All forms of growth have it,
+  fixed or estimated CVs, and what setup calculates with the SD (the default fecundity, the start
+  of B0).
+* **Legacy preset:** the straight line goes on (`"line"`), as in opal 0.2.0. The SD can fall to 0
+  or below; setup warns (`setup_growth_sd`).
+* **The 0.2.0 engine** has the rule of the preset too: the adapter gives it `growth_cv_hold = TRUE`
+  under the default preset, when a class lies outside the reference ages or the plus group's
+  adjustment moves the oldest one beyond L2. Data with that field are not imported
+  (`legacy_not_imported`) *(proposed)*.
+* Under the default preset the SD can still fall to 0 or below between the reference ages, when K
+  multipliers make a mean length there greater than L2 or smaller than L1.
+* The form `"sd"` holds the SD outside the reference ages under both presets, as before.
 
 ## 10. Outputs
 
@@ -1890,6 +1911,7 @@ one NEWS section. Each follows the protocol of `.github/CONTRIBUTING.md`.
 | Selectivity at length | keeps its curve within an age: lengths and weight of the catch, indices in weight (R58) | mean over the age: no change | #417 |
 | Catchability | uncentred | centred: no change | #302 |
 | Length-grid tails (2026-12-30) | accumulated, from the change of the default engine on (9.1) | renormalised: no change | #304 |
+| CV of length outside the reference ages (2026-12-31) | held at that of the nearest one (9.5) | on the straight line through both: no change, with a warning where the SD is not above 0 (`setup_growth_sd`) | #360 |
 | Compositions in a step without catch | snapshot (R18) | uniform expectation: no change, with a warning (`composition_no_catch`) | #298 (records and accumulators), #300 (likelihood) |
 | Simulated data and residuals | R7, R54, R56 | the same: **changes** simulated data and residuals, no fit | #312, #363 |
 | Cap | R26 | R26: to rounding, changes only points where `hmax` exceeds about 0.96 (at `eps` = 0.001) | #351 |
@@ -2029,6 +2051,7 @@ Decided, with the row of DESIGN.md section 9 or the invariant (section 6):
 | 2026-12-29 (#377) | When the b of a deviation goes to and fro between refits, `opal_tune_sigma_r()` goes half of the way to the b asked for; `opal_bias_adjust()` stays without such a step, because the effect is small | R35 |
 | 2026-12-30 (#377) | `opal_tune_sigma_r()`: no reliable value is an error, also when the approximate standard error of `log(sigma_r)` is above 0.5; `"ss3"` returns its value also where Stock Synthesis, which keeps b during a run, would have no estimate, without a warning; it counts deviations fixed at a value other than 0; the search covers 0.05 to 3 and starts at the value of the fit, or at 0.6; a message gives the answer with its interval, and `opal_fit()` says when `sigma_r` is estimated with penalised deviations | R35 |
 | 2026-12-30 (#304) | The default preset accumulates the tails of length at age (`length_grid_tails`), from the change of the default engine on; the legacy preset renormalises | 9.1, R49 |
+| 2026-12-31 (#360) | Default preset: the CV of length outside the reference ages is that of the nearest one, as in Stock Synthesis; the legacy preset keeps the straight line, with a warning where the SD is not above 0 | 9.5 |
 
 Earlier rows of section 9 (D1 to D3, #239) cover R10, R14, R18 and R20;
 invariants cover R24 (11) and part of R3, R48 and R50; CONFIG-SPEC covers R19.
@@ -2076,7 +2099,6 @@ Proposed, by the issue that settles each:
 | A catch on the tape has to be above 0: the lost-catch term of R29 tests for 0 only outside it. An estimated initial catch, or a catch with observation error, needs a lower bound above 0 or a term that is 0 there | stage 9 |
 | `.opal_form_entry()` has a `transform` but no `scale`, so a rate or an age that only a user's form has is not converted by `dt`: a form with its own yearly rate gives the same curve per step at `dt = 1/4` as at 1. A field `scale` (rate, age), or a conversion by the form's function? Until then the function has to know the step | #305, with #384 |
 | A form of natural mortality that reads mean length at age (`options$length`) fails in a model without length bins, although the model has growth rows: growth is calculated only with length bins, and `par$m_ref / options$length` then has length 0. A field of the form that says it needs growth, or mean length wherever the model has growth? | #384, with #305 |
-| With `growth_variability = "cv"` the SD at age is negative for a class whose mean length is far enough below L1 when CV2 is much above CV1: the CV is a line through both, not held at CV1 below A1. The age-length key divides by its own sum, so the class gets the key of the SD without its sign, and at an SD of exactly 0 the gradient is not finite; `get_*()` would show the negative value. Setup does not say so. As in 0.2.0. A message of setup, or the CV held below A1 as in SS3 (which changes results)? | #384 |
 | Selectivity functions get a vector by slot, those of every other quantity a named list and `options` (R15). One signature for all? To decide before users write forms | #305, with #384 |
 | The initial state and the walk have one stock-recruit curve; `settlement$pool` is there and unused. Several spawning pools need a curve per pool | stage 7 |
 | Splitting an owned interval at events inside it; the order of a pulse and an owning removal at the same fraction | stage 10 |

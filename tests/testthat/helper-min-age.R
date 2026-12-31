@@ -42,6 +42,8 @@ age0_setup <- function(cfg) engine_quiet(opal_setup(cfg, engine = "event_walk"))
 # its import.
 engine_source <- function(cfg, first) {
   source <- setup_quiet(cfg)$inputs
+  # 0.2.0 has no CV held outside the reference ages.
+  source$data$growth_cv_hold <- NULL
   shift <- first - source$data$min_age
   source$data$min_age <- first
   source$data$age_a <- source$data$age_a + shift

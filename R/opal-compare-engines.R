@@ -88,7 +88,8 @@
   v <- inputs$versions
   form <- v[v$quantity %in% c("growth", "growth_variability", "selectivity_length",
                               "selectivity_age") & v$form != "none", ]
-  c(unlist(inputs$options[rules]), stats::setNames(form$form, .opal_form_label(form)))
+  c(unlist(inputs$options[rules]), `CV of length outside the reference ages` = .opal_cv_rule_v7(inputs),
+    stats::setNames(form$form, .opal_form_label(form)))
 }
 
 # "growth" for the only version of a quantity, else "growth of 'female'"; that of a fleet or
@@ -98,6 +99,23 @@
     !grepl("^selectivity", versions$quantity)
   quantity <- gsub("_", " ", versions$quantity)
   ifelse(one, quantity, sprintf("%s of '%s'", quantity, versions$name))
+}
+
+# The rule for the CV outside the reference ages as text, NULL where there is nothing for it.
+.opal_cv_rule_v7 <- function(inputs) {
+  o <- inputs$options
+  A <- lapply(c("A1", "A2"), function(name) {
+    c(inputs$parameters[[name]], inputs$constants[[name]]) - o$first_growth_age + 1
+  })
+  outside <- length(A[[1]]) && any(mapply(.opal_growth_has_outside, A[[1]], A[[2]], o$n_age,
+                                          o$growth_plus_group))
+  if (outside && "cv" %in% inputs$versions$form) o$growth_cv_outside
+}
+.opal_cv_rule_v6 <- function(data) {
+  plus_group <- if (isTRUE(data$growth_plus_group_adjust)) "ss3_approximation" else "none"
+  if (!identical(data$growth_sd_model %||% "cv", "cv") ||
+        !.opal_growth_has_outside(data$A1, data$A2, data$n_age, plus_group)) return(NULL)
+  if (isTRUE(data$growth_cv_hold)) "held" else "line"
 }
 
 .opal_rules_of_v6 <- function(fit) {
@@ -112,7 +130,7 @@
   growth <- growth[match(d$growth_model %||% "vonB", growth)]
   c(.opal_rules_v6,
     growth_plus_group = if (isTRUE(d$growth_plus_group_adjust)) "ss3_approximation" else "none",
-    growth = names(growth), `growth variability` = d$growth_sd_model %||% "cv", forms)
+    `CV of length outside the reference ages` = .opal_cv_rule_v6(d), growth = names(growth), `growth variability` = d$growth_sd_model %||% "cv", forms)
 }
 
 # The rules in which the fits differ: a data frame with a row for each, `rule`, and a column for

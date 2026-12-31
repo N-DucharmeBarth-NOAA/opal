@@ -60,7 +60,10 @@
 #' curve of `growth` (least squares at the age classes).
 #'
 #' **Variability.** `growth_cv` is the CV of length at the first and
-#' second reference ages (one value for both). With `growth_variability =
+#' second reference ages (one value for both). Between these ages it is linear in
+#' mean length; at younger and older ages it is that of the nearest reference
+#' age, as in Stock Synthesis. Under the legacy preset the straight line goes on
+#' outside them, as in opal 0.2.0. With `growth_variability =
 #' "sd"`, the SDs of length at the reference ages are written as well, at
 #' the CV times the curve's length at `A1` and `A2` (SS3's
 #' `CV_Growth_Pattern = 2`).

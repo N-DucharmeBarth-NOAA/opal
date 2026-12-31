@@ -80,7 +80,10 @@ parameters start at the cessation curve closest to the von Bertalanffy
 curve of \code{growth} (least squares at the age classes).
 
 \strong{Variability.} \code{growth_cv} is the CV of length at the first and
-second reference ages (one value for both). With \code{growth_variability = "sd"}, the SDs of length at the reference ages are written as well, at
+second reference ages (one value for both). Between these ages it is linear in
+mean length; at younger and older ages it is that of the nearest reference
+age, as in Stock Synthesis. Under the legacy preset the straight line goes on
+outside them, as in opal 0.2.0. With \code{growth_variability = "sd"}, the SDs of length at the reference ages are written as well, at
 the CV times the curve's length at \code{A1} and \code{A2} (SS3's
 \code{CV_Growth_Pattern = 2}).
 
