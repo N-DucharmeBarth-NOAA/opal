@@ -181,13 +181,21 @@
       "%s(): `years` and `step_in_year` select rows indexed by model step (the deviations of a quantity and recruitment_bias_adjustment); '%s' is not indexed by step.",
       verb, parameter))
   }
-  # Only the per-step deviation map has one row per model step; per-year and
-  # per-event rows are indexed otherwise.
+  # With the "per_year" deviation map a row is a model year (R34).
+  by_year <- FALSE
   if (parameter %in% c("recruitment_deviation", "recruitment_bias_adjustment")) {
     map <- unique(cfg$recruitment$deviations)
-    if (length(map) && !identical(map, "per_step")) {
-      .opal_abort("verb_value", sprintf(
-        "%s(): `years` and `step_in_year` need the \"per_step\" deviation map (one row per model step); recruitment() has `deviations = \"%s\"`. Use `index`.",
+    by_year <- identical(map, "per_year")
+    if (by_year && !is.null(step_in_year)) {
+      .opal_abort("verb_value", sprintf(paste(
+        "%s(): recruitment() has `deviations = \"per_year\"`: a deviation is that of a whole",
+        "year, so `step_in_year` selects nothing. Use `years` alone."), verb))
+    }
+    # One settlement in a step: "per_event" is one row per step too.
+    if (length(map) > 1L || (identical(map, "per_event") && nrow(cfg$recruitment) > 1L)) {
+      .opal_abort("verb_value", sprintf(paste(
+        "%s(): `years` and `step_in_year` need one row per model step or model year;",
+        "recruitment() has `deviations = \"%s\"`. Use `index`."),
         verb, paste(map[map != "per_step"], collapse = "\", \"")))
     }
   }
@@ -218,7 +226,7 @@
   keep <- rep(TRUE, nrow(cal))
   if (!is.null(years)) keep <- keep & cal$year %in% years
   if (!is.null(step_in_year)) keep <- keep & cal$step_in_year %in% step_in_year
-  cal$step[keep]
+  if (by_year) unique(.opal_deviation_index(cfg, cal$step[keep])) else cal$step[keep]
 }
 
 # `slot =` of parameter_values() and priors() (CONFIG-SPEC 5.12a): the rows

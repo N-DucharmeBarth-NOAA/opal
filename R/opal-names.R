@@ -176,8 +176,10 @@
 }
 
 .opal_step_suffix <- function(year, step_in_year, per_year) {
-  if (per_year > 1L) sprintf("[%d, step %d]", as.integer(year), as.integer(step_in_year)) else
-    sprintf("[%d]", as.integer(year))
+  whole <- sprintf("[%d]", as.integer(year))
+  if (per_year == 1L) return(whole)
+  ifelse(is.na(step_in_year), whole,
+         sprintf("[%d, step %d]", as.integer(year), as.integer(step_in_year)))
 }
 
 .opal_age_suffix <- function(age) {

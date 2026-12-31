@@ -1116,6 +1116,10 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
       sprintf("biology vectors at length (%s) on a length grid with as many bins as there are age classes (%d)",
               .opal_enumerate(at_length), as.integer(n_age))
     },
+    if (!all(cfg$recruitment$deviations %in% "per_step")) {
+      sprintf("the setting deviations = \"%s\" of recruitment()",
+              setdiff(cfg$recruitment$deviations, "per_step")[1L])
+    },
     if (.opal_length_grid_tails(cfg) != "renormalise") {
       sprintf("the setting length_grid_tails = \"%s\"", .opal_length_grid_tails(cfg))
     },

@@ -208,7 +208,7 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
   }
   ctx <- .opal_names_context_v7(x)
   e <- .opal_fit_elements(x, ctx)
-  k <- match(label, e$label)
+  k <- .opal_named_element(label, e)
   estimated <- !is.na(e$position) & !e$random
   if (is.na(k)) problem(.opal_profile_no_name(label, e, estimated))
   if (e$random[k]) problem("'", label, "' is a random effect; only fixed effects have a profile.")
@@ -220,7 +220,14 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
       "' is held at %s by this point of a profile. Profile another estimate, or this one in the fit.",
       format(signif(at$value[1L], 5))) else "' is not estimated in this fit, so it has no profile.")
   }
-  # The one that was named first: it is the name in all texts.
+  # The one that was named first: it is the name in all texts. For a step of a year with one
+  # deviation it is that of the year.
+  if (!label %in% e$label) {
+    .opal_inform("profile_shared", sprintf(paste(
+      "opal_profile(): '%s' has the deviation of the whole year, '%s', so all steps of the year",
+      "are held."), label, e$label[k]))
+    label <- e$label[k]
+  }
   same <- c(k, setdiff(which(e$block == e$block[k] & e$position %in% e$position[k]), k))
   if (length(same) > 1L) {
     .opal_inform("profile_shared", sprintf(
@@ -231,6 +238,14 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
   list(parameter = e$block[k], members = same - start,
        labels = e$label[same], unit = e$unit[k], removed = removed, values = values,
        engine_values = .opal_profile_values(x, e[k, , drop = FALSE], ctx$dt, removed, values))
+}
+
+# The row of the elements `e` with the name `label`, or with several names of which it is one; NA
+# without one.
+.opal_named_element <- function(label, e) {
+  k <- match(label, e$label)
+  if (!is.na(k)) return(k)
+  which(vapply(strsplit(e$also, "; ", fixed = TRUE), function(x) label %in% x, NA))[1L]
 }
 
 # Why `label` is no name of an estimate, with the names that are. A name of an engine is what a

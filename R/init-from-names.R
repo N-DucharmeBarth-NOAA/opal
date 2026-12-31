@@ -11,7 +11,7 @@
 # elements of the fit (.opal_init_elements()) and the rows of `cfg` for them.
 .opal_init_by_name <- function(cfg, fit, named, to) {
   before <- cfg
-  from <- .opal_named_values(named)
+  from <- .opal_years_for(cfg, .opal_named_values(named), named$dt)
   at <- match(.opal_element_key(to), .opal_element_key(from))
   k <- which(!is.na(at))
   row <- to$row[k]
@@ -88,6 +88,26 @@
                           check.attributes = FALSE))) return(FALSE)
   }
   TRUE
+}
+
+# The values `from` of a fit with the time step `dt`, with the recruitment deviations of whole
+# years named as `cfg` has them: a year of an annual model is that of a model with a deviation per
+# year, and the deviation of a year goes to each step of it where `cfg` has one per step.
+.opal_years_for <- function(cfg, from, dt) {
+  k <- which(from$quantity == "recruitment_deviation")
+  if (!length(k)) return(from)
+  if (.opal_deviations_by_year(cfg)) {
+    if (dt == 1) from$step_in_year[k] <- NA
+    # A fit with one per year has the names of its steps too.
+    return(from[!(seq_len(nrow(from)) %in% k & !is.na(from$also) & !is.na(from$step_in_year)), ])
+  }
+  of_year <- is.na(from$step_in_year[k])
+  if (!any(of_year)) return(from)
+  if (.opal_setting(cfg, "dt") == 1) {
+    from$step_in_year[k[of_year]] <- 1L
+    return(from[!duplicated(.opal_element_key(from)), ])
+  }
+  from[-k[of_year], ]
 }
 
 # Every element of a fit by name, fixed and random ones too, with its value in table units

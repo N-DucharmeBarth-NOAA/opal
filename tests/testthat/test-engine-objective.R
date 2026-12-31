@@ -154,9 +154,6 @@ test_that("simulate() stops where the draws would be wrong, and says why", {
   obj <- objective_object(with_prior)
   expect_true(is.finite(obj$fn()))
   expect_error(obj$simulate(), "cannot draw 'rdev_est', random effects that have a prior")
-  shared <- e
-  shared$map$rdev_est <- factor(c(1, 1, 2, 3, 4))
-  expect_error(objective_object(shared)$simulate(), "'rdev_est': some share one value")
 })
 
 test_that("a weight of 0 on deviations: drawn without it, with a warning", {

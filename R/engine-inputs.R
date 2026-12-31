@@ -498,9 +498,10 @@
                                        rows = .opal_engine_parameter_rows(cfg, inputs$versions)) {
   settlement <- .opal_engine_settlement(cfg, inputs, rows)
   list(priors = .opal_engine_priors(cfg, rows, map),
-       initial_ages = .opal_engine_initial_ages(rows),
+       initial_ages = .opal_engine_initial_ages(rows, map$init_rdev_a),
        settlement = settlement,
-       deviation_map = .opal_engine_deviation_map(settlement, rows))
+       deviation_map = .opal_engine_deviation_map(cfg, settlement, rows, map),
+       deviation_terms = .opal_engine_deviation_terms(cfg, rows, map))
 }
 
 # One row per element with a prior, on the estimation scale; under the default preset one
@@ -609,15 +610,16 @@
   inputs
 }
 
-# The initial deviation of each age class and its bias adjustment: 0 without a row, as
-# in 0.2.0 (#358). No rows without initial deviations.
-.opal_engine_initial_ages <- function(rows) {
+# The initial deviation of each age class (the first element of those that share a value, as in
+# R/engine-deviations.R) and its bias adjustment: 0 without a row, as in 0.2.0 (#358). No rows
+# without initial deviations.
+.opal_engine_initial_ages <- function(rows, map) {
   deviation <- rows[rows$parameter == "initial_deviation", , drop = FALSE]
   bias <- rows[rows$parameter == "initial_bias_adjustment", , drop = FALSE]
   b <- bias$init[match(deviation$index, bias$index)]
   b[is.na(b)] <- 0
   .opal_data_frame(list(age_class = as.integer(deviation$index),
-                        deviation = deviation$position,
+                        deviation = .opal_deviation_element(map, nrow(deviation)),
                         bias_adjustment = b), nrow(deviation))
 }
 

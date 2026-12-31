@@ -171,8 +171,15 @@ s300_initial <- function(dev, sigma_r, b = rep(1, length(dev)), lambda = 1) {
   s300_deviations("init_rdev_a", dev, sigma_r, b, lambda)
 }
 s300_deviations <- function(name, z, sigma_r, b, lambda) {
-  .opal_deviation_term(z, name, sigma_r, list(settlement = data.frame(bias_adjustment = b)),
-                       lambda)
+  .opal_deviation_term(z, name, sigma_r, s300_deviation_inputs(name, b), lambda)
+}
+# The tables of deviations `name` with the bias adjustments `b`, each estimated by itself except
+# those that `fixed` numbers (#361).
+s300_deviation_inputs <- function(name, b, fixed = integer()) {
+  position <- setdiff(seq_along(b), fixed)
+  list(settlement = data.frame(bias_adjustment = b),
+       deviation_terms = data.frame(parameter = rep(name, length(position)), position = position,
+                                    count = rep(1, length(position))))
 }
 
 # Priors by element on the estimation scale, as the `priors` table: `distribution`,
@@ -203,7 +210,10 @@ s300_objective <- function(m) {
   lambda <- utils::modifyList(list(recruitment = 1, initial_recruitment = 1, prior = 1,
                                    penalty = 1), as.list(m$lambda))
   inputs <- list(index_records = data.frame(), composition_records = data.frame(),
-                 index_obs = numeric(), comp_obs = numeric())
+                 index_obs = numeric(), comp_obs = numeric(),
+                 deviation_terms = rbind(
+                   s300_deviation_inputs("rdev_est", 0 * m$z)$deviation_terms,
+                   s300_deviation_inputs("init_rdev_a", 0 * m$init_dev)$deviation_terms))
   walk <- list(penalty = sum(m$penalty), vulnerable = numeric())
   parameters <- list(rdev_est = m$z, init_rdev_a = m$init_dev, x = m$prior$x,
                      log_sigma_r = log(m$sigma_r %||% 1))
@@ -268,7 +278,7 @@ s300_simulate_set <- function(samples, legacy = FALSE, times = 1L) {
 # copies of them, drawn one copy after the other: a call of simulate() for each draw is slow.
 s300_draw_deviations <- function(R, n_z, sigma_r, b = rep(1, n_z), lambda = 1) {
   m <- min(R, 5)
-  inputs <- list(settlement = data.frame(bias_adjustment = rep(b, m)))
+  inputs <- s300_deviation_inputs("rdev_y", rep(b, m))
   obj <- RTMB::MakeADFun(function(p) {
     rdev_y <- p$rdev_y
     term <- .opal_deviation_term(rdev_y, "rdev_y", exp(p$log_sigma_r), inputs, lambda)
@@ -392,8 +402,8 @@ s300_written <- function(samples, comp_obs) {
 # configuration has `conf`. One row per draw.
 s300_draw_fixed <- function(R, start, conf, fixed, sigma_r) {
   map <- factor(replace(seq_along(start), fixed, NA))
-  inputs <- list(settlement = data.frame(bias_adjustment = rep(1, length(start))),
-                 map = list(rdev_y = map), parameters = list(rdev_y = conf))
+  inputs <- c(s300_deviation_inputs("rdev_y", rep(1, length(start)), fixed),
+              list(map = list(rdev_y = map), parameters = list(rdev_y = conf)))
   obj <- RTMB::MakeADFun(function(p) {
     rdev_y <- p$rdev_y
     term <- .opal_deviation_term(rdev_y, "rdev_y", sigma_r, inputs, 1)
@@ -427,7 +437,7 @@ s300_walk_penalty <- function(total, initial, lambda = 1) {
 }
 # simulate() on random deviations that also have a normal prior.
 s300_draw_with_prior <- function() {
-  inputs <- list(settlement = data.frame(bias_adjustment = c(1, 1)))
+  inputs <- s300_deviation_inputs("rdev_y", c(1, 1))
   priors <- s300_priors(c(0, 0), "normal", 0, 1)
   priors$parameter <- "rdev_y"
   obj <- RTMB::MakeADFun(function(p) {

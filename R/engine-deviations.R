@@ -1,0 +1,101 @@
+# Recruitment and initial-age deviations (#361) ------------------------------------------
+#
+# dev/ENGINE-SPEC.md section 7. The configuration says which deviation each settlement event
+# and each initial age class takes, and which of them are estimated, fixed or shared. This file
+# makes the tables that say so to the engine, and has the density of the deviations.
+#
+# `rdev_est` and `init_rdev_a` have one element per row of `parameters`, as every parameter.
+# Elements that share a value are one estimate: the engine reads the first of them.
+
+# The parameter in the configuration of each block of deviations.
+.opal_deviation_vectors <- c(rdev_est = "recruitment_deviation",
+                             init_rdev_a = "initial_deviation")
+
+# For each of `n` elements the one that the engine reads: the first of those that share its
+# estimate in `map` (NULL: none is fixed or shared).
+.opal_deviation_element <- function(map, n) {
+  element <- seq_len(n)
+  shared <- which(!is.na(map))
+  element[shared] <- shared[match(map[shared], map[shared])]
+  element
+}
+
+# The `index` of the rows of recruitment deviations that each of the steps `step` takes: the
+# step, or the number of its model year (R34).
+.opal_deviation_index <- function(cfg, step) {
+  if (!identical(cfg$recruitment$deviations[1L], "per_year")) return(step)
+  year <- cfg$calendar$year
+  match(year[match(step, cfg$calendar$step)], unique(year))
+}
+
+# M and r0 of `rdev = r0 + M z` (R33), with z the vector `rdev_est`. A fixed deviation keeps
+# an entry, so that its value stands in one place, the parameter list, and `r0` is 0. A step
+# without a row of `recruitment_deviation` has no entry: its deviation is 0.
+.opal_engine_deviation_map <- function(cfg, settlement, rows, map) {
+  deviation <- rows[rows$parameter == "recruitment_deviation", , drop = FALSE]
+  element <- .opal_deviation_element(map$rdev_est, nrow(deviation))
+  at <- match(.opal_deviation_index(cfg, settlement$step), deviation$index)
+  k <- which(!is.na(at))
+  list(entries = .opal_data_frame(list(
+         row = settlement$deviation[k], column = element[deviation$position[at[k]]],
+         weight = rep(1, length(k))), length(k)),
+       r0 = rep(0, nrow(settlement)))
+}
+
+# The elements that the density of the deviations counts and how often each (`count`). An
+# estimated one counts once, also when several events or ages share it, and a fixed one not at
+# all. opal 0.2.0 counts every element, and so does the legacy preset (R36).
+.opal_engine_deviation_terms <- function(cfg, rows, map) {
+  every <- identical(.opal_setting(cfg, "preset"), "legacy")
+  terms <- lapply(names(.opal_deviation_vectors), function(name) {
+    n <- sum(rows$parameter == .opal_deviation_vectors[[name]])
+    element <- .opal_deviation_element(map[[name]], n)
+    fixed <- if (is.null(map[[name]])) logical(n) else is.na(map[[name]])
+    k <- which(element == seq_len(n) & (every | !fixed))
+    count <- if (every) tabulate(element, n)[k] else rep(1L, length(k))
+    .opal_data_frame(list(parameter = rep(name, length(k)), position = k, count = count),
+                     length(k))
+  })
+  do.call(rbind, terms)
+}
+
+# Density ------------------------------------------------------------------------------
+
+# The weighted term of the deviations `x`, `name` in the parameter list: independent normal
+# with SD `sigma_r`. Under simulate() random deviations are drawn here, before the walk reads
+# them.
+.opal_deviation_term <- function(x, name, sigma_r, inputs, lambda) {
+  terms <- inputs$deviation_terms
+  terms <- terms[terms$parameter == name, , drop = FALSE]
+  if (inherits(x, "simref")) {
+    if (length(x)) .opal_draw_deviations(x, name, sigma_r, terms, inputs$map[[name]], lambda)
+    return(0)
+  }
+  if (!nrow(terms) || lambda == 0) return(0)
+  lambda * -sum(terms$count * RTMB::dnorm(x[terms$position], 0, sigma_r, log = TRUE))
+}
+
+# Draws the random deviations `x`, a `simref` of RTMB: each estimate once, with the SD that its
+# weight and count in the density give, and the same value for all elements that share it. An
+# element that the map fixes keeps the value of the object, which may have been built at others
+# than the configuration's.
+.opal_draw_deviations <- function(x, name, sigma_r, terms, map, lambda) {
+  if (lambda == 0) {
+    warning("The deviations '", name, "' are simulated without their weight (lambda) of 0.",
+            call. = FALSE)
+  }
+  # do.call(): RTMB's method looks the index up by name, outside this frame.
+  set <- function(at, value) if (length(at)) do.call(`[<-`, list(x, at, value = value))
+  n <- length(x)
+  fixed <- which(is.na(map))
+  set(fixed, as.numeric(x$getOrig(fixed)))
+  element <- .opal_deviation_element(map, n)
+  first <- setdiff(which(element == seq_len(n)), fixed)
+  if (!length(first)) return(invisible())
+  count <- terms$count[match(first, terms$position)]
+  drawn <- x[first]
+  RTMB::dnorm(drawn, 0, sigma_r / sqrt(.opal_drawn_lambda(lambda) * count), log = TRUE)
+  others <- setdiff(which(element != seq_len(n)), fixed)
+  set(others, drawn$value[match(element[others], first)])
+  invisible()
+}

@@ -462,7 +462,7 @@ test_that("spawning and recruitment", {
   cfg$timing$fraction[cfg$timing$process == "spawning"] <- 0.5
   expect_setup_error(cfg, "stage_spawning", "until stage 7")
   cfg <- opaka()
-  cfg$recruitment$deviations <- "per_year"
+  cfg$recruitment$fraction <- 0.5
   expect_setup_error(cfg, "stage_recruitment", "until stage 7")
   cfg <- opaka()
   rd <- which(cfg$parameters$parameter == "recruitment_deviation")
@@ -812,11 +812,15 @@ test_that("C13: a parameter row with no index is setup_parameter_value", {
   }
 })
 
-test_that("C14: recruitment deviations per year reach stage_recruitment", {
+test_that("C14: recruitment deviations per year are counted per year, for the new engine", {
   cfg <- setup_legacy_config("opal_baseline")
   cfg <- suppressMessages(recruitment(cfg, deviations = "per_year"))
-  e <- expect_setup_error(cfg, "stage_recruitment", "until stage 7")
-  expect_false(inherits(e, "opal_setup_parameter_value"))
+  # Since #361 the new engine runs them; that of 0.2.0 does not.
+  expect_message(x <- suppressWarnings(opal_setup(cfg)), "deviations = \"per_year\"", fixed = TRUE,
+                 class = "opal_setup_new_engine_only")
+  expect_null(x$inputs)
+  cfg$parameters <- cfg$parameters[-which(cfg$parameters$parameter == "recruitment_deviation")[1], ]
+  expect_setup_error(cfg, "setup_parameter_value", "model years")
 })
 
 test_that("C15: initial deviations are counted per age class, not per step", {

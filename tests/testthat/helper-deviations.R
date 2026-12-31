@@ -1,0 +1,30 @@
+# Models for the tests of the deviation map (#361): test-deviation-map.R.
+
+# Five years in quarters with recruitment deviations and three estimated initial ages; `edit`
+# changes the configuration. Preset "legacy" has the density of opal 0.2.0.
+deviation_config <- function(edit = identity, preset = "default", years = FALSE) {
+  cfg <- engine_config(engine_biology(growth = c(L1 = 20, L2 = 80, k = 0.3, A1 = 0.25, A2 = 5),
+                                      n_age = 8), engine_data(month = 8L), dt = 0.25)
+  cfg$settings$value[[which(cfg$settings$setting == "preset")]] <- preset
+  engine_quiet({
+    cfg <- parameter_values(cfg, "B0", init = 1e5)
+    if (years) cfg <- recruitment(cfg, deviations = "per_year")
+    edit(cfg)
+  })
+}
+
+# The rows `index` of a parameter as one estimate: a direct edit of the table.
+deviation_share <- function(cfg, index, label = "tie", parameter = "recruitment_deviation") {
+  k <- cfg$parameters$parameter == parameter & cfg$parameters$index %in% index
+  cfg$parameters$share[k] <- label
+  cfg
+}
+deviation_rows <- function(cfg, parameter = "recruitment_deviation") {
+  which(cfg$parameters$parameter == parameter)
+}
+
+# The seven terms of the engine at the values of `p` that are named in `...`.
+deviation_terms <- function(e, ...) {
+  unlist(.opal_engine_terms(utils::modifyList(e$parameters, list(...)), e))
+}
+deviation_density <- function(x, sd) -sum(stats::dnorm(x, 0, sd, log = TRUE))

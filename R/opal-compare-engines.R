@@ -169,16 +169,20 @@
   list(elements = e[!duplicated(e$key), , drop = FALSE], dt = named$dt)
 }
 
-# The elements `e` of a fit, with a row for each index where 0.2.0's engine has one value for
-# several of them.
+# The elements `e` of a fit, with a row for each name of an estimate with several: the indices
+# where 0.2.0's engine has one value for several of them, and the steps of a year with one
+# recruitment deviation, after the year itself.
 .opal_of_every_index <- function(e) {
   # A point of a profile can have nothing left to estimate.
   if (!nrow(e)) return(e)
   also <- strsplit(ifelse(is.na(e$also), "", e$also), "; ", fixed = TRUE)
   label <- as.character(unlist(Map(c, e$label, also), use.names = FALSE))
   e <- e[rep(seq_len(nrow(e)), 1L + lengths(also)), , drop = FALSE]
+  number <- sequence(1L + lengths(also)) - 1L
   e$label <- label
-  k <- !is.na(e$also)
+  k <- !is.na(e$also) & e$quantity %in% "recruitment_deviation"
+  e$step_in_year[k & number > 0L] <- number[k & number > 0L]
+  k <- !is.na(e$also) & !k
   of <- substr(label, 1L, nchar(label) - nchar(e$parameter) - 1L)
   e$version[k & !is.na(e$version)] <- of[k & !is.na(e$version)]
   e$target[k & !is.na(e$target)] <- of[k & !is.na(e$target)]
@@ -215,7 +219,7 @@
     a <- own$elements
     b <- ref$elements
     key <- intersect(b$key, a$key)
-    alone <- rbind(b[!(b$key %in% key), ], a[!(a$key %in% key), ])
+    alone <- rbind(.opal_not_compared(b, key), .opal_not_compared(a, key))
     twice <- alone$label %in% alone$label[duplicated(alone$label)]
     only[[i]] <<- paste0(alone$label, ifelse(twice, sprintf(" (%s)", alone$quantity), ""))
     a <- a[match(key, a$key), , drop = FALSE]
@@ -238,6 +242,15 @@
   unnamed <- names(fits)[vapply(estimates, is.null, NA)]
   .opal_inform_estimates(only, units, names(fits), reference, unnamed)
   do.call(rbind, rows)
+}
+
+# The rows of `e` whose names (`key`) the other fit does not have. The deviation of a year is
+# compared when its steps are.
+.opal_not_compared <- function(e, key) {
+  found <- e$key %in% key
+  by_step <- !is.na(e$also) & e$quantity %in% "recruitment_deviation" &
+    e$engine_name %in% e$engine_name[found]
+  e[!found & !by_step, , drop = FALSE]
 }
 
 .opal_inform_estimates <- function(only, units, labels, reference, unnamed) {

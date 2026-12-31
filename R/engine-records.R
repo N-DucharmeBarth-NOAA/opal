@@ -735,7 +735,7 @@
   spawning <- inputs$events[inputs$events$kind == "spawning", , drop = FALSE]
   r <- cfg$recruitment[1L, , drop = FALSE]
   bias <- rows[rows$parameter == "recruitment_bias_adjustment", , drop = FALSE]
-  b <- bias$init[match(events$step, bias$index)]
+  b <- bias$init[match(.opal_deviation_index(cfg, events$step), bias$index)]
   .opal_data_frame(list(
     settlement = seq_len(n), event = events$event, step = events$step,
     spawning_record = spawning$ref[findInterval(events$event, spawning$event)],
@@ -743,16 +743,4 @@
     pool = rep(match(r$pool, sort(unique(cfg$spawning$pool), method = "radix")), n),
     partition_set = rep(match(r$group, names(inputs$partition_sets)), n),
     share = rep(r$share, n), bias_adjustment = ifelse(is.na(b), 1, b)), n)
-}
-
-# M and r0 of `rdev = r0 + M z` (R33): the identity until #361. A step without a row of
-# `recruitment_deviation` has no entry, so its deviation is 0.
-.opal_engine_deviation_map <- function(settlement, rows) {
-  deviation <- rows[rows$parameter == "recruitment_deviation", , drop = FALSE]
-  column <- deviation$position[match(settlement$step, deviation$index)]
-  k <- which(!is.na(column))
-  list(entries = .opal_data_frame(list(
-         row = settlement$deviation[k], column = column[k],
-         weight = rep(1, length(k))), length(k)),
-       r0 = rep(0, nrow(settlement)))
 }
