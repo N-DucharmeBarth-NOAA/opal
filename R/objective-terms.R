@@ -369,10 +369,12 @@
     return(Map(function(edges, rebin) .opal_sample_bins(snap(edges), rebin), schemes,
                field("rebin_s"))[field("scheme")])
   }
-  # An older data list pools the fish outside its range in the end bins.
+  # Without schemes the likelihood puts the fish outside the range, predicted ones too, in the
+  # end bins. Only the table from length to weight can leave some out.
   own <- .opal_composition_native_edges(d, type)
+  cut <- type == "wf" && any(colSums(d$wf_rebin_matrix) < 1 - 1e-6)
   lapply(samples$fishery, function(f) {
     k <- field("minbin")[f]:field("maxbin")[f]
-    data.frame(lower = own[k], upper = own[k + 1L], truncated = NA)
+    data.frame(lower = own[k], upper = own[k + 1L], truncated = cut)
   })
 }

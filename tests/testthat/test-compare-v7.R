@@ -199,6 +199,23 @@ test_that("other bins are other observations, and leaving fish out another likel
   }
 })
 
+test_that("a data list without bin schemes pools the fish outside its range", {
+  # As get_length_like() does for it, so a fit that cuts them off is another likelihood.
+  d <- .opal_data_of(names_attach(engine_config(), "0.2.0"))
+  d$lf_scheme <- d$lf_scheme_edges <- NULL
+  d$lf_minbin[1] <- 2L
+  own <- .opal_composition_native_edges(d, "lf")
+  bins <- .opal_bins_v6(d, "lf", data.frame(fishery = 1L))[[1]]
+  k <- 2:d$lf_maxbin[1]
+  expect_identical(bins, data.frame(lower = own[k], upper = own[k + 1L], truncated = FALSE))
+  # Weight bins that not all of the model's lengths reach leave fish out.
+  w <- list(wf_minbin = 1L, wf_maxbin = 2L, wf_rebin_matrix = matrix(c(1, 0, 0, 1, 0, 0.5), 2))
+  local_mocked_bindings(.opal_composition_native_edges = function(...) c(0, 1, 2))
+  expect_true(all(.opal_bins_v6(w, "wf", data.frame(fishery = 1L))[[1]]$truncated))
+  w$wf_rebin_matrix[2, 3] <- 1
+  expect_false(any(.opal_bins_v6(w, "wf", data.frame(fishery = 1L))[[1]]$truncated))
+})
+
 test_that("samples rounded to whole fish in only one of the fits are the same observations", {
   data <- engine_data()
   k <- data$compositions$fleet == "a" & data$compositions$year == 2001
