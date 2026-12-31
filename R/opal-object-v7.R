@@ -307,14 +307,10 @@
   if (!is.null(newer)) .opal_abort("setup_config_format", newer)
   # opal_setup() has given the messages when the object was made.
   now <- tryCatch(suppressMessages(suppressWarnings({
-    inputs <- .opal_engine_inputs(x[["config"]])
-    # What a point of a profile holds is not in its configuration, but follows from `pinned`.
-    if (!is.null(x$pinned)) {
-      inputs$map <- .opal_pin_map(inputs$map, inputs$parameters, x$pinned$at)
-      x$parameters <- x$pinned$configured
-    }
-    .opal_model_from_inputs(inputs)
+    .opal_configured_model(x)
   })), error = function(e) conditionMessage(e))
+  # The parameters of a point of a profile are those of its fit.
+  if (!is.null(x[["pinned"]])) x$parameters <- x[["pinned"]]$configured
   if (is.list(now) && .opal_same_values(.opal_unmarked(unclass(x)[names(now)]),
                                          .opal_unmarked(now))) {
     return(invisible())
@@ -323,13 +319,11 @@
     "This object was made with another version of opal's new engine, and ",
     if (is.list(now)) "this version makes other inputs of its configuration" else
       paste0("inputs for this version cannot be made of its configuration (", now, ")"),
-    # The configuration alone would give the model without what is held.
-    if (!is.null(x$pinned)) ". It is a point of a profile, so fit the model again and run " else
-      ". Set the model up again and make a new object: ",
-    if (!is.null(x$pinned)) "opal_profile() again. The model: ",
+    ". Set the model up again and make a new object: ",
     "x <- opal_obj(opal_setup(x$config, engine = \"event_walk\")). Give `control`, ",
     "`makeadfun_args` and `metadata` again if you used them, and fit the new object if this ",
-    "one was fitted. opal_read(file) without rebuild = TRUE still gives the stored object."))
+    "one was fitted.", .opal_point_advice(x),
+    " opal_read(file) without rebuild = TRUE still gives the stored object."))
 }
 
 # Whether `a` and `b`, values or lists of them, are the same but for the last digits of the
@@ -405,15 +399,16 @@
   "model.")
 
 # `supplied`: the names of the arguments given, also those given as NULL.
-.opal_update_check_v7 <- function(supplied) {
+.opal_update_check_v7 <- function(supplied, x) {
   refused <- intersect(names(.opal_update_refused), supplied)
   if (!length(refused)) return(invisible())
   condition <- .opal_condition("update_configured", sprintf(paste(
     "opal_update(): %s cannot be changed on an object of the new engine: its configuration",
     "would no longer describe the model. Instead, %s. Then run opal_setup() again",
-    "and make a new object with opal_obj().%s"), .opal_enumerate(paste0("`", refused, "`"), 10L),
+    "and make a new object with opal_obj().%s%s"), .opal_enumerate(paste0("`", refused, "`"), 10L),
     .opal_enumerate(.opal_update_refused[refused], 10L),
-    if ("parameters" %in% refused) .opal_update_start_advice else ""))
+    if ("parameters" %in% refused) .opal_update_start_advice else "",
+    .opal_point_advice(x)))
   condition$argument <- refused
   stop(condition)
 }

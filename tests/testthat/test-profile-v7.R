@@ -61,7 +61,8 @@ test_that("a point holds its elements and is a whole object", {
   expect_identical(point$config, fit$config)
   expect_identical(point$engine_inputs, fit$engine_inputs)
   expect_identical(point$pinned$at,
-                   data.frame(parameter = "rdev_est", position = c(2L, 4L), value = 0.3))
+                   data.frame(parameter = "rdev_est", position = c(2L, 4L), value = 0.3,
+                              label = "recruitment_deviation[2002]"))
   expect_identical(point$fit$parameters$rdev_est[c(2, 4)], c(0.3, 0.3))
   # It starts from the estimates of the fit, and has the elements of an object in their order.
   start <- fit$fit$parameters
@@ -71,8 +72,9 @@ test_that("a point holds its elements and is a whole object", {
   expect_identical(as.integer(point$map$rdev_est), c(NA, NA, 1L, NA, 2L))
   expect_identical(names(point$bounds$lower), names(point$fit$opt$par) |>
                      .opal_expand_parameter_names())
-  expect_output(print(point), "Held by a profile: rdev_est[2] = 0.3, rdev_est[4] = 0.3",
-                fixed = TRUE)
+  # A shared estimate once, by its name in opal_estimates().
+  text <- capture.output(print(point))
+  expect_match(text, "^Held by a profile: recruitment_deviation\\[2002\\] = 0.3 *$", all = FALSE)
   expect_false(any(grepl("Held", capture.output(print(fit)))))
   # Its report, check, estimates and comparison.
   expect_equal(sum(opal_report(point)$objective_terms), point$fit$opt$objective)
@@ -83,7 +85,15 @@ test_that("a point holds its elements and is a whole object", {
   table <- s301_quiet(opal_compare(fit = fit, point = point))
   expect_identical(table$comparable %||% c(TRUE, TRUE), c(TRUE, TRUE))
   expect_equal(table$delta, c(0, point$fit$opt$objective - fit$fit$opt$objective))
-  start <- s301_quiet(init_from(cfg, point))$parameters
+  # One model is part of the other: no note, but the printed table says what is held.
+  said <- s301_conditions(table <- opal_compare(fit = fit, point = point))
+  expect_identical(nrow(said), 0L)
+  expect_output(print(table), "held by a profile: (none) (fit); recruitment_deviation[2002] = 0.3",
+                fixed = TRUE)
+  said <- s301_conditions(start <- init_from(cfg, point)$parameters)
+  expect_match(said$text[said$class == "opal_init_from_held"],
+               "holds recruitment_deviation[2002] = 0.3", fixed = TRUE)
+  expect_false("opal_init_from_held" %in% s301_conditions(init_from(cfg, fit))$class)
   expect_equal(start$init[start$parameter == "recruitment_deviation"],
                point$fit$parameters$rdev_est)
   # Another fit from it keeps what is held, and so does a change that is not of the model.
@@ -147,6 +157,9 @@ test_that("a point stays usable when the engine's code changes, not when its inp
     local_mocked_bindings(.opal_engine_inputs = function(cfg) change(real(cfg)))
     error <- expect_error(.opal_check_engine_inputs(point), class = "opal_engine_inputs_changed")
     expect_match(conditionMessage(error), "run opal_profile() again", fixed = TRUE)
+    # Of the fit it says that at once, and nothing about a point.
+    error <- expect_error(opal_profile(fit, "log_B0", 6.7), class = "opal_engine_inputs_changed")
+    expect_no_match(conditionMessage(error), "point")
   }
 })
 
@@ -160,8 +173,18 @@ test_that("a point with nothing left to estimate is evaluated", {
   expect_true(all(r$new$table$passes))
   expect_length(r$new$fits[[2]]$fit$opt$par, 0L)
   expect_equal(sum(opal_report(r$new$fits[[2]])$objective_terms), r$new$table$objective[2])
-  # Of such a point nothing can be fitted.
-  expect_error(opal_fit(r$new$fits[[2]]), class = "opal_fit_nothing_estimated")
+  # Of such a point nothing can be fitted, which is said at once; all else works.
+  point <- r$new$fits[[2]]
+  for (f in list(opal_fit, function(x) opal_multistart(x, list(a = numeric())))) {
+    error <- expect_error(f(point), class = "opal_fit_nothing_estimated")
+    expect_match(conditionMessage(error), "(B0 = ", fixed = TRUE)
+  }
+  checked <- expect_silent(suppressMessages(opal_check(point)))
+  expect_true(checked$validation$fit$passes)
+  expect_identical(checked$validation$fit$metrics$max_gradient, 0)
+  table <- s301_quiet(opal_compare(fit = fits$new, point = point, parameters = TRUE))
+  expect_identical(table$n_compared, c(1L, 0L))
+  expect_identical(table$max_abs_par_diff, c(0, NA))
 })
 
 test_that("a profile of a fit with random deviations, and one of a point", {
@@ -180,6 +203,113 @@ test_that("a profile of a fit with random deviations, and one of a point", {
   opal_clear_cache()
   local_mocked_bindings(.opal_engine_signature = function() "another")
   expect_equal(sum(s301_quiet(opal_report(second))$objective_terms), second$fit$opt$objective)
+})
+
+test_that("a stored point says where the whole one is", {
+  fit <- s301_fit(profile_config())
+  x <- profile_quiet(fit, "log_B0", 6.7)
+  stored <- x$derived$profile$result$fits[[1]]
+  for (f in list(opal_report, opal_check, opal_estimates, opal_fit, validate_opal_obj,
+                 function(p) opal_save(p, tempfile()))) {
+    expect_error(f(stored), "opal_derived(x, name)$fits", fixed = TRUE, class = "opal_stored_point")
+  }
+  text <- capture.output(print(stored))
+  expect_length(text, 2L)
+  expect_match(text[1], "with B0 held", fixed = TRUE)
+  # What describes the configuration is that of the fit, also when it has changed since.
+  x$configuration$outputs_id <- "another"
+  expect_identical(.opal_point_whole(stored, x)$configuration, x$configuration)
+})
+
+test_that("a change of a point's model is refused with advice that keeps what is held", {
+  fit <- s301_fit(profile_config())
+  point <- profile_of(fit, "log_B0", 6.7)$fits[[1]]
+  error <- expect_error(opal_update(point, map = list()), class = "opal_update_configured")
+  expect_match(conditionMessage(error), "without what is held (B0 = 812.41", fixed = TRUE)
+  expect_match(conditionMessage(error), "run opal_profile() again", fixed = TRUE)
+  expect_no_match(conditionMessage(expect_error(opal_update(fit, map = list()))), "profile")
+  changed <- point
+  changed$parameters$log_h <- 0
+  expect_error(validate_opal_obj(changed), "without what is held (B0 = ", fixed = TRUE)
+})
+
+test_that("stored points get the present names with the object that has them", {
+  # A prior on a deviation has its name in the engine's inputs too.
+  cfg <- profile_config()
+  k <- which(cfg$parameters$parameter == "recruitment_deviation")[5]
+  cfg$parameters$prior[k] <- "normal"
+  cfg$parameters[k, c("prior_par1", "prior_par2")] <- list(0, 1)
+  fit <- s301_quiet(opal_check(s301_fit(cfg)))
+  expect_true("rdev_est" %in% fit$engine_inputs$priors$parameter)
+  x <- profile_quiet(fit, "rdev_est", c(0.1, 0.2), element = 3L)
+  whole <- opal_derived(x, "profile")
+  # As stored while the engine had another name: the object, its points and their record.
+  former <- names_former(fit)
+  former$derived$profile <- x$derived$profile
+  record <- former$derived$profile
+  record$result$fits <- lapply(whole$fits, function(p) .opal_point_store(names_former(p)))
+  record$result$parameter <- "rdev_y"
+  record$identity <- former$identity
+  record$payload_id <- .opal_obj_hash(record[setdiff(names(record), "payload_id")])
+  former$derived$profile <- record
+  expect_true("rdev_y" %in% names(record$result$fits[[1]]$parameters))
+  file <- withr::local_tempfile(fileext = ".rds")
+  saveRDS(list(format = "opal_obj", version = 1L, object = former,
+               checksum = .opal_obj_hash(former)), file)
+  back <- opal_derived(s301_quiet(opal_read(file)), "profile")
+  expect_identical(back$parameter, "rdev_est")
+  for (i in 1:2) {
+    expect_silent(validate_opal_obj(back$fits[[i]], results = TRUE))
+    expect_identical(back$fits[[i]]$identity, whole$fits[[i]]$identity)
+    expect_identical(back$fits[[i]]$pinned, whole$fits[[i]]$pinned)
+  }
+})
+
+test_that("a point passes only if each of its checks does", {
+  fit <- s301_fit(profile_config(), newton_steps = 5L)
+  at <- as.numeric(fit$fit$parameters$log_B0) + 0.1
+  passes <- function(...) profile_of(fit, "log_B0", at, ...)$table$passes
+  expect_true(passes(fit_args = list(newton_steps = 5L)))
+  # The optimiser has not converged, though the Newton steps end at the optimum.
+  expect_false(passes(fit_args = list(control = list(iter.max = 1), newton_steps = 5L)))
+  local_mocked_bindings(opal_diagnose = function(x) list(passes = FALSE))
+  expect_false(passes(fit_args = list(newton_steps = 5L)))
+})
+
+test_that("a point below the fit, and a profile without a point, are said", {
+  loose <- s301_quiet(opal_fit(s301_object(profile_config()), control = list(iter.max = 2)))
+  at <- as.numeric(s301_fit(profile_config())$fit$parameters$log_B0)
+  said <- s301_conditions(x <- opal_profile(loose, "log_B0", at))
+  table <- opal_derived(x, "profile")$table
+  expect_lt(table$delta, -1e-3)
+  expect_equal(table$delta, table$objective - loose$fit$opt$objective)
+  expect_match(said$text[said$class == "opal_profile_below_fit"], "not at its optimum",
+               fixed = TRUE)
+  local_mocked_bindings(.opal_pin = function(...) stop("nothing works"))
+  said <- s301_conditions(x <- opal_profile(loose, "log_B0", at))
+  expect_match(said$text[said$class == "opal_profile_failed"], "nothing works", fixed = TRUE)
+  expect_identical(plot_opal_profile(x)$labels$subtitle, "No value could be fitted.")
+})
+
+test_that("a plot is labelled with the estimate, and a point has no results of its fit", {
+  fit <- s301_quiet(opal_check(s301_fit(profile_config())))
+  x <- profile_quiet(fit, "log_B0", 6.7, name = "first")
+  x <- profile_quiet(x, "rdev_est", 0.1, element = 3L, name = "second")
+  labels <- plot_opal_profile(x, "second")$labels
+  expect_match(labels$x, "recruitment_deviation[2003]", fixed = TRUE)
+  expect_identical(labels$y, "Change in penalised objective")
+  expect_null(labels$subtitle)
+  point <- opal_derived(x, "second")$fits[[1]]
+  expect_length(point$derived, 0L)
+  expect_length(point$validation, 0L)
+  # Also before it is fitted.
+  pinned <- .opal_pin(x, .opal_profile_element(x, "log_B0", 6.7, 1L), 6.7)
+  expect_length(c(pinned$derived, pinned$validation), 0L)
+  # 0.2.0's plot is labelled as before.
+  old <- s301_fit(s301_object(profile_config(), engine = "0.2.0"))
+  old <- profile_quiet(old, "log_B0", old$fit$parameters$log_B0)
+  expect_identical(plot_opal_profile(old)$labels$x, "log_B0[1]")
+  expect_null(plot_opal_profile(old)$labels$subtitle)
 })
 
 test_that("a point that fails is in the table and has no fit", {

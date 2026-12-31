@@ -53,7 +53,7 @@
 # `x`, what a stored object of the new engine holds, with the present names of the engine's
 # vectors, also of their elements ("rdev_est[2]"). Not in the objects and configurations in it.
 .opal_with_present_names <- function(x) {
-  if (inherits(x, c("opal_obj", "opal_config"))) return(x)
+  if (inherits(x, c("opal_obj", "opal_point", "opal_config"))) return(x)
   present <- function(name) {
     vector <- sub("\\[[0-9]+\\]$", "", name)
     k <- which(vector %in% .opal_former_names)

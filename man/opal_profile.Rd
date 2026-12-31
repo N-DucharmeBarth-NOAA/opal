@@ -65,14 +65,18 @@ On the new engine (\code{opal_setup(engine = "event_walk")}) the components are
 the terms of \code{opal_report()$objective_terms}. The conditional fits are
 stored without the configuration, which is that of \code{x}; \code{\link[=opal_derived]{opal_derived()}}
 gives them whole. In such a fit \code{pinned$at} has the elements that are held,
-with their values. They keep their prior, their density and their bias
-adjustment, as in \code{x}.
+with their values and the label of the estimate in \code{\link[=opal_estimates]{opal_estimates()}}. They
+keep their prior, their density and their bias adjustment, as in \code{x}. The
+configuration of such a fit, \code{config}, does not say that they are held. A
+message says when a point has a lower objective than \code{x}, whose fit is then
+not at its optimum, or when no value could be fitted.
 
 A conditional fit passes when the optimiser converged, the maximum
 absolute gradient of the parameters not held at a bound
 (\code{max_gradient_kkt}, as in \code{\link[=opal_check]{opal_check()}}) is at most \code{1e-3}, and
 \code{\link[=opal_diagnose]{opal_diagnose()}} passes. The table also reports \code{max_gradient}, the
-maximum over all parameters.
+maximum over all parameters. The optimiser often stops with a larger
+gradient in a model with many parameters; \code{fit_args = list(newton_steps = 5)} then brings it down, except with random effects.
 }
 \seealso{
 Other assessment sensitivity:

@@ -153,11 +153,15 @@ fitted object, keeps the fit and the draws, and runs `sdreport()` again
 (#303). Functions that change the map themselves (`opal_profile()`) rebuild
 internally (R35): a point of a profile has the fit's `config` and
 `engine_inputs`, its own map and bounds, and an element `pinned`, part of the
-identity, with the elements held and their values (`at`) and the parameter list
-that follows from the configuration (`configured`). When the signature differs,
-the inputs that are made again get the same elements held before they are
-compared. A stored point (class `opal_point`) is without `config` and
-`engine_inputs`; `opal_derived()` puts them back.
+identity, with the elements held, their values and the label of the estimate
+(`at`) and the parameter list that follows from the configuration
+(`configured`). Its configuration alone is another model, so whatever goes back
+from an object to its configuration looks at `pinned`. When the signature
+differs, the inputs that are made again get the same elements held before they
+are compared. A stored point (class `opal_point`) is without what describes the
+configuration (`config`, `engine_inputs`, `configuration`), which it has from
+its fit; `opal_derived()` puts these back, and a migration of an object migrates
+its stored points as whole ones.
 
 **R52. Simulation and residuals.** Every model can be simulated from and can
 give one-step-ahead residuals. No optimisation, likelihood form or estimation

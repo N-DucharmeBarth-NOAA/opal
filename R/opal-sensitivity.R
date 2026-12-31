@@ -39,14 +39,19 @@
 #'   the terms of `opal_report()$objective_terms`. The conditional fits are
 #'   stored without the configuration, which is that of `x`; [opal_derived()]
 #'   gives them whole. In such a fit `pinned$at` has the elements that are held,
-#'   with their values. They keep their prior, their density and their bias
-#'   adjustment, as in `x`.
+#'   with their values and the label of the estimate in [opal_estimates()]. They
+#'   keep their prior, their density and their bias adjustment, as in `x`. The
+#'   configuration of such a fit, `config`, does not say that they are held. A
+#'   message says when a point has a lower objective than `x`, whose fit is then
+#'   not at its optimum, or when no value could be fitted.
 #'
 #'   A conditional fit passes when the optimiser converged, the maximum
 #'   absolute gradient of the parameters not held at a bound
 #'   (`max_gradient_kkt`, as in [opal_check()]) is at most `1e-3`, and
 #'   [opal_diagnose()] passes. The table also reports `max_gradient`, the
-#'   maximum over all parameters.
+#'   maximum over all parameters. The optimiser often stops with a larger
+#'   gradient in a model with many parameters; `fit_args =
+#'   list(newton_steps = 5)` then brings it down, except with random effects.
 #' @family assessment sensitivity
 #' @export
 opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), name = "profile") {
@@ -58,23 +63,16 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
   if (!v7) {
     .opal_validate_catch_observations(.opal_data_of(x), "object")
     .opal_require_len_mid(.opal_fill_length_grid(.opal_data_of(x)), x$parameters)
+  } else {
+    .opal_check_engine_inputs(x)
   }
-  if (length(parameter) != 1L || !parameter %in% names(x$parameters) || parameter %in% x$random) {
-    stop("Choose one fixed-effect parameter block.")
-  }
-  if (length(element) != 1L || !is.finite(element) || element != floor(element) ||
-      element < 1 || element > length(x$parameters[[parameter]])) stop("Invalid parameter element.")
-  if (!is.numeric(values) || !length(values) || any(!is.finite(values)) || anyDuplicated(values)) stop("Supply distinct finite profile values.")
+  held <- .opal_profile_element(x, parameter, values, element)
   .opal_validate_named_list(fit_args, "fit_args")
   if (length(intersect(names(fit_args), c("data", "x", "check")))) stop("Profile controls cannot override the model or checks.")
-  mapping <- x$map[[parameter]]
-  if (is.null(mapping)) mapping <- factor(seq_along(x$parameters[[parameter]]))
-  group <- as.character(mapping[element])
-  if (is.na(group)) stop("The profiled element is already fixed.")
-  members <- which(as.character(mapping) == group)
-  active <- which(names(x$fit$opt$par) == parameter)
-  removed <- active[match(group, levels(mapping))]
-  if (any(values < x$bounds$lower[removed] | values > x$bounds$upper[removed])) stop("Profile values lie outside the configured bounds.")
+  parameter <- held$parameter
+  members <- held$members
+  removed <- held$removed
+  values <- held$values
   # Resolve mapped-only priors against the original map, not the conditional
   # map, so the profiled element keeps its prior and objectives are comparable.
   update <- list(phases = NULL)
@@ -85,9 +83,10 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
   fits <- vector("list", length(values)); table <- components <- vector("list", length(values))
   for (i in seq_along(values)) {
     attempt <- tryCatch({
-      candidate <- if (v7) .opal_pin(x, parameter, members, values[i]) else {
+      candidate <- if (v7) .opal_pin(x, held, values[i]) else {
         p <- x$fit$parameters; p[[parameter]][members] <- values[i]
-        map <- x$map; mapping[members] <- NA; map[[parameter]] <- droplevels(mapping)
+        map <- x$map; mapping <- map[[parameter]] %||% factor(seq_along(p[[parameter]]))
+        mapping[members] <- NA; map[[parameter]] <- droplevels(mapping)
         # A phase plan would name the now fixed element; profile fits use one phase.
         do.call(opal_update, c(list(x, parameters = p, map = map,
           bounds = list(lower = unname(x$bounds$lower[-removed]), upper = unname(x$bounds$upper[-removed]))),
@@ -95,7 +94,9 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
       }
       candidate <- opal_build(candidate)
       object <- opal_rtmb(candidate)
-      if (!length(object$par)) {
+      if (!length(object$par) && v7) {
+        candidate <- .opal_attach_start(candidate, check = FALSE)
+      } else if (!length(object$par)) {
         candidate <- opal_attach_fit(candidate, list(par = object$par,
           objective = object$fn(object$par), convergence = 0L), check = FALSE)
       } else {
@@ -132,7 +133,53 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
   result <- list(table = do.call(rbind, table), components = do.call(rbind, components),
     fits = fits, parameter = parameter, element = element, mapped_elements = members,
     reference_objective = x$fit$opt$objective)
+  if (v7) {
+    result$label <- held$label
+    .opal_inform_profile(result$table)
+  }
   .opal_store_derived(x, name, result, "fit", list(values = values, fit_args = fit_args))
+}
+
+# What the table of a profile on the new engine says of the fit, or that there is no profile.
+.opal_inform_profile <- function(table) {
+  if (all(is.na(table$objective))) {
+    .opal_inform("profile_failed", paste0(
+      "opal_profile(): no value could be fitted. The first error: ", table$error[1L],
+      " All are in the column `error` of opal_derived(x, name)$table."))
+  }
+  k <- which.min(table$delta)
+  if (length(k) && table$delta[k] < -1e-3) {
+    .opal_inform("profile_below_fit", sprintf(paste(
+      "opal_profile(): at %s the objective is %s below that of the fit, so the fit is not at its",
+      "optimum. Fit the model again with more passes (`n_passes`) or with `newton_steps`."),
+      format(signif(table$value[k], 5)), format(signif(-table$delta[k], 2))))
+  }
+}
+
+# What `parameter` and `element` of opal_profile() mean in the fit `x`: the vector `parameter`, the
+# `members` that share the estimate, its place `removed` in `x$fit$opt$par`, and the `values` on
+# the scale of the vector. On the new engine also its `label` in opal_estimates().
+.opal_profile_element <- function(x, parameter, values, element) {
+  if (length(parameter) != 1L || !parameter %in% names(x$parameters) || parameter %in% x$random) {
+    stop("Choose one fixed-effect parameter block.")
+  }
+  if (length(element) != 1L || !is.finite(element) || element != floor(element) ||
+      element < 1 || element > length(x$parameters[[parameter]])) stop("Invalid parameter element.")
+  if (!is.numeric(values) || !length(values) || any(!is.finite(values)) || anyDuplicated(values)) stop("Supply distinct finite profile values.")
+  mapping <- x$map[[parameter]]
+  if (is.null(mapping)) mapping <- factor(seq_along(x$parameters[[parameter]]))
+  group <- as.character(mapping[element])
+  if (is.na(group)) stop("The profiled element is already fixed.")
+  members <- which(as.character(mapping) == group)
+  active <- which(names(x$fit$opt$par) == parameter)
+  removed <- active[match(group, levels(mapping))]
+  if (any(values < x$bounds$lower[removed] | values > x$bounds$upper[removed])) stop("Profile values lie outside the configured bounds.")
+  label <- if (.opal_is_v7(x)) {
+    e <- .opal_fit_elements(x, .opal_names_context_v7(x))
+    e$label[e$block == parameter][members[1L]]
+  }
+  list(parameter = parameter, element = element, members = members, removed = removed,
+       values = values, label = label)
 }
 
 #' Plot an objective profile
@@ -148,8 +195,13 @@ plot_opal_profile <- function(x, name = "profile") {
     ggplot2::geom_hline(yintercept = 0, colour = "grey60") +
     ggplot2::geom_point(ggplot2::aes(shape = .data$passes), size = 2.5) +
     ggplot2::scale_shape_manual(values = c(`FALSE` = 4, `TRUE` = 16)) +
-    ggplot2::labs(x = paste0(result$parameter, "[", result$element, "]"),
-      y = "Change in penalised objective", shape = "Checks pass") + .opal_theme()
+    ggplot2::labs(x = if (is.null(result$label)) {
+        paste0(result$parameter, "[", result$element, "]")
+      } else sprintf("%s (%s, on the engine's scale)", result$label, result$parameter),
+      y = "Change in penalised objective", shape = "Checks pass",
+      subtitle = if (!is.null(result$label) && all(is.na(result$table$objective))) {
+        "No value could be fitted."
+      }) + .opal_theme()
 }
 
 #' Fit a reproducible grid of assessment scenarios

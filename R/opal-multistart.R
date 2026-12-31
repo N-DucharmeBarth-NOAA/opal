@@ -276,6 +276,7 @@ opal_multistart <- function(x, starts, ..., summarise = NULL, tolerance = 1e-4,
                             keep = c("best", "minima", "all"),
                             verbose = getOption("opal.verbose", 0L)) {
   validate_opal_obj(x)
+  .opal_check_estimates_any(x, "opal_multistart")
   keep <- match.arg(keep)
   verbose <- .opal_verbose_level(verbose)
   if (!is.list(starts) || !length(starts)) {

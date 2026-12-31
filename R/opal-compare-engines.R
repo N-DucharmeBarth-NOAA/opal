@@ -78,7 +78,7 @@
 # The rules and forms of a fit by name, as text: the engine, its rules, and the form of each
 # curve; "(unknown)" for all selectivities of a fit that does not name them.
 .opal_fit_rules <- function(fit) {
-  c(engine = .opal_engine_of(fit),
+  c(engine = .opal_engine_of(fit), `held by a profile` = .opal_held_text(fit),
     if (.opal_is_v7(fit)) .opal_rules_of_v7(fit) else .opal_rules_of_v6(fit))
 }
 
@@ -171,6 +171,8 @@
 # The elements `e` of a fit, with a row for each index where 0.2.0's engine has one value for
 # several of them.
 .opal_of_every_index <- function(e) {
+  # A point of a profile can have nothing left to estimate.
+  if (!nrow(e)) return(e)
   also <- strsplit(ifelse(is.na(e$also), "", e$also), "; ", fixed = TRUE)
   label <- as.character(unlist(Map(c, e$label, also), use.names = FALSE))
   e <- e[rep(seq_len(nrow(e)), 1L + lengths(also)), , drop = FALSE]
