@@ -166,7 +166,7 @@ opal_grid <- function(x, scenarios, directory = NULL, resume = TRUE, fit_args = 
   .opal_validate_named_list(scenarios, "scenarios")
   .opal_validate_named_list(fit_args, "fit_args")
   if (!length(scenarios) || anyDuplicated(names(scenarios))) stop("Supply distinct named scenarios.")
-  if (v7) .opal_grid_check_scenarios(scenarios)
+  if (v7) .opal_grid_check_scenarios(x, scenarios)
   if (length(intersect(names(fit_args), c("data", "x", "check")))) stop("Grid controls cannot override model inputs or checks.")
   .opal_obj_flag(resume, "resume")
   if (!is.null(directory)) dir.create(directory, recursive = TRUE, showWarnings = FALSE)
@@ -201,7 +201,7 @@ opal_grid <- function(x, scenarios, directory = NULL, resume = TRUE, fit_args = 
         reused <- TRUE
       } else {
         candidate <- .opal_say_once(if (v7 && !length(candidate$bounds$lower)) {
-          .opal_attach_start(candidate, fit_args$check_args %||% list())
+          .opal_attach_start(candidate, check_args = fit_args$check_args %||% list())
         } else do.call(opal_fit, c(list(candidate, check = TRUE), fit_args)), said)
         if (!is.null(path)) {
           saved <- list(key = key, model = candidate, payload_id = .opal_obj_hash(candidate))
@@ -223,7 +223,14 @@ opal_grid <- function(x, scenarios, directory = NULL, resume = TRUE, fit_args = 
 }
 
 # The scenarios of a grid on the new engine: a model is changed in its configuration only.
-.opal_grid_check_scenarios <- function(scenarios) {
+.opal_grid_check_scenarios <- function(x, scenarios) {
+  if (!is.null(x[["pinned"]])) {
+    .opal_abort("grid_point", paste(
+      "opal_grid(): `x` is a point of a profile. The scenarios are configurations, which do not",
+      "say what a point holds, so they would be fitted without it. Give the fit that was profiled",
+      "as `x`. To hold a value in every scenario, fix it in the configurations with",
+      "parameter_values(cfg, ..., init = , estimate = FALSE)."))
+  }
   wrong <- names(scenarios)[!vapply(scenarios, inherits, NA, "opal_config")]
   if (!length(wrong)) return(invisible())
   .opal_abort("grid_scenarios", sprintf(paste(

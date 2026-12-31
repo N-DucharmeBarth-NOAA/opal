@@ -165,10 +165,11 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 
 # The object `x`, in which nothing is estimated, with its starting values as the fit and the
 # check of it, for a table that has such a model beside fitted ones.
-.opal_attach_start <- function(x, check_args) {
+.opal_attach_start <- function(x, check = TRUE, check_args = list()) {
   object <- opal_rtmb(x)
   .opal_attach_fit(x, list(par = object$par, objective = as.numeric(object$fn(object$par)),
-                           convergence = 0L), check_args = check_args, estimates = FALSE)
+                           convergence = 0L), check = check, check_args = check_args,
+                   estimates = FALSE)
 }
 
 # `random_start`: the random-effect values (length of the runtime's random
@@ -1031,8 +1032,8 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
     if (scope == "fit") {
       object <- opal_rtmb(x, fresh = TRUE)
       par <- x$fit$opt$par
-      # A model in which nothing is estimated (opal_grid()) has no gradient and no Hessian;
-      # the other checks are those of a fit.
+      # A model in which nothing is estimated (opal_grid(), opal_profile()) has no gradient and
+      # no Hessian; the other checks are those of a fit.
       nothing <- !length(par) && .opal_is_v7(x)
       gradient <- if (nothing) numeric() else object$gr(par)
       hessian <- if (nothing) matrix(0, 0L, 0L) else .opal_fit_hessian(object, par)

@@ -57,6 +57,11 @@ test_that("what is no configuration is refused before the first fit", {
   # The example runs.
   low <- parameter_values(x$config, "steepness", init = 0.7)
   expect_s3_class(low, "opal_config")
+  # A point of a profile, whose scenarios would not have what it holds.
+  point <- x
+  point$pinned <- list(at = data.frame(label = "B0", value = 800))
+  local_mocked_bindings(validate_opal_obj = function(x, ...) invisible(x))
+  expect_error(opal_grid(point, list(a = cfg)), "is a point of a profile", class = "opal_grid_point")
   # The errors of every grid stay.
   expect_error(opal_grid(x, list(cfg)), "names")
   expect_error(opal_grid(x, list(a = cfg), fit_args = list(check = FALSE)), "cannot override")
