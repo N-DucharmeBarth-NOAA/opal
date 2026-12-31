@@ -213,9 +213,10 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 # check of it, for a table that has such a model beside fitted ones.
 .opal_attach_start <- function(x, check = TRUE, check_args = list()) {
   object <- opal_rtmb(x)
-  .opal_attach_fit(x, list(par = object$par, objective = as.numeric(object$fn(object$par)),
-                           convergence = 0L), check = check, check_args = check_args,
-                   estimates = FALSE)
+  x <- .opal_attach_fit(x, list(par = object$par, objective = as.numeric(object$fn(object$par)),
+                                convergence = 0L), check = check, check_args = check_args,
+                        estimates = FALSE)
+  if (check) .opal_outputs_after_fit(x) else x
 }
 
 # `random_start`: the random-effect values (length of the runtime's random
@@ -1186,7 +1187,9 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
       if (.opal_is_v7(x)) parameters$label <- .opal_draw_labels(x, parameters$variable)
       metrics <- list(parameters = parameters, divergences = divergent,
                       treedepth_hits = depth_hits, sampler_diagnostics_known = sampler_known)
-      metrics$biology <- .opal_check_draws(x, penalty_tolerance, catch_tolerance)
+      metrics$biology <- if (length(x$random) && m$parameter_scope != "complete") {
+        .opal_draws_not_checked()
+      } else .opal_check_draws(x, penalty_tolerance, catch_tolerance)
       passes <- m$chains >= 2L && all(is.finite(diagnostics$rhat)) &&
         all(diagnostics$rhat <= max_rhat) && all(is.finite(diagnostics$ess_bulk)) &&
         all(is.finite(diagnostics$ess_tail)) && all(diagnostics$ess_bulk >= min_ess) &&
@@ -1222,6 +1225,7 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
   }
   if (!record$passes) {
     message <- paste0("The ", scope, " check failed; results are retained.",
+                      if (scope == "mcmc") .opal_draws_failed_text(record$metrics$biology),
                       if (!is.null(record$error)) paste0(" ", record$error),
                       if (!is.null(record$metrics$hessian_error)) {
                         paste0(" The Hessian test failed: ", record$metrics$hessian_error)

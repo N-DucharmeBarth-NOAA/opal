@@ -18,8 +18,9 @@ opal_posterior(
 \item{quantities}{Numeric report names to summarise. By default the spawning
 biomass and both depletions: \code{"spawning_biomass_y"}, \code{"static_depletion_y"}
 and \code{"dynamic_depletion_y"}. For an object set up with
-\code{opal_setup(engine = "event_walk")} they are names of \code{\link[=opal_report]{opal_report()}}, by
-default \code{"spawning_output"} and \code{"spawning_output_unfished"}.}
+\code{opal_setup(engine = "event_walk")} they are names in the column \code{quantity}
+of its table of outputs, \code{x$config$outputs}, by default those of the rows
+that a fit reports: spawning biomass, the unfished one, and both depletions.}
 
 \item{probs}{Distinct, increasing quantile probabilities between zero and one.}
 
@@ -33,9 +34,9 @@ and \code{reports} summaries, report dimensions, draw identifiers, and the
 source MCMC validation status. Element indices follow R's column order.
 With \code{engine = "event_walk"}, \code{parameters} also has the \code{label} of each
 parameter in \code{\link[=opal_estimates]{opal_estimates()}}, its values being on the engine's scale, and
-\code{reports} the \code{step}, \code{year} and \code{step_in_year} of each element: for the
-spawning output and the numbers the step at whose start they are, which can be
-the one after the last. They are NA for what has no time.
+\code{reports} has the columns of \code{opal_derived(x, "outputs")} (year, step, time,
+partition, quantity, units and so on) with the summary of the draws in place
+of the value and its standard error, and no dimensions.
 }
 \description{
 Evaluates each selected joint draw using its own biological inputs and

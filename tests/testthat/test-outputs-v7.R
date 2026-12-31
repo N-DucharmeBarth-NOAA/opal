@@ -3,7 +3,9 @@
 
 # The estimates of a fit as outputs_by_hand() and s301_joint() take them.
 outputs_start <- function(fit) {
-  fit$fit$parameters[c("log_B0", "log_cpue_q", "rdev_y")]
+  # The deviations have another name in the model by hand.
+  stats::setNames(fit$fit$parameters[c("log_B0", "log_cpue_q", "rdev_est")],
+                  c("log_B0", "log_cpue_q", "rdev_y"))
 }
 
 outputs_joint <- function() {
@@ -236,7 +238,7 @@ test_that("quantities by partition are those of each partition (#303)", {
   males <- males[grepl("^male", males$partition) & grepl("depletion", males$quantity), ]
   expect_true(all(is.na(males$value)) && !any(is.nan(males$value)))
   # Standard errors on the tape against finite differences, for a covariance given.
-  free <- c("log_B0", "rdev_y")
+  free <- c("log_B0", "rdev_est")
   map <- lapply(e$parameters[setdiff(names(e$parameters), free)], function(p) {
     factor(rep(NA, length(p)))
   })

@@ -117,6 +117,14 @@ test_that("a model in which nothing is estimated is evaluated and checked", {
   much$data$catch$value <- 100 * much$data$catch$value
   grid <- grid_quiet(s301_object(cfg), list(much = much))
   expect_false(grid$summary$passes)
+  # Its reported quantities have values and no standard errors, and the text says why (#303).
+  fixed$outputs$adreport[5] <- TRUE
+  said <- s301_said(grid <- opal_grid(x, list(fixed = fixed)), "outputs_no_se")
+  expect_match(said, "nothing is estimated in this model", fixed = TRUE)
+  table <- opal_derived(grid$models$fixed, "outputs")
+  expect_equal(table$value[table$quantity == "spawning_biomass"],
+               opal_report(grid$models$fixed)$spawning_output)
+  expect_true(all(is.na(table$se)))
   # Elsewhere such a model is an error as before.
   expect_error(opal_fit(s301_object(fixed)), class = "opal_fit_nothing_estimated")
   expect_error(opal_attach_fit(s301_object(fixed), list(par = numeric(), objective = 0,
@@ -139,16 +147,9 @@ test_that("a checkpoint is one of the same model, settings and outputs", {
   origin <- cfg
   origin$parameters$origin <- "user"
   expect_true(reused(origin))
-  local({
-    # Other outputs than the default ones come with #303.
-    real <- .opal_grid_object
-    local_mocked_bindings(.opal_grid_object = function(...) {
-      out <- real(...)
-      out$configuration$outputs_id <- "others"
-      out
-    })
-    expect_false(reused(cfg))
-  })
+  others <- cfg
+  others$outputs$adreport[5] <- TRUE
+  expect_false(reused(others))
   expect_false(reused(s301_quiet(parameter_values(cfg, "B0", phase = 2))))
   expect_false(reused(cfg, opal_update(x, control = list(iter.max = 99))))
   expect_false(reused(cfg, fit_args = list(newton_steps = 1L)))

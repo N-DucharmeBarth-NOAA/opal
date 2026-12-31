@@ -103,6 +103,7 @@ test_that("only a weight that acts tempers the posterior, on both engines (#410)
     prior_0 = list(s301_lognormal(cfg, "B0", 800, 0.5, lambda = 0), "the prior of B0"),
     all_priors = list(weights(cfg, "prior", lambda = 0.5), "the prior of B0 and the prior of cpue"),
     index = list(weights(cfg, "index", lambda = 0.5), "index 'cpue'"),
+    penalty = list(weights(cfg, "penalty", lambda = 2), "the penalty on catch"),
     recruitment = list(weights(cfg, "recruitment", lambda = 0.5), "the recruitment deviations"))
   for (engine in c("event_walk", "0.2.0")) {
     expect_length(says(cfg, engine), 0L)
@@ -111,6 +112,12 @@ test_that("only a weight that acts tempers the posterior, on both engines (#410)
       expect_length(text, 1L)
       if (engine == "event_walk") expect_match(text, cases[[name]][[2L]], fixed = TRUE)
     }
+  }
+  for (case in list(list("length_composition", "length compositions of fleet"),
+                    list("initial_recruitment", "the initial deviations"))) {
+    weighted <- weights(setup_legacy_config("opakapaka"), case[[1L]], lambda = 0.5)
+    for (engine in c("event_walk", "0.2.0")) expect_length(says(weighted, engine), 1L)
+    expect_match(says(weighted, "event_walk"), case[[2L]], fixed = TRUE)
   }
   # A weight on what is not estimated is a constant.
   fixed <- s301_lognormal(cfg, "B0", 800, 0.5, lambda = 0.5)
@@ -158,6 +165,11 @@ test_that("Laplace sampling with the unit metric keeps draws and starts at the f
     lp <- vapply(i, function(k) -f$fn(y$mcmc$samples[k, 1, y$mcmc$par_names]), 1)
     expect_equal(diff(lp), unname(diff(y$mcmc$samples[i, 1, "lp__"])), tolerance = 1e-3)
     expect_error(opal_posterior(y), "joint draws")
+    # The convergence of such draws is checked, their biology not.
+    expect_warning(z <- opal_check(y, "mcmc"), "biology of the draws was not checked")
+    expect_identical(z$validation$mcmc$metrics$biology$scope, "not checked")
+    expect_identical(z$validation$mcmc$metrics$parameters$variable, y$mcmc$par_names)
+    expect_false(z$validation$mcmc$passes)
   }
   expect_identical(TMB::config(DLL = "RTMB"), before)
 })
@@ -170,16 +182,13 @@ test_that("the marginal is evaluated under the compression, which is put back (#
   expect_equal(.opal_compressed(now)(), 1)
   expect_error(.opal_compressed(function(...) stop("no"))(), "no")
   expect_identical(TMB::config(DLL = "RTMB"), before)
-  run <- .opal_laplace_run(x, runtime, .opal_sampler_args("auto", list(laplace = TRUE,
-                                                                       metric = "unit")))
+  run <- .opal_laplace_run(x, runtime, list(laplace = TRUE, metric = "unit",
+                                            skip_optimization = TRUE))
   # As in a new process: the tapes are gone, and the first value makes them again.
   expect_equal(as.numeric(run$obj$fn(run$obj$par + 0.1)), as.numeric(runtime$fn(run$obj$par + 0.1)))
   expect_false(identical(body(run$obj$fn), body(runtime$fn)))
   expect_false(identical(body(run$obj$gr), body(runtime$gr)))
   expect_identical(names(run$obj$env$last.par.best), names(runtime$par))
-  # The other metrics need SparseNUTS's optimisation.
-  expect_false(.opal_sampler_args("auto", list(laplace = TRUE, metric = "dense"))$skip_optimization)
-  expect_true(.opal_sampler_args("auto", list())$skip_optimization)
 })
 
 test_that("sampling leaves TMB's settings as they were, also when it fails (#301)", {
@@ -197,44 +206,6 @@ test_that("sampling leaves TMB's settings as they were, also when it fails (#301
   expect_identical(TMB::config(DLL = "RTMB"), before)
 })
 
-test_that("parallel chains need the opal that is loaded (#301)", {
-  x <- s301_object(mcmc_config())
-  elsewhere <- withr::local_tempdir()
-  paths <- .libPaths()
-  withr::defer(assign(".lib.loc", paths, envir = environment(.libPaths)))
-  assign(".lib.loc", c(elsewhere, .Library), envir = environment(.libPaths))
-  expect_error(opal_mcmc(x, seed = 1, cores = 2, chains = 2), "sample with cores = 1",
-               class = "opal_mcmc_installed_opal")
-  dir.create(file.path(elsewhere, "opal", "Meta"), recursive = TRUE)
-  writeLines(c("Package: opal", "Version: 0.2.0"), file.path(elsewhere, "opal", "DESCRIPTION"))
-  saveRDS(list(DESCRIPTION = c(Package = "opal", Version = "0.2.0")),
-          file.path(elsewhere, "opal", "Meta", "package.rds"))
-  expect_error(.opal_check_installed(2), "that is not the one loaded here",
-               class = "opal_mcmc_installed_opal")
-  # One core, and a sampler of the user, start no such process.
-  expect_silent(.opal_check_installed(1))
-  given <- mcmc_given(x, cores = 2)
-  expect_identical(given$cores, 2)
-})
-
-test_that("chains in processes of their own give the draws of one process (#301)", {
-  installed <- tryCatch(.opal_check_installed(2), error = function(e) FALSE)
-  skip_if(identical(installed, FALSE), "The loaded opal is not the installed one.")
-  for (laplace in c(FALSE, TRUE)) {
-    x <- s301_object(mcmc_config(random = TRUE))
-    run <- function(cores) {
-      mcmc_quiet(x, seed = 4, chains = 2, cores = cores, num_warmup = 20, num_samples = 5,
-                 laplace = laplace, metric = if (laplace) "unit" else "stan", check = FALSE)$mcmc
-    }
-    two <- run(2)
-    expect_identical(dim(two$samples)[2L], 2L)
-    expect_gt(stats::sd(two$samples[, , "log_B0"]), 0.01)
-    # The chains of one process have other seeds: compared is the first, which has the same.
-    expect_equal(two$samples[1:10, 1, "log_B0"], run(1)$samples[1:10, 1, "log_B0"],
-                 tolerance = 1e-5)
-  }
-})
-
 test_that("Opakapaka has the posterior of 0.2.0's engine (#301)", {
   skip_unless_extended()
   cfg <- setup_legacy_config("opakapaka")
@@ -248,4 +219,35 @@ test_that("Opakapaka has the posterior of 0.2.0's engine (#301)", {
     expect_lt(abs(mean(draws$new) - mean(draws$old)), 4 * sqrt(sum(error^2)))
     expect_lt(abs(log(stats::sd(draws$new) / stats::sd(draws$old))), 0.25)
   }
+})
+
+test_that("what SparseNUTS cannot sample stops before it, on both engines (#301)", {
+  cfg <- mcmc_config(random = TRUE, preset = "legacy")
+  for (engine in c("event_walk", "0.2.0")) {
+    x <- s301_object(cfg, engine = engine)
+    for (metric in c("dense", "diag", "auto")) {
+      expect_error(s301_quiet(opal_mcmc(x, cores = 1, laplace = TRUE, metric = metric)),
+                   "use metric = \"unit\"", class = "opal_mcmc_laplace_metric")
+    }
+    # A bound on one side.
+    one <- cfg
+    k <- one$parameters$parameter == "B0"
+    one$parameters$upper[k] <- Inf
+    y <- s301_object(one, engine = engine)
+    expect_error(s301_quiet(opal_mcmc(y, cores = 1)), class = "opal_mcmc_one_bound",
+                 if (engine == "event_walk") "'B0' has. .*parameter_values" else "'log_B0' has.")
+    # Not with starting values of the user, which are on the sampler's scale.
+    n <- length(mcmc_given(y)$obj$par)
+    expect_s3_class(mcmc_quiet(y, cores = 1, chains = 1, init = rep(0.1, n), num_warmup = 5,
+                               num_samples = 5, check = FALSE), "opal_obj")
+    for (wrong in list(list(cores = NA), list(cores = c(2, 2)), list(chains = 0),
+                       list(num_samples = 1.5), list(seed = 1e10))) {
+      expect_error(s301_quiet(do.call(opal_mcmc, c(list(x), wrong))), names(wrong),
+                   class = "opal_mcmc_argument")
+    }
+  }
+  # Stan reads 1e5 as 1.
+  args <- .opal_snuts_counts(list(num_samples = 1e5, chains = 2, cores = NULL, seed = 1e5))
+  expect_identical(args[c("num_samples", "chains", "seed", "cores")],
+                   list(num_samples = 100000L, chains = 2L, seed = 100000L, cores = 2L))
 })

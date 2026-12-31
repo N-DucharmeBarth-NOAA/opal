@@ -1,4 +1,4 @@
-# Models and calls for the tests of MCMC on the new engine (test-mcmc-v7.R, test-mcmc-draws-v7.R).
+# Models and calls for the tests of MCMC on the new engine (test-mcmc-*v7.R).
 
 mcmc_quiet <- function(...) {
   utils::capture.output(x <- s301_quiet(opal_mcmc(...)))

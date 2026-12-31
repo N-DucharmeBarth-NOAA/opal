@@ -43,7 +43,8 @@ its configuration, with \code{\link[=parameter_values]{parameter_values()}}. Use
 \code{metric = "unit"} for marginal sampling. Its draws have the fixed effects
 only, without values of the random effects, such as random recruitment
 deviations. \code{\link[=opal_check]{opal_check()}}, \code{\link[=opal_posterior]{opal_posterior()}} and the projections need
-these, so a check of such draws always fails and the others stop.
+these: the check of such draws covers their convergence only, so it never
+passes, and the others stop.
 }
 \details{
 Defaults are four chains, four cores, 1,000 warm-up iterations, and 500
@@ -64,15 +65,17 @@ the warm-up has to bring them back (#406). Use a long warm-up.
 
 \strong{Parallel chains.} With \code{cores} above 1 each chain runs in an R process of
 its own, which loads the installed opal and reads the \code{.Rprofile} of the
-working directory. On an object set up with \code{engine = "event_walk"} the
+working directory. When one of them fails, the draws of all are lost, with a
+warning of class \code{opal_mcmc_chains_failed}. After an interrupt the processes
+can run on for a while. On an object set up with \code{engine = "event_walk"} the
 error \code{opal_mcmc_installed_opal} says when the opal that is loaded is not the
 installed one, as after \code{devtools::load_all()}; \code{cores = 1} works always.
 There \code{laplace = TRUE} also uses TMB's compression of the Hessian of the
 random effects in these processes, which saves most of their memory.
 
-\strong{With \code{laplace = TRUE}} the metric \code{"unit"} needs no optimisation. The other
-metrics need the covariance of the estimates, so SparseNUTS then optimises
-first (\code{skip_optimization = FALSE}), without the bounds.
+With a bound on one side only the chains cannot start: the error
+\code{opal_mcmc_one_bound} names the parameters. Give both bounds, or none and a
+proper prior.
 }
 \examples{
 \dontrun{

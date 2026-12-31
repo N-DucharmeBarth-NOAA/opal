@@ -369,6 +369,7 @@
       x$makeadfun_args)))
     .opal_runtime_tape_hessian_checked(object)
     model$report()
+    object$env$opal_report_outputs <- model$report
     object
   })
 }

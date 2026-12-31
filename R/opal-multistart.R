@@ -220,7 +220,8 @@ opal_jitter <- function(x, n, scale = 0.1, parameters = NULL,
 #' `fit` is the lowest-objective fit that passes [opal_check()]; if none
 #' passes (or `check = FALSE`), the lowest-objective converged fit; if none
 #' converged, `NULL` with a warning. It is a fit of `x` itself, as are all
-#' fits here.
+#' fits here. On the new engine the quantities of a table `outputs` that is not
+#' the default one are calculated for `fit` only, not for every start.
 #'
 #' With `verbose >= 1`, one line per start (label, objective, convergence,
 #' check result, elapsed time); each fit is run with `verbose - 1`, so
@@ -329,8 +330,11 @@ opal_multistart <- function(x, starts, ..., summarise = NULL, tolerance = 1e-4,
       runs[[match(label, labels)]]$fit
     }), if (nrow(minima)) paste0("minimum_", minima$minimum) else character()),
     all = stats::setNames(lapply(runs, `[[`, "fit"), labels))
+  fit <- if (!is.na(best)) runs[[best]]$fit
+  # As opal_fit() does after its check.
+  if (!is.null(fit$validation$fit)) fit <- .opal_outputs_after_fit(fit)
   structure(list(table = table, minima = minima,
-                 fit = if (!is.na(best)) runs[[best]]$fit,
+                 fit = fit,
                  fits = fits,
                  settings = list(tolerance = tolerance,
                                  summarise_tolerance = summarise_tolerance,
@@ -348,7 +352,8 @@ opal_multistart <- function(x, starts, ..., summarise = NULL, tolerance = 1e-4,
   started <- proc.time()[["elapsed"]]
   result <- tryCatch(
     withCallingHandlers(
-      do.call(opal_fit, c(list(x), dots, list(start = start, verbose = verbose))),
+      .opal_without_outputs(
+        do.call(opal_fit, c(list(x), dots, list(start = start, verbose = verbose)))),
       opal_fit_attach_retry = function(m) {
         # Recorded in the table (kept or not); not printed once per start.
         retried <<- TRUE

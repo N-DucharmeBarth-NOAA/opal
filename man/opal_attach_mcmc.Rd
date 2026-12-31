@@ -37,7 +37,8 @@ sampled object, and the values are on the engine's scale. On an object set up
 with \code{opal_setup(engine = "event_walk")}, draws that opal has stored,
 \code{y$mcmc}, are refused when \code{y} is another model. A matrix or an array has
 only names, so opal cannot see that its draws are of a model with other data
-or priors. The bias adjustments of the model are stored with the draws,
+or priors, and draws that went through \code{\link[=opal_as_tmbfit]{opal_as_tmbfit()}} no longer know
+their model. The bias adjustments of the model are stored with the draws,
 which are always evaluated with them.
 }
 \seealso{

@@ -564,14 +564,21 @@ opal_grid_mcmc <- function(grid, ...) {
   for (i in seq_along(grid$models)) {
     model <- grid$models[[i]]
     if (is.null(model) || !identical(summary(model)$checks$fit, "passed")) next
+    label <- names(grid$models)[i]
+    if (.opal_is_v7(model)) {
+      .opal_inform("grid_mcmc_scenario", sprintf("opal_grid_mcmc(): scenario '%s' (%d of %d)",
+                                                 label, i, length(grid$models)))
+    }
     # A member of a grid on the new engine can have been evaluated only.
-    if (!length(model$bounds$lower) && !length(model$random)) {
+    sampled <- tryCatch(.opal_say_once(opal_mcmc(model, ...), said),
+                        opal_mcmc_nothing_estimated = function(e) NULL)
+    if (is.null(sampled)) {
       .opal_inform("grid_mcmc_fixed", sprintf(paste(
         "opal_grid_mcmc(): nothing is estimated in the scenario '%s', so it has no posterior",
-        "and is not sampled."), names(grid$models)[i]))
+        "and is not sampled."), label))
       next
     }
-    grid$models[[i]] <- .opal_say_once(opal_mcmc(model, ...), said)
+    grid$models[[i]] <- sampled
     grid$summary$mcmc_passes[i] <- identical(summary(grid$models[[i]])$checks$mcmc, "passed")
   }
   grid
@@ -593,7 +600,10 @@ opal_grid_draws <- function(grid, n_per_model, seed = 123L) {
   .opal_with_seed(seed, {
     out <- lapply(seq_along(grid$models), function(i) {
       x <- grid$models[[i]]
-      if (is.null(x) || !identical(summary(x)$checks$mcmc, "passed")) stop("Every grid member requires a current passing posterior check.")
+      if (is.null(x) || !identical(summary(x)$checks$mcmc, "passed")) {
+        stop("Every grid member requires a current passing posterior check; '",
+             names(grid$models)[i], "' has none.", call. = FALSE)
+      }
       ids <- .opal_posterior_context(x)$ids
       count <- rep(n_per_model %/% x$mcmc$chains, x$mcmc$chains)
       if (n_per_model %% x$mcmc$chains) count[seq_len(n_per_model %% x$mcmc$chains)] <- count[seq_len(n_per_model %% x$mcmc$chains)] + 1L

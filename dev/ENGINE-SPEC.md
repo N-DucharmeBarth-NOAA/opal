@@ -1764,6 +1764,7 @@ and one quarter alone would look like a collapse.
 walk of every draw, with its history, on one tape that is made at the first draw:
 the same values but for rounding, and about 15 times as fast as in plain numbers on
 IO yellowfin. A draw that fails a check on the tape is judged in plain numbers.
+`opal_posterior()` summarises rows of the table `outputs`, with the columns of R44.
 
 ### 10.2 ADREPORT
 

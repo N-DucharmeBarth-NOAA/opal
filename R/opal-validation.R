@@ -409,37 +409,51 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
   if (!identical(expected, colnames(values))) stop("Posterior parameter layout is incompatible.", call. = FALSE)
   c(list(values = values[draws, , drop = FALSE], ids = ids[draws, , drop = FALSE]),
     if (v7) .opal_draw_functions_v7(x, values[draws[1L], ]) else list(
-      object = object, report = function(p, quantities) object$report(p),
+      object = object, report = object$report,
       diagnose = function(p, ...) .opal_diagnose_report(
         .opal_data_of(x), object$env$parList(par = p), object$report(p), ...)))
 }
 
-# `report` and `diagnose` of a draw on the new engine, from the walk taped at the draw `first`. The
-# checks read nothing of the likelihoods. A draw that fails on the tape is judged in plain numbers,
-# as every other check is, since the two can differ where a value is not finite.
+# On the new engine `walk` and `diagnose` of a draw, from the walk taped at the draw `first`, and the
+# `inputs` of the draws. The checks read nothing of the likelihoods. A draw that fails on the tape is
+# judged in plain numbers, as every other check is, since the two can differ where a value is not
+# finite.
 .opal_draw_functions_v7 <- function(x, first) {
   inputs <- .opal_draw_inputs(x)
   parameters <- .opal_draw_parameters(x)
   # Made when it is first needed: opal_grid_draws() only asks which draws there are.
-  walk <- NULL
-  taped <- function(p) {
-    if (is.null(walk)) walk <<- .opal_taped_walk(x, inputs, first)
-    walk(p)
+  taped <- NULL
+  walk <- function(p) {
+    if (is.null(taped)) taped <<- .opal_taped_walk(x, inputs, first)
+    taped(p)
   }
   plain <- function(p) .opal_engine(parameters(p), inputs, keep_history = TRUE)
-  list(
-    report = function(p, quantities) {
-      pass <- taped(p)
-      if ("objective_terms" %in% quantities) {
-        pass$objective_terms <- unlist(.opal_engine_terms(parameters(p), inputs, pass))
-      }
-      .opal_report_values(pass, inputs)
-    },
-    diagnose = function(p, ...) {
-      judge <- function(walk) .opal_diagnose_pass(walk(p), parameters(p), inputs, ...)
-      result <- tryCatch(judge(taped), error = function(e) list(passes = FALSE))
-      if (isTRUE(result$passes)) result else judge(plain)
-    })
+  list(inputs = inputs, walk = walk, diagnose = function(p, ...) {
+    judge <- function(walk) .opal_diagnose_pass(walk(p), parameters(p), inputs, ...)
+    result <- tryCatch(judge(walk), error = function(e) list(passes = FALSE))
+    if (isTRUE(result$passes)) result else judge(plain)
+  })
+}
+
+# The biological part of the check of draws without the random effects (`laplace = TRUE`).
+.opal_draws_not_checked <- function() {
+  list(passes = FALSE, checked = 0L,
+       failures = data.frame(iteration = integer(), chain = integer(), draw = integer(),
+                             reason = character()),
+       scope = "not checked", warnings = character(), invalid_catch = .opal_no_catch_issues())
+}
+
+# What the message of a failed check says of the draws, from that part of its metrics.
+.opal_draws_failed_text <- function(biology) {
+  if (identical(biology$scope, "not checked")) {
+    return(paste(" The biology of the draws was not checked: they lack the random effects, such as",
+                 "recruitment deviations, as with laplace = TRUE. Sample with laplace = FALSE to",
+                 "check it. Their convergence is in `metrics` of the check."))
+  }
+  failures <- biology$failures
+  if (!NROW(failures)) return("")
+  sprintf(" %d of %d draws fail the checks of biology and bounds; the first is draw %d: %s.",
+          nrow(failures), biology$checked, failures$draw[1L], failures$reason[1L])
 }
 
 .opal_check_draws <- function(x, penalty_tolerance, catch_tolerance) {
