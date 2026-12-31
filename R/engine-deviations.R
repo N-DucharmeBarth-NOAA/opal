@@ -59,6 +59,79 @@
   do.call(rbind, terms)
 }
 
+# Bias adjustment ------------------------------------------------------------------------
+
+# The bias adjustment b of every element of the deviations, by vector, for one way of estimating
+# (R35): `random`, the names of the vectors that are integrated out, and `sampled`, whether MCMC
+# draws all that is estimated. The engine multiplies recruits by exp(rdev - b sigma_r^2 / 2), and
+# the mean of that is 1 when b sigma_r^2 is the variance of rdev.
+#
+# An estimate that is integrated out or sampled has the variance of its density: with sigma_r^2 as
+# the unit 1 / (lambda * count). A penalised one varies less; its adjustment is the value in the
+# configuration, which opal_bias_adjust() works out. A deviation fixed at 0 has none, and one fixed
+# at another value keeps that of the configuration, as value and adjustment belong together.
+#
+# The legacy preset has the rules of opal 0.2.0 where it can: a weight does not count, and in a
+# penalised fit every element has the value of the configuration.
+#
+# `inputs` has the options and `deviation_terms`; `rows` are those of the parameters, and `map` is
+# that of the configuration, not of a phase or of a point of a profile, which hold an element
+# without changing its adjustment (R9).
+.opal_deviation_bias_values <- function(cfg, inputs, rows, map, random = character(),
+                                        sampled = FALSE) {
+  legacy <- identical(.opal_setting(cfg, "preset"), "legacy")
+  weight <- c(rdev_est = inputs$options$lambda_recruitment,
+              init_rdev_a = inputs$options$lambda_initial_recruitment)
+  out <- lapply(stats::setNames(nm = names(.opal_deviation_vectors)), function(name) {
+    dev <- rows[rows$parameter == .opal_deviation_vectors[[name]], , drop = FALSE]
+    b <- .opal_configured_bias(rows, dev, name)
+    fixed <- if (is.null(map[[name]])) logical(nrow(dev)) else is.na(map[[name]])
+    integrated <- sampled || name %in% random
+    if (integrated || !legacy) b[fixed & dev$init %in% 0] <- 0
+    if (!integrated) return(b)
+    terms <- inputs$deviation_terms[inputs$deviation_terms$parameter == name, , drop = FALSE]
+    element <- .opal_deviation_element(map[[name]], nrow(dev))
+    count <- terms$count[match(element, terms$position)]
+    lambda <- if (legacy) 1 else weight[[name]]
+    b[!fixed] <- if (lambda == 0) 0 else 1 / (lambda * count[!fixed])
+    b
+  })
+  out
+}
+
+# The adjustments that the configuration gives the deviations `dev`, rows of `name`: without a row
+# 1 for recruitment and 0 for the initial ages, as in opal 0.2.0 (#358).
+.opal_configured_bias <- function(rows, dev, name) {
+  parameter <- .opal_deviation_bias[[.opal_deviation_vectors[[name]]]]
+  bias <- rows[rows$parameter == parameter, , drop = FALSE]
+  b <- bias$init[match(dev$index, bias$index)]
+  b[is.na(b)] <- if (name == "rdev_est") 1 else 0
+  b
+}
+
+# `inputs` with the bias adjustments `b` (.opal_deviation_bias_values()) in the tables that the
+# engine reads: of each settlement event and of each initial age class. Each has that of its own
+# row, also where several share an estimate: a ramp can have several values there.
+.opal_with_bias <- function(cfg, inputs, rows, b) {
+  index <- rows$index[rows$parameter == "recruitment_deviation"]
+  at <- match(.opal_deviation_index(cfg, inputs$settlement$step), index)
+  # An event without a deviation has no variance.
+  inputs$settlement$bias_adjustment <- ifelse(is.na(at), 0, b$rdev_est[at])
+  inputs$initial_ages$bias_adjustment <- b$init_rdev_a
+  inputs
+}
+
+# What the object `x` holds of the engine's inputs, with the bias adjustments of its configuration
+# for a way of estimating: the one place that says which b applies.
+.opal_inputs_for <- function(x, random = x$random, sampled = FALSE) {
+  cfg <- x[["config"]]
+  inputs <- x[["engine_inputs"]]
+  rows <- .opal_engine_parameter_rows(cfg, inputs$versions)
+  map <- .opal_configured_map(x, rows)
+  .opal_with_bias(cfg, inputs, rows,
+                  .opal_deviation_bias_values(cfg, inputs, rows, map, random, sampled))
+}
+
 # Density ------------------------------------------------------------------------------
 
 # The weighted term of the deviations `x`, `name` in the parameter list: independent normal

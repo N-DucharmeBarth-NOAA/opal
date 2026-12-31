@@ -888,14 +888,15 @@ test_that("a fit of 0.2.0 gives start values to a model that only the new engine
   expect_error(init_from(late, fit$fit$parameters), class = "opal_stage_versions")
 })
 
-test_that("a bias adjustment that differs is said and not changed (#373)", {
+test_that("a fit of 0.2.0: a bias adjustment that differs is said and not changed (#373)", {
   cfg <- s301_config(estimate = c("catchability", "recruitment_deviation"), rec_lambda = 1,
                      preset = "legacy")
   half <- cfg
   k <- half$parameters$parameter == "recruitment_bias_adjustment"
   expect_true(any(k))
   half$parameters$init[k] <- 0.5
-  for (engine in c("event_walk", "0.2.0")) {
+  # That of a fit of the new engine is taken: test-bias-adjustment-v7.R.
+  for (engine in "0.2.0") {
     fit <- names_attach(half, engine)
     said <- s301_conditions(to <- init_by_name(cfg, fit))
     expect_identical(said$class, "opal_init_from_bias_kept", info = engine)
@@ -919,10 +920,9 @@ test_that("a bias adjustment that differs is said and not changed (#373)", {
   }
   # An initial deviation takes 0 without a row.
   cfg <- s301_quiet(initial_state(engine_config(), deviations = rep(0.1, 6)))
-  fit <- names_attach(cfg)
   none <- cfg
   none$parameters <- none$parameters[none$parameters$parameter != "initial_bias_adjustment", ]
-  said <- s301_conditions(init_from(none, fit))
+  said <- s301_conditions(init_by_name(none, names_attach(cfg, "0.2.0")))
   expect_match(said$text, "6 of its values differ", fixed = TRUE)
   expect_match(said$text, "\"initial_deviation\", estimate = FALSE)", fixed = TRUE)
 })
@@ -971,11 +971,14 @@ test_that("two steps in a year have start values of their own, and ages theirs",
   other <- cfg
   k <- which(cfg$parameters$parameter == "initial_bias_adjustment")
   other$parameters$init[k[3]] <- 0.25
-  for (engine in c("event_walk", "0.2.0")) {
-    said <- s301_conditions(init_by_name(cfg, names_attach(other, engine)))
-    expect_match(said$text[said$class == "opal_init_from_bias_kept"],
-                 "1 of its values differ from those of `cfg` (first: initial age 3)", fixed = TRUE)
-  }
+  said <- s301_conditions(init_by_name(cfg, names_attach(other, "0.2.0")))
+  expect_match(said$text[said$class == "opal_init_from_bias_kept"],
+               "1 of its values differ from those of `cfg` (first: initial age 3)", fixed = TRUE)
+  # Taken from a fit of the new engine.
+  said <- s301_conditions(to <- init_by_name(cfg, names_attach(other)))
+  expect_match(said$text[said$class == "opal_init_from_bias_taken"],
+               "1 initial-age deviation(s) (`initial_bias_adjustment`, mean 0.25", fixed = TRUE)
+  expect_identical(which(to$parameters$init != cfg$parameters$init), k[3])
 })
 
 test_that("fixed values of `cfg` that the fit replaces are named, on both engines", {

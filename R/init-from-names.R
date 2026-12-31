@@ -30,7 +30,41 @@
   .opal_init_inform_lost(cfg, fit, from[setdiff(seq_len(nrow(from)), at), , drop = FALSE])
   unnamed <- .opal_init_inform_unnamed(named$elements)
   .opal_init_inform_kept(to$label[is.na(at) & to$estimate & !(to$parameter %in% unnamed)])
+  cfg <- .opal_init_take_bias(cfg, from[at[k], , drop = FALSE], to[k, , drop = FALSE])
   .opal_init_inform_bias(cfg, fit)
+  cfg
+}
+
+# `cfg` with the bias adjustment that a fit of the new engine used for its deviations (#373):
+# without it the same values give other recruits, and an adjusted fit loses its adjustment. `from`
+# and `to`: the elements of the fit and the rows of `cfg` that took their values. A deviation that
+# the fit held at 0 has none; where `cfg` estimates it, `cfg` keeps its own.
+.opal_init_take_bias <- function(cfg, from, to) {
+  known <- !is.na(from$bias) & !(to$estimate & is.na(from$position) & from$value %in% 0)
+  said <- character()
+  for (deviation in names(.opal_deviation_bias)) {
+    k <- which(known & to$parameter == deviation)
+    if (!length(k)) next
+    setting <- .opal_deviation_bias[[deviation]]
+    rows <- cfg$parameters[cfg$parameters$parameter == setting, , drop = FALSE]
+    before <- rows$init[match(to$index[k], rows$index)]
+    default <- if (deviation == "recruitment_deviation") 1 else 0
+    before[is.na(before)] <- default
+    now <- from$bias[k]
+    changed <- abs(now - before) > 1e-12
+    if (!any(changed)) next
+    cfg <- .opal_write_bias(cfg, setting, to$index[k][changed], now[changed])
+    number <- function(x) format(signif(mean(x), 2))
+    said <- c(said, sprintf("%d %s deviation(s) (`%s`, mean %s, was %s)", sum(changed),
+                            .opal_deviation_noun[[deviation]], setting, number(now[changed]),
+                            number(before[changed])))
+  }
+  if (length(said)) {
+    .opal_inform("init_from_bias_taken", sprintf(paste(
+      "init_from(): took the bias adjustment that the fit used for %s, as values and adjustment",
+      "belong together. For a penalised fit opal_bias_adjust() works it out again after a refit."),
+      paste(said, collapse = " and ")))
+  }
   cfg
 }
 
@@ -46,7 +80,14 @@
   .opal_init_parameter_list(fit)
   .opal_check_present_names(fit)
   ctx <- tryCatch(.opal_names_context(fit, .opal_sel_fit_context(fit)), error = function(e) NULL)
-  if (!is.null(ctx)) list(elements = .opal_fit_elements(fit, ctx), dt = ctx$dt)
+  if (is.null(ctx)) return(NULL)
+  elements <- .opal_fit_elements(fit, ctx)
+  elements$bias <- rep(NA_real_, nrow(elements))
+  if (.opal_is_v7(fit)) {
+    b <- .opal_object_bias(fit)
+    for (name in names(b)) elements$bias[elements$block == name] <- b[[name]]
+  }
+  list(elements = elements, dt = ctx$dt)
 }
 
 # Stops where the tables of `cfg` and the `fit` are in other units: a value would be placed as
@@ -244,9 +285,10 @@
     "their `init`: %s."), .opal_enumerate(labels, 10L)))
 }
 
-# The bias adjustments stay as they are in `cfg` (#373): said where those of the fit are
-# others, because a fixed deviation then stands for another recruitment.
+# The bias adjustments of a fit of 0.2.0's engine are not taken: said where they are others than
+# those of `cfg`, because a fixed deviation then stands for another recruitment.
 .opal_init_inform_bias <- function(cfg, fit) {
+  if (.opal_is_v7(fit)) return(invisible())
   own <- .opal_bias_by_time(cfg)
   theirs <- .opal_fit_bias(fit)
   both <- intersect(names(own), names(theirs))
@@ -288,9 +330,9 @@
     value <- rows$init[match(index, rows$index)]
     ifelse(is.na(value), default, value)
   }
-  step <- cfg$calendar$step
+  step <- .opal_deviation_index(cfg, cfg$calendar$step)
   age <- p$index[p$parameter == "initial_deviation"]
-  .opal_named_bias(step, of("recruitment_bias_adjustment", step, 1),
+  .opal_named_bias(cfg$calendar$step, of("recruitment_bias_adjustment", step, 1),
                    age, of("initial_bias_adjustment", age, 0),
                    cfg$calendar, .opal_setting(cfg, "min_age"), .opal_setting(cfg, "dt"))
 }

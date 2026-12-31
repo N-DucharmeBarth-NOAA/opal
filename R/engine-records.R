@@ -724,23 +724,21 @@
 # Recruitment ------------------------------------------------------------------------
 
 # The recruits of each step (R34: the step of their spawning), with the row of the
-# deviation map and the bias adjustment: 1 without a row, as in 0.2.0. `spawning_record`
+# deviation map; .opal_with_bias() adds the bias adjustment. `spawning_record`
 # is the record of the spawning output that they come from, here the latest one before
 # them; the engine reads the column and does not look for it, so a delay or a pool
 # (stage 7) changes this function only.
 # With several rows, which .opal_engine_not_run() names, the table is that of the first.
-.opal_engine_settlement <- function(cfg, inputs, rows) {
+.opal_engine_settlement <- function(cfg, inputs) {
   events <- inputs$events[inputs$events$kind == "settlement", , drop = FALSE]
   n <- nrow(events)
   spawning <- inputs$events[inputs$events$kind == "spawning", , drop = FALSE]
   r <- cfg$recruitment[1L, , drop = FALSE]
-  bias <- rows[rows$parameter == "recruitment_bias_adjustment", , drop = FALSE]
-  b <- bias$init[match(.opal_deviation_index(cfg, events$step), bias$index)]
   .opal_data_frame(list(
     settlement = seq_len(n), event = events$event, step = events$step,
     spawning_record = spawning$ref[findInterval(events$event, spawning$event)],
     deviation = seq_len(n),
     pool = rep(match(r$pool, sort(unique(cfg$spawning$pool), method = "radix")), n),
     partition_set = rep(match(r$group, names(inputs$partition_sets)), n),
-    share = rep(r$share, n), bias_adjustment = ifelse(is.na(b), 1, b)), n)
+    share = rep(r$share, n), bias_adjustment = numeric(n)), n)
 }

@@ -181,8 +181,13 @@ opal_setup <- function(cfg, engine = c("0.2.0", "event_walk")) {
          function(cfg, issue) .opal_setup_message_grid_short(cfg, engine_inputs),
          function(cfg, issue) .opal_setup_message_grid_tails(cfg, engine_inputs),
          .opal_setup_message_old_fecundity,
-         function(cfg, issue) .opal_setup_message_bias_adjustment(engine_inputs),
-         .opal_setup_message_bias_fixed),
+         function(cfg, issue) .opal_setup_message_bias_adjustment(engine_inputs, new)),
+    if (!new || identical(.opal_setting(cfg, "preset"), "legacy")) {
+      list(.opal_setup_message_bias_fixed)
+    },
+    if (new) list(
+      function(cfg, issue) .opal_setup_message_bias_unused(cfg, engine_inputs),
+      function(cfg, issue) .opal_setup_check_deviation_weight(cfg, engine_inputs, issue)),
     # The new engine's inputs say it, or setup_composition_snapshot under the default preset.
     if (!new) list(function(cfg, issue) .opal_warn_compositions_without_catch(
       inputs$data, as.character(cfg$data$fleets$fleet), cfg$calendar)),

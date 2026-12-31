@@ -63,8 +63,7 @@
   plot_recruitment = "#311",
   opal_osa = "#312", plot_osa_residuals = "#312", plot_osa_sdnr = "#312", opal_msy = "#312",
   plot_composition = "#312", plot_prior_posterior = "#312",
-  opal_bias_adjust = "#361, #373", methot_taylor_ramp = "#361, #373",
-  opal_tune_sigma_r = "#361, #373",
+  opal_bias_adjust = "works", methot_taylor_ramp = "works", opal_tune_sigma_r = "works",
 
   opal_set_prior_lambda = "never", opal_from_fit = "never", opal_as_tmbfit = "never",
   opal_fit_compatibility = "never", opal_fit_object = "never", opal_fit_report = "never",
