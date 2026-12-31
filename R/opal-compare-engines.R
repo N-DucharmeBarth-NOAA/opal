@@ -88,26 +88,26 @@
   rules <- c(names(.opal_rules_v6), "growth_plus_group")
   # Rules on the length bins say nothing of a model without them.
   if (is.null(inputs$length_bins)) rules <- setdiff(rules, c("length_grid_tails", "length_within_age"))
-  c(unlist(inputs$options[rules]), .opal_forms_of_v7(fit))
+  forms <- .opal_curve_forms(fit)
+  c(unlist(inputs$options[rules]), stats::setNames(forms$form, .opal_form_label(forms)))
 }
 
-# The form of each growth and selectivity curve, by name.
-.opal_forms_of_v7 <- function(x) {
+# The growth and selectivity curves: `quantity`, the `name` of the version and its `form`.
+.opal_curve_forms <- function(x) {
   v <- x[["engine_inputs"]]$versions
-  form <- v[v$quantity %in% c("growth", "growth_variability", "selectivity_length",
-                              "selectivity_age") & v$form != "none", ]
-  stats::setNames(form$form, .opal_form_label(form))
+  v <- v[v$quantity %in% c("growth", "growth_variability", "selectivity_length",
+                           "selectivity_age") & v$form != "none", c("quantity", "name", "form")]
+  row.names(v) <- NULL
+  v
 }
 
-# The forms as one line: "growth von_bertalanffy; selectivity length logistic ('a' and 'b')".
+# These as one line: "growth von_bertalanffy; selectivity length logistic ('a' and 'b')".
 .opal_forms_text <- function(forms) {
-  parts <- strsplit(names(forms), " of ", fixed = TRUE)
-  form <- paste(vapply(parts, `[`, "", 1L), forms)
-  who <- vapply(parts, function(x) paste(x[-1L], collapse = " of "), "")
-  who <- vapply(split(who, factor(form, unique(form))), function(x) {
-    if (all(nzchar(x))) sprintf(" (%s)", .opal_enumerate(x)) else ""
-  }, "")
-  paste0(names(who), who, collapse = "; ")
+  what <- paste(gsub("_", " ", forms$quantity), forms$form)
+  who <- vapply(split(forms$name, factor(what, unique(what))), .opal_enumerate, "", quote = TRUE)
+  named <- forms$quantity[match(names(who), what)] %in%
+    c(forms$quantity[duplicated(forms$quantity)], "selectivity_length", "selectivity_age")
+  paste0(names(who), ifelse(named, paste0(" (", who, ")"), ""), collapse = "; ")
 }
 
 # "growth" for the only version of a quantity, else "growth of 'female'"; that of a fleet or

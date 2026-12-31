@@ -672,7 +672,7 @@
     .opal_inform("setup_spawning_youngest", sprintf(paste(
       "Fish do not spawn in the step in which they recruit: the youngest age class, %s%% of",
       "the unfished spawning output at the starting values, is left out of B0 and of spawning",
-      "output. Shorter time steps (`dt`) leave out less."), format(signif(100 * share, 2))))
+      "output. Shorter time steps (`dt`) leave out less."), if (share > 0.995) "over 99" else format(signif(100 * share, 2))))
   }
   invisible(share)
 }

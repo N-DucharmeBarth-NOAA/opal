@@ -230,10 +230,10 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   index <- creep$target[mixed & (creep$estimate | creep$init != 0)]
   if (!length(index)) return(invisible(NULL))
   .opal_inform("legacy_creep_order", sprintf(paste(
-    "opal_from_legacy(): the rows of %s are not in order of time. The engine of opal 0.2.0",
-    "lets `index_creep` grow from row to row, and the new engine from time to time, so the two",
-    "engines give different results. If creep should follow time, sort `data$cpue_data` by `ts`",
-    "before the import."), .opal_enumerate(index, quote = TRUE)))
+    "The rows of %s are not in order of time. The engine of opal 0.2.0 lets `index_creep` grow",
+    "from row to row, and the new engine from time to time, so the two engines give different",
+    "results. If creep should follow time, sort `data$cpue_data` by `ts` and `month` before",
+    "opal_from_legacy()."), .opal_enumerate(index, quote = TRUE)))
 }
 
 # The calendar: a table with one row per 0.2.0 step, or the list form.
@@ -862,6 +862,13 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 .opal_compositions_as_imported <- function(cfg) {
   !is.null(cfg$legacy) &&
     .opal_legacy_unchanged(cfg$legacy$derived$hash, .opal_legacy_hash_derived, cfg)
+}
+
+# Whether `cfg` is an import whose index rows are unchanged: then the engine of 0.2.0 gets them
+# in the order of the source.
+.opal_indices_as_imported <- function(cfg) {
+  recorded <- cfg$legacy$columns$cpue_hash
+  !is.null(recorded) && .opal_legacy_unchanged(recorded, .opal_legacy_hash_cpue, cfg)
 }
 
 .opal_legacy_hash_values <- function(cfg, row_names = FALSE) {

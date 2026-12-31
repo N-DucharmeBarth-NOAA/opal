@@ -191,8 +191,10 @@ opal_setup <- function(cfg, engine = c("0.2.0", "event_walk")) {
     if (new) list(function(cfg, issue) {
                     if (sound_mortality) .opal_engine_spawning_message(engine_inputs)
                   },
-                  function(cfg, issue) .opal_setup_message_weight_of_selected(engine_inputs),
-                  function(cfg, issue) .opal_setup_check_prior_random(cfg, engine_inputs, issue)),
+                  function(cfg, issue) .opal_setup_message_weight_of_selected(cfg, engine_inputs),
+                  function(cfg, issue) .opal_setup_check_prior_random(cfg, issue)),
+    # Creep can be given after the import, which then had nothing to say.
+    list(function(cfg, issue) if (.opal_indices_as_imported(cfg)) .opal_legacy_message_creep(cfg)),
     # The new engine's inputs say it, or setup_composition_snapshot under the default preset.
     if (!new) list(function(cfg, issue) .opal_warn_compositions_without_catch(
       inputs$data, as.character(cfg$data$fleets$fleet), cfg$calendar)),
@@ -235,41 +237,82 @@ opal_setup <- function(cfg, engine = c("0.2.0", "event_walk")) {
   }
 }
 
-# A fleet or survey with selectivity at length and values in weight takes the selected fish of
-# each age, but with a weight at age only nothing says how much more a longer one weighs (R58).
-.opal_setup_message_weight_of_selected <- function(inputs) {
+# A fleet with selectivity at length and values in weight takes the selected fish of each age,
+# but with a weight at age only nothing says how much more a longer one weighs (R58).
+.opal_setup_message_weight_of_selected <- function(cfg, inputs) {
   if (inputs$options$length_within_age != "selected") return(invisible(NULL))
-  uses <- unique(.opal_engine_selectivity_uses(inputs))
-  uses <- uses[uses$in_weight, , drop = FALSE]
+  longer <- .opal_selected_longer(inputs)
+  if (!length(longer)) return(invisible(NULL))
+  # The fleets of the catches and indices in weight, by the number of their selectivity.
+  removals <- inputs$removals[inputs$removals$in_weight, ]
+  index <- inputs$index_records[inputs$index_records$in_weight, ]
+  fleets <- function(numbers) {
+    unique(c(removals$fleet[removals$selectivity %in% numbers],
+             cfg$data$indices$fleet[index$row[index$selectivity %in% numbers]]))
+  }
+  what <- vapply(c(longer = TRUE, shorter = FALSE), function(side) {
+    who <- fleets(names(longer)[longer == side])
+    if (!length(who)) return("")
+    paste(.opal_enumerate(who, quote = TRUE), if (length(who) == 1L) "takes" else "take", "the",
+          if (side) "longer" else "shorter", "fish of an age class")
+  }, "")
+  .opal_inform("setup_weight_of_selected", sprintf(paste(
+    "Weight is given at age only. %s, but the catch or index is weighed with the mean weight of",
+    "the class. Too many fish are then removed for a catch in weight if they are the longer",
+    "ones, and too few if they are the shorter ones. Give biology() `length_weight` as well as",
+    "`weight`."), paste(what[nzchar(what)], collapse = ", and ")))
+}
+
+# For each number of `selectivity` at length that a value in weight uses with a weight at age
+# only: whether the selected fish of an age class are longer than all fish of it. Left out where
+# their mean lengths differ by less than 1% in every class, as for a curve that takes them all.
+# Classes of which the fleet takes under 1% of what it takes of the fullest do not count.
+.opal_selected_longer <- function(inputs) {
   biology <- inputs$biology
   at_age <- !is.na(biology$weight) & is.na(biology$length_weight) &
     !(inputs$versions$basis[biology$weight] %in% "length")
-  uses <- uses[uses$biology %in% biology$biology[at_age], , drop = FALSE]
-  version <- inputs$selectivity$at_length[inputs$selectivity$selectivity %in% uses$selectivity]
-  if (all(is.na(version))) return(invisible(NULL))
-  names <- unique(inputs$versions$name[version[!is.na(version)]])
-  .opal_inform("setup_weight_of_selected", sprintf(paste(
-    "Weight is given at age only, so the fish that the length-based selectivity of %s takes",
-    "from an age class have the mean weight of the class, although their lengths are those of",
-    "the selected fish. With a length-weight relationship as well, longer fish weigh more:",
-    "give biology() both `length_weight` and `weight`."),
-    .opal_enumerate(names, quote = TRUE)))
+  uses <- unique(.opal_engine_selectivity_uses(inputs))
+  uses <- uses[uses$in_weight & uses$biology %in% biology$biology[at_age], , drop = FALSE]
+  curves <- inputs$selectivity[inputs$selectivity$selectivity %in% uses$selectivity &
+                                 !is.na(inputs$selectivity$at_length), , drop = FALSE]
+  if (!nrow(curves)) return(logical())
+  mid <- inputs$length_bins$mid
+  keys <- lapply(which(at_age), function(b) {
+    .opal_engine_key(.opal_engine_growth_at_age(biology[b, ], inputs$parameters, inputs), inputs)
+  })
+  excess <- vapply(curves$at_length, function(version) {
+    curve <- .opal_engine_selectivity_curve(version, inputs$parameters, inputs)
+    by_class <- unlist(lapply(keys, function(key) {
+      taken <- colSums(key * curve)
+      change <- colSums(key * curve * mid) / taken / (colSums(key * mid) / colSums(key)) - 1
+      change[taken >= 0.01 * max(taken)]
+    }))
+    by_class[which.max(abs(by_class))]
+  }, 1)
+  keep <- abs(excess) >= 0.01
+  stats::setNames(excess[keep] > 0, curves$selectivity[keep])
 }
 
-# A prior on a deviation that is a random effect is a second density for it: the fit would
-# read their product, with a smaller SD than `sigma_r` says, and simulate() could draw from
-# neither. Under the legacy preset the fit is that of 0.2.0, and only simulate() stops.
-.opal_setup_check_prior_random <- function(cfg, inputs, issue) {
+# A prior on a recruitment or initial deviation that is a random effect is a second density
+# for it: the fit would read their product, with a smaller SD than `sigma_r` says, and
+# simulate() could draw from neither. With a weight of 0 for the density of the deviations the
+# prior is the only one, as it is for any other random effect. Under the legacy preset the fit
+# is that of 0.2.0, and only simulate() stops.
+.opal_setup_check_prior_random <- function(cfg, issue) {
   if (.opal_setting(cfg, "preset") == "legacy") return(invisible(NULL))
+  weight <- function(component) .opal_scalar_lambda(cfg$likelihood, component)
+  if (weight("prior") == 0) return(invisible(NULL))
   p <- cfg$parameters
-  counts <- p$random %in% TRUE & p$estimate %in% TRUE & !(p$prior %in% "none") &
-    p$prior_lambda != 0
-  weight <- .opal_scalar_lambda(cfg$likelihood, "prior")
-  for (parameter in if (weight != 0) unique(p$parameter[counts])) {
+  own <- c(recruitment_deviation = weight("recruitment"),
+           initial_deviation = weight("initial_recruitment"))
+  counts <- p$parameter %in% names(own)[own != 0] & p$random %in% TRUE & p$estimate %in% TRUE &
+    !(p$prior %in% "none") & p$prior_lambda != 0
+  for (parameter in unique(p$parameter[counts])) {
+    n <- sum(counts & p$parameter == parameter)
     issue("setup_prior_random", sprintf(paste(
-      "'%s' has %d elements that are random effects and have a prior as well: two densities",
-      "for one deviation. Remove the prior: cfg <- priors(cfg, \"%s\", prior = \"none\")."),
-      parameter, sum(counts & p$parameter == parameter), parameter))
+      "'%s' has %d %s with a prior: as random effects they have their density already, with",
+      "`sigma_r`. Remove the prior: cfg <- priors(cfg, \"%s\", prior = \"none\")."),
+      parameter, n, if (n == 1L) "element" else "elements", parameter))
   }
 }
 
