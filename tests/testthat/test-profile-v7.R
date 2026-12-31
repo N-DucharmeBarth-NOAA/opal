@@ -81,7 +81,7 @@ test_that("a point holds its elements and is a whole object", {
   expect_identical(again$fit$parameters$rdev_est[c(2, 4)], c(0.3, 0.3))
   expect_identical(again$pinned, point$pinned)
   # The phases of the fit are not those of a point.
-  phased <- opal_update(fit, phases = opal_phases(fit, rdev_est = 2))
+  phased <- opal_update(fit, phases = opal_phases(fit, recruitment_deviation = 2))
   phased <- s301_quiet(opal_fit(phased))
   y <- opal_derived(profile_quiet(phased, "recruitment_deviation[2003]", 0.1), "profile")$fits[[1]]
   expect_null(y$phases)
@@ -360,7 +360,7 @@ test_that("starts are drawn and compared as on 0.2.0's engine", {
   expect_identical(starts$new, opal_jitter(x$new, 3, scale = 0.05, seed = 1))
   moved <- vapply(starts$new[-1], function(s) max(abs(s - starts$new$start)), 1)
   expect_true(all(moved > 0 & moved <= 0.05))
-  expect_equal(opal_jitter(x$new, 1, scale = c(rdev_est = 0.1), seed = 2)[[2]][["log_B0"]],
+  expect_equal(opal_jitter(x$new, 1, scale = c(rdev_est = 0.1), seed = 2, names = "internal")[[2]][["log_B0"]],
                opal_rtmb(x$new)$par[["log_B0"]])
   runs <- Map(function(x, s) s301_quiet(opal_multistart(x, s, newton_steps = 5L, keep = "all")),
               x, starts)
@@ -375,5 +375,6 @@ test_that("starts are drawn and compared as on 0.2.0's engine", {
   fit <- runs$new$fit
   expect_equal(opal_jitter(fit, 0, around = "fit")[[1]], fit$fit$opt$par)
   expect_equal(opal_jitter(fit, 0)[[1]], starts$new[[1]])
-  expect_error(opal_jitter(x$new, 1, parameters = "rdev_y"), "Unknown or fixed")
+  expect_error(opal_jitter(x$new, 1, parameters = "rdev_y"), "is 'recruitment_deviation'",
+               class = "opal_parameter_name")
 })

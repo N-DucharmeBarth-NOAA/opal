@@ -209,6 +209,7 @@
     return(list(n = .opal_phases_count(x$phases), changes = NULL))
   }
   sets <- .opal_phase_sets(x$phases, x$parameters, x$map, x$random)
+  if (.opal_is_v7(x)) sets <- .opal_phase_sets_by_word(sets, x)
   changes <- lapply(seq_along(sets), function(k) {
     now <- sets[[k]]
     before <- if (k > 1L) sets[[k - 1L]] else lapply(now, function(v) logical(length(v)))
@@ -218,6 +219,12 @@
     list(freed = which_names(function(a, b) a & !b), held = which_names(function(a, b) !a & b))
   })
   list(n = length(sets), changes = changes)
+}
+
+# `sets` with the elements of each vector by readable name, in the words of opal_phases().
+.opal_phase_sets_by_word <- function(sets, x) {
+  word <- .opal_parameter_words(.opal_fit_elements(x, .opal_names_context_v7(x)))
+  lapply(sets, function(set) split(unlist(set, use.names = FALSE), factor(word, unique(word))))
 }
 
 .opal_phases_print <- function(phases) {
@@ -421,7 +428,12 @@
 #' @param x An `opal_obj` whose parameters and map are resolved (run
 #'   [opal_build()] first if they are not).
 #' @param ... Named phase numbers, one whole number of at least 1 per
-#'   parameter, e.g. `par_sel = 2, rdev_y = 3`.
+#'   parameter, e.g. `par_sel = 2, rdev_y = 3`. On an object of the new engine
+#'   (`opal_setup(engine = "event_walk")`) by readable name, e.g.
+#'   `recruitment_deviation = 2`; see Details.
+#' @param names For an object of the new engine: `"readable"`, the default, or
+#'   `"internal"` names in `...`. [opal_parameter_names()] has both. An object of
+#'   the engine of opal 0.2.0 has internal names only.
 #' @return The cumulative `phases` list (see [opal_obj()]), checked against
 #'   `x`. Pass it to `opal_update(x, phases = )`; `x` is not changed.
 #' @details
@@ -432,8 +444,15 @@
 #' the deviations held at their starting values and whatever else uses them,
 #' not from the variability of the random effects (see [opal_fit()]).
 #'
-#' On an object of the new engine (`opal_setup(engine = "event_walk")`) the
-#' recruitment deviations are `rdev_est`, not `rdev_y`.
+#' **Readable names** (new engine) are the words of [parameter_values()], whose
+#' argument `phase` sets phases in the configuration: a parameter for all its
+#' estimates (`selectivity = 2`), a quantity where a parameter belongs to several
+#' (`selectivity_length = 2`), or the label of one estimate in [opal_estimates()]
+#' (`"longline:l50" = 2`). A label of a shared estimate means all that share it.
+#' With `names = "internal"` a name is that of a whole vector of the engine
+#' (`par_sel = 2, rdev_est = 3`). The list that is returned and stored has the
+#' internal names in both cases, because it has a value for each element of a vector.
+#'
 #' For phases that hold part of a parameter, or hold a parameter again in a
 #' later phase, give `phases` in its explicit form (see [opal_obj()]).
 #' @seealso [opal_fit()] for how phases are fitted and recorded.
@@ -444,20 +463,24 @@
 #' phases <- opal_phases(assessment, par_sel = 2, rdev_y = 2)
 #' assessment <- opal_update(assessment, phases = phases)
 #' summary(assessment)
+#' \donttest{
+#' # The new engine takes readable names.
+#' cfg <- opal_from_legacy(inputs$data, list(first_year = 1, dt = 1), inputs$parameters,
+#'                         inputs$map)
+#' assessment <- opal_obj(opal_setup(cfg, engine = "event_walk"))
+#' phases <- opal_phases(assessment, selectivity = 2, recruitment_deviation = 2)
+#' summary(opal_update(assessment, phases = phases))
+#' }
 #' @export
-opal_phases <- function(x, ...) {
+opal_phases <- function(x, ..., names = c("readable", "internal")) {
   validate_opal_obj(x)
+  names <- .opal_names_choice("opal_phases", x, names)
   if (is.null(x$parameters) || is.null(x$map)) {
     stop("Resolve the parameters and map with opal_build() first.", call. = FALSE)
   }
   phases <- list(...)
   if (!length(phases)) return(list())
   .opal_validate_named_list(phases, "...")
-  unknown <- setdiff(names(phases), names(x$parameters))
-  if (length(unknown)) {
-    stop("Unknown parameters: ", paste(unknown, collapse = ", "), ".",
-         .opal_former_name_text(unknown, names(x$parameters)), call. = FALSE)
-  }
   bad <- !vapply(phases, function(k) {
     is.numeric(k) && !is.factor(k) && length(k) == 1L && is.finite(k) && k >= 1 &&
       k == round(k)
@@ -465,6 +488,16 @@ opal_phases <- function(x, ...) {
   if (any(bad)) {
     stop("Phases must be single whole numbers of at least 1: ",
          paste(names(phases)[bad], collapse = ", "), ".", call. = FALSE)
+  }
+  if (names == "readable") return(.opal_phases_readable(x, phases))
+  unknown <- setdiff(names(phases), names(x$parameters))
+  if (length(unknown) && .opal_is_v7(x)) {
+    .opal_abort("parameter_name", paste0("opal_phases(): ", .opal_no_name_text(
+      unknown[1L], .opal_fit_elements(x, .opal_names_context_v7(x)), "internal")))
+  }
+  if (length(unknown)) {
+    stop("Unknown parameters: ", paste(unknown, collapse = ", "), ".",
+         .opal_former_name_text(unknown, names(x$parameters)), call. = FALSE)
   }
   out <- lapply(stats::setNames(nm = names(phases)), function(name) {
     level <- x$map[[name]]
@@ -478,4 +511,38 @@ opal_phases <- function(x, ...) {
   })
   .opal_phase_sets(out, x$parameters, x$map, x$random)
   out
+}
+
+# opal_phases() by readable names: `phases` has a number for each name.
+.opal_phases_readable <- function(x, phases) {
+  e <- .opal_fit_elements(x, .opal_names_context_v7(x))
+  given <- .opal_values_by_estimate("opal_phases", phases, e, "readable", x[["pinned"]]$at)
+  number <- ifelse(is.na(e$position), NA_real_, ifelse(is.na(given), 1, given))
+  .opal_phases_check_random(phases, e, number)
+  out <- lapply(split(as.integer(number), factor(e$block, unique(e$block))), unname)
+  out <- out[unique(e$block[!is.na(given)])]
+  for (name in names(out)) dim(out[[name]]) <- dim(x$parameters[[name]])
+  .opal_phase_sets(out, x$parameters, x$map, x$random)
+  out
+}
+
+# Stops when a random effect is free before the last phase, with a call that is right: the random
+# effects go to the last phase, and the phases are numbered again, because the move can
+# leave one empty.
+.opal_phases_check_random <- function(phases, e, number) {
+  last <- max(number, na.rm = TRUE)
+  early <- which(e$random & number < last)
+  if (!length(early)) return(invisible())
+  random <- e$random & !is.na(number)
+  used <- sort(unique(ifelse(random, last, number)))
+  keep <- !vapply(names(phases), function(name) any(random[.opal_rows_named(name, e, "readable")]), NA)
+  fixed <- unlist(phases[keep])
+  words <- unique(.opal_parameter_words(e)[random])
+  name <- c(names(fixed), words)
+  name <- ifelse(name == make.names(name), name, sprintf("\"%s\"", name))
+  call <- paste(name, "=", match(c(fixed, rep(last, length(words))), used), collapse = ", ")
+  .opal_abort("phases_random", sprintf(paste(
+    "opal_phases(): '%s' is a random effect, which can be free only in the last phase, and it is",
+    "free in phase %d. A parameter that is given no phase is free from phase 1. Use",
+    "opal_phases(x, %s)."), e$label[early[1L]], as.integer(number[early[1L]]), call))
 }

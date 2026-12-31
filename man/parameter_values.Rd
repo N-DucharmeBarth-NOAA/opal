@@ -124,6 +124,8 @@ cfg <- parameter_values(cfg, "recruitment_deviation", years = 2002, estimate = T
 cfg$parameters[1:2, c("parameter", "version", "index", "init", "lower", "upper", "estimate")]
 }
 \seealso{
+\code{\link[=opal_parameter_names]{opal_parameter_names()}} for all names of parameters.
+
 Other configuration verbs:
 \code{\link[=form]{form()}},
 \code{\link[=initial_state]{initial_state()}},
