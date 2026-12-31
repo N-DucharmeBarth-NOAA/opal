@@ -103,9 +103,13 @@ test_that("other observations give no `delta`, other weights or priors one with 
   # Only the reason is named, not the prior of the dispersion, which goes with the distribution.
   differ(function(cfg) weights(cfg, "length_composition", distribution = "multinomial"),
          "NA: length_composition")
-  # The initial deviations are a term that the other fit does not have; they have adjustments.
-  differ(function(cfg) initial_state(cfg, deviations = rep(0.1, 6)),
-         "initial_recruitment, bias_adjustment")
+  # Estimated initial deviations are a term that the other fit does not have; they have adjustments.
+  # Fixed ones are not in the density (#361).
+  differ(function(cfg) initial_state(cfg, deviations = rep(0.1, 6)), "bias_adjustment")
+  differ(function(cfg) {
+    parameter_values(initial_state(cfg, deviations = rep(0.1, 6)), "initial_deviation",
+                     estimate = TRUE)
+  }, "initial_recruitment, bias_adjustment")
   differ(function(cfg) weights(cfg, "prior", lambda = 2), "prior")
   differ(function(cfg) weights(cfg, "recruitment", lambda = 2), "recruitment")
   differ(function(cfg) s301_lognormal(cfg, "B0", 800, 0.4), "prior")
@@ -517,10 +521,17 @@ test_that("both engines describe the data of a model in the same way", {
   data <- same(s301_quiet(weights(cfg, "length_composition", target = "a", lambda = 0)), "lambda")
   expect_identical(unique(.opal_counted(data$length_composition)$of), "b")
   # Model years from October, initial deviations with their bias adjustments, sigma_r; under the
-  # default preset, whose rules for the penalty, the constant and the prior of a value that two
-  # fleets share are not 0.2.0's.
-  data <- same(engine_albacore(), "albacore", c("prior", "penalty", "length_composition"))
+  # default preset, whose rules for the penalty, the constant, the prior of a value that two
+  # fleets share and the density of initial deviations that share one (#361) are not 0.2.0's.
+  data <- same(engine_albacore(), "albacore",
+               c("prior", "penalty", "initial_recruitment", "length_composition"))
   expect_identical(data$initial_recruitment$deviations, 6L)
+  legacy <- engine_albacore()
+  legacy$settings$value[[which(legacy$settings$setting == "preset")]] <- "legacy"
+  said <- vapply(c("0.2.0", "event_walk"), function(engine) {
+    .opal_term_data(names_attach(legacy, engine))$initial_recruitment$deviations
+  }, 1)
+  expect_equal(unname(said), c(6, 6))
   expect_gt(nrow(data$bias_adjustment), 5L)
   expect_false(anyNA(data$sigma_r))
 })
