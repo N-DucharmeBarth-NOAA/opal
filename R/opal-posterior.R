@@ -45,21 +45,22 @@ opal_derived <- function(x, name) {
 #' @family assessment workflow
 #' @export
 opal_posterior <- function(x,
-    quantities = c("spawning_biomass_y", "static_depletion_y", "dynamic_depletion_y"),
-    probs = c(0.025, 0.5, 0.975), draws = NULL, name = "posterior") {
-  .opal_gate("opal_posterior", list(x))
+    quantities = NULL, probs = c(0.025, 0.5, 0.975), draws = NULL, name = "posterior") {
+  quantities <- quantities %||% if (.opal_is_v7(x)) {
+    c("spawning_output", "spawning_output_unfished")
+  } else c("spawning_biomass_y", "static_depletion_y", "dynamic_depletion_y")
   if (!is.numeric(probs) || !length(probs) || any(!is.finite(probs)) ||
       any(probs < 0 | probs > 1) || is.unsorted(probs, strictly = TRUE)) stop("Invalid quantile probabilities.")
   if (!is.character(quantities) || !length(quantities) || anyDuplicated(quantities)) stop("Supply distinct report names.")
   context <- .opal_posterior_context(x, draws)
-  first <- context$object$report(context$values[1L, ])
+  first <- context$report(context$values[1L, ], quantities)
   if (!all(quantities %in% names(first)) || any(!vapply(first[quantities], is.numeric, logical(1)))) {
     stop("All requested quantities must be numeric model reports.", call. = FALSE)
   }
   dimensions <- lapply(first[quantities], function(z) if (is.null(dim(z))) length(z) else dim(z))
   reports <- lapply(first[quantities], function(z) matrix(NA_real_, nrow(context$values), length(z)))
   for (i in seq_len(nrow(context$values))) {
-    r <- if (i == 1L) first else context$object$report(context$values[i, ])
+    r <- if (i == 1L) first else context$report(context$values[i, ], quantities)
     for (quantity in quantities) {
       z <- r[[quantity]]
       if (length(z) != ncol(reports[[quantity]]) || any(!is.finite(z))) {
@@ -81,6 +82,9 @@ opal_posterior <- function(x,
   }
   parameter_summary <- summarise(context$values, "parameter")
   parameter_summary$parameter <- colnames(context$values)
+  if (.opal_is_v7(x)) {
+    parameter_summary$label <- .opal_draw_labels(x, parameter_summary$parameter)
+  }
   result <- list(parameters = parameter_summary,
     reports = do.call(rbind, Map(summarise, reports, names(reports))),
     dimensions = dimensions, draws = context$ids, probs = probs,

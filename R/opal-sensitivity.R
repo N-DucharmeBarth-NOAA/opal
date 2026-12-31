@@ -452,12 +452,18 @@ opal_grid <- function(x, scenarios, directory = NULL, resume = TRUE, fit_args = 
 #' @export
 opal_grid_mcmc <- function(grid, ...) {
   if (!inherits(grid, "opal_grid")) stop("Supply an opal_grid.")
-  .opal_gate("opal_grid_mcmc", list(grid$models))
   grid$summary$mcmc_passes <- FALSE
   said <- new.env()
   for (i in seq_along(grid$models)) {
     model <- grid$models[[i]]
     if (is.null(model) || !identical(summary(model)$checks$fit, "passed")) next
+    # A member of a grid on the new engine can have been evaluated only.
+    if (!length(model$bounds$lower) && !length(model$random)) {
+      .opal_inform("grid_mcmc_fixed", sprintf(paste(
+        "opal_grid_mcmc(): nothing is estimated in the scenario '%s', so it has no posterior",
+        "and is not sampled."), names(grid$models)[i]))
+      next
+    }
     grid$models[[i]] <- .opal_say_once(opal_mcmc(model, ...), said)
     grid$summary$mcmc_passes[i] <- identical(summary(grid$models[[i]])$checks$mcmc, "passed")
   }
@@ -476,7 +482,6 @@ opal_grid_mcmc <- function(grid, ...) {
 #' @export
 opal_grid_draws <- function(grid, n_per_model, seed = 123L) {
   if (!inherits(grid, "opal_grid") || !length(grid$models)) stop("Supply a non-empty opal_grid.")
-  .opal_gate("opal_grid_draws", list(grid$models))
   if (length(n_per_model) != 1 || !is.finite(n_per_model) || n_per_model < 1 || n_per_model != floor(n_per_model)) stop("Supply a positive integer draw count.")
   .opal_with_seed(seed, {
     out <- lapply(seq_along(grid$models), function(i) {

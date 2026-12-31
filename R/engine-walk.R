@@ -191,6 +191,7 @@
                        removal = .opal_removal_method(inputs$options$catch_method),
                        keep_history = FALSE) {
   "c" <- ADoverload("c")
+  "[<-" <- ADoverload("[<-")
   n_partition <- nrow(inputs$partitions)
   index <- inputs$index_records
   accumulators <- inputs$accumulators
@@ -324,9 +325,16 @@
 # row of `settlement`, before `share`; by row of `removals` the catch at age in numbers, the
 # harvest rate after the cap, the catch in the row's unit, the catch not taken (that of the
 # data minus the catch, R53) and the penalty on catch that finds no fish (R29); and by removal
-# event the cap, the largest harvest rate at age before the cap and the whole penalty.
+# event the cap, the largest harvest rate at age before the cap and the whole penalty. It works on
+# the tape too: the check of posterior draws tapes it (.opal_taped_walk()).
 .opal_walk_history <- function(kept, inputs) {
-  by_step <- function(x) array(unlist(x), c(dim(x[[1L]]), length(x)))
+  "c" <- ADoverload("c")
+  "[<-" <- ADoverload("[<-")
+  by_step <- function(x) {
+    out <- do.call(c, lapply(x, as.vector))
+    dim(out) <- c(dim(x[[1L]]), length(x))
+    out
+  }
   r <- inputs$removals
   n <- nrow(r)
   walked <- match(r$event, names(kept$taken))
@@ -343,8 +351,8 @@
   }
   removal_events <- inputs$events$event[inputs$events$kind == "removal"]
   by_event <- function(name) {
-    vapply(as.character(removal_events), function(id) kept$taken[[id]][[name]] %||% NA_real_, 1,
-           USE.NAMES = FALSE)
+    values <- lapply(as.character(removal_events), function(id) kept$taken[[id]][[name]] %||% NA_real_)
+    if (length(values)) do.call(c, values) else numeric()
   }
   list(numbers = by_step(kept$numbers), numbers_unfished = by_step(kept$numbers_unfished),
        recruits = kept$recruits, recruits_unfished = kept$recruits_unfished,

@@ -215,18 +215,57 @@ get_lambdas <- function(data) {
   }, logical(1)))
 }
 
-.opal_lambda_tempered <- function(data, include_prior = FALSE) {
+# Whether a weight (lambda) other than 1 changes the posterior of `x`, an object of 0.2.0's engine.
+# The prior of an element that is not estimated is a constant, whatever its weight: a fleet
+# without compositions has such a prior on its dispersion, with weight 0 (#410).
+.opal_lambda_tempered <- function(x) {
+  data <- .opal_data_of(x)
   lambdas <- get_lambdas(data)
   numeric_lambdas <- lambdas[setdiff(names(lambdas), "prior_mapped_only")]
-  any(vapply(numeric_lambdas, function(x) any(x != 1), logical(1))) ||
-    (include_prior && any(vapply(data$priors %||% list(), function(p) {
-      !is.null(p$lambda) && any(p$lambda != 1)
-    }, logical(1))))
+  if (any(unlist(numeric_lambdas) != 1)) return(TRUE)
+  any(vapply(data$priors %||% list(), function(p) {
+    name <- names(x$parameters)[p$index]
+    map <- x$map[[name]]
+    free <- if (is.null(map)) rep(TRUE, length(x$parameters[[name]])) else !is.na(map)
+    any(rep_len(p$lambda %||% 1, length(free))[free] != 1)
+  }, logical(1)))
 }
 
-.opal_warn_tempered <- function(data, include_prior = FALSE, context = "objective") {
-  if (.opal_lambda_tempered(data, include_prior)) {
-    warning("Likelihood/prior lambdas other than 1 temper the ", context, ".", call. = FALSE)
+# What of an object of the new engine has such a weight, for a text. Only what acts counts:
+# observations in the model, and priors and densities of what is estimated.
+.opal_tempered_terms <- function(x) {
+  inputs <- x[["engine_inputs"]]
+  o <- inputs$options
+  free <- function(name, position = seq_along(x$parameters[[name]])) {
+    map <- x$map[[name]]
+    if (is.null(map)) rep(TRUE, length(position)) else !is.na(map[position])
+  }
+  deviations <- function(name) {
+    length(x$parameters[[name]]) && any(free(name), free("log_sigma_r"))
+  }
+  index <- inputs$index_records
+  comp <- inputs$composition_records
+  priors <- inputs$priors
+  acts <- priors$use & unlist(Map(free, priors$parameter, priors$position))
+  tempered <- acts & o$lambda_prior * priors$lambda != 1
+  labels <- .opal_fit_elements(x, .opal_names_context_v7(x))
+  element <- .opal_key(labels$block, stats::ave(seq_along(labels$block), labels$block, FUN = seq_along))
+  prior <- labels$label[match(.opal_key(priors$parameter, priors$position), element)]
+  c(sprintf("index '%s'", index$index[index$lambda != 1]),
+    sprintf("%s compositions of fleet '%s'", comp$type, comp$fleet)[comp$lambda != 1],
+    if (o$lambda_recruitment != 1 && deviations("rdev_est")) "the recruitment deviations",
+    if (o$lambda_initial_recruitment != 1 && deviations("init_rdev_a")) "the initial deviations",
+    if (o$lambda_penalty != 1) "the penalty on catch that cannot be taken",
+    sprintf("the prior of %s", prior[tempered]))
+}
+
+.opal_warn_tempered <- function(x) {
+  v7 <- .opal_is_v7(x)
+  terms <- if (v7) .opal_tempered_terms(x)
+  if (if (v7) length(terms) else .opal_lambda_tempered(x)) {
+    .opal_warn("mcmc_tempered", paste0(
+      "Likelihood/prior lambdas other than 1 temper the posterior",
+      if (v7) paste0(": those of ", .opal_enumerate(terms)), "."))
   }
   invisible(NULL)
 }

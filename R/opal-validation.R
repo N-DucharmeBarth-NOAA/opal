@@ -401,10 +401,45 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
       any(draws != floor(draws)) || any(draws < 1 | draws > nrow(ids)) || anyDuplicated(draws)) {
     stop("`draws` must select distinct retained draw indices.", call. = FALSE)
   }
-  object <- opal_rtmb(x, fresh = TRUE)
+  v7 <- .opal_is_v7(x)
+  # The new engine needs no tape for a draw, only inputs that this version makes too.
+  if (v7) .opal_check_engine_inputs(x)
+  object <- if (v7) .opal_draw_layout(x) else opal_rtmb(x, fresh = TRUE)
   expected <- .opal_expand_parameter_names(names(object$env$last.par.best))
   if (!identical(expected, colnames(values))) stop("Posterior parameter layout is incompatible.", call. = FALSE)
-  list(object = object, values = values[draws, , drop = FALSE], ids = ids[draws, , drop = FALSE])
+  c(list(values = values[draws, , drop = FALSE], ids = ids[draws, , drop = FALSE]),
+    if (v7) .opal_draw_functions_v7(x, values[draws[1L], ]) else list(
+      object = object, report = function(p, quantities) object$report(p),
+      diagnose = function(p, ...) .opal_diagnose_report(
+        .opal_data_of(x), object$env$parList(par = p), object$report(p), ...)))
+}
+
+# `report` and `diagnose` of a draw on the new engine, from the walk taped at the draw `first`. The
+# checks read nothing of the likelihoods. A draw that fails on the tape is judged in plain numbers,
+# as every other check is, since the two can differ where a value is not finite.
+.opal_draw_functions_v7 <- function(x, first) {
+  inputs <- .opal_draw_inputs(x)
+  parameters <- .opal_draw_parameters(x)
+  # Made when it is first needed: opal_grid_draws() only asks which draws there are.
+  walk <- NULL
+  taped <- function(p) {
+    if (is.null(walk)) walk <<- .opal_taped_walk(x, inputs, first)
+    walk(p)
+  }
+  plain <- function(p) .opal_engine(parameters(p), inputs, keep_history = TRUE)
+  list(
+    report = function(p, quantities) {
+      pass <- taped(p)
+      if ("objective_terms" %in% quantities) {
+        pass$objective_terms <- unlist(.opal_engine_terms(parameters(p), inputs, pass))
+      }
+      .opal_report_values(pass, inputs)
+    },
+    diagnose = function(p, ...) {
+      judge <- function(walk) .opal_diagnose_pass(walk(p), parameters(p), inputs, ...)
+      result <- tryCatch(judge(taped), error = function(e) list(passes = FALSE))
+      if (isTRUE(result$passes)) result else judge(plain)
+    })
 }
 
 .opal_check_draws <- function(x, penalty_tolerance, catch_tolerance) {
@@ -415,8 +450,8 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
     p <- context$values[i, ]
     reasons <- character()
     if (any(p[fixed] < x$bounds$lower | p[fixed] > x$bounds$upper)) reasons <- "bounds"
-    biological <- tryCatch(.opal_diagnose_report(.opal_data_of(x), context$object$env$parList(par = p),
-      context$object$report(p), penalty_tolerance, catch_tolerance), error = identity)
+    biological <- tryCatch(context$diagnose(p, penalty_tolerance, catch_tolerance),
+                           error = identity)
     if (inherits(biological, "error")) {
       reasons <- c(reasons, paste0("report: ", conditionMessage(biological)))
     } else reasons <- c(reasons, names(biological$checks)[!biological$checks])
@@ -424,8 +459,10 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
   }
   failed <- do.call(rbind, failures)
   if (is.null(failed)) failed <- cbind(context$ids[FALSE, ], reason = character())
-  # The data do not change between draws: warnings come from the data once.
-  issues <- .opal_catch_observation_issues(.opal_data_of(x)$catch_obs_ysf)
+  # The data do not change between draws: warnings come from the data once. opal_setup() has
+  # refused such data of the new engine.
+  issues <- if (.opal_is_v7(x)) .opal_no_catch_issues() else
+    .opal_catch_observation_issues(.opal_data_of(x)$catch_obs_ysf)
   list(passes = nrow(failed) == 0L, checked = nrow(context$values), failures = failed,
        scope = "all retained joint draws",
        warnings = .opal_catch_observation_warning(issues),

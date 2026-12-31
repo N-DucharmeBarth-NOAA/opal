@@ -1022,6 +1022,8 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
   .opal_check_thresholds(gradient_tolerance, max_rhat, min_ess, stop_on_failure)
   if (scope == "fit" && is.null(x$fit$opt)) stop("No fitted optimum to check.", call. = FALSE)
   if (scope == "mcmc" && is.null(x$mcmc)) stop("No posterior to check.", call. = FALSE)
+  # Before the check, in which an error only fails it.
+  if (scope == "mcmc" && .opal_is_v7(x)) .opal_check_engine_inputs(x)
   # Identifiability depends on the configuration, not the posterior, so it is
   # checked (and warned about) only by fit checks.
   lambda_issues <- if (scope == "fit") {
@@ -1128,7 +1130,9 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
           depth_hits <- depth_hits + sum(params[, "treedepth__"] >= m$max_treedepth)
         }
       }
-      metrics <- list(parameters = as.data.frame(diagnostics), divergences = divergent,
+      parameters <- as.data.frame(diagnostics)
+      if (.opal_is_v7(x)) parameters$label <- .opal_draw_labels(x, parameters$variable)
+      metrics <- list(parameters = parameters, divergences = divergent,
                       treedepth_hits = depth_hits, sampler_diagnostics_known = sampler_known)
       metrics$biology <- .opal_check_draws(x, penalty_tolerance, catch_tolerance)
       passes <- m$chains >= 2L && all(is.finite(diagnostics$rhat)) &&
