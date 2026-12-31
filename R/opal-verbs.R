@@ -1416,7 +1416,11 @@ parameter_values <- function(cfg, parameter, target = NULL, version = NULL, init
 #' **Rows written:** `settings`: the row of (`name`, `target`), replaced or
 #' added (`value` a length-one value of the setting's type; whole numbers are
 #' stored as integers for integer settings). The settings are then checked
-#' as `opal_setup()` (#243) checks them (`setup_setting`).
+#' as `opal_setup()` (#243) checks them (`setup_setting`). With
+#' `length_grid_tails` also `parameters`: a default fecundity at age (written
+#' by [opal_config()] when a model has as many length bins as ages) is
+#' calculated again by the new rule, unless growth or the length-weight
+#' relationship was changed since. One that you gave or edited stays.
 #'
 #' The calendar, age and grid settings (`dt`, `first_year`, `last_year`,
 #' `year_start_month`, `min_age`, `n_age`, the `length_bin_*` and
@@ -1484,6 +1488,10 @@ setting <- function(cfg, name, value, target = NA_character_) {
   }
   cfg$settings <- .opal_set_settings(s, stats::setNames(list(value), name), target)
   .opal_check_settings(cfg$settings)
+  if (name == "length_grid_tails") {
+    old <- .opal_fecundity_of_other_tails(cfg)
+    if (!is.null(old)) cfg$parameters$init[old$rows] <- old$values
+  }
   if (name == "catch_method" && value != "harvest_rate") {
     .opal_inform("config_catch_method_stage", sprintf(
       "catch_method \"%s\" is not available on this engine until stage %s; the configuration is kept and will run then (opal_setup() stops until then).",

@@ -24,6 +24,7 @@ s58_register <- function(env = parent.frame()) {
 #   "length"        one value per bin, without a relationship
 #   "both"          at age, beside a relationship
 #   "age"           at age only
+# `tails`: the setting length_grid_tails; "renormalise" when it is NULL.
 # `biology`: one growth per step, `L1` and `L2` at ages 1 and 3, `k`, `sd`, and a, b.
 # `shares`: the part of the recruits of each partition.
 s58_case <- function(weight = "relationship", shares = 1, ...) {
@@ -66,7 +67,13 @@ s58_key <- function(m, step) {
   for (a in 1:3) {
     mean <- b$L1 + (b$L2 - b$L1) * (1 - exp(-b$k * (a - 1))) / (1 - exp(-b$k * 2))
     for (l in 1:4) key[l, a] <- pnorm(m$edges[l + 1], mean, b$sd) - pnorm(m$edges[l], mean, b$sd)
-    key[, a] <- key[, a] / sum(key[, a])
+    # Fish beyond the bins (#304): in the end bins, or the rest rescaled.
+    if (identical(m$tails, "accumulate")) {
+      key[1, a] <- key[1, a] + pnorm(m$edges[1], mean, b$sd)
+      key[4, a] <- key[4, a] + pnorm(m$edges[5], mean, b$sd, lower.tail = FALSE)
+    } else {
+      key[, a] <- key[, a] / sum(key[, a])
+    }
   }
   key
 }
@@ -211,6 +218,7 @@ s58_model <- function(m, value) {
                   index = m$index, snapshot = m$snapshot, initial_f = m$initial_f,
                   shares = m$shares)
   x$options$length_within_age <- value
+  if (!is.null(m$tails)) x$options$length_grid_tails <- m$tails
   x$options$catchability_unit <- "uncentred"
   x$index_obs[] <- log(100)
   n_bin <- length(m$edges) - 1L

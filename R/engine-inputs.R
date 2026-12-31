@@ -127,6 +127,9 @@
        # lengths and weight of the selected ones, or, as in opal 0.2.0, of all fish of the age.
        length_within_age = if (identical(setting("preset"), "legacy")) "average" else
          "selected",
+       # Fish beyond the length bins (#304): the lengths of each age are cut at the bins and
+       # rescaled, or the fish count in the first and last bin.
+       length_grid_tails = .opal_length_grid_tails(cfg),
        # The widths over which the cap and the penalty set in. Two values, because #351
        # varies them separately; not settings.
        cap_eps = 0.001,
