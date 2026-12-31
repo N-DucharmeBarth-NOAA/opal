@@ -16,6 +16,7 @@
 opal_derived <- function(x, name) {
   validate_opal_obj(x, results = TRUE)
   record <- x$derived[[name]]
+  if (is.null(record) && identical(name, "outputs") && .opal_is_v7(x)) .opal_outputs_missing(x)
   if (is.null(record)) stop("No stored analysis named '", name, "'.", call. = FALSE)
   if (is.null(record$scope) || !identical(record$identity, .opal_check_identity(x, record$scope)) ||
       !.opal_obj_hash_matches(record$payload_id, record[setdiff(names(record), "payload_id")])) {

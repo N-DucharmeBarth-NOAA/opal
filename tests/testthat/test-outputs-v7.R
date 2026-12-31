@@ -27,7 +27,7 @@ test_that("each quantity has its value and standard error, with penalised deviat
   got <- outputs_of(fit, outputs_table())
   p <- outputs_start(fit)
   by_hand <- function(x) unname(outputs_by_hand(x[1], x[3:7]))
-  expect_equal(got$estimate, by_hand(unlist(p)), tolerance = 1e-12)
+  expect_equal(got$value, by_hand(unlist(p)), tolerance = 1e-12)
   tape <- RTMB::MakeADFun(outputs_joint(), p, silent = TRUE)
   se <- outputs_se(by_hand, unlist(p), solve(tape$he(tape$par)))
   # Nothing estimated moves the depletion of the first step.
@@ -41,7 +41,7 @@ test_that("each quantity has its value and standard error, with random deviation
   got <- outputs_of(fit, outputs_table())
   p <- outputs_start(fit)
   by_hand <- function(x) unname(outputs_by_hand(x[1], x[3:7]))
-  expect_equal(got$estimate, by_hand(unlist(p)), tolerance = 1e-12)
+  expect_equal(got$value, by_hand(unlist(p)), tolerance = 1e-12)
   marginal <- RTMB::MakeADFun(outputs_joint(), p, random = "rdev_y", silent = TRUE)
   V <- solve(stats::optimHess(marginal$par, marginal$fn, marginal$gr))
   joint <- RTMB::MakeADFun(outputs_joint(), p, silent = TRUE)
@@ -88,7 +88,7 @@ test_that("on a bundled model every row is that of opal 0.2.0 (#303)", {
     engine$objective
   }, old$parameters, map = old$map, silent = TRUE)
   more <- s301_quiet(RTMB::sdreport(more, par.fixed = par, hessian.fixed = tape$he(par)))
-  expect_equal(stored$estimate, unname(c(expected$value, more$value)), tolerance = 1e-9)
+  expect_equal(stored$value, unname(c(expected$value, more$value)), tolerance = 1e-9)
   expect_equal(stored$se, c(expected$sd, more$sd), tolerance = 1e-6)
 })
 
@@ -109,8 +109,8 @@ test_that("rows added after a fit are those of a fit that had them from the star
 
 test_that("the stored table names its rows by the configuration and by time (#303)", {
   got <- outputs_of(outputs_fit(), outputs_table())
-  expect_named(got, c("quantity", "target", "age_lower", "age_upper", "year", "step", "t",
-                      "partition", "sex", "area", "morph", "unit", "estimate", "se"))
+  expect_named(got, c("year", "step", "t", "partition", "sex", "area", "morph", "quantity",
+                      "target", "age_lower", "age_upper", "unit", "value", "se"))
   expect_identical(unique(got$partition), "all")
   numbers <- got[got$quantity == "numbers" & got$age_lower %in% 2, ]
   expect_equal(numbers$year, 2001:2006)
@@ -201,7 +201,7 @@ test_that("quantities by partition are those of each partition (#303)", {
   }
   # The table has the partitions in the order of the values.
   table <- .opal_output_table(cfg, e, walk)
-  expect_equal(table$estimate, unlist(got, use.names = FALSE))
+  expect_equal(table$value, unlist(got, use.names = FALSE))
   numbers <- table[table$quantity == "numbers", ]
   expect_identical(unique(numbers$partition), e$partitions$name)
   expect_identical(numbers$sex, rep(rep(c("female", "male"), each = 12), 2))
@@ -217,7 +217,7 @@ test_that("quantities by partition are those of each partition (#303)", {
     walk <- .opal_engine(tape$env$parList(par), e, keep_outputs = TRUE)
     unlist(lapply(e$outputs, .opal_output_value, walk, e))
   }
-  expect_equal(unname(report$value), table$estimate, tolerance = 1e-12)
+  expect_equal(unname(report$value), table$value, tolerance = 1e-12)
   expect_equal(report$sd, outputs_se(f, tape$par, solve(H)), tolerance = 1e-6)
 })
 
@@ -374,13 +374,54 @@ expect_no_se <- function(fit, text) {
                            })
   got <- opal_derived(x, "outputs")
   testthat::expect_true(all(is.na(got$se)))
-  testthat::expect_true(all(is.finite(got$estimate)))
+  testthat::expect_true(all(is.finite(got$value)))
   testthat::expect_length(said, 1)
   testthat::expect_match(said, text)
   testthat::expect_error(.opal_fixed_covariance(x, "opal_project"), text,
                          class = "opal_covariance_invalid")
   invisible(x)
 }
+
+test_that("the Hessian says what it is of, and one of another fit is not used (#303)", {
+  expect_identical(outputs_fit()$fit$hessian[c("objective", "method")],
+                   list(objective = "joint", method = "exact"))
+  expect_identical(outputs_fit(random = TRUE)$fit$hessian$objective, "marginal")
+  expect_match(outputs_fit(random = TRUE)$fit$hessian$method, "differences")
+  fit <- outputs_fit()
+  # The mark of another optimum, carried over with its record.
+  other <- s301_attach(s301_object(outputs_config()), 0.05)
+  other$fit$hessian <- fit$fit$hessian
+  expect_error(.opal_fixed_covariance(other, "f"), "short of its optimum",
+               class = "opal_covariance_invalid")
+  expect_no_se(other, "short of its optimum")
+  expect_false(isTRUE(all.equal(.opal_estimates_sdreport(other)$cov.fixed,
+                                .opal_estimates_sdreport(fit)$cov.fixed)))
+  changes <- list(
+    estimates = function(x) { x$fit$opt$par[1] <- x$fit$opt$par[1] + 1e-6; x },
+    fixed = function(x) { x$fit$parameters$log_h <- x$fit$parameters$log_h - 0.01; x },
+    map = function(x) { x$map$rdev_y <- factor(c(NA, 1:4)); x },
+    random = function(x) { x$random <- "rdev_y"; x },
+    bounds = function(x) { x$bounds$upper[1] <- x$bounds$upper[1] + 1; x })
+  expect_true(.opal_hessian_current(fit))
+  for (name in names(changes)) {
+    expect_false(.opal_hessian_current(changes[[name]](fit)), info = name)
+  }
+})
+
+test_that("who looks for the default rows is told how to get them (#303)", {
+  fit <- outputs_fit()
+  error <- expect_error(opal_derived(fit, "outputs"), class = "opal_outputs_missing")
+  code <- regmatches(conditionMessage(error),
+                     regexpr("x <- opal_update\\([^)]*\\)", conditionMessage(error)))
+  x <- fit
+  suppressMessages(eval(parse(text = code)))
+  got <- opal_derived(x, "outputs")
+  expect_identical(unique(got$quantity), fit$config$outputs$quantity[1:4])
+  expect_gt(sum(is.finite(got$se)), 20)
+  expect_error(opal_derived(s301_object(outputs_config()), "outputs"), "opal_fit",
+               class = "opal_outputs_missing")
+  expect_error(opal_derived(fit, "another"), "No stored analysis named 'another'")
+})
 
 test_that("no standard error where the fit is not at an inner optimum (#303, #388)", {
   # A parameter at its bound.
@@ -430,8 +471,8 @@ test_that("another table is refused when the model does not give the fit's objec
   env$opal_obj <- opal_obj
   env$opal_fit <- function(x) opal_fit(x, newton_steps = 5)
   s301_quiet(eval(parse(text = code), env))
-  expect_equal(opal_derived(env$x, "outputs")$estimate,
-               outputs_of(outputs_fit(), outputs_table())$estimate, tolerance = 1e-6)
+  expect_equal(opal_derived(env$x, "outputs")$value,
+               outputs_of(outputs_fit(), outputs_table())$value, tolerance = 1e-6)
 })
 
 test_that("setup and opal_update() say what a row cannot ask for (#303)", {

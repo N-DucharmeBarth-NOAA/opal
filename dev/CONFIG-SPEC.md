@@ -1142,8 +1142,9 @@ unfished output of the same partition. The table can be changed on a fitted obje
 their standard errors at the stored estimates. `opal_fit()` and `opal_attach_fit()` calculate them after their check when the table is not
 the default one; for the default rows, whose standard errors would make every fit take longer,
 use `opal_update(fit, outputs = fit$config$outputs)`. `opal_derived(fit, "outputs")` gives the table:
-the columns of the row (`quantity`, `target`, `age_lower`, `age_upper`), `year` (model year), `step`
-and `t` (calendar time), `partition`, `sex`, `area`, `morph`, `unit`, `estimate` and `se`. `se` is NA
+the columns of ENGINE-SPEC R44: `year` (model year), `step` and `t` (calendar time), `partition`, `sex`,
+`area`, `morph`, the row's `quantity`, `target`, `age_lower`, `age_upper`, then `unit`, `value` and `se`. Where it
+was not calculated, the error `outputs_missing` names the call. `se` is NA
 where opal gives no standard error (section 5.12a: `outputs_no_se`), and for a value that is 0 or that no
 estimate moves, such as static depletion at the start without initial fishing.
 `RTMB::sdreport(opal_rtmb(fit))` gives the same rows, under the names of the quantities.
@@ -2625,6 +2626,7 @@ likelihood reads them (step 12.5 is step 12).
 | `update_outputs_objective` | E | *(proposed, #303)* `opal_update(outputs = )` of a fit whose stored objective the model does not give at the stored estimates (`fit_objective_differs`). Nothing is changed; names the calls that make a new object and fit it |
 | `fit_objective_differs` | E | building a runtime of a fit: the objective at the stored estimates differs from the stored one by more than 1e-6 of it |
 | `outputs_no_se` | M | *(proposed, #303)* the reported quantities have no standard errors, by the rule of section 5.12a (a Hessian that is not positive definite or is singular, a parameter held at a bound or outside its bounds, more than 0.01 standard errors short of the optimum), or `RTMB::sdreport()` failed. Says why and what to do; the values are given |
+| `outputs_missing` | E | *(proposed, #303)* `opal_derived(x, "outputs")` of an object of the new engine without them: before a fit, or after one with the default table. Names the call that calculates them |
 | `outputs_many_values` | M | *(proposed, #303)* more than 1000 reported values that are not of default rows: how many there are and how long their standard errors took |
 | `outputs_failed` | W | *(proposed, #303)* after a fit the reported quantities could not be calculated; the fit is kept |
 | `covariance_invalid` | E | *(proposed, #303)* a function needs the covariance of the estimates of a fit that has no valid one, by the same rule. Names the function, the reason and what to do |

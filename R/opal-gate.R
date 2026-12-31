@@ -54,7 +54,7 @@
   opal_multistart = "#301 C", opal_grid = "#301 C", opal_grid_mcmc = "#301 C",
   opal_grid_draws = "#301 C", opal_mcmc = "#301 C", opal_attach_mcmc = "#301 C",
 
-  opal_catchability = "#302", opal_posterior = "#303",
+  opal_catchability = "#302", opal_posterior = "#301 C",
   opal_project = "#310", project_dynamics = "#310", project_rec_devs = "#310",
   project_selectivity = "#310",
   get_cor_pairs = "#311", get_par_table = "#311", opal_par_index = "#311",

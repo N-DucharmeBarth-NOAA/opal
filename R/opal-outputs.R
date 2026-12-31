@@ -79,8 +79,10 @@
 
 # What `x$fit$hessian` holds: the Hessian of the fixed effects at the estimates (with random
 # effects that of the marginal objective), the gradient, and whether standard errors can be
-# taken from them, by the rule of opal_estimates() (#388): `valid`, with what it depends on. It
-# is made once, by opal_check() or when it is first needed. .opal_fixed_covariance() reads it.
+# taken from them, by the rule of opal_estimates() (#388): `valid`, with what it depends on.
+# `made_for` is the fit that it belongs to, `objective` and `method` say what was differentiated
+# and how. It is made once, by opal_check() or when it is first needed, and read through
+# .opal_fixed_covariance().
 .opal_hessian_record <- function(x, hessian, gradient, positive = NULL) {
   par <- x$fit$opt$par
   gradient <- as.vector(gradient)
@@ -89,16 +91,32 @@
   outside <- par < x$bounds$lower | par > x$bounds$upper
   if (is.null(positive)) positive <- .opal_estimates_hessian_pd(x, report)
   distance <- if (positive) .opal_estimates_distance(x, report)
-  list(hessian = unname(as.matrix(hessian)), gradient = gradient, positive = positive,
+  random <- .opal_obj_has_random(x)
+  list(made_for = .opal_hessian_target(x), objective = if (random) "marginal" else "joint",
+       method = if (random) "differences of the gradient" else "exact",
+       hessian = unname(as.matrix(hessian)), gradient = gradient, positive = positive,
        held = unname(which(held)), outside = unname(which(outside)),
        distance = distance$distance %||% NA_real_, farthest = distance$index %||% NA_integer_,
        valid = positive && !any(held) && !any(outside) &&
          isTRUE(distance$distance <= .opal_estimates_max_distance))
 }
 
-# `x` with the record; computed only where there is none.
+# What a Hessian depends on beside the model: the values of all parameters, estimated or not,
+# the map, the random set and, for its mark, the bounds.
+.opal_hessian_target <- function(x) {
+  .opal_obj_hash(.opal_one_form(list(
+    estimates = x$fit$opt$par, parameters = unname(lapply(x$fit$parameters, as.numeric)),
+    map = x$map, random = x$random, bounds = x$bounds)))
+}
+
+# Whether `x` has a record and it is that of its fit.
+.opal_hessian_current <- function(x) {
+  !is.null(x$fit$hessian) && identical(x$fit$hessian$made_for, .opal_hessian_target(x))
+}
+
+# `x` with the record of its fit; computed only where there is none.
 .opal_keep_hessian <- function(x) {
-  if (!is.null(x$fit$hessian)) return(x)
+  if (.opal_hessian_current(x)) return(x)
   par <- x$fit$opt$par
   x$fit$hessian <- .opal_at_fit(x, function(object) {
     gradient <- object$gr(par)
@@ -151,6 +169,16 @@
 # How many values of rows that are not default ones are many.
 .opal_outputs_many <- 1000L
 
+# opal_derived(x, "outputs") of an object that has none.
+.opal_outputs_missing <- function(x) {
+  .opal_abort("outputs_missing", if (is.null(x$fit$opt)) {
+    "The reported quantities are calculated after a fit: run x <- opal_fit(x) first."
+  } else paste(
+    "The reported quantities of this fit were not calculated: a fit does it only when the",
+    "table `outputs` is not the default one. For their values and standard errors, run",
+    "x <- opal_update(x, outputs = x$config$outputs), then opal_derived(x, \"outputs\")."))
+}
+
 # `x`, a fit of the new engine, with the values that its table `outputs` asks for and their
 # standard errors at the stored estimates, as the analysis "outputs". Nothing is optimised but
 # the random effects at the estimates.
@@ -188,7 +216,7 @@
                "Check the fit with opal_check()."))
   }
   .opal_inform_many_outputs(x[["config"]], table, proc.time()[["elapsed"]] - started)
-  .opal_output_valid_se(se, table$estimate)
+  .opal_output_valid_se(se, table$value)
 }
 
 .opal_output_valid_se <- function(se, estimate) {
@@ -207,7 +235,8 @@
     sum(extra)))
 }
 
-# The reported values, one row each, in the order of RTMB::sdreport(). `pass` is the numeric
+# The reported values, one row each, in the order of RTMB::sdreport(), with the columns of every
+# table of values: time, partition, what it is, value (R44). `pass` is the numeric
 # pass at the estimates.
 .opal_output_table <- function(cfg, inputs, pass) {
   asked <- cfg$outputs[cfg$outputs$adreport, , drop = FALSE]
@@ -218,23 +247,22 @@
     n <- nrow(when)
     p <- if (row$by_partition) rep(seq_len(nrow(partitions)), each = n) else rep(NA, n)
     of <- function(column) partitions[[column]][p]
+    all <- function(x) rep(x, length(p))
     .opal_data_frame(c(
-      list(quantity = rep(row$quantity, length(p)), target = rep(asked$target[i], length(p)),
-           age_lower = rep(asked$age_lower[i], length(p)),
-           age_upper = rep(asked$age_upper[i], length(p))),
       lapply(when, rep_len, length(p)),
       list(partition = ifelse(is.na(p), "all", of("name")), sex = of("sex"), area = of("area"),
-           morph = of("morph"), unit = rep(.opal_output_unit(row, cfg, inputs), length(p)),
-           estimate = .opal_output_value(row, pass, inputs),
-           se = rep(NA_real_, length(p)))), length(p))
+           morph = of("morph"), quantity = all(row$quantity), target = all(asked$target[i]),
+           age_lower = all(asked$age_lower[i]), age_upper = all(asked$age_upper[i]),
+           unit = all(.opal_output_unit(row, cfg, inputs)),
+           value = .opal_output_value(row, pass, inputs), se = all(NA_real_))), length(p))
   }
   rows <- lapply(seq_len(nrow(asked)), one)
   if (length(rows)) return(do.call(rbind, rows))
   .opal_data_frame(list(
-    quantity = character(), target = character(), age_lower = numeric(), age_upper = numeric(),
     year = integer(), step = integer(), t = numeric(), partition = character(),
-    sex = character(), area = character(), morph = character(), unit = character(),
-    estimate = numeric(), se = numeric()), 0L)
+    sex = character(), area = character(), morph = character(), quantity = character(),
+    target = character(), age_lower = numeric(), age_upper = numeric(), unit = character(),
+    value = numeric(), se = numeric()), 0L)
 }
 
 # When the values of a row are: `year` (model year), `step` and the calendar time `t`. The end
