@@ -91,7 +91,7 @@ test_that("a plot is labelled with the estimate, and a point has no results of i
   shared <- profile_quiet(fit, "recruitment_deviation[2004]", 0.1)
   shared$derived$profile$result$unit <- "t"
   local({
-    local_mocked_bindings(opal_derived = function(x, name) x$derived[[name]]$result)
+    local_mocked_bindings(opal_derived = function(x, name, names) x$derived[[name]]$result)
     expect_identical(plot_opal_profile(shared)$labels$x, "recruitment_deviation[2004] (t)")
   })
   expect_null(labels$subtitle)
@@ -128,13 +128,13 @@ test_that("an estimate with a unit has it in every result (#301)", {
   expect_output(print(x$derived$profile$result$fits[[1]]), held, fixed = TRUE)
   expect_error(opal_profile(fit, "B0", 1e-6), " t, its bounds", fixed = TRUE)
   below <- s301_conditions(.opal_inform_profile(
-    list(table = data.frame(value = at, delta = -1, objective = 1, error = NA), parameter = "B0",
+    list(table = data.frame(value = at, delta = -1, objective = 1, error = NA), labels = "B0",
          unit = unit), "profile", random = FALSE))
   expect_match(below$text, paste0(" = ", format(signif(at, 5)), " t the objective"), fixed = TRUE)
   expect_match(below$text, "newton_steps", fixed = TRUE)
   # With random effects opal_fit() takes no Newton steps.
   below <- s301_conditions(.opal_inform_profile(
-    list(table = data.frame(value = at, delta = -1, objective = 1, error = NA), parameter = "B0",
+    list(table = data.frame(value = at, delta = -1, objective = 1, error = NA), labels = "B0",
          unit = unit), "profile", random = TRUE))
   expect_no_match(below$text, "newton_steps", fixed = TRUE)
 })
