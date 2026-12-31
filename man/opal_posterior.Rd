@@ -6,7 +6,7 @@
 \usage{
 opal_posterior(
   x,
-  quantities = c("spawning_biomass_y", "static_depletion_y", "dynamic_depletion_y"),
+  quantities = NULL,
   probs = c(0.025, 0.5, 0.975),
   draws = NULL,
   name = "posterior"
