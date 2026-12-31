@@ -205,7 +205,7 @@
 .opal_start_by_rule <- function(cfg, q, centres) {
   level <- vapply(q$version, function(v) .opal_index_scale(cfg, v) %||% NA_real_, 1)
   rule <- if (.opal_catchability_unit(cfg) == "centred") level else level / exp(centres$unfished)
-  (q$origin %in% c("data", "default", "preset") & abs(q$init / rule - 1) < 1e-6) %in% TRUE
+  (abs(q$init / rule - 1) < 1e-6) %in% TRUE
 }
 
 # Stops where the catches leave next to nothing of the stock at the starting values: a value

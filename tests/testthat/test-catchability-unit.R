@@ -11,12 +11,6 @@ cu_rows <- function(cfg) {
   p
 }
 cu_unit <- function(cfg, unit = "uncentred") s301_quiet(setting(cfg, "catchability_unit", unit))
-# With the start of opal_config(): form() gives its rows to the user, opal_config()'s are "data".
-cu_data_start <- function(cfg) {
-  cfg <- cu_restart(cfg)
-  cfg$parameters$origin[cfg$parameters$parameter == "catchability"] <- "data"
-  cfg
-}
 cu_restart <- function(cfg, index = "cpue") {
   s301_quiet(form(cfg, "catchability", index, "estimated"))
 }
@@ -98,7 +92,7 @@ test_that("the start is the level of the index over the unfished stock, in numbe
     expect_identical(c(q$prior, q$prior_par2), c("lognormal", "5"))
     expect_equal(q$prior_par1, q$init, tolerance = 1e-12)
     # From the default start of the other unit it is the same, and back.
-    centred <- cu_data_start(cfg)
+    centred <- cu_restart(cfg)
     expect_equal(cu_rows(centred)$init, level, tolerance = 1e-14)
     there <- cu_unit(centred)
     expect_equal(cu_rows(there)$init, q$init, tolerance = 1e-12)
@@ -122,7 +116,7 @@ test_that("a start that the catches bring to nothing does not move the default s
   late$parameters$init[late$parameters$parameter == "B0"] <- 150
   expect_error(setting(late, "catchability_unit", "uncentred"), "leave almost nothing of the stock",
                class = "opal_verb_catchability_unit")
-  expect_no_error(cu_unit(cu_data_start(late)))
+  expect_no_error(cu_unit(cu_restart(late)))
 })
 
 test_that("a value that the user gave is converted at the starting values, exactly", {
@@ -142,6 +136,12 @@ test_that("a value that the user gave is converted at the starting values, exact
   other <- out$parameters$parameter != "catchability"
   expect_identical(out$parameters[other, ], cfg$parameters[other, ])
   expect_identical(cu_unit(out, "centred"), cfg)
+  # So does a default start, whatever its digits.
+  for (value in list(cu_value, c(0.31, 0.2, 0.17, 0.14, 0.4), cu_value * 1234.5, cu_value / 7,
+                     cu_value^3, exp(-cu_value))) {
+    own <- cu_restart(s301_config(value = value))
+    expect_identical(cu_unit(cu_unit(own), "centred"), own)
+  }
   # Typed numbers come back as they were; one with all digits, but for its last ones.
   for (q in c(0.3, 1.7e-5, 123.456, 0.0123456789, 1 / 3, pi)) {
     own <- s301_quiet(parameter_values(cfg, "catchability", init = q, lower = q / 7, upper = 3 * q))
@@ -399,6 +399,10 @@ test_that("setup says when a start or its bounds are far from the level of the i
   # Not for a stock that the catches have brought low, nor for a fixed value or the other unit.
   low <- s301_config(catch = c(150, 90, 60, 45, 40), value = c(1.3, 0.7, 0.4, 0.2, 0.1))
   expect_length(said(cu_unit(low)), 0L)
+  late <- s301_config(catch = c(260, 56, 16, 6, 3), index_years = 4:5, value = cu_value[4:5],
+                      sd = c(0.1, 0.4))
+  expect_lt(mean(s301_walk(catch = c(260, 56, 16, 6, 3))$V[4:5]), 280 / 10)
+  expect_length(said(cu_unit(late)), 0L)
   fixed <- cu_edited(s301_config(estimate = character()))
   expect_length(said(fixed), 0L)
   expect_length(said(B0(s301_config(), 660 * 20)), 0L)
@@ -434,6 +438,10 @@ test_that("a configuration of format 2 is the same model, with a message", {
 test_that("the change of unit makes a configuration of format 2 one of format 3", {
   cfg <- s301_config()
   expect_identical(cu_unit(cu_format_2(cfg)), cu_unit(cfg))
+  # A unit that the table has already stays.
+  given <- cu_unit(cfg)
+  given$settings$value[given$settings$setting == "config_format"] <- list(2L)
+  expect_identical(s301_setup(given)$config, cu_unit(cfg))
   # Format 1 and formats of a later opal are refused as before.
   for (format in c(1L, 4L)) {
     bad <- cu_format_2(cfg)
