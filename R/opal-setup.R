@@ -1715,12 +1715,16 @@ print.opal_setup <- function(x, ...) {
   for (rows in split(k, factor(label, unique(label)))) {
     value <- pt$init[rows]
     if (diff(range(value)) <= 1e-9 * max(1, abs(value))) next
+    parameter <- pt$parameter[rows[1L]]
+    # Other parameters need more keys than the index.
+    call <- if (parameter %in% .opal_deviation_vectors) {
+      sprintf(", for example cfg <- parameter_values(cfg, \"%s\", init = %s, index = %s)",
+              parameter, signif(value[1L], 6), .opal_index_text(pt$index[rows]))
+    } else ""
     issue("setup_share_conflict", sprintf(paste(
       "Parameter '%s' elements sharing '%s' are one estimate but have different `init`: %s.",
-      "Give them the same value, for example cfg <- parameter_values(cfg, \"%s\", init = %s,",
-      "index = %s)."), pt$parameter[rows[1L]], pt$share[rows[1L]],
-      .opal_enumerate(signif(unique(value), 6)), pt$parameter[rows[1L]], signif(value[1L], 6),
-      .opal_index_text(pt$index[rows])))
+      "Give them the same value%s."), parameter, pt$share[rows[1L]],
+      .opal_enumerate(signif(unique(value), 6)), call))
   }
 }
 
