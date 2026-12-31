@@ -73,9 +73,10 @@ installed one, as after \code{devtools::load_all()}; \code{cores = 1} works alwa
 There \code{laplace = TRUE} also uses TMB's compression of the Hessian of the
 random effects in these processes, which saves most of their memory.
 
-With a bound on one side only the chains cannot start: the error
-\code{opal_mcmc_one_bound} names the parameters. Give both bounds, or none and a
-proper prior.
+With a bound on one side only a chain can fail to start, above all for a
+parameter whose value on the engine's scale is not near 0, such as \code{log_B0}.
+The warning of the failed run then names the parameters. Give both bounds, or
+none and a proper prior.
 }
 \examples{
 \dontrun{

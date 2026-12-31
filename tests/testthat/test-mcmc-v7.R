@@ -229,17 +229,6 @@ test_that("what SparseNUTS cannot sample stops before it, on both engines (#301)
       expect_error(s301_quiet(opal_mcmc(x, cores = 1, laplace = TRUE, metric = metric)),
                    "use metric = \"unit\"", class = "opal_mcmc_laplace_metric")
     }
-    # A bound on one side.
-    one <- cfg
-    k <- one$parameters$parameter == "B0"
-    one$parameters$upper[k] <- Inf
-    y <- s301_object(one, engine = engine)
-    expect_error(s301_quiet(opal_mcmc(y, cores = 1)), class = "opal_mcmc_one_bound",
-                 if (engine == "event_walk") "'B0' has. .*parameter_values" else "'log_B0' has.")
-    # Not with starting values of the user, which are on the sampler's scale.
-    n <- length(mcmc_given(y)$obj$par)
-    expect_s3_class(mcmc_quiet(y, cores = 1, chains = 1, init = rep(0.1, n), num_warmup = 5,
-                               num_samples = 5, check = FALSE), "opal_obj")
     for (wrong in list(list(cores = NA), list(cores = c(2, 2)), list(chains = 0),
                        list(num_samples = 1.5), list(seed = 1e10))) {
       expect_error(s301_quiet(do.call(opal_mcmc, c(list(x), wrong))), names(wrong),
@@ -250,4 +239,34 @@ test_that("what SparseNUTS cannot sample stops before it, on both engines (#301)
   args <- .opal_snuts_counts(list(num_samples = 1e5, chains = 2, cores = NULL, seed = 1e5))
   expect_identical(args[c("num_samples", "chains", "seed", "cores")],
                    list(num_samples = 100000L, chains = 2L, seed = 100000L, cores = 2L))
+})
+
+test_that("a bound on one side samples where it can, else the warning names it (#406)", {
+  without <- function(parameter, side) {
+    cfg <- s301_config(estimate = c("B0", "catchability"), preset = "legacy")
+    cfg <- s301_lognormal(s301_lognormal(cfg, "B0", 800, 0.5), "catchability", 2, 0.1)
+    cfg$parameters[[side]][cfg$parameters$parameter == parameter] <- if (side == "upper") Inf else 0
+    cfg
+  }
+  sample <- function(x, ...) opal_mcmc(x, seed = 3, cores = 1, check = FALSE, ...)
+  for (engine in c("event_walk", "0.2.0")) {
+    # log q is near 0, so its start is only moved.
+    x <- s301_object(without("catchability", "upper"), engine = engine)
+    x <- mcmc_quiet(x, seed = 3, chains = 2, cores = 1, num_warmup = 300, num_samples = 700,
+                    check = FALSE)
+    draws <- x$mcmc$samples[301:1000, , "log_cpue_q"]
+    # The prior has 100 of the precision of 356, as in test-spec-301-mcmc.R.
+    expect_equal(stats::sd(draws), 1 / sqrt(356.25), tolerance = 0.15)
+    # A log B0 of 6.5 is moved to the bound + exp(6.5).
+    y <- s301_object(without("B0", "upper"), engine = engine)
+    failed <- s301_conditions(utils::capture.output(
+      z <- sample(y, chains = 1, num_warmup = 5, num_samples = 5)))
+    text <- grep("MCMC failed", failed$text, value = TRUE)
+    expect_length(text, 1L)
+    expect_match(text, if (engine == "event_walk") "'B0' has a bound on one side only" else
+      "'log_B0' has a bound on one side only", fixed = TRUE)
+    expect_match(text, if (engine == "event_walk") "parameter_values(cfg" else "opal_update(x",
+                 fixed = TRUE)
+    expect_null(z$mcmc)
+  }
 })

@@ -550,7 +550,8 @@ print.opal_grid <- function(x, ...) {
 #' @return The grid with updated models and a `mcmc_passes` summary column.
 #'   Failed fits are skipped, and failed sampling attempts remain in each model.
 #'   A model in which nothing is estimated has no posterior: it is skipped with a
-#'   message, and [opal_grid_draws()] then stops.
+#'   message, and [opal_grid_draws()] then stops. An error in one member is a
+#'   warning when an earlier member was sampled, whose draws are kept.
 #' @details The draws are only in the returned grid, not in the checkpoints of
 #'   [opal_grid()]: a run that is interrupted loses those of every member. For a
 #'   long run sample the members one by one with [opal_mcmc()] and save each with
@@ -561,6 +562,7 @@ opal_grid_mcmc <- function(grid, ...) {
   if (!inherits(grid, "opal_grid")) stop("Supply an opal_grid.")
   grid$summary$mcmc_passes <- FALSE
   said <- new.env()
+  any_sampled <- FALSE
   for (i in seq_along(grid$models)) {
     model <- grid$models[[i]]
     if (is.null(model) || !identical(summary(model)$checks$fit, "passed")) next
@@ -570,14 +572,21 @@ opal_grid_mcmc <- function(grid, ...) {
                                                  label, i, length(grid$models)))
     }
     # A member of a grid on the new engine can have been evaluated only.
-    sampled <- tryCatch(.opal_say_once(opal_mcmc(model, ...), said),
-                        opal_mcmc_nothing_estimated = function(e) NULL)
-    if (is.null(sampled)) {
+    sampled <- tryCatch(.opal_say_once(opal_mcmc(model, ...), said), error = identity)
+    if (inherits(sampled, "opal_mcmc_nothing_estimated")) {
       .opal_inform("grid_mcmc_fixed", sprintf(paste(
         "opal_grid_mcmc(): nothing is estimated in the scenario '%s', so it has no posterior",
         "and is not sampled."), label))
       next
     }
+    if (inherits(sampled, "error")) {
+      # Nothing is lost yet: a wrong argument, say, is the same for every member.
+      if (!any_sampled) stop(sampled)
+      .opal_warn("grid_mcmc_failed", sprintf(
+        "opal_grid_mcmc(): scenario '%s' was not sampled: %s", label, conditionMessage(sampled)))
+      next
+    }
+    any_sampled <- TRUE
     grid$models[[i]] <- sampled
     grid$summary$mcmc_passes[i] <- identical(summary(grid$models[[i]])$checks$mcmc, "passed")
   }

@@ -288,3 +288,24 @@ test_that("0.2.0's engine refuses draws of the new one (#301)", {
   expect_error(opal_attach_mcmc(s301_object(cfg, engine = "0.2.0"), y$mcmc),
                class = "opal_mcmc_other_model")
 })
+
+test_that("an error in one member of a grid keeps the draws of the others (#301)", {
+  cfg <- mcmc_config()
+  low <- s301_quiet(parameter_values(cfg, "steepness", init = 0.6))
+  grid <- s301_quiet(opal_grid(s301_object(cfg), list(a = cfg, b = low, c = cfg),
+                               fit_args = list(newton_steps = 5L)))
+  target <- grid$models$b$identity$target
+  real <- opal_mcmc
+  local_mocked_bindings(opal_mcmc = function(x, ...) {
+    if (x$identity$target == target) stop("no draws")
+    real(x, ...)
+  })
+  run <- function(grid) opal_grid_mcmc(grid, sampler = mock_opal_sampler, seed = 3)
+  said <- s301_said(sampled <- run(grid), "grid_mcmc_failed")
+  expect_match(said, "scenario 'b' was not sampled: no draws", fixed = TRUE)
+  expect_identical(sampled$summary$mcmc_passes, c(TRUE, FALSE, TRUE))
+  expect_false(is.null(sampled$models$a$mcmc))
+  # Before any draws it is the error.
+  grid$models <- grid$models[c("b", "a", "c")]
+  expect_error(s301_quiet(run(grid)), "no draws")
+})

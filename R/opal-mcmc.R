@@ -115,9 +115,10 @@ opal_attach_mcmc <- function(x, mcmc, settings = list(), check = TRUE,
 #' There `laplace = TRUE` also uses TMB's compression of the Hessian of the
 #' random effects in these processes, which saves most of their memory.
 #'
-#' With a bound on one side only the chains cannot start: the error
-#' `opal_mcmc_one_bound` names the parameters. Give both bounds, or none and a
-#' proper prior.
+#' With a bound on one side only a chain can fail to start, above all for a
+#' parameter whose value on the engine's scale is not near 0, such as `log_B0`.
+#' The warning of the failed run then names the parameters. Give both bounds, or
+#' none and a proper prior.
 #' @references Sampling uses the SparseNUTS package by Cole Monnahan
 #'   (\url{https://github.com/noaa-afsc/SparseNUTS}).
 #'
@@ -177,7 +178,7 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
     .opal_abort("mcmc_nothing_estimated", paste(
       "opal_mcmc(): nothing is estimated in this model, so it has no posterior."))
   }
-  if (snuts) .opal_check_snuts_bounds(x, bounds, args)
+  if (snuts) .opal_check_laplace_metric(x, bounds, args)
   if (.opal_is_v7(x)) object$env$opal_report_outputs(FALSE)
   if (any(is.finite(c(bounds$lower, bounds$upper)))) {
     args$lower <- unname(bounds$lower)
@@ -220,8 +221,10 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
     x$mcmc_history <- c(x$mcmc_history, list(list(status = "error",
       message = conditionMessage(result), settings = settings, mcmc = NULL,
       target_id = x$identity$target, fit_id = x$identity$fit)))
-    if (snuts && started && args$cores > 1L) .opal_warn_chains_failed(result) else
-      warning("MCMC failed; previous results retained: ", conditionMessage(result), call. = FALSE)
+    advice <- if (snuts) .opal_one_bound_advice(x, bounds)
+    if (snuts && started && args$cores > 1L) .opal_warn_chains_failed(result, advice) else
+      warning("MCMC failed; previous results retained: ", conditionMessage(result), advice,
+              call. = FALSE)
     return(.opal_obj_seal(x))
   }
   .opal_muffle_init_note(opal_attach_mcmc(x, result, settings, check, check_args), warned)
@@ -246,38 +249,45 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
   args
 }
 
-# Stops before sampling when SparseNUTS cannot sample with these bounds.
-.opal_check_snuts_bounds <- function(x, bounds, args) {
-  finite <- lapply(bounds[c("lower", "upper")], is.finite)
-  if (length(x$random) && isTRUE(args$laplace) && !identical(args$metric, "unit") &&
-      (any(unlist(finite)) || isTRUE(args$skip_optimization))) {
-    .opal_abort("mcmc_laplace_metric", sprintf(paste(
-      "opal_mcmc(): with laplace = TRUE use metric = \"unit\". The metric \"%s\" needs an",
-      "optimisation by SparseNUTS, which works only without bounds and with",
-      "skip_optimization = FALSE."), args$metric))
+# Stops before sampling when SparseNUTS would refuse the metric.
+.opal_check_laplace_metric <- function(x, bounds, args) {
+  if (!length(x$random) || !isTRUE(args$laplace) || identical(args$metric, "unit")) {
+    return(invisible())
   }
-  # Starting values of the user are on the sampler's own scale, on which any value is possible.
-  one <- finite$lower != finite$upper
-  if (!any(one) || is.numeric(args$init) || is.list(args$init)) return(invisible())
+  bounded <- any(is.finite(c(bounds$lower, bounds$upper)))
+  if (!bounded && !isTRUE(args$skip_optimization)) return(invisible())
+  .opal_abort("mcmc_laplace_metric", sprintf(paste(
+    "opal_mcmc(): with laplace = TRUE use metric = \"unit\". The metric \"%s\" needs an",
+    "optimisation by SparseNUTS, which works only without bounds and with",
+    "skip_optimization = FALSE."), args$metric))
+}
+
+# What to add to the text of a failed run when a sampled parameter has a bound on one side only:
+# the chain then starts at the bound plus or minus exp(start) (#406). That is far off for a log B0 of
+# 7, and harmless for a value near 0, so such a model is not refused.
+.opal_one_bound_advice <- function(x, bounds) {
+  one <- is.finite(bounds$lower) != is.finite(bounds$upper)
+  if (!any(one)) return("")
   name <- .opal_expand_parameter_names(names(bounds$lower))[one]
   if (.opal_is_v7(x)) name <- .opal_draw_labels(x, name)
-  .opal_abort("mcmc_one_bound", sprintf(paste(
-    "opal_mcmc(): the sampler cannot start with a bound on one side only, as %s %s. Give both",
-    "bounds, or none and a proper prior, with %s."), .opal_enumerate(name, 5L, quote = TRUE),
-    if (sum(one) == 1L) "has" else "have", if (.opal_is_v7(x)) paste(
-      "parameter_values(cfg, ..., lower = , upper = ), then make a new object with opal_setup()",
-      "and opal_obj()") else "opal_update(x, bounds = )"))
+  sprintf(paste(
+    " A likely cause: %s %s a bound on one side only, with which a chain can start at an impossible",
+    "value. Give both bounds, or none and a proper prior, with %s."),
+    .opal_enumerate(name, 5L, quote = TRUE), if (sum(one) == 1L) "has" else "have",
+    if (.opal_is_v7(x)) paste("parameter_values(cfg, ..., lower = , upper = ), then make a new",
+                              "object with opal_setup() and opal_obj()") else
+      "opal_update(x, bounds = )")
 }
 
 # When the processes of parallel chains ran and SparseNUTS then stopped. Its text asks for an
 # argument that opal_mcmc() does not have.
-.opal_warn_chains_failed <- function(error) {
+.opal_warn_chains_failed <- function(error, advice = "") {
   .opal_warn("mcmc_chains_failed", sprintf(paste(
     "MCMC failed; previous results retained. A chain, which runs in an R process of its own, did",
     "not start or ended early, so the draws of all chains of this run are lost. Known causes: too",
     "little memory for that many processes, a `.Rprofile` in the working directory (%s) that",
     "stops, and a sampler setting that Stan refuses. Try again with cores = 1, or fewer cores.",
-    "(SparseNUTS: %s)"), getwd(), conditionMessage(error)))
+    "(SparseNUTS: %s)%s"), getwd(), conditionMessage(error), advice))
 }
 
 # What SparseNUTS::sample_snuts() gets to sample the marginal density of `x`, whose runtime is

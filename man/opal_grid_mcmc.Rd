@@ -15,7 +15,8 @@ opal_grid_mcmc(grid, ...)
 The grid with updated models and a \code{mcmc_passes} summary column.
 Failed fits are skipped, and failed sampling attempts remain in each model.
 A model in which nothing is estimated has no posterior: it is skipped with a
-message, and \code{\link[=opal_grid_draws]{opal_grid_draws()}} then stops.
+message, and \code{\link[=opal_grid_draws]{opal_grid_draws()}} then stops. An error in one member is a
+warning when an earlier member was sampled, whose draws are kept.
 }
 \description{
 Sample accepted members of an assessment grid
