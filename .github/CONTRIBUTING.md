@@ -526,6 +526,9 @@ effects: with the same operations on the recruitment deviations it failed too, a
 passed the PR profile on equal code and the `memory` job against the new rows).
 The rows of these cases in the baseline are from the same run (memory: Intel Xeon 8370C),
 with the instruction counts of all eight cases.
+The row of `opaka_setup` is from
+[53028550196](https://github.com/N-DucharmeBarth/opal/actions/runs/53028550196): checks added
+to set-up since ca85ff29 had raised its allocation by 9.5%.
 
 #### Known limitations
 
