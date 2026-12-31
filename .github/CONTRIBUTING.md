@@ -181,8 +181,8 @@ paired rounds of ten indicative cases: objectives and gradients for Opakapaka
 and IO YFT, `opal_setup()` for both (`opaka_setup`, `io_yft_setup`), and four cases of
 the new engine (below). BET timing, tape
 construction, reports, repeated fits, trajectories and Hessians
-remain in the full weekly suite and the memory suite (43 cases). In hosted validation the PR
-timing measurement step took 11–16 minutes (7–11 before the setup cases; the range is runner speed, since the setup cases add about 40% to it), within its
+remain in the full weekly suite and the memory suite (43 cases, 292 baseline rows). In hosted validation the PR
+timing measurement step took 14–21 minutes (the range is runner speed; the four cases of the new engine are 4–7 of them), within its
 30-minute PR timeout (raised from 20 minutes in #319, since slow runners reached 16 minutes); setup and uncached dependency restoration add to the job time.
 
 **The new engine** (`opal_setup(cfg, engine = "event_walk")`, #301) is measured beside
@@ -511,6 +511,17 @@ memory job on AMD EPYC 7763). Against the baseline before it:
   the runner: on one machine, opal 0.1.5 (eee199ae) and ca85ff29 both take 13 to
   17 s.
 
+#### The cases of the new engine (#301, 2026-12-31)
+
+Validation ran in the fork through a temporary push trigger
+([53008333713](https://github.com/N-DucharmeBarth/opal/actions/runs/53008333713)), with one
+library installed twice. In six runs on five types of processor every case passed, with
+ratios from 0.97 to 1.03. With an engine whose tape has some 14% more operations, only the
+cases of the new engine failed, with ratios of 1.31 to 1.40; the case with random effects
+failed on the size of its tape alone, because the operations did not reach the Hessian.
+The rows of these cases in the baseline are from the same run (memory: Intel Xeon 8370C),
+with the instruction counts of all eight cases.
+
 #### Known limitations
 
 - **PR timing sensitivity.** Timing fails only when the lower interval bound
@@ -528,7 +539,10 @@ memory job on AMD EPYC 7763). Against the baseline before it:
   `opaka_makeadfun`: on equal code HEAD measured 0.88 of BASE in all five rounds
   (interval 0.865 to 0.888). A process builds this tape in one of two times about 12%
   apart, so the check could fail a pull request that changes nothing. A new case for
-  the smoke profile first has to pass several hosted runs on equal code. What grows
+  the smoke profile first has to pass several hosted runs on equal code.
+  `io_yft_walk_makeadfun` and `opaka_walk_makeadfun` passed six such runs (#301,
+  2026-12-31), but the intervals of the first reached from 0.88 to 1.10, and it adds 3
+  to 5 minutes: it stays in the full profile. What grows
   with the work of a build is gated in the `memory` job for all three models:
   allocation and the sizes of the tape.
 - **Peak RSS against the committed baseline.** Peak RSS of the same tree
