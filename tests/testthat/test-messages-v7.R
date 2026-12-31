@@ -32,7 +32,7 @@ weight_at_age_config <- function(length_weight = NULL, units = "t", preset = "de
 test_that("setup says when weight at age hides that a fleet takes the longer fish of an age", {
   text <- said(walk(weight_at_age_config()), "setup_weight_of_selected")
   expect_length(text, 1L)
-  expect_match(text, "'line' and 'net' take the longer fish of an age class, but", fixed = TRUE)
+  expect_match(text, "'line' and 'net' select by length within an age class, but", fixed = TRUE)
   expect_match(text, "Give biology() `length_weight` as well as `weight`.", fixed = TRUE)
   suppressWarnings(expect_message(walk(weight_at_age_config()),
                                   class = "opal_setup_weight_of_selected"))
@@ -65,14 +65,14 @@ test_that("the message on selected fish names the fleets for which it matters", 
   all <- with_curve(with_curve(logistic, "net", 1), "line", 1)
   expect_length(text(all), 0L)
   one <- text(with_curve(all, "net", 70))
-  expect_match(one, "'net' takes the longer fish of an age class, but", fixed = TRUE)
+  expect_match(one, "'net' selects by length within an age class, but", fixed = TRUE)
   expect_no_match(one, "line")
   # Only an index in weight: the fleet's catch is in numbers.
   index <- with_curve(all, "line", 70)
   index$data$catch$units <- "numbers"
   index$data$fleets$units <- "numbers"
   index$data$indices$units <- "t"
-  expect_match(text(index), "'line' takes the longer fish", fixed = TRUE)
+  expect_match(text(index), "'line' selects by length", fixed = TRUE)
   # A weight by length knows the longer fish.
   by_length <- with_curve(all, "net", 70)
   by_length$versions$basis[by_length$versions$quantity == "weight"] <- "length"
@@ -87,15 +87,15 @@ test_that("the message on selected fish names the fleets for which it matters", 
   expect_length(text(by_length), 0L)
 })
 
-test_that("fleets that take the shorter fish are named apart", {
-  inputs <- s301_setup(weight_at_age_config())$engine_inputs
-  inputs$parameters <- s301_object(weight_at_age_config())$parameters
-  expect_true(all(.opal_selected_longer(inputs)))
-  # A curve that falls with length, in place of the one of the model.
-  local_mocked_bindings(.opal_engine_selectivity_curve = function(version, parameters, inputs) {
-    1 / (1 + exp((inputs$length_bins$mid - 60) / 3))
-  })
-  expect_false(any(.opal_selected_longer(inputs)))
+test_that("a curve that takes nothing on the length bins is not the error that setup reports", {
+  # The logistic curve is 0 in every bin: 400 cm, with bins to 145 cm.
+  cfg <- s301_quiet(form(weight_at_age_config(), "selectivity_length", form = "logistic"))
+  cfg <- with_curve(with_curve(cfg, "net", 400, 1), "line", 1)
+  expect_s3_class(s301_setup(cfg), "opal_setup")
+  expect_length(said(walk(cfg), "setup_weight_of_selected"), 0L)
+  # Beside a fleet that does select.
+  cfg <- with_curve(cfg, "line", 70)
+  expect_match(said(walk(cfg), "setup_weight_of_selected"), "only. 'line' selects", fixed = TRUE)
 })
 
 test_that("an age class of which a fleet takes almost nothing does not count", {
@@ -114,10 +114,9 @@ test_that("an age class of which a fleet takes almost nothing does not count", {
     .opal_engine_selectivity_curve = function(version, parameters, inputs) {
       c(few / 3, few, rep(1, bins - 2))
     })
-  expect_length(.opal_selected_longer(inputs), 0L)
+  expect_length(.opal_selects_by_length(inputs), 0L)
   few <- 0.1
-  expect_true(all(.opal_selected_longer(inputs)))
-  expect_gt(length(.opal_selected_longer(inputs)), 0L)
+  expect_gt(length(.opal_selects_by_length(inputs)), 0L)
 })
 
 test_that("what the message says is what the engine does", {
@@ -191,6 +190,27 @@ test_that("a prior that is the only density of random effects is accepted", {
   }
   expect_equal(model(0, TRUE), model(1, FALSE), tolerance = 1e-8)
   expect_error(model(1, TRUE), class = "opal_setup_prior_random")
+})
+
+test_that("each kind of deviation is judged by the weight of its own density", {
+  deviation <- function(parameter, n) {
+    data.frame(parameter = rep(parameter, n), random = TRUE, estimate = TRUE, prior = "normal",
+               prior_lambda = 1)
+  }
+  refused <- function(recruitment, initial) {
+    cfg <- s301_config()
+    cfg$parameters <- rbind(deviation("recruitment_deviation", 5), deviation("initial_deviation", 2))
+    cfg <- weights(cfg, "recruitment", lambda = recruitment)
+    cfg <- weights(cfg, "initial_recruitment", lambda = initial)
+    text <- character()
+    .opal_setup_check_prior_random(cfg, function(id, x) text <<- c(text, x))
+    c(any(grepl("^'recruitment_deviation' has 5", text)),
+      any(grepl("^'initial_deviation' has 2", text)), length(text) > 2L)
+  }
+  expect_identical(refused(1, 1), c(TRUE, TRUE, FALSE))
+  expect_identical(refused(0, 1), c(FALSE, TRUE, FALSE))
+  expect_identical(refused(1, 0), c(TRUE, FALSE, FALSE))
+  expect_identical(refused(0, 0), c(FALSE, FALSE, FALSE))
 })
 
 test_that("setup says what the youngest age class leaves out, on the new engine only", {
@@ -307,6 +327,13 @@ test_that("the import says when creep would follow rows and not time", {
   cfg$parameters$init[k] <- 0.01
   expect_length(said(opal_setup(cfg), "legacy_creep_order"), 1L)
   expect_length(said(walk(cfg), "legacy_creep_order"), 1L)
+  # Not where the adapter sorts the rows: of a configuration that is no import, or not any more.
+  other <- cfg
+  other$legacy <- NULL
+  expect_length(said(opal_setup(other), "legacy_creep_order"), 0L)
+  other <- cfg
+  other$data$indices <- other$data$indices[-nrow(other$data$indices), ]
+  expect_length(said(opal_setup(other), "legacy_creep_order"), 0L)
   cfg <- s301_quiet(import(data, 0.01))
   # Creep in the other index only.
   expect_length(said(import(data, c(0, 0.01)), "legacy_creep_order"), 0L)

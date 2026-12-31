@@ -241,33 +241,25 @@ opal_setup <- function(cfg, engine = c("0.2.0", "event_walk")) {
 # but with a weight at age only nothing says how much more a longer one weighs (R58).
 .opal_setup_message_weight_of_selected <- function(cfg, inputs) {
   if (inputs$options$length_within_age != "selected") return(invisible(NULL))
-  longer <- .opal_selected_longer(inputs)
-  if (!length(longer)) return(invisible(NULL))
-  # The fleets of the catches and indices in weight, by the number of their selectivity.
+  numbers <- .opal_selects_by_length(inputs)
+  if (!length(numbers)) return(invisible(NULL))
+  # The fleets of the catches and indices in weight.
   removals <- inputs$removals[inputs$removals$in_weight, ]
   index <- inputs$index_records[inputs$index_records$in_weight, ]
-  fleets <- function(numbers) {
-    unique(c(removals$fleet[removals$selectivity %in% numbers],
-             cfg$data$indices$fleet[index$row[index$selectivity %in% numbers]]))
-  }
-  what <- vapply(c(longer = TRUE, shorter = FALSE), function(side) {
-    who <- fleets(names(longer)[longer == side])
-    if (!length(who)) return("")
-    paste(.opal_enumerate(who, quote = TRUE), if (length(who) == 1L) "takes" else "take", "the",
-          if (side) "longer" else "shorter", "fish of an age class")
-  }, "")
+  fleets <- unique(c(removals$fleet[removals$selectivity %in% numbers],
+                     cfg$data$indices$fleet[index$row[index$selectivity %in% numbers]]))
   .opal_inform("setup_weight_of_selected", sprintf(paste(
-    "Weight is given at age only. %s, but the catch or index is weighed with the mean weight of",
-    "the class. Too many fish are then removed for a catch in weight if they are the longer",
-    "ones, and too few if they are the shorter ones. Give biology() `length_weight` as well as",
-    "`weight`."), paste(what[nzchar(what)], collapse = ", and ")))
+    "Weight is given at age only. %s %s by length within an age class, but the catch or index",
+    "is weighed with the mean weight of the class, so too many or too few fish are removed for a",
+    "catch in weight. Give biology() `length_weight` as well as `weight`."),
+    .opal_enumerate(fleets, quote = TRUE), if (length(fleets) == 1L) "selects" else "select"))
 }
 
-# For each number of `selectivity` at length that a value in weight uses with a weight at age
-# only: whether the selected fish of an age class are longer than all fish of it. Left out where
+# The numbers of `selectivity` at length that a value in weight uses with a weight at age only
+# and under which the selected fish of an age class differ from all fish of it. Left out where
 # their mean lengths differ by less than 1% in every class, as for a curve that takes them all.
 # Classes of which the fleet takes under 1% of what it takes of the fullest do not count.
-.opal_selected_longer <- function(inputs) {
+.opal_selects_by_length <- function(inputs) {
   biology <- inputs$biology
   at_age <- !is.na(biology$weight) & is.na(biology$length_weight) &
     !(inputs$versions$basis[biology$weight] %in% "length")
@@ -275,22 +267,22 @@ opal_setup <- function(cfg, engine = c("0.2.0", "event_walk")) {
   uses <- uses[uses$in_weight & uses$biology %in% biology$biology[at_age], , drop = FALSE]
   curves <- inputs$selectivity[inputs$selectivity$selectivity %in% uses$selectivity &
                                  !is.na(inputs$selectivity$at_length), , drop = FALSE]
-  if (!nrow(curves)) return(logical())
+  if (!nrow(curves)) return(integer())
   mid <- inputs$length_bins$mid
   keys <- lapply(which(at_age), function(b) {
     .opal_engine_key(.opal_engine_growth_at_age(biology[b, ], inputs$parameters, inputs), inputs)
   })
-  excess <- vapply(curves$at_length, function(version) {
+  selects <- vapply(curves$at_length, function(version) {
     curve <- .opal_engine_selectivity_curve(version, inputs$parameters, inputs)
-    by_class <- unlist(lapply(keys, function(key) {
+    any(vapply(keys, function(key) {
       taken <- colSums(key * curve)
-      change <- colSums(key * curve * mid) / taken / (colSums(key * mid) / colSums(key)) - 1
-      change[taken >= 0.01 * max(taken)]
-    }))
-    by_class[which.max(abs(by_class))]
-  }, 1)
-  keep <- abs(excess) >= 0.01
-  stats::setNames(excess[keep] > 0, curves$selectivity[keep])
+      # A curve that takes nothing, all of it off the bins, selects nothing either.
+      k <- which(taken > 0 & taken >= 0.01 * max(taken))
+      all <- colSums(key * mid) / colSums(key)
+      any(abs(colSums(key * curve * mid) / taken / all - 1)[k] >= 0.01)
+    }, NA))
+  }, NA)
+  curves$selectivity[selects]
 }
 
 # A prior on a recruitment or initial deviation that is a random effect is a second density
