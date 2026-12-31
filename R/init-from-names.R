@@ -28,7 +28,9 @@
   .opal_init_inform_fixed(before, cfg, to)
   .opal_init_inform_lost(cfg, fit, from[setdiff(seq_len(nrow(from)), at), , drop = FALSE])
   unnamed <- .opal_init_inform_unnamed(named$elements)
-  .opal_init_inform_kept(to$label[is.na(at) & to$estimate & !(to$parameter %in% unnamed)])
+  explained <- to$parameter == "catchability" & to$version %in% attr(from, "explained")
+  .opal_init_inform_kept(to$label[is.na(at) & to$estimate & !(to$parameter %in% unnamed) &
+                                    !explained])
   .opal_init_inform_bias(cfg, fit)
   cfg
 }
@@ -54,7 +56,18 @@
   }
   # One without an observation in the fit cannot be converted, nor one of opal 0.2.0 with
   # hyperstability: `cfg` keeps its own.
-  if (all(known)) from else from[-k[!known], , drop = FALSE]
+  power <- unique(centres$version[is.na(centres$centre)])
+  if (length(power)) {
+    .opal_inform("init_from_catchability", sprintf(paste(
+      "init_from(): catchability of %s is not taken from the fit, because its hyperstability is",
+      "that of opal 0.2.0, which is not relative to the unfished stock. To take it too, change the",
+      "unit after the call: cfg <- setting(cfg, \"catchability_unit\", \"centred\");",
+      "cfg <- init_from(cfg, fit); cfg <- setting(cfg, \"catchability_unit\", \"uncentred\")."),
+      .opal_enumerate(power, 10L, quote = TRUE)))
+  }
+  if (!all(known)) from <- from[-k[!known], , drop = FALSE]
+  attr(from, "explained") <- power
+  from
 }
 
 # The centres of a fit of either engine by the version of catchability, whose elements in the

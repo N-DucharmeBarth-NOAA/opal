@@ -106,6 +106,8 @@
 # finite values there.
 .opal_start_centres <- function(cfg) {
   cfg$likelihood$use[cfg$likelihood$component %in% "index"] <- TRUE
+  # The centres are the same in both units, but some models are an error in one of them.
+  cfg$settings <- .opal_place_setting(cfg$settings, "catchability_unit", "centred")
   setup <- suppressMessages(suppressWarnings(opal_setup(cfg, engine = "event_walk")))
   out <- .opal_start_and_unfished(setup$engine_inputs)
   if (!all(is.finite(c(out$centre, out$unfished)))) {
@@ -152,20 +154,24 @@
 
 # Which rows of the parameters table have the default bounds of catchability, and which its default
 # prior, in the unit of `cfg`. Both were written around one start, which `init` can have left
-# since, as after init_from(): it is known by the lower bound, 0.001 times it.
-.opal_default_catchability <- function(cfg) {
+# since, as after init_from(): it is known by the lower bound, 0.001 times it, or by the rule that
+# gives the start, for which the `centres` are needed. `other`: the versions with a lognormal prior
+# of the default SD and another centre, which is taken for the user's.
+.opal_default_catchability <- function(cfg, centres) {
   p <- cfg$parameters
   rows <- p$parameter == "catchability"
   start <- p$lower / 0.001
   same <- function(x, y) abs(x / y - 1) < 1e-6
   is_start <- same(start, p$init) | same(start, p$prior_par1) %in% TRUE |
-    rows & .opal_start_by_rule(cfg, start)
+    rows & .opal_start_by_rule(cfg, start, centres)
   sd <- .opal_default_prior_rule("catchability", cfg)$sd
-  prior <- .opal_setting(cfg, "preset") == "default" & p$prior == "lognormal" &
-    p$prior_par2 == sd & p$prior_lambda == 1 &
-    (same(p$prior_par1, start) | same(p$prior_par1, p$init))
+  like_default <- rows & .opal_setting(cfg, "preset") == "default" & p$prior == "lognormal" &
+    p$prior_par2 %in% sd & p$prior_lambda %in% 1
+  prior <- like_default & (same(p$prior_par1, start) | same(p$prior_par1, p$init) |
+                             .opal_start_by_rule(cfg, p$prior_par1, centres)) %in% TRUE
   upper <- .opal_catchability_upper[[.opal_catchability_unit(cfg)]] * start
-  list(upper = which(rows & is_start & same(p$upper, upper)), prior = which(rows & prior))
+  list(upper = which(rows & is_start & same(p$upper, upper)), prior = which(prior),
+       other = p$version[like_default & !prior])
 }
 
 # setting(cfg, "catchability_unit", unit): the setting and the rows, with a message. A start that
@@ -196,7 +202,7 @@
                .opal_key(cfg$parameters$parameter, cfg$parameters$version))
   by_rule <- .opal_start_by_rule(cfg, cfg$parameters$init, centres)[row]
   .opal_refuse_collapsed(of_version[!by_rule, , drop = FALSE])
-  default <- .opal_default_catchability(cfg)
+  default <- .opal_default_catchability(cfg, centres)
   centre <- ifelse(by_rule, of_version$unfished, of_version$centre)
   sign <- if (unit == "uncentred") -1 else 1
   out <- set(.opal_shift_catchability(cfg, stats::setNames(sign * centre, of_version$version)))
@@ -239,8 +245,11 @@
   sprintf(paste(
     "The indices %s are in weight and in numbers and have one catchability. With",
     "catchability_unit = \"uncentred\" that is the index per unit of the stock, which cannot be",
-    "one number for both. Give each its own with vary() or without the `share` label, or keep",
-    "catchability_unit = \"centred\"."), .opal_enumerate(vm$target[k], 10L, quote = TRUE))
+    "one number for both. Give the ones in numbers a catchability of their own: a row in",
+    "`cfg$versions` and in `cfg$parameters`, without a common `share` label, and its version in",
+    "`cfg$version_map`. Or take the other unit:",
+    "cfg <- setting(cfg, \"catchability_unit\", \"centred\")."),
+    .opal_enumerate(vm$target[k], 10L, quote = TRUE))
 }
 
 .opal_setup_check_mixed_catchability <- function(cfg, issue) {
@@ -293,6 +302,10 @@
           "changes."),
     if (length(default$prior)) sprintf("The default prior has an SD of %s in this unit.",
                                        .opal_default_prior_rule("catchability", cfg)$sd),
+    if (length(default$other)) sprintf(paste(
+      "The prior of %s has another centre than the default one and keeps its SD; the default one",
+      "here has %s."), .opal_enumerate(default$other, 10L, quote = TRUE),
+      .opal_default_prior_rule("catchability", cfg)$sd),
     if (length(several)) sprintf(paste(
       "%s stands for several series, each with a mean of its own, so the model changes:",
       "\"centred\" lets their levels differ, \"uncentred\" does not."),
@@ -383,32 +396,37 @@
   k <- which(q$estimate & far)
   if (!length(k)) return(invisible())
   number <- function(x) vapply(signif(x[k], 3), format, "")
-  start <- exp(centres$level - centres$unfished)
   .opal_inform("setup_catchability_start", sprintf(paste(
     "The start of catchability, or its bounds, are far from the level of the index over the stock:",
     "%s. B0 or another start may have been changed after catchability was calculated. A start at",
-    "the level of the index over the unfished stock: %s. A default prior moves with it; another",
-    "prior, and a `share` label, stay."),
+    "the level of the index over the unfished stock: %s. A prior that is still centred on the",
+    "start moves with it; another prior, and a `share` label, stay."),
     .opal_enumerate(sprintf("%s starts at %s in %s to %s, the level is %s to %s",
                             centres$version[k], number(q$init), number(q$lower), number(q$upper),
                             number(low), number(high)), 10L),
-    .opal_catchability_start_calls(q[k, ], centres[k, ])))
+    .opal_catchability_start_calls(cfg, centres, centres$version[k])))
 }
 
-# The calls that move the rows `q` to the level of their index over the unfished stock, with bounds
-# where theirs are the default ones or leave the new start out. Rows with one `share` label get one
-# value.
-.opal_catchability_start_calls <- function(q, centres) {
-  level <- centres$level - centres$unfished
-  label <- ifelse(is.na(q$share), .opal_key("row", seq_len(nrow(q))), q$share)
-  start <- signif(exp(stats::ave(level, label)), 4)
+# The calls that move `versions` to the level of their index over the unfished stock, with bounds
+# where theirs are the default ones or leave the new start out. Rows with one `share` label, and
+# a version of several indices, get one value, the mean by observation, as in a conversion.
+.opal_catchability_start_calls <- function(cfg, centres, versions) {
+  q <- cfg$parameters[cfg$parameters$parameter == "catchability", , drop = FALSE]
+  value_of <- function(version) {
+    label <- q$share[match(version, q$version)]
+    ifelse(is.na(label), .opal_key("version", version), .opal_key("share", label))
+  }
+  of_centre <- value_of(centres$version)
+  log_start <- tapply((centres$level - centres$unfished) * centres$rows, of_centre, sum) /
+    tapply(centres$rows, of_centre, sum)
+  q <- q[value_of(q$version) %in% value_of(versions), , drop = FALSE]
+  start <- signif(exp(as.numeric(log_start[value_of(q$version)])), 4)
   upper <- .opal_catchability_upper[["uncentred"]]
   move <- abs(q$upper / q$lower / (upper / 0.001) - 1) < 1e-6 | start < q$lower | start > q$upper
-  bounds <- ifelse(move, sprintf(", lower = %s, upper = %s", signif(0.001 * start, 4),
-                                 signif(upper * start, 4)), "")
-  calls <- sprintf("cfg <- parameter_values(cfg, \"catchability\", version = \"%s\", init = %s%s)",
-                   q$version, start, bounds)
-  paste(unique(calls), collapse = "; ")
+  bounds <- ifelse(move %in% TRUE, sprintf(", lower = %s, upper = %s", signif(0.001 * start, 4),
+                                           signif(upper * start, 4)), "")
+  paste(sprintf("cfg <- parameter_values(cfg, \"catchability\", version = \"%s\", init = %s%s)",
+                q$version, start, bounds), collapse = "; ")
 }
 
 # Migration ----------------------------------------------------------------------------------
