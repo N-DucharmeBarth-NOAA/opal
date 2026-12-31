@@ -103,8 +103,9 @@ them).
 \item \code{NA} where the fits have other observations (values, years and steps,
 series and fleets, the edges of bins, the proportions of a composition),
 another distribution or constant for them, or other random effects.
-Compositions that leave out some of the predicted fish
-(\code{tails = "truncate"}) have another distribution than those that do not;
+Compositions with another rule for the fish outside their bins (\code{tails})
+have another distribution, if one of the two models has such fish and
+leaves them out;
 \item given with a note where the observations are the same, but the weights
 (\code{lambda}, input sample sizes and their caps and variance adjustments, SDs
 of an index), the priors, the number of deviations, the rule of the penalty

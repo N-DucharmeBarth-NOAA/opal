@@ -207,8 +207,9 @@
 #' * `NA` where the fits have other observations (values, years and steps,
 #'   series and fleets, the edges of bins, the proportions of a composition),
 #'   another distribution or constant for them, or other random effects.
-#'   Compositions that leave out some of the predicted fish
-#'   (`tails = "truncate"`) have another distribution than those that do not;
+#'   Compositions with another rule for the fish outside their bins (`tails`)
+#'   have another distribution, if one of the two models has such fish and
+#'   leaves them out;
 #' * given with a note where the observations are the same, but the weights
 #'   (`lambda`, input sample sizes and their caps and variance adjustments, SDs
 #'   of an index), the priors, the number of deviations, the rule of the penalty
@@ -308,7 +309,8 @@ opal_compare <- function(..., what = c("fit", "diagnostics"), parameters = FALSE
   if ("diagnostics" %in% what) out <- cbind(out, .opal_diagnostic_columns(fits))
   if ("objective" %in% what) out <- cbind(out, compared$values)
   if (!is.null(compared)) out <- cbind(out, compared[c("comparable", "differs")])
-  if (new && !is.null(compared)) .opal_inform_objectives(compared, labels, reference, what)
+  if (new && !is.null(compared)) .opal_inform_objectives(compared, labels, reference,
+                                                         !("objective" %in% what))
   if (parameters && new) {
     out <- cbind(out, .opal_compare_estimates(fits, reference))
   } else if (parameters) {

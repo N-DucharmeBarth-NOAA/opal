@@ -2080,7 +2080,8 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 #'
 #'   **Units.** A fit that was made from a configuration with another unit of
 #'   length, mass or numbers is an error (`opal_init_from_units`): its values
-#'   are not converted.
+#'   are not converted. Give the values of `cfg` in the units of the fit and
+#'   set these with [setting()].
 #'
 #'   **By position.** The values of a bare list, and of a fit without a
 #'   configuration, are placed by their position. So are those of a fit of

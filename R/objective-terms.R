@@ -75,7 +75,7 @@
   counts <- lapply(seq_len(nrow(r)), function(k) inputs$comp_obs[r$obs_start[k]:r$obs_end[k]])
   bins <- lapply(inputs$schemes, function(s) .opal_sample_bins(s$edges, s$rebin))[r$scheme]
   samples <- cbind(.opal_data_place(r$fleet, step, inputs$steps),
-                   sex = ifelse(is.na(r$sex), "all", r$sex),
+                   sex = ifelse(is.na(r$sex), "all", r$sex), tails = .opal_sample_tails(fit),
                    r[c("lambda", "distribution", "n", "constant", "constant_form")])
   of_type <- function(type) {
     k <- r$type == type
@@ -112,12 +112,42 @@
 
 # The bins with the `edges`, as the likelihood compares a sample in them with the model: the
 # `lower` and `upper` edge of each, and whether they leave out some of the predicted fish
-# (`truncated`), which is the likelihood of a sample of the others only. `rebin` has the share
+# (`truncated`), because this model has some that the rule, `tails`, drops. `rebin` has the share
 # of each of the model's bins (columns) in them, a matrix or one for each partition.
 .opal_sample_bins <- function(edges, rebin) {
   if (is.matrix(rebin)) rebin <- list(list(value = rebin))
   cut <- vapply(rebin, function(x) any(colSums(x$value) < 1 - 1e-6), NA)
   data.frame(lower = edges[-length(edges)], upper = edges[-1L], truncated = any(cut))
+}
+
+# What happens to the predicted fish outside the bins of each sample of a fit of the new engine:
+# "accumulate", "truncate" or, for "accumulate" on the weight bins of the legacy preset,
+# "weight_bins": the fish that are heavier or lighter than all of these are left out.
+.opal_sample_tails <- function(fit) {
+  cfg <- fit[["config"]]
+  inputs <- fit[["engine_inputs"]]
+  r <- inputs$composition_records
+  # The predicted fish are what both rules named "truncate" leave out (.opal_engine_scheme()).
+  tails <- sub("_predicted", "", vapply(inputs$schemes, `[[`, "", "tails"))[r$scheme]
+  if (!identical(.opal_setting(cfg, "preset"), "legacy") || !any(r$type == "weight")) return(tails)
+  # Only a size range leaves a part of the model's weight bins.
+  own <- .opal_engine_bin_grid(cfg, inputs, "weight")$grid
+  l <- cfg$likelihood
+  range <- l$target[l$component == "weight_composition" & !(is.na(l$min_size) & is.na(l$max_size))]
+  native <- vapply(seq_along(tails), function(i) {
+    at <- match(inputs$schemes[[r$scheme[i]]]$edges, own)
+    r$type[i] == "weight" && !anyNA(at) && all(diff(at) == 1L) &&
+      (length(at) == length(own) || r$fleet[i] %in% range)
+  }, NA)
+  ifelse(native & tails == "accumulate", "weight_bins", tails)
+}
+
+# The same for the `n` samples of a data list of 0.2.0; one without bin schemes has them on the
+# model's own bins.
+.opal_sample_tails_v6 <- function(d, type, n) {
+  tails <- rep(d[[paste0(type, "_tails")]] %||% "accumulate", n)
+  own <- d[[paste0(type, "_native_i")]] %||% rep(TRUE, n)
+  ifelse(type == "wf" & own & tails == "accumulate", "weight_bins", tails)
 }
 
 # A row for each bin of each composition sample: the columns of `samples`, one row per sample,
@@ -146,7 +176,8 @@
     one <- s$samples[k, ]
     .opal_sample_data(
       cbind(.opal_data_place(as.character(ctx$fleets)[one$fishery], one$step, ctx$calendar),
-            sex = rep("all", length(k)), lambda = lambda[[type]][one$fishery],
+            sex = rep("all", length(k)), tails = .opal_sample_tails_v6(d, type, nrow(s$samples))[k],
+            lambda = lambda[[type]][one$fishery],
             distribution = rep(s$distribution, length(k)), n = one$n,
             constant = rep(d[[paste0(type, "_addtocomp")]] %||% 1e-8, length(k)),
             # Added to the numbers, as `constant_form` says for the new engine.
@@ -212,8 +243,8 @@
 # 2026-12-30): those in these columns of these tables. They are the observations, with the
 # distribution that they are given, and the random effects. Every other difference, in weights,
 # sample sizes, SDs, priors or what is fixed, leaves a `delta` that needs a note.
-.opal_sample_columns <- c("of", "year", "step_in_year", "sex", "lower", "upper", "truncated",
-                          "distribution", "constant", "constant_form", "proportion")
+.opal_sample_columns <- c("of", "year", "step_in_year", "sex", "lower", "upper",
+                          "distribution", "constant", "constant_form", "proportion", "tails")
 .opal_observations <- list(
   index = c("of", "year", "step_in_year", "value"), length_composition = .opal_sample_columns,
   weight_composition = .opal_sample_columns, random_effects = "of")
@@ -225,7 +256,7 @@
   vapply(stats::setNames(nm = names(a)), function(name) {
     x <- .opal_counted(a[[name]])
     y <- .opal_counted(b[[name]])
-    if (.opal_same_data(x, y, setdiff(names(x), "rounding"))) return("no")
+    if (.opal_same_data(x, y, setdiff(names(x), c("rounding", "truncated")))) return("no")
     columns <- .opal_observations[[name]]
     if (is.null(columns)) return("note")
     # A series or fleet that has a weight in only one of the fits has its observations in both.
@@ -257,6 +288,8 @@
     v <- b[[x]]
     if (!identical(is.na(u), is.na(v))) return(FALSE)
     same <- u == v
+    # A rule for fish outside the bins is one only where a model has some that it leaves out.
+    if (x == "tails") same <- same | !(a$truncated | b$truncated)
     if (is.numeric(u)) {
       # The same proportions are rounded in another way to another number of whole fish, or in
       # only one of the fits.

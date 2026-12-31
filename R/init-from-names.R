@@ -9,8 +9,7 @@
 
 # `cfg` with the values of `fit`, an opal_obj with names, as `init`. `named` and `to`: the
 # elements of the fit (.opal_init_elements()) and the rows of `cfg` for them.
-.opal_init_by_name <- function(cfg, fit, named = .opal_init_elements(fit),
-                               to = .opal_init_rows(cfg)) {
+.opal_init_by_name <- function(cfg, fit, named, to) {
   before <- cfg
   from <- .opal_named_values(named)
   at <- match(.opal_element_key(to), .opal_element_key(from))
@@ -63,10 +62,13 @@
   }, units)
   if (!length(differ)) return(invisible())
   .opal_abort("init_from_units", sprintf(paste(
-    "init_from(): the fit and `cfg` are in other units: %s. Values are not converted: give `cfg`",
-    "the units of the fit in opal_config()."), .opal_enumerate(vapply(differ, function(u) {
+    "init_from(): the fit and `cfg` are in other units: %s. Values are not converted: give the",
+    "values of `cfg` in the units of the fit, and set these first: %s."),
+    .opal_enumerate(vapply(differ, function(u) {
       sprintf("%s \"%s\" in the fit, \"%s\" in `cfg`", u, theirs[[u]], .opal_setting(cfg, u))
-    }, ""))))
+    }, "")),
+    paste(sprintf("cfg <- setting(cfg, \"%s\", \"%s\")", differ, unlist(theirs[differ])),
+          collapse = "; ")))
 }
 
 # Whether the values of a fit of 0.2.0's engine, with the elements `e`, go to the same rows of
@@ -131,11 +133,13 @@
   k <- lost$parameter %in% names(theta)
   lost$distribution <- rep(NA_character_, nrow(lost))
   if (any(k)) {
-    samples <- lapply(.opal_term_data(fit)[paste0(theta, "_composition")], .opal_counted)
-    lost$distribution[k] <- mapply(function(type, target) {
-      d <- samples[[paste0(type, "_composition")]]
-      d$distribution[match(target, d$of)] %||% NA_character_
-    }, theta[lost$parameter[k]], lost$target[k])
+    data <- .opal_term_data(fit)
+    used <- do.call(rbind, lapply(names(theta), function(p) {
+      d <- .opal_counted(data[[paste0(theta[[p]], "_composition")]])
+      if (nrow(d)) cbind(parameter = p, d[c("of", "distribution")])
+    }))
+    at <- match(.opal_key(lost$parameter, lost$target), .opal_key(used$parameter, used$of))
+    lost$distribution[k] <- used$distribution[at[k]] %||% NA_character_
   }
   lost <- lost[!k | !(lost$distribution %in% c("multinomial", NA)), , drop = FALSE]
   if (!nrow(lost)) return(invisible())

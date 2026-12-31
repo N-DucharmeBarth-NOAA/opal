@@ -39,9 +39,8 @@
        rounded = ifelse(comparable, named("rounding"), NA))
 }
 
-# `what`: the parts of the table, which has a `delta` with "fit" only.
-.opal_inform_objectives <- function(compared, labels, reference, what) {
-  delta <- "fit" %in% what
+# `see`: whether to name the call that shows the terms.
+.opal_inform_objectives <- function(compared, labels, reference, see) {
   # "'b' (index and prior)" for each fit in `k`.
   named <- function(k, differs = compared$differs) {
     what <- vapply(strsplit(gsub("_", " ", differs[k]), ", "), .opal_enumerate, "",
@@ -55,19 +54,16 @@
   .opal_inform("compare_objective", paste(c(
     "opal_compare():",
     if (length(no)) sprintf(paste(
-      "%s for %s: the observations, their distribution or the random effects in",
-      "parentheses are not those of '%s'."),
-      if (delta) "`delta` is NA" else "the objective cannot be compared", named(no),
-      labels[[reference]]),
+      "The objective cannot be compared for %s: the observations, their distribution or the",
+      "random effects in parentheses are not those of '%s'."), named(no), labels[[reference]]),
     if (length(note)) sprintf(paste(
-      "%s is not only a difference in fit for %s: the weights, sample sizes, SDs, priors,",
-      "rules, deviations or fixed inputs of what is in parentheses are not those of '%s'."),
-      if (delta) "`delta`" else "a difference in the objective", named(note),
-      labels[[reference]]),
+      "A difference in the objective is not only a difference in fit for %s: the weights, sample",
+      "sizes, SDs, priors, rules, deviations or fixed inputs of what is in parentheses are not",
+      "those of '%s'."), named(note), labels[[reference]]),
     if (length(rounded)) sprintf(paste(
       "The observations may differ too for %s, by no more than the rounding to whole fish."),
       named(rounded, compared$rounded)),
-    if (!("objective" %in% what)) "See opal_compare(..., what = \"objective\")."),
+    if (see) "See opal_compare(..., what = \"objective\")."),
     collapse = " "))
 }
 
@@ -96,11 +92,12 @@
 }
 
 # "growth" for the only version of a quantity, else "growth of 'female'"; that of a fleet or
-# survey is always named.
+# survey is always named. Words are apart, but for those in the name of a version.
 .opal_form_label <- function(versions) {
   one <- !(versions$quantity %in% versions$quantity[duplicated(versions$quantity)]) &
     !grepl("^selectivity", versions$quantity)
-  ifelse(one, versions$quantity, sprintf("%s of '%s'", versions$quantity, versions$name))
+  quantity <- gsub("_", " ", versions$quantity)
+  ifelse(one, quantity, sprintf("%s of '%s'", quantity, versions$name))
 }
 
 .opal_rules_of_v6 <- function(fit) {
@@ -115,7 +112,7 @@
   growth <- growth[match(d$growth_model %||% "vonB", growth)]
   c(.opal_rules_v6,
     growth_plus_group = if (isTRUE(d$growth_plus_group_adjust)) "ss3_approximation" else "none",
-    growth = names(growth), growth_variability = d$growth_sd_model %||% "cv", forms)
+    growth = names(growth), `growth variability` = d$growth_sd_model %||% "cv", forms)
 }
 
 # The rules in which the fits differ: a data frame with a row for each, `rule`, and a column for
@@ -150,9 +147,8 @@
     value <- unlist(rules[i, -1L])
     value[is.na(value)] <- "(none)"
     by_value <- split(fits, factor(value, unique(value)))
-    # Not in the name of a version.
-    rule <- strsplit(sub(" of '", "\r of '", rules$rule[i], fixed = TRUE), "\r")[[1L]]
-    cat("  ", gsub("_", " ", rule[1L]), rule[-1L], ": ",
+    rule <- rules$rule[i]
+    cat("  ", if (grepl(" of '", rule)) rule else gsub("_", " ", rule), ": ",
         paste0(names(by_value), " (", vapply(by_value, .opal_enumerate, ""), ")", collapse = "; "),
         "\n", sep = "")
   }
@@ -221,8 +217,10 @@
     only[[i]] <<- paste0(alone$label, ifelse(twice, sprintf(" (%s)", alone$quantity), ""))
     a <- a[match(key, a$key), , drop = FALSE]
     b <- b[match(key, b$key), , drop = FALSE]
-    other <- (a$unit != b$unit) %in% TRUE
-    units[[i]] <<- sprintf("%s (%s, %s)", b$label, a$unit, b$unit)[other]
+    # Without a unit B0 is spawning output, with one it is biomass.
+    other <- (a$unit != b$unit) %in% TRUE | b$parameter == "B0" & is.na(a$unit) != is.na(b$unit)
+    unit <- function(e) ifelse(is.na(e$unit), "no unit", e$unit)
+    units[[i]] <<- sprintf("%s (%s, %s)", b$label, unit(a), unit(b))[other]
     a <- a[!other, , drop = FALSE]
     b <- b[!other, , drop = FALSE]
     if (!nrow(b)) return(none)

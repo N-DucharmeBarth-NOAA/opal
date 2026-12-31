@@ -66,7 +66,8 @@ the fit are others.
 
 \strong{Units.} A fit that was made from a configuration with another unit of
 length, mass or numbers is an error (\code{opal_init_from_units}): its values
-are not converted.
+are not converted. Give the values of \code{cfg} in the units of the fit and
+set these with \code{\link[=setting]{setting()}}.
 
 \strong{By position.} The values of a bare list, and of a fit without a
 configuration, are placed by their position. So are those of a fit of
