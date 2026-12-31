@@ -28,7 +28,10 @@ opal_data_weights(fit, cfg = NULL)
   Optional: the
   [`opal_config()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_config.md)
   the fit was set up from, to name fleets and indices; otherwise they
-  are named by their position (`"fleet_1"`, `"index_1"`).
+  are named by their position (`"fleet_1"`, `"index_1"`). A fit set up
+  with `engine = "event_walk"` has its own configuration and needs none;
+  there a `cfg` that is not the fit's is an error
+  (`opal_config_mismatch`).
 
 ## Value
 

@@ -63,9 +63,17 @@ and checked, and
 [`opal_diagnose()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_diagnose.md)
 and
 [`opal_derived()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_derived.md)
-give its values. Profiles, grids, jitter and multistart, MCMC,
-projections, most tables and all plots do not work on it yet: such a
-function stops with an error of class `opal_engine_unsupported`. Under
+give its values,
+[`opal_estimates()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_estimates.md)
+and
+[`opal_data_weights()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_data_weights.md)
+its estimates and data weights;
+[`opal_compare()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_compare.md)
+compares it with other fits and
+[`init_from()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/init_from.md)
+takes start values from it. Profiles, grids, jitter and multistart,
+MCMC, projections, most tables and all plots do not work on it yet: such
+a function stops with an error of class `opal_engine_unsupported`. Under
 the default preset the two are not the same model in every detail, for
 example in how often the prior of a shared value counts.
 [`print()`](https://rdrr.io/r/base/print.html) and

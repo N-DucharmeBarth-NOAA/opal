@@ -83,13 +83,15 @@ or one named list of them, such as
 
 <dt id="arg-what">what<a class="anchor" aria-label="anchor" href="#arg-what"></a></dt>
 <dd><p>Column groups: <code>"fit"</code> and/or <code>"diagnostics"</code>, or <code>"phases"</code>
-on its own for one row per fit and phase. See Details.</p></dd>
+on its own for one row per fit and phase; <code>"objective"</code> for the terms of
+the objective. See Details.</p></dd>
 
 
 <dt id="arg-parameters">parameters<a class="anchor" aria-label="anchor" href="#arg-parameters"></a></dt>
 <dd><p>Add the largest absolute difference of each fit's
 estimated parameters from the <code>reference</code> fit's, and which parameter it
-is. The fits must share a parameter layout. Not used with
+is. The fits must share a parameter layout, unless one of them was set up
+with <code>engine = "event_walk"</code> (see <strong>Fits of both engines</strong>). Not used with
 <code>what = "phases"</code>.</p></dd>
 
 
@@ -138,7 +140,57 @@ configuration (<code>opal_obj(opal_setup(cfg))</code>) it names the parameter by
 label as in <code><a href="opal_estimates.html">opal_estimates()</a></code> (<code>B0</code>, <code>fishing_ll_1:peak</code>, from the
 reference's record, which is also used for the other fits), and it is <code>NA</code>
 otherwise. The differences stay on the engine scale.</p>
+<p><code>"objective"</code> gives the seven weighted terms whose sum is the objective:
+<code>prior</code>, <code>penalty</code> (on catch that is not there), <code>recruitment</code>,
+<code>initial_recruitment</code>, <code>index</code>, <code>length_composition</code> and
+<code>weight_composition</code>, at the fit. With random effects they are the terms at
+the fitted effects, and their sum is not the objective. A term that the fit
+does not have, or that has no weight, is <code>NA</code>. <code>comparable</code> says whether the
+objective can be compared with that of the reference, and <code>differs</code> names
+the terms and inputs that are others (see <strong>Fits of both engines</strong>), or, for
+a fit that cannot be compared, those that are the reason; <code>NA</code> where none
+is. Between fits of 0.2.0's engine alone they only inform: <code>delta</code> is given
+as always.</p>
 <p><code>"phases"</code> stacks <code><a href="opal_phase_records.html">opal_phase_records()</a></code> of each fit, with a <code>fit</code> column.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="fits-of-both-engines">Fits of both engines<a class="anchor" aria-label="anchor" href="#fits-of-both-engines"></a></h2>
+
+
+<p>When a fit was set up with <code>engine = "event_walk"</code> (see <code><a href="opal_setup.html">opal_setup()</a></code>), the
+table has the <code>engine</code> of each fit, and the printed table names the engine,
+the rules and the forms of the curves in which the fits differ (attribute
+<code>rules</code>; <code>"(unknown)"</code> for the selectivities of a fit that does not name
+them).</p>
+<p><code>delta</code> is then:</p><ul><li><p><code>NA</code> where the fits have other observations (values, years and steps,
+series and fleets, the edges of bins, the proportions of a composition),
+another distribution or constant for them, or other random effects.
+Compositions with another rule for the fish outside their bins (<code>tails</code>)
+have another distribution, if one of the two models has such fish and
+leaves them out;</p></li>
+<li><p>given with a note where the observations are the same, but the weights
+(<code>lambda</code>, input sample sizes and their caps and variance adjustments, SDs
+of an index), the priors, the number of deviations, the rule of the penalty
+on catch that is not there, the catches, a fixed <code>sigma_r</code> or the bias
+adjustments are others. It is then not only a difference in fit;</p></li>
+<li><p>given without a note where none of these differ. A difference in the model
+itself (its forms, its rules for spawning or length, its selectivity) is
+what a comparison is for and is not noted, nor are two rules for the
+penalty where it is at most 1e-10 in both fits.</p></li>
+</ul><p>The note and the reason are in one message (<code>opal_compare_objective</code>) and in
+the column <code>differs</code>. The default and the legacy preset have no <code>delta</code> when
+there are compositions: they add the constant to the proportions and to the
+numbers. The Dirichlet-multinomial of 0.2.0 and of the legacy preset takes
+whole fish: with another sample size, or beside a fit without that rounding,
+proportions that are equal within it count as the same observations, and the note says that the
+observations may differ too. Of a fit that was not made from a
+configuration, the years, series and fleets are not known and are not
+compared.</p>
+<p><code>parameters = TRUE</code> then finds each estimate in the reference by its label in
+<code><a href="opal_estimates.html">opal_estimates()</a></code> and adds <code>n_compared</code>, how many there were. An estimate
+that only one of two fits has, or that has another unit in each, is not
+compared, and a message (<code>opal_compare_estimates</code>) names it. The
+differences are on the engine scale of the reference.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
@@ -185,17 +237,17 @@ otherwise. The differences stay on the engine scale.</p>
 <span class="r-in"><span><span class="fu">opal_compare</span><span class="op">(</span>`one phase` <span class="op">=</span> <span class="va">one</span>, `two phases` <span class="op">=</span> <span class="va">two</span>, parameters <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> &lt;opal_comparison&gt; 2 fits; reference: one phase</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>         fit objective       delta n_par convergence max_gradient</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   one phase   1832.41 4.54747e-13   127           0  7.32764e-12</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  two phases   1832.41 0.00000e+00   127           0  8.13549e-12</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   one phase   1832.41 4.54747e-13   127           0  2.61280e-12</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  two phases   1832.41 0.00000e+00   127           0  6.24192e-12</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  positive_hessian check_passed n_passes n_phases newton_steps newton_stopped</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>              TRUE         TRUE        2        1            2         target</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>              TRUE         TRUE        2        2            2         target</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  max_gradient_opt max_gradient_kkt n_kkt_masked elapsed_build elapsed_total</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>       7.32764e-12      7.32764e-12            0         0.856         1.180</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>       8.13549e-12      8.13549e-12            0         0.438         1.217</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       2.61280e-12      2.61280e-12            0         0.738         1.240</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       6.24192e-12      6.24192e-12            0         0.391         1.289</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  fn_evals gr_evals attach_retried max_abs_par_diff largest_diff</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>       197      134          FALSE      0.00000e+00         &lt;NA&gt;</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>       273      189          FALSE      1.55431e-15   par_sel[5]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       239      145          FALSE      0.00000e+00         &lt;NA&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       274      191          FALSE      1.55431e-15   rdev_y[73]</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  largest_diff_label</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>                &lt;NA&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>                &lt;NA&gt;</span>
@@ -205,8 +257,8 @@ otherwise. The differences stay on the engine scale.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  two phases     1                  log_B0, log_cpue_q, init_rdev_a     47</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  two phases     2 log_B0, log_cpue_q, par_sel, rdev_y, init_rdev_a    127</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  objective max_gradient max_gradient_kkt n_passes elapsed</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>    2062.07   0.00152843       0.00152843        2   0.453</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>    1832.41   0.00589793       0.00589793        2   0.106</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    2062.07   0.00147869       0.00147869        2   0.412</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    1832.41   0.00111106       0.00111106        2   0.131</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> (list columns not shown: par, active)</span>
 <span class="r-in"><span><span class="co"># }</span></span></span>
 </code></pre></div>
