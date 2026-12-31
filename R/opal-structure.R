@@ -483,19 +483,9 @@
   groups <- unique(c(.opal_default_group, cfg$partition_groups$group))
   groups_named <- !any(unnamed(cfg$partition_groups$group))
   groups_known <- TRUE
-  reference <- function(table, key, kind, name) {
-    problem("setup_reference", sprintf(
-      "`%s` row %s refers to %s '%s', which does not exist.", table, key, kind, name))
-  }
-  option <- function(table, column, value, names) {
-    problem("setup_option", sprintf("`%s`$%s is '%s'; use %s.", table, column, value,
-                                    .opal_enumerate(dQuote(names, FALSE), max = 20L,
-                                                    conjunction = "or")))
-  }
-  check_options <- function(table, column, values, names, na_ok = FALSE) {
-    bad <- if (na_ok) !is.na(values) & !(values %in% names) else !(values %in% names)
-    for (value in unique(values[bad])) option(table, column, value, names)
-  }
+  report <- .opal_structure_reports(problem)
+  reference <- report$reference
+  check_options <- report$options
   # The rows of `x` whose partition group does not exist.
   check_group <- function(table, x) {
     if (!groups_named) return(logical(nrow(x)))
@@ -710,12 +700,37 @@
 
   # Origin (informational): who wrote each row.
   for (table in c("partitions", "partition_groups", "timing", "versions", "version_map",
-                  "recruitment", "spawning", "outputs")) {
+                  "recruitment", "spawning")) {
     check_options(table, "origin", cfg[[table]]$origin, .opal_structure_options$origin)
   }
 
-  # Outputs.
-  out <- cfg$outputs
+  .opal_check_outputs(cfg$outputs, fleets, indices, problem)
+  invisible(TRUE)
+}
+
+# The texts of a name that does not exist and of an option that is none, for `problem`.
+.opal_structure_reports <- function(problem) {
+  list(
+    reference = function(table, key, kind, name) {
+      problem("setup_reference", sprintf(
+        "`%s` row %s refers to %s '%s', which does not exist.", table, key, kind, name))
+    },
+    options = function(table, column, values, names, na_ok = FALSE) {
+      bad <- if (na_ok) !is.na(values) & !(values %in% names) else !(values %in% names)
+      for (value in unique(values[bad])) {
+        problem("setup_option", sprintf("`%s`$%s is '%s'; use %s.", table, column, value,
+                                        .opal_enumerate(dQuote(names, FALSE), max = 20L,
+                                                        conjunction = "or")))
+      }
+    })
+}
+
+# The table `out` of outputs, whose targets are among `fleets` and `indices`.
+.opal_check_outputs <- function(out, fleets, indices, problem = .opal_abort) {
+  report <- .opal_structure_reports(problem)
+  reference <- report$reference
+  check_options <- report$options
+  check_options("outputs", "origin", out$origin, .opal_structure_options$origin)
   .opal_check_keys(out, "outputs",
                    c("quantity", "target", "age_lower", "age_upper", "by_partition"), problem)
   check_options("outputs", "quantity", out$quantity,
@@ -782,6 +797,12 @@
   if (!length(bad) && length(all) && !setequal(all, partitions$partition)) {
     report("setup_partition_group", sprintf(
       "Partition group '%s' holds every partition and cannot be redefined.",
+      .opal_default_group))
+  }
+  # In tables of values "all" is the sum over the partitions (dev/ENGINE-SPEC.md R61).
+  if (nrow(partitions) > 1L && .opal_default_group %in% partitions$partition) {
+    report("setup_partition_group", sprintf(
+      "Partition '%s' has the name of the group of all partitions; give it another name.",
       .opal_default_group))
   }
   .opal_check_names_text(list(list(partitions$partition, "partitions", "partition"),

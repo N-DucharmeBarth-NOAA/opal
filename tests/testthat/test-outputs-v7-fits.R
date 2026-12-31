@@ -44,7 +44,8 @@ test_that("only a table that is not the default one makes a fit calculate more (
   cfg <- outputs_config()
   expect_null(s301_fit(cfg)$derived$outputs)
   other_order <- cfg
-  other_order$outputs <- cfg$outputs[c(6, 2, 1, 5, 4, 3), ]
+  # Nor does a row that is not reported.
+  other_order$outputs <- cfg$outputs[c(2, 1, 5, 4, 3), ]
   expect_null(s301_fit(other_order)$derived$outputs)
   expect_identical(calls, 0)
   cfg$outputs$adreport[5] <- TRUE
@@ -177,12 +178,26 @@ test_that("a Hessian of another fit, or one that was changed, is not used (#303)
   expect_no_se(other, "short of its optimum")
   expect_false(isTRUE(all.equal(.opal_estimates_sdreport(other)$cov.fixed,
                                 .opal_estimates_sdreport(fit)$cov.fixed)))
+  # Each changes the model or the fit, whose identity is made again.
+  sealed <- function(change) function(x) {
+    x <- change(x)
+    x$identity <- .opal_obj_identity(x)
+    x
+  }
   changes <- list(
-    estimates = function(x) { x$fit$opt$par[1] <- x$fit$opt$par[1] + 1e-6; x },
-    fixed = function(x) { x$fit$parameters$log_h <- x$fit$parameters$log_h - 0.01; x },
-    map = function(x) { x$map$rdev_y <- factor(c(NA, 1:4)); x },
-    random = function(x) { x$random <- "rdev_y"; x },
-    bounds = function(x) { x$bounds$upper[1] <- x$bounds$upper[1] + 1; x },
+    estimates = sealed(function(x) { x$fit$opt$par[1] <- x$fit$opt$par[1] + 1e-6; x }),
+    fixed = sealed(function(x) { x$fit$parameters$log_h <- x$fit$parameters$log_h - 0.01; x }),
+    modes = sealed(function(x) { x$fit$last_par_best[3] <- 0.1; x }),
+    map = sealed(function(x) { x$map$rdev_y <- factor(c(NA, 1:4)); x }),
+    random = sealed(function(x) { x$random <- "rdev_y"; x }),
+    bounds = sealed(function(x) { x$bounds$upper[1] <- x$bounds$upper[1] + 1; x }),
+    data = sealed(function(x) { x$engine_inputs$index_obs[1] <- 0; x }),
+    weights = sealed(function(x) {
+      x$engine_inputs$index_records$lambda <- 4 * x$engine_inputs$index_records$lambda
+      x
+    }),
+    priors = sealed(function(x) { x$engine_inputs$priors$par2 <- 1; x }),
+    makeadfun_args = sealed(function(x) { x$makeadfun_args <- list(inner.method = "BFGS"); x }),
     content = function(x) { x$fit$hessian$hessian <- x$fit$hessian$hessian * 4; x },
     mark = function(x) { x$fit$hessian$distance <- 0; x })
   expect_true(.opal_hessian_current(fit))
@@ -191,6 +206,18 @@ test_that("a Hessian of another fit, or one that was changed, is not used (#303)
   }
   expected <- outputs_of(fit, outputs_table())
   expect_equal(outputs_of(changes$content(fit), outputs_table()), expected)
+  # The same estimates with other weights: the Hessian of the first fit copied by hand.
+  heavy <- outputs_config()
+  heavy$likelihood$lambda <- 4 * heavy$likelihood$lambda
+  heavy <- s301_quiet(opal_build(s301_object(heavy)))
+  par <- fit$fit$opt$par
+  heavy <- s301_quiet(opal_attach_fit(heavy, list(
+    par = par, objective = as.numeric(opal_rtmb(heavy)$fn(par)), convergence = 0L)))
+  expect_equal(heavy$fit$hessian$hessian, 4 * fit$fit$hessian$hessian, tolerance = 1e-8)
+  right <- outputs_of(heavy, outputs_table())
+  heavy$fit$hessian <- fit$fit$hessian
+  expect_equal(outputs_of(heavy, outputs_table()), right)
+  expect_equal(right$se, expected$se / 2, tolerance = 1e-6)
   # Another version of the engine's code.
   local_mocked_bindings(.opal_engine_signature = function() "another")
   expect_false(.opal_hessian_current(fit))
@@ -214,7 +241,7 @@ test_that("who looks for the default rows is told how to get them (#303)", {
 test_that("no standard error where the fit is not at an inner optimum (#303, #388)", {
   # A parameter at its bound.
   cfg <- s301_quiet(parameter_values(outputs_config(), "B0", upper = 600, init = 500))
-  x <- expect_no_se(s301_fit(cfg), "held at a bound: log_B0.*parameter_values\\(\\)")
+  x <- expect_no_se(s301_fit(cfg), "held at a bound: B0 \\(log_B0\\).*parameter_values\\(\\)")
   expect_false(x$fit$hessian$valid)
   # The Hessian alone would give one.
   expect_true(x$fit$hessian$positive)
@@ -239,6 +266,7 @@ test_that("no standard error where the fit is not at an inner optimum (#303, #38
   # Newton steps do nothing with random effects.
   random <- s301_attach(s301_object(outputs_config(random = TRUE)), 0.05)
   expect_no_se(random, "short of its optimum.*opal_fit\\(x, n_passes = 5\\)")
+  expect_true(s301_quiet(opal_fit(random, n_passes = 5))$fit$hessian$valid)
 })
 
 test_that("no standard error where the Hessian is not positive definite (#303, #388)", {
@@ -300,6 +328,14 @@ test_that("setup and opal_update() say what a row cannot ask for (#303)", {
   refused(row("recruitment", target = "a"), "setup_outputs", "has a target")
   refused(row("vulnerable_biomass"), "setup_outputs", "needs an index")
   refused(row("vulnerable_biomass", target = "a"), "stage_outputs", "no single time in a step")
+  # In a model with one partition the parts are the total.
+  parts <- cfg$outputs[c(1, 1), ]
+  parts$by_partition <- c(FALSE, TRUE)
+  refused(parts, "setup_outputs", "model with one partition")
+  # A row of a later stage gives one message, that of the stage.
+  later <- row("fishing_mortality_average", target = "a", lower = 2, upper = 3)
+  error <- expect_error(opal_update(fit, outputs = later), class = "opal_stage_outputs")
+  expect_identical(nrow(error$problems), 1L)
   refused(row("vulnerable_biomass", target = "nobody"), "setup_reference", "nobody")
   refused(row("fishing_mortality_apical"), "stage_outputs", "until stage 3")
   refused(row("numbers", lower = 3, upper = 2), "setup_option", "age_lower <= age_upper")
@@ -371,6 +407,80 @@ test_that("a Hessian that cannot be calculated gives the values and says so (#30
   got <- opal_derived(x, "outputs")
   expect_true(all(is.na(got$se)) && all(is.finite(got$value)))
   expect_null(x$fit$hessian)
+})
+
+test_that("no standard error after a check that ended in an error (#303, #388)", {
+  fit <- outputs_fit()
+  local({
+    local_mocked_bindings(.opal_model_diagnosis = function(...) stop("diagnosis crashed"))
+    fit <<- s301_quiet(opal_check(fit))
+  })
+  expect_no_se(fit, "ended in an error \\(diagnosis crashed\\)")
+})
+
+test_that("standard errors that are too few or no number are not shown (#303)", {
+  fit <- outputs_fit()
+  says <- function(sd, text) {
+    local_mocked_bindings(.opal_at_fit = function(...) sd)
+    expect_message(x <- opal_update(fit, outputs = outputs_table()), text,
+                   class = "opal_outputs_no_se")
+    expect_true(all(is.na(opal_derived(x, "outputs")$se)))
+  }
+  says(rep(1, 40), "40 standard errors for 47 values")
+  says(rep(NaN, 47), "no finite standard error")
+})
+
+test_that("rows with names that look alike keep their own standard errors (#303)", {
+  fit <- outputs_fit()
+  row <- function(upper) {
+    out <- fit$config$outputs[6, ]
+    out$adreport <- TRUE
+    out$age_lower <- 1
+    out$age_upper <- upper
+    out
+  }
+  # Ages 1 to 2 and 1 to 3 round to one text with one digit; the others differ in the 9th.
+  table <- rbind(row(2.4), row(3), row(2.00000001), row(2.00000002), fit$config$outputs[1, ])
+  expected <- lapply(seq_len(nrow(table)), function(i) outputs_of(fit, table[i, ])$se)
+  withr::local_options(digits = 1, OutDec = ",")
+  expect_equal(outputs_of(fit, table)$se, unlist(expected))
+  # An index whose name ends as that of another row.
+  names <- function(target, by) {
+    cfg <- outputs_config()
+    cfg$outputs <- cfg$outputs[c(1, 1), ]
+    cfg$outputs$quantity <- "vulnerable_biomass"
+    cfg$outputs$target <- target
+    cfg$outputs$by_partition <- by
+    inputs <- fit$engine_inputs
+    vapply(.opal_engine_outputs(cfg, inputs), `[[`, "", "name")
+  }
+  expect_identical(anyDuplicated(names(c("idx", "idx, by partition"), c(TRUE, FALSE))), 0L)
+})
+
+test_that("a stored table of another object is stale (#303)", {
+  fit <- outputs_fit()
+  x <- suppressMessages(opal_update(fit, outputs = outputs_table()))
+  y <- suppressMessages(opal_update(fit, outputs = transform(outputs_table(), adreport = FALSE)))
+  y$derived$outputs <- x$derived$outputs
+  expect_error(opal_derived(y, "outputs"), "stale")
+})
+
+test_that("a table of another class is stored as a data frame (#303)", {
+  # As data.table makes one, with its pointer.
+  table <- structure(outputs_table(), class = c("data.table", "data.frame"),
+                     .internal.selfref = methods::new("externalptr"))
+  x <- suppressMessages(opal_update(outputs_fit(), outputs = table))
+  expect_equal(x$config$outputs, outputs_table())
+  cfg <- outputs_config()
+  cfg$outputs <- table
+  expect_equal(s301_object(cfg)$config$outputs, outputs_table())
+})
+
+test_that("opal_estimates() does not calculate the reported quantities (#303)", {
+  x <- suppressMessages(opal_update(outputs_fit(), outputs = outputs_table()))
+  expect_equal(s301_quiet(opal_estimates(x)), s301_quiet(opal_estimates(outputs_fit())))
+  expect_true(all(is.na(.opal_estimates_sdreport(x)$sd)))
+  expect_true(all(is.finite(opal_estimates(x)$se)))
 })
 
 test_that("a failure of sdreport() gives the values and says so (#303)", {

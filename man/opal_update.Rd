@@ -86,8 +86,8 @@ A row is reported when \code{adreport} is \code{TRUE}. The quantities are
 \code{"static_depletion"} and \code{"dynamic_depletion"} (reported by default),
 \code{"recruitment"}, \code{"numbers"} (over the ages from \code{age_lower} to \code{age_upper}, in
 years; \code{NA} is no limit) and \code{"vulnerable_biomass"}, what the index named in
-\code{target} sees at the time of each of its observations, in the unit of the
-index. \code{by_partition = TRUE} gives the values of each partition.
+\code{target} sees at the time of each of its observations, in the model's unit of
+biomass or, for an index in numbers, of numbers (column \code{units}). \code{by_partition = TRUE} gives the values of each partition.
 
 \code{\link[=opal_fit]{opal_fit()}} and \code{\link[=opal_attach_fit]{opal_attach_fit()}} calculate the values after their check
 when the table is not the default one. For the default rows, which would make every fit take

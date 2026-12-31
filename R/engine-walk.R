@@ -225,21 +225,20 @@
   vulnerable <- vector("list", nrow(index))
   compositions <- rep(list(matrix(0, nrow(N), n_partition)), nrow(accumulators))
   penalty <- 0
-  # What the numeric pass keeps: the numbers at the start of each step, by event the
+  # What the numeric pass keeps: the unfished numbers at the start of each step, by event the
   # removal's value, and by row of `settlement` the recruits.
   starts <- !duplicated(events$step) & events$step > 0L
-  kept <- list(numbers = list(), numbers_unfished = list(), taken = list(),
+  kept <- list(numbers_unfished = list(), taken = list(),
                recruits = rep(NA_real_, nrow(settlement)),
                recruits_unfished = rep(NA_real_, nrow(settlement)))
-  # What the outputs need: the numbers as above, and by record or row a value per partition.
+  # What the outputs need, and the numeric pass: the numbers at the start of each step, and by
+  # record or row a value per partition.
+  keep_outputs <- keep_outputs || keep_history
   records <- list(numbers = list(), spawning_output = list(), spawning_output_unfished = list(),
                   vulnerable = list(), recruits = list())
 
   for (e in seq_len(nrow(events))) {
-    if (keep_history && starts[e]) {
-      kept$numbers <- c(kept$numbers, list(N))
-      kept$numbers_unfished <- c(kept$numbers_unfished, list(N0))
-    }
+    if (keep_history && starts[e]) kept$numbers_unfished <- c(kept$numbers_unfished, list(N0))
     if (keep_outputs && starts[e]) records$numbers <- c(records$numbers, list(N))
     ref <- events$ref[e]
     b <- events$biology[e]
@@ -332,7 +331,7 @@
       list(records = records)
     },
     if (keep_history) {
-      kept$numbers <- c(kept$numbers, list(N))
+      kept$numbers <- records$numbers
       kept$numbers_unfished <- c(kept$numbers_unfished, list(N0))
       .opal_walk_history(kept, inputs)
     })

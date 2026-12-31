@@ -1754,7 +1754,9 @@ and no `target`, and setup rejects them. `vulnerable_biomass` of a fleet stays
 a stage message: a fleet has no single observation time, so its definition is
 still to be made. *(proposed, #303)* With `by_partition` the first four are those
 of the partition, depletion relative to its own unfished output. The names in
-`sdreport()` are those of the table's rows. On IO yellowfin `sdreport()` costs
+`sdreport()` are those of the table's rows, no two alike. In a model with one
+partition a row by partition beside the same row in total is refused. `"all"` is
+no name of one of several partitions. On IO yellowfin `sdreport()` costs
 about 2.6 s for a second tape plus 2 ms per value, on `opal_baseline` 4.9 s
 plus 2.9 ms (0.2.0's engine: 10 to 17 s and 2 ms on IO yellowfin).
 
@@ -1765,11 +1767,13 @@ it are the gradient and a mark, `valid`, by the rule of `opal_estimates()`
 (#388): positive definite, no parameter held at or outside a bound, and at
 most 0.01 standard errors from the optimum. With parameters held at a bound,
 `positive` is the answer for the others, as in `opal_check()`. The record has a hash of
-its content and a key of what it was made for: the engine's code, the values of
-all parameters, the map, the random set and the bounds. A record that was changed
-or is of anything else is made again. What needs the
+its content and a key of what it was made for: the engine's code and the stored
+identity of the model and the fit. A record that was changed or is of anything
+else is made again. After a check that ended in an error it gives nothing. What needs the
 covariance of the estimates reads it through one function (`.opal_fixed_covariance()`), which is an
-error of class `opal_covariance_invalid` when it is not valid. It is not part of the
+error of class `opal_covariance_invalid` when it is not valid. Its
+argument `max_distance` accepts another distance from the optimum, as that of
+`opal_estimates()`, and nothing else. It is not part of the
 identity of the fit, which can be without it.
 
 ### 10.3 Projections

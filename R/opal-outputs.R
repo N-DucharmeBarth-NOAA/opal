@@ -19,7 +19,7 @@
     !(out$target %in% cfg$data$indices$index)
   if (any(fleet)) {
     .opal_stage_issue(issue, "stage_outputs", sprintf(paste(
-      "`outputs`: \"vulnerable_biomass\" of the fleet %s, which has no single time in a step",
+      "`outputs`: \"vulnerable_biomass\" of %s: a fleet has no single time in a step",
       "(give an index as the target)"), .opal_enumerate(out$target[fleet], quote = TRUE)),
       "not scheduled", "vulnerable biomass of a fleet")
   }
@@ -33,7 +33,12 @@
     row <- out[i, ]
     ages <- !is.na(row$age_lower) || !is.na(row$age_upper)
     vulnerable <- row$quantity == "vulnerable_biomass"
+    same <- .opal_same_output(out, i)
     wrong <- c(
+      if (nrow(inputs$partitions) == 1L && row$by_partition && any(!out$by_partition[same])) {
+        paste("asks by partition for what another row gives in total, which is the same in a",
+              "model with one partition; leave one of them out")
+      },
       if (ages && row$quantity != "numbers") {
         "has ages, which only \"numbers\" takes; set `age_lower` and `age_upper` to NA"
       } else if (ages && !length(.opal_output_age_classes(row, age))) {
@@ -55,19 +60,32 @@
   }
 }
 
-# `cfg` with the table `outputs`, checked as opal_setup() does.
+# The rows of `out` with the quantity, target and ages of row `i`.
+.opal_same_output <- function(out, i) {
+  key <- .opal_key(out$quantity, out$target, out$age_lower, out$age_upper)
+  which(key == key[i])
+}
+
+# `cfg` with the table `outputs`, checked as opal_setup() does. The rest of `cfg` was checked when
+# the object was made.
 .opal_config_with_outputs <- function(cfg, inputs, outputs) {
-  # What a table read with readr adds cannot be saved.
-  cfg$outputs <- if (is.data.frame(outputs)) .opal_drop_readr(list(outputs))[[1L]] else outputs
+  # A data frame, whatever table it was: a pointer in it could not be saved.
+  cfg$outputs <- if (is.data.frame(outputs)) .opal_plain_tables(outputs) else outputs
   state <- new.env(parent = emptyenv())
   state$messages <- .opal_setup_messages_empty()
-  state$cfg <- cfg <- .opal_mark_utf8(cfg)
+  cfg["outputs"] <- .opal_mark_utf8(cfg["outputs"])
+  state$cfg <- cfg
   tryCatch({
-    .opal_setup_phase(state, "format", list(.opal_setup_check_format))
-    .opal_setup_phase(state, "structure", list(.opal_setup_check_structure))
-    .opal_setup_phase(state, "outputs", list(
-      .opal_stage_check_new_outputs,
-      function(cfg, issue) .opal_setup_check_outputs(cfg, inputs, issue)))
+    .opal_setup_phase(state, "format", list(function(cfg, issue) {
+      .opal_config_check_table(cfg$outputs, "outputs", issue)
+    }))
+    .opal_setup_phase(state, "structure", list(function(cfg, issue) {
+      .opal_check_outputs(cfg$outputs, cfg$data$fleets$fleet, unique(cfg$data$indices$index), issue)
+    }))
+    .opal_setup_phase(state, "engine", list(.opal_stage_check_new_outputs))
+    .opal_setup_phase(state, "outputs", list(function(cfg, issue) {
+      .opal_setup_check_outputs(cfg, inputs, issue)
+    }))
   }, opal_setup_errors = function(e) {
     e$message <- sub("^opal_setup\\(\\)", "opal_update()", e$message)
     stop(e)
@@ -107,13 +125,11 @@
     isTRUE(record$distance <= max_distance)
 }
 
-# What a Hessian depends on beside the data: the engine's code, the values of all parameters,
-# estimated or not, the map, the random set and, for its mark, the bounds.
+# What a Hessian depends on: the engine's code, and the model and fit of the object (the data,
+# weights, map and bounds, and every estimate). The identity is the stored one, which is checked
+# whenever the object is used.
 .opal_hessian_target <- function(x) {
-  .opal_obj_hash(.opal_one_form(list(
-    engine = .opal_engine_signature(),
-    estimates = x$fit$opt$par, parameters = unname(lapply(x$fit$parameters, as.numeric)),
-    map = x$map, random = x$random, bounds = x$bounds)))
+  .opal_obj_hash(list(engine = .opal_engine_signature(), identity = x$identity))
 }
 
 # Whether `x` has a record, as it was made, and it is that of its fit.
@@ -134,19 +150,31 @@
   x
 }
 
-# Why the record is not valid, and what to do: texts for a message.
+# Whether standard errors can be taken from the kept Hessian: not after a check that ended in
+# an error either (#388).
+.opal_hessian_usable <- function(x, max_distance = .opal_estimates_max_distance) {
+  is.null(.opal_estimates_check_error(x)) && .opal_hessian_valid(x$fit$hessian, max_distance)
+}
+
+# Why it is not usable, and what to do: texts for a message.
 .opal_hessian_problems <- function(x) {
+  error <- .opal_estimates_check_error(x)
+  if (!is.null(error)) {
+    return(list(why = sprintf("opal_check() of this fit ended in an error (%s)", trimws(error)),
+                advice = "opal_check() cannot pass the fit until that error is solved."))
+  }
   r <- x$fit$hessian
-  names <- .opal_expand_parameter_names(names(x$fit$opt$par))
-  of <- function(i) .opal_enumerate(names[i])
+  names <- data.frame(parameter = .opal_expand_parameter_names(names(x$fit$opt$par)))
+  # As the check names them, by the configuration.
+  of <- function(i) .opal_enumerate(.opal_at_bounds_shown(
+    .opal_label_at_bounds(x, names[i, , drop = FALSE])))
   why <- c(
     if (!r$positive) "the Hessian at the estimates is not positive definite",
     if (length(r$held)) paste("held at a bound:", of(r$held)),
     if (length(r$outside)) paste("outside the bounds:", of(r$outside)),
     if (r$positive && !length(r$held) && !length(r$outside)) {
       if (is.na(r$distance)) "the Hessian at the estimates is numerically singular" else {
-        sprintf("the fit stopped about %s standard errors short of its optimum (largest: %s)",
-                format(signif(r$distance, 2)), of(r$farthest))
+        .opal_short_text(r$distance, of(r$farthest))
       }
     })
   bounds <- length(r$held) || length(r$outside)
@@ -164,7 +192,7 @@
 # opal_estimates(). A caller that will ask again keeps the value of .opal_keep_hessian() first.
 .opal_fixed_covariance <- function(x, fn, max_distance = .opal_estimates_max_distance) {
   x <- .opal_keep_hessian(x)
-  if (!.opal_hessian_valid(x$fit$hessian, max_distance)) {
+  if (!.opal_hessian_usable(x, max_distance)) {
     problems <- .opal_hessian_problems(x)
     .opal_abort("covariance_invalid", sprintf(
       "%s(): the fit has no valid covariance of its estimates: %s. %s", fn, problems$why,
@@ -222,7 +250,7 @@
     return(say(paste0("the Hessian could not be calculated (", trimws(failure), ")"),
                "Check the fit with opal_check()."))
   }
-  if (!record$valid) {
+  if (!.opal_hessian_usable(x)) {
     problems <- .opal_hessian_problems(x)
     return(say(problems$why, problems$advice))
   }
@@ -234,7 +262,16 @@
     return(say(paste0("RTMB::sdreport() failed (", trimws(se), ")"),
                "Check the fit with opal_check()."))
   }
-  .opal_inform_many_outputs(x[["config"]], table, proc.time()[["elapsed"]] - started)
+  # Fewer values would be given to the wrong rows.
+  if (length(se) != nrow(table)) {
+    return(say(sprintf("RTMB::sdreport() gave %d standard errors for %d values", length(se),
+                       nrow(table)), "This is an error in opal; please report it."))
+  }
+  if (any(is.finite(table$value)) && !any(is.finite(se))) {
+    return(say("RTMB::sdreport() gave no finite standard error",
+               "Check the fit with opal_check()."))
+  }
+  .opal_inform_many_outputs(table, proc.time()[["elapsed"]] - started)
   .opal_output_valid_se(se, table$value)
 }
 
@@ -243,9 +280,8 @@
   replace(se, !valid, NA_real_)
 }
 
-.opal_inform_many_outputs <- function(cfg, table, seconds) {
-  default <- .opal_structure_options$outputs[1:4]
-  extra <- !(table$quantity %in% default) | table$partition != "all"
+.opal_inform_many_outputs <- function(table, seconds) {
+  extra <- !(table$quantity %in% .opal_structure_options$outputs[1:4]) | table$partition != "all"
   if (sum(extra) <= .opal_outputs_many) return(invisible())
   .opal_inform("outputs_many_values", sprintf(paste(
     "The standard errors of the reported quantities took %s: %d values, %d of them of rows",
@@ -272,8 +308,9 @@
       list(partition = ifelse(is.na(p), "all", of("name")), sex = of("sex"), area = of("area"),
            morph = of("morph"), quantity = all(row$quantity), target = all(asked$target[i]),
            age_lower = all(asked$age_lower[i]), age_upper = all(asked$age_upper[i]),
-           unit = all(.opal_output_unit(row, cfg, inputs)),
-           value = .opal_output_value(row, pass, inputs), se = all(NA_real_))), length(p))
+           units = all(.opal_output_unit(row, cfg, inputs)),
+           value = .opal_output_no_nan(.opal_output_value(row, pass, inputs)),
+           se = all(NA_real_))), length(p))
   }
   if (nrow(asked)) return(do.call(rbind, lapply(seq_len(nrow(asked)), one)))
   # Nothing is asked for: the columns of any table.
@@ -283,6 +320,9 @@
   inputs$outputs <- .opal_engine_outputs(cfg, inputs)
   .opal_output_table(cfg, inputs, pass)[0L, ]
 }
+
+# Depletion of a partition that does not spawn is 0 / 0.
+.opal_output_no_nan <- function(value) replace(value, is.nan(value), NA_real_)
 
 # When the values of a row are: `year` (model year), `step` and the calendar time `t`. The end
 # of the last step is the start of the step after it, as opal 0.2.0 labels it (R44).
@@ -295,7 +335,7 @@
                       t = steps$t_start[k] + inputs$events$fraction[event] * steps$dt[k]))
   }
   last <- steps[nrow(steps), ]
-  new_year <- last$step_in_year == max(steps$step_in_year)
+  new_year <- last$step_in_year == round(1 / last$dt)
   data.frame(year = c(steps$year, last$year + as.integer(new_year)),
              step = c(steps$step, last$step + 1L), t = c(steps$t_start, last$t_start + last$dt))
 }
@@ -316,14 +356,18 @@
 # The hash of the table `outputs`: beside the identity of the model, not in it (R5).
 .opal_outputs_id <- function(cfg) .opal_obj_hash(.opal_one_form(.opal_plain_tables(cfg$outputs)))
 
+# Whether the rows of `out` that are reported are the four default ones, in any order.
+.opal_asks_default_outputs <- function(out) {
+  out <- out[out$adreport, , drop = FALSE]
+  nrow(out) == 4L && setequal(out$quantity, .opal_structure_options$outputs[1:4]) &&
+    !any(out$by_partition)
+}
+
 # After a fit: the outputs, when the table asks for others than the default ones, which would
 # make every fit take longer. The fit is kept whatever happens here.
 .opal_outputs_after_fit <- function(x) {
   if (!.opal_is_v7(x)) return(x)
-  # The order of the rows says nothing.
-  table <- x[["config"]]$outputs
-  table <- table[order(match(table$quantity, .opal_structure_options$outputs)), , drop = FALSE]
-  if (.opal_outputs_are_default(table)) return(x)
+  if (.opal_asks_default_outputs(x[["config"]]$outputs)) return(x)
   tryCatch(.opal_store_outputs(x), error = function(e) {
     .opal_warn("outputs_failed", paste0(
       "The fit is kept, but its reported quantities could not be calculated: ",

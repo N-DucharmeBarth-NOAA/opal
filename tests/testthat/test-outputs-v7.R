@@ -100,20 +100,20 @@ test_that("rows added after a fit are those of a fit that had them from the star
 test_that("the stored table names its rows by the configuration and by time (#303)", {
   got <- outputs_of(outputs_fit(), outputs_table())
   expect_named(got, c("year", "step", "t", "partition", "sex", "area", "morph", "quantity",
-                      "target", "age_lower", "age_upper", "unit", "value", "se"))
+                      "target", "age_lower", "age_upper", "units", "value", "se"))
   expect_identical(unique(got$partition), "all")
   numbers <- got[got$quantity == "numbers" & got$age_lower %in% 2, ]
   expect_equal(numbers$year, 2001:2006)
   expect_equal(numbers$step, 1:6)
   expect_equal(numbers$t, 2001:2006)
-  expect_identical(unique(numbers$unit), "1000s")
+  expect_identical(unique(numbers$units), "1000s")
   index <- got[got$quantity == "vulnerable_biomass", ]
   expect_identical(unique(index$target), "cpue")
   expect_equal(index$year, 2001:2005)
   # The index is in numbers.
-  expect_identical(unique(index$unit), "1000s")
+  expect_identical(unique(index$units), "1000s")
   # Spawning output is biomass with the default fecundity only.
-  expect_identical(unique(got$unit[got$quantity == "spawning_biomass"]), NA_character_)
+  expect_identical(unique(got$units[got$quantity == "spawning_biomass"]), NA_character_)
   weighed <- engine_config(engine_quiet(engine_biology(fecundity = NULL)))
   expect_true(.opal_spawning_is_biomass(weighed))
   expect_identical(.opal_output_unit(list(quantity = "spawning_biomass"), weighed, NULL), "t")
@@ -203,6 +203,12 @@ test_that("quantities by partition are those of each partition (#303)", {
   both <- cfg
   both$outputs <- rbind(cfg$outputs[6, ], transform(cfg$outputs[6, ], by_partition = FALSE))
   expect_no_error(.opal_check_structure(both))
+  named_all <- both
+  named_all$partition_groups$partition[
+    named_all$partition_groups$partition == named_all$partitions$partition[1]] <- "all"
+  named_all$partitions$partition[1] <- "all"
+  expect_error(.opal_check_structure(named_all), "give it another name",
+               class = "opal_setup_partition_group")
   expect_error(.opal_check_structure(within(both, outputs <- outputs[c(1, 1), ])),
                class = "opal_setup_duplicate")
   e2 <- e
@@ -214,6 +220,21 @@ test_that("quantities by partition are those of each partition (#303)", {
   numbers <- table[table$quantity == "numbers", ]
   expect_identical(unique(numbers$partition), e$partitions$name)
   expect_identical(numbers$sex, rep(rep(c("female", "male"), each = 12), 2))
+  # Recruits by the step in which they enter, 0 where none do.
+  fewer <- e
+  fewer$settlement <- e$settlement[-2, ]
+  records <- walk
+  records$records$recruits <- walk$records$recruits[-2]
+  recruits <- do.call(rbind, .opal_output_recruits(records, fewer))
+  expect_equal(recruits[-3, ], got$recruitment[-3, ])
+  expect_identical(recruits[3, ], numeric(4))
+  # Partitions that do not spawn have no depletion.
+  parts_without <- replace(values, "a50", list(c(values$a50[1:2], 0, 0)))
+  e3 <- parts_inputs(cfg, parts_without)
+  e3$outputs <- e$outputs
+  males <- .opal_output_table(cfg, e3, .opal_engine(e3$parameters, e3))
+  males <- males[grepl("^male", males$partition) & grepl("depletion", males$quantity), ]
+  expect_true(all(is.na(males$value)) && !any(is.nan(males$value)))
   # Standard errors on the tape against finite differences, for a covariance given.
   free <- c("log_B0", "rdev_y")
   map <- lapply(e$parameters[setdiff(names(e$parameters), free)], function(p) {

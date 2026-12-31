@@ -18,7 +18,9 @@ opal_derived <- function(x, name) {
   record <- x$derived[[name]]
   if (is.null(record) && identical(name, "outputs") && .opal_is_v7(x)) .opal_outputs_missing(x)
   if (is.null(record)) stop("No stored analysis named '", name, "'.", call. = FALSE)
-  if (is.null(record$scope) || !identical(record$identity, .opal_check_identity(x, record$scope)) ||
+  other_table <- identical(name, "outputs") && .opal_is_v7(x) &&
+    !identical(record$settings$outputs_id, .opal_outputs_id(x[["config"]]))
+  if (other_table || is.null(record$scope) || !identical(record$identity, .opal_check_identity(x, record$scope)) ||
       !.opal_obj_hash_matches(record$payload_id, record[setdiff(names(record), "payload_id")])) {
     stop("Stored analysis is stale or has been modified; recompute it.", call. = FALSE)
   }

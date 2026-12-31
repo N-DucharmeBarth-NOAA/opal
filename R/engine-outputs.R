@@ -10,13 +10,16 @@
 # the objective, and a fit would change in its last digits with the table.
 
 # The rows of `cfg$outputs` that are reported, in order: `name`, that of the values in
-# RTMB::sdreport(); the quantity; whether by partition; for "numbers" the age classes; and for
+# RTMB::sdreport(), which no two rows share, because ADREPORT() keeps one vector for a name;
+# the quantity; whether by partition; for "numbers" the age classes; and for
 # "vulnerable_biomass" the rows of `index_records`.
 .opal_engine_outputs <- function(cfg, inputs) {
   out <- cfg$outputs[cfg$outputs$adreport, , drop = FALSE]
   age <- .opal_output_ages(cfg, inputs$options)
+  name <- make.unique(vapply(seq_len(nrow(out)), function(i) .opal_output_name(out[i, ]), ""),
+                      sep = " #")
   lapply(seq_len(nrow(out)), function(i) {
-    list(name = .opal_output_name(out[i, ]), quantity = out$quantity[i],
+    list(name = name[i], quantity = out$quantity[i],
          by_partition = out$by_partition[i],
          age_classes = .opal_output_age_classes(out[i, ], age),
          index_rows = which(inputs$index_records$index == out$target[i]))
@@ -47,15 +50,17 @@
   which(age >= lower - 1e-8 & age <= upper + 1e-8)
 }
 
-# "numbers, ages 2 to 5, by partition": a default row has the name of its quantity.
+# "numbers, ages 2 to 5, by partition": a default row has the name of its quantity. Not with
+# format(), which rounds by the user's options.
 .opal_output_name <- function(row) {
   ages <- c(row$age_lower, row$age_upper)
+  age <- function(i) sprintf("%.15g", ages[i])
   paste(c(row$quantity,
           if (!is.na(row$target)) row$target,
           if (!all(is.na(ages))) {
-            if (is.na(ages[2L])) paste("ages", format(ages[1L]), "and older")
-            else if (is.na(ages[1L])) paste("ages up to", format(ages[2L]))
-            else paste("ages", format(ages[1L]), "to", format(ages[2L]))
+            if (is.na(ages[2L])) paste("ages", age(1L), "and older")
+            else if (is.na(ages[1L])) paste("ages up to", age(2L))
+            else paste("ages", age(1L), "to", age(2L))
           },
           if (row$by_partition) "by partition"), collapse = ", ")
 }
@@ -111,10 +116,12 @@
 }
 
 # The recruits of each time by partition: first the youngest class of the initial state, then
-# those that settle at the end of each step.
+# those that settle at the end of each step, 0 where none do.
 .opal_output_recruits <- function(walk, inputs) {
+  # `settlement$step` is that of the spawning.
+  step <- inputs$events$step[match(inputs$settlement$event, inputs$events$event)]
   c(list(walk$records$numbers[[1L]][1L, ]),
     lapply(inputs$steps$step, function(s) {
-      Reduce(`+`, walk$records$recruits[inputs$settlement$step == s])
+      Reduce(`+`, walk$records$recruits[step == s], numeric(nrow(inputs$partitions)))
     }))
 }

@@ -50,10 +50,12 @@
   x
 }
 
-# `x`, a list of tables, with what readr adds to a table taken off: the columns' types and a
-# pointer, which cannot be saved. Every other table stays exactly as it is, the order of its
+# `x`, a list of tables, with every data.table as a data frame, and with what readr adds to a
+# table taken off: the columns' types and a pointer, which cannot be saved. Every other table stays exactly as it is, the order of its
 # attributes too, because an import knows its unchanged tables by their hash.
 .opal_drop_readr <- function(x) {
+  # A data.table has a pointer too.
+  if (inherits(x, "data.table")) x <- .opal_plain_tables(x)
   if (inherits(x, "spec_tbl_df")) {
     attr(x, "spec") <- attr(x, "problems") <- NULL
     class(x) <- setdiff(class(x), "spec_tbl_df")

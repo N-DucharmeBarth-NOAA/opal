@@ -390,8 +390,12 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL, max_distance = 0.01
 # The distance found, for a message.
 .opal_estimates_short_text <- function(table, par, short) {
   name <- .opal_expand_parameter_names(names(par))[short$index]
+  .opal_short_text(short$distance, .opal_estimates_label(table, name))
+}
+
+.opal_short_text <- function(distance, label) {
   sprintf("the fit stopped about %s standard errors short of its optimum (largest: %s)",
-          format(signif(short$distance, 2)), .opal_estimates_label(table, name))
+          format(signif(distance, 2)), label)
 }
 
 .opal_estimates_label <- function(table, name) {
@@ -614,7 +618,9 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL, max_distance = 0.01
         stop(e)
       })
     }
-    report <- RTMB::sdreport(obj, par.fixed = par, hessian.fixed = hessian)
+    # The reported quantities are not read here.
+    report <- RTMB::sdreport(obj, par.fixed = par, hessian.fixed = hessian,
+                             skip.delta.method = TRUE)
     attr(report, "opal_hessian") <- hessian
     report
   })

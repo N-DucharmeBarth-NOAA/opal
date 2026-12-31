@@ -53,8 +53,8 @@
 #' `"static_depletion"` and `"dynamic_depletion"` (reported by default),
 #' `"recruitment"`, `"numbers"` (over the ages from `age_lower` to `age_upper`, in
 #' years; `NA` is no limit) and `"vulnerable_biomass"`, what the index named in
-#' `target` sees at the time of each of its observations, in the unit of the
-#' index. `by_partition = TRUE` gives the values of each partition.
+#' `target` sees at the time of each of its observations, in the model's unit of
+#' biomass or, for an index in numbers, of numbers (column `units`). `by_partition = TRUE` gives the values of each partition.
 #'
 #' [opal_fit()] and [opal_attach_fit()] calculate the values after their check
 #' when the table is not the default one. For the default rows, which would make every fit take
