@@ -123,7 +123,7 @@
       .opal_refuse_point(fits[[i]])
       stop("`", labels[[i]], "` is not an opal_obj.", call. = FALSE)
     }
-    validate_opal_obj(fit)
+    .opal_name_member(validate_opal_obj(fit), sprintf("`%s`", labels[[i]]))
     if (is.null(fit$fit$opt)) {
       stop("`", labels[[i]], "` is not fitted; run opal_fit() first.", call. = FALSE)
     }
