@@ -59,6 +59,27 @@
     pass[c("cap", "largest_harvest_rate")])
 }
 
+# When each element of `quantity` in `report`, a value of .opal_report_values(), is. The spawning
+# output and the numbers are those at the start of a step, one more than `steps` has.
+.opal_report_times <- function(quantity, report, steps) {
+  value <- report[[quantity]]
+  step <- switch(quantity,
+    spawning_output = , spawning_output_unfished = seq_along(value),
+    numbers = , numbers_unfished = rep_len(seq_len(dim(value)[1L]), length(value)),
+    harvest_rate = , catch = , catch_not_taken = report$removals$step,
+    cap = , largest_harvest_rate = report$removal_events$step,
+    rep(NA_integer_, length(value)))
+  last <- steps[nrow(steps), ]
+  new_year <- last$step_in_year == max(steps$step_in_year)
+  after <- data.frame(step = last$step + 1L, year = last$year + new_year,
+                      step_in_year = if (new_year) 1L else last$step_in_year + 1L)
+  times <- rbind(steps[names(after)], after)
+  out <- times[match(step, times$step), ]
+  out$step <- step
+  row.names(out) <- NULL
+  out
+}
+
 # Checks ---------------------------------------------------------------------------------
 
 # The quantities that .opal_diagnosis() judges, over every version and partition in use.

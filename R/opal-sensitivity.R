@@ -450,6 +450,10 @@ opal_grid <- function(x, scenarios, directory = NULL, resume = TRUE, fit_args = 
 #'   Failed fits are skipped, and failed sampling attempts remain in each model.
 #'   A model in which nothing is estimated has no posterior: it is skipped with a
 #'   message, and [opal_grid_draws()] then stops.
+#' @details The draws are only in the returned grid, not in the checkpoints of
+#'   [opal_grid()]: a run that is interrupted loses those of every member. For a
+#'   long run sample the members one by one with [opal_mcmc()] and save each with
+#'   [opal_save()].
 #' @family assessment sensitivity
 #' @export
 opal_grid_mcmc <- function(grid, ...) {

@@ -20,6 +20,12 @@ message, and \code{\link[=opal_grid_draws]{opal_grid_draws()}} then stops.
 \description{
 Sample accepted members of an assessment grid
 }
+\details{
+The draws are only in the returned grid, not in the checkpoints of
+\code{\link[=opal_grid]{opal_grid()}}: a run that is interrupted loses those of every member. For a
+long run sample the members one by one with \code{\link[=opal_mcmc]{opal_mcmc()}} and save each with
+\code{\link[=opal_save]{opal_save()}}.
+}
 \seealso{
 Other assessment sensitivity:
 \code{\link[=opal_grid]{opal_grid()}},

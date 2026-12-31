@@ -43,7 +43,10 @@ opal_derived <- function(x, name) {
 #'   and `reports` summaries, report dimensions, draw identifiers, and the
 #'   source MCMC validation status. Element indices follow R's column order.
 #'   With `engine = "event_walk"`, `parameters` also has the `label` of each
-#'   parameter in [opal_estimates()]; its values are on the engine's scale.
+#'   parameter in [opal_estimates()], its values being on the engine's scale, and
+#'   `reports` the `step`, `year` and `step_in_year` of each element: for the
+#'   spawning output and the numbers the step at whose start they are, which can be
+#'   the one after the last. They are NA for what has no time.
 #' @details Summaries never establish posterior acceptance. Non-finite report
 #'   values cause an error, rather than silently discarding draws. Marginal
 #'   posterior samples lacking random effects cannot be used. Use
@@ -91,8 +94,13 @@ opal_posterior <- function(x,
   if (.opal_is_v7(x)) {
     parameter_summary$label <- .opal_draw_labels(x, parameter_summary$parameter)
   }
-  result <- list(parameters = parameter_summary,
-    reports = do.call(rbind, Map(summarise, reports, names(reports))),
+  report_summary <- do.call(rbind, Map(summarise, reports, names(reports)))
+  if (.opal_is_v7(x)) {
+    report_summary <- cbind(report_summary, do.call(rbind, lapply(quantities, function(quantity) {
+      .opal_report_times(quantity, first, x[["engine_inputs"]]$steps)
+    })))
+  }
+  result <- list(parameters = parameter_summary, reports = report_summary,
     dimensions = dimensions, draws = context$ids, probs = probs,
     validation = summary(x)$checks$mcmc)
   .opal_store_derived(x, name, result, "mcmc", list(quantities = quantities, probs = probs, draws = draws))

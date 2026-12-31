@@ -449,11 +449,30 @@ test_that("opal_posterior() gives the quantities of each draw (#301)", {
   SB <- unname(SB)
   k <- out$reports$quantity == "spawning_output"
   expect_equal(out$reports$mean[k], rowMeans(SB), tolerance = 1e-6)
+  # The times: the start of each step and the end of the last.
+  expect_equal(out$reports$year[k], 2001:2006)
+  expect_equal(out$reports$step[k], 1:6)
   expect_equal(out$reports$q0.500[k], apply(SB, 1L, stats::median), tolerance = 1e-6)
   expect_identical(out$parameters$label, .opal_draw_labels(x, out$parameters$parameter))
   expect_equal(out$parameters$mean, unname(colMeans(draws[c(2, 4, 5), ])))
   expect_error(opal_posterior(y, "removals"), "numeric model reports")
   expect_error(opal_posterior(y, "spawning_biomass_y"), "numeric model reports")
+})
+
+test_that("summaries of reports have the times of their elements (#301)", {
+  bio <- engine_biology(growth = c(L1 = 20, L2 = 80, k = 0.3, A1 = 0.25, A2 = 1.5))
+  x <- s301_object(engine_config(bio, engine_data(years = 2001:2002), dt = 0.25))
+  inputs <- x[["engine_inputs"]]
+  report <- opal_report(x)
+  at <- function(quantity) .opal_report_times(quantity, report, inputs$steps)
+  expect_identical(at("spawning_output")$year, c(rep(2001:2002, each = 4), 2003L))
+  expect_identical(at("spawning_output")$step_in_year, c(rep(1:4, 2), 1L))
+  numbers <- at("numbers")
+  expect_identical(nrow(numbers), length(report$numbers))
+  expect_identical(array(numbers$step, dim(report$numbers))[, 3, 1], 1:9)
+  expect_identical(at("catch")[c("step", "year")], report$removals[c("step", "year")])
+  expect_identical(at("cap")$step, report$removal_events$step)
+  expect_true(all(is.na(at("objective_terms"))))
 })
 
 test_that("SparseNUTS's tools take the draws, as the refusal of the object says (#301)", {

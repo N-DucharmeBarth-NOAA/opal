@@ -32,7 +32,10 @@ An updated object. \code{\link[=opal_derived]{opal_derived()}} returns long-form
 and \code{reports} summaries, report dimensions, draw identifiers, and the
 source MCMC validation status. Element indices follow R's column order.
 With \code{engine = "event_walk"}, \code{parameters} also has the \code{label} of each
-parameter in \code{\link[=opal_estimates]{opal_estimates()}}; its values are on the engine's scale.
+parameter in \code{\link[=opal_estimates]{opal_estimates()}}, its values being on the engine's scale, and
+\code{reports} the \code{step}, \code{year} and \code{step_in_year} of each element: for the
+spawning output and the numbers the step at whose start they are, which can be
+the one after the last. They are NA for what has no time.
 }
 \description{
 Evaluates each selected joint draw using its own biological inputs and

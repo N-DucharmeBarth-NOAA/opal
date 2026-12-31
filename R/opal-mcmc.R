@@ -74,9 +74,10 @@ opal_attach_mcmc <- function(x, mcmc, settings = list(), check = TRUE,
 #' domain, while fixed effects retain the object's bounds. Change bounds
 #' with [opal_update()], or on an object set up with `engine = "event_walk"` in
 #' its configuration, with [parameter_values()]. Use `laplace = TRUE` and
-#' `metric = "unit"` for marginal sampling, which keeps draws of the fixed
-#' effects only: [opal_posterior()] and the biological part of [opal_check()]
-#' need joint draws.
+#' `metric = "unit"` for marginal sampling. Its draws have the fixed effects
+#' only, without values of the random effects, such as random recruitment
+#' deviations. [opal_check()], [opal_posterior()] and the projections need
+#' these, so a check of such draws always fails and the others stop.
 #' @param x A configured or fitted `opal_obj`.
 #' @param sampler `"snuts"` or a function accepting an `obj` argument and sampler settings.
 #' @param init Initial-value policy or explicit sampler initial values.

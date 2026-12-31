@@ -40,9 +40,10 @@ bounds. Random effects are sampled jointly by default, over their full
 domain, while fixed effects retain the object's bounds. Change bounds
 with \code{\link[=opal_update]{opal_update()}}, or on an object set up with \code{engine = "event_walk"} in
 its configuration, with \code{\link[=parameter_values]{parameter_values()}}. Use \code{laplace = TRUE} and
-\code{metric = "unit"} for marginal sampling, which keeps draws of the fixed
-effects only: \code{\link[=opal_posterior]{opal_posterior()}} and the biological part of \code{\link[=opal_check]{opal_check()}}
-need joint draws.
+\code{metric = "unit"} for marginal sampling. Its draws have the fixed effects
+only, without values of the random effects, such as random recruitment
+deviations. \code{\link[=opal_check]{opal_check()}}, \code{\link[=opal_posterior]{opal_posterior()}} and the projections need
+these, so a check of such draws always fails and the others stop.
 }
 \details{
 Defaults are four chains, four cores, 1,000 warm-up iterations, and 500
