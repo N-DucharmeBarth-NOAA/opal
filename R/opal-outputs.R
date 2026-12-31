@@ -312,7 +312,7 @@
            morph = of("morph"), quantity = all(row$quantity), target = all(asked$target[i]),
            age_lower = all(asked$age_lower[i]), age_upper = all(asked$age_upper[i]),
            units = all(.opal_output_unit(row, cfg, inputs)),
-           value = .opal_output_no_nan(.opal_output_value(row, pass, inputs)),
+           value = .opal_output_numbers(row, pass, inputs),
            se = all(NA_real_))), length(p))
   }
   if (nrow(asked)) return(do.call(rbind, lapply(seq_len(nrow(asked)), one)))
@@ -324,8 +324,17 @@
   .opal_output_table(cfg, inputs, pass)[0L, ]
 }
 
-# Depletion of a partition that does not spawn is 0 / 0.
-.opal_output_no_nan <- function(value) replace(value, is.nan(value), NA_real_)
+# The values of a row in plain numbers. The depletion of a partition that does not spawn is 0 / 0, so
+# NA. Anything else that is no number stays what it is, for the caller to find.
+.opal_output_numbers <- function(row, walk, inputs) {
+  value <- .opal_output_value(row, walk, inputs)
+  if (!row$quantity %in% c("static_depletion", "dynamic_depletion")) return(value)
+  of <- function(quantity) .opal_output_value(replace(row, "quantity", quantity), walk, inputs)
+  unfished <- if (row$quantity == "static_depletion") .opal_output_unfished(row, walk) else
+    of("dynamic_unfished_spawning_biomass")
+  none <- of("spawning_biomass") == 0 & unfished == 0
+  replace(value, none %in% TRUE, NA_real_)
+}
 
 # When the values of a row are: `year` (model year), `step` and the calendar time `t`. The end
 # of the last step is the start of the step after it, as opal 0.2.0 labels it (R44).

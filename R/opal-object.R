@@ -83,8 +83,16 @@
     present <- .opal_with_present_names
     payloads <- TRUE
     old <- unlist(x$identity)
-    k <- setdiff(names(x), c("mcmc", "mcmc_history", "validation", "derived"))
+    # Only what holds names of the engine: a fleet or a label of the user keeps its own.
+    k <- intersect(c("parameters", "map", "random", "bounds", "phases", "build", "fit"), names(x))
     x[k] <- present(unclass(x)[k])
+    k <- intersect(c("priors", "version_values"), names(x$engine_inputs))
+    x$engine_inputs[k] <- present(x$engine_inputs[k])
+    # What a point of a profile holds; its labels are the user's.
+    if (!is.null(x[["pinned"]])) {
+      names(x$pinned$configured) <- .opal_vector_name(names(x$pinned$configured))
+      x$pinned$at$parameter <- .opal_vector_name(x$pinned$at$parameter)
+    }
     x$identity <- .opal_obj_identity(x)
     ids <- stats::setNames(unlist(x$identity), old)
   }
@@ -289,6 +297,7 @@ validate_opal_obj <- function(x, results = FALSE) {
       "with opal_obj().") else "use opal_update().",
       if (.opal_is_v7(x)) tryCatch(.opal_point_advice(x), error = function(e) ""), call. = FALSE)
   }
+  .opal_check_present_names(x)
   # The identity leaves the table of outputs out.
   if (.opal_is_v7(x) && !is.null(x$configuration$outputs_id) &&
       !identical(x$configuration$outputs_id, .opal_outputs_id(x[["config"]]))) {
@@ -435,7 +444,8 @@ validate_opal_obj <- function(x, results = FALSE) {
 #'   estimated element a positive whole number `k` (held at its current value
 #'   in phases `1, ..., k - 1`, estimated from phase `k` on) and `NA` where the
 #'   map fixes the element. Parameters left out are in phase 1, so
-#'   `list(rdev_y = 2)` estimates the recruitment deviations in phase 2 only.
+#'   `list(rdev_y = 2)` estimates the recruitment deviations in phase 2 only
+#'   (`rdev_est` on the new engine).
 #' * Explicit phase sets: an unnamed list with one entry per phase, each a
 #'   named list shaped like `map` holding `TRUE` where the element is free in
 #'   that phase, `FALSE` where it is held and `NA` where the map fixes it.
@@ -1448,6 +1458,7 @@ opal_report <- function(x) {
 #'   `at_bounds_labelled` names each parameter at its bound by its label (as in
 #'   [opal_estimates()]) with its value in table units (`fleet_3:peak 195.3 cm
 #'   (par_sel[3])`, `B0 8444 t (log_B0)`); `at_bounds` keeps the engine names.
+#'   Of a point of a profile (see [opal_profile()]) `held` says what it holds.
 #'   Print methods return invisibly.
 #' @export
 summary.opal_obj <- function(object, ...) {
@@ -1465,7 +1476,7 @@ summary.opal_obj <- function(object, ...) {
                    is.data.frame(fit_record$metrics$at_bounds)) {
     fit_record$metrics$at_bounds$parameter
   } else character()
-  structure(list(stage = .opal_obj_stage(object), engine = .opal_engine_of(object),
+  structure(c(list(stage = .opal_obj_stage(object), engine = .opal_engine_of(object),
     scientific_version = object$model$scientific_version,
     parameters = if (is.null(object$build)) NA_integer_ else length(object$build$active_names),
     objective = object$fit$opt$objective, checks = stats::setNames(checks, c("fit", "mcmc")),
@@ -1476,7 +1487,9 @@ summary.opal_obj <- function(object, ...) {
     # What the current fit check stored (#388); nothing is computed here.
     failed_on = .opal_check_failed_on(object),
     attempts = length(object$mcmc_history), metadata = object$provenance$metadata,
-    phases = .opal_phases_summary(object), held = .opal_held_text(object)),
+    phases = .opal_phases_summary(object)),
+    # Of a point of a profile only.
+    if (!is.null(object[["pinned"]])) list(held = .opal_held_text(object))),
     class = c("summary.opal_obj", "list"))
 }
 

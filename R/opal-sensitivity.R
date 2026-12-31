@@ -80,10 +80,12 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
   } else {
     .opal_check_engine_inputs(x)
   }
-  held <- if (v7) .opal_profile_estimate(x, parameter, values, !missing(element)) else
-    .opal_profile_element(x, parameter, values, element)
   .opal_validate_named_list(fit_args, "fit_args")
   if (length(intersect(names(fit_args), c("data", "x", "check")))) stop("Profile controls cannot override the model or checks.")
+  held <- if (v7) .opal_profile_estimate(x, parameter, values, if (!missing(element)) element) else
+    .opal_profile_element(x, parameter, values, element)
+  # A value that was a printed bound is the bound.
+  if (v7) values <- held$values
   members <- held$members
   removed <- held$removed
   # Resolve mapped-only priors against the original map, not the conditional
@@ -107,11 +109,8 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
       }
       candidate <- opal_build(candidate)
       object <- opal_rtmb(candidate)
-      if (!length(object$par) && v7) {
-        candidate <- .opal_attach_start(candidate, check = FALSE)
-      } else if (!length(object$par)) {
-        candidate <- opal_attach_fit(candidate, list(par = object$par,
-          objective = object$fn(object$par), convergence = 0L), check = FALSE)
+      if (!length(object$par)) {
+        candidate <- .opal_say_once(.opal_attach_start(candidate, check = FALSE), said)
       } else {
         candidate <- .opal_say_once(
           do.call(opal_fit, c(list(candidate, check = FALSE), fit_args)), said)
@@ -150,27 +149,27 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
     # By name, so without numbers of elements.
     result[c("element", "mapped_elements")] <- NULL
     result <- c(result, list(labels = held$labels, unit = held$unit))
-    .opal_inform_profile(result)
+    .opal_inform_profile(result, name, random = length(x$random) > 0L)
   }
   .opal_store_derived(x, name, result, "fit", list(values = values, fit_args = fit_args))
 }
 
 # What the table of a profile on the new engine says of the fit, or that there is no profile.
-.opal_inform_profile <- function(result) {
+.opal_inform_profile <- function(result, name, random) {
   table <- result$table
   if (all(is.na(table$objective))) {
     .opal_inform("profile_failed", paste0(
       "opal_profile(): no value could be fitted. The first error: ", table$error[1L],
-      " All are in the column `error` of opal_derived(x, name)$table."))
+      sprintf(" All are in the column `error` of opal_derived(x, \"%s\")$table.", name)))
   }
   k <- which.min(table$delta)
   if (length(k) && table$delta[k] < -1e-3) {
     .opal_inform("profile_below_fit", sprintf(paste(
       "opal_profile(): at %s = %s%s the objective is %s below that of the fit, so the fit is not at its",
-      "optimum. Fit the model again with more passes (`n_passes`) or with `newton_steps`."),
+      "optimum. Fit the model again with more passes (`n_passes`)%s."),
       result$parameter, format(signif(table$value[k], 5)),
       if (is.na(result$unit)) "" else paste0(" ", result$unit),
-      format(signif(-table$delta[k], 2))))
+      format(signif(-table$delta[k], 2)), if (random) "" else " or with `newton_steps`"))
   }
 }
 
@@ -197,24 +196,25 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
 # The same for a fit of the new engine, where `label` is a name in opal_estimates() and `values` are
 # in its unit: also the vector `parameter`, the `labels` of the members, the `unit`, and the
 # values on the engine's scale.
-.opal_profile_estimate <- function(x, label, values, element_given = FALSE) {
+.opal_profile_estimate <- function(x, label, values, element = NULL) {
   problem <- function(...) .opal_abort("profile_parameter", paste0("opal_profile(): ", ...))
   if (!is.character(label) || length(label) != 1L || is.na(label)) {
     problem("`parameter` must be one name of opal_estimates(x).")
-  }
-  if (element_given) {
-    problem("`element` is for the engine of opal 0.2.0. On the new engine `parameter` names one ",
-            "estimate, for example \"recruitment_deviation[2003]\".")
   }
   ctx <- .opal_names_context_v7(x)
   e <- .opal_fit_elements(x, ctx)
   k <- .opal_named_element(label, e)
   estimated <- !is.na(e$position) & !e$random
-  if (is.na(k)) problem(.opal_profile_no_name(label, e, estimated))
+  held <- x[["pinned"]]$at
+  if (is.na(k)) problem(.opal_profile_no_name(label, element, e, estimated, held))
+  if (!is.null(element)) {
+    problem("`element` is for the engine of opal 0.2.0. On the new engine `parameter` names one ",
+            "estimate, for example \"recruitment_deviation[2003]\".")
+  }
   if (e$random[k]) problem("'", label, "' is a random effect; only fixed effects have a profile.")
   start <- match(e$block[k], e$block) - 1L
   if (!estimated[k]) {
-    at <- x[["pinned"]]$at
+    at <- held
     at <- at[at$parameter %in% e$block[k] & at$position %in% (k - start), , drop = FALSE]
     problem("'", label, if (NROW(at)) sprintf(
       "' is held at %s by this point of a profile. Profile another estimate, or this one in the fit.",
@@ -235,9 +235,10 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
       .opal_enumerate(e$label[same[-1L]], 5L, quote = TRUE)))
   }
   removed <- match(e$engine_name[k], .opal_expand_parameter_names(names(x$fit$opt$par)))
+  at <- .opal_profile_values(x, e[k, , drop = FALSE], ctx$dt, removed, values)
   list(parameter = e$block[k], members = same - start,
-       labels = e$label[same], unit = e$unit[k], removed = removed, values = values,
-       engine_values = .opal_profile_values(x, e[k, , drop = FALSE], ctx$dt, removed, values))
+       labels = e$label[same], unit = e$unit[k], removed = removed, values = at$values,
+       engine_values = at$scaled)
 }
 
 # The row of the elements `e` with the name `label`, or with several names of which it is one; NA
@@ -249,9 +250,12 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
 }
 
 # Why `label` is no name of an estimate, with the names that are. A name of an engine is what a
-# script for 0.2.0's engine has, there with the number of an element.
-.opal_profile_no_name <- function(label, e, estimated) {
+# script for 0.2.0's engine has, there with the number of an `element`. `held` is what a point holds.
+.opal_profile_no_name <- function(label, element, e, estimated, held) {
   names <- function(k) .opal_enumerate(e$label[k], 5L, quote = TRUE)
+  if (is.numeric(element) && length(element) == 1L && sum(e$block == .opal_vector_name(label)) > 1L) {
+    label <- sprintf("%s[%d]", label, as.integer(element))
+  }
   vector <- sub("\\[[0-9]+\\]$", "", label)
   k <- which(e$block %in% .opal_vector_name(vector))
   if (length(k)) {
@@ -265,6 +269,8 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
     text <- sprintf("the new engine takes the names of opal_estimates(): `%s` is %s%s.", label,
                     names(k), if (!length(not)) "" else if (any(e$random[not])) {
                       ", random effects, which have no profile"
+                    } else if (all(e$label[not] %in% held$label)) {
+                      ", held by this point of a profile"
                     } else ", not estimated in this fit")
     # opal_estimates()$engine_name counts the estimates, not the elements.
     counted <- which(estimated & e$engine_name %in% paste0(e$block[all[1L]],
@@ -276,6 +282,10 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
     }
     return(if (length(not)) text else paste(text, "The values are in the unit given there."))
   }
+  if (!any(estimated)) {
+    return(paste0("no fixed effect is estimated in this ", if (is.null(held)) "fit" else
+      "point of a profile", ", so nothing in it has a profile."))
+  }
   known <- which(estimated & !duplicated(paste(e$block, e$position)))
   like <- which(estimated & startsWith(e$label, label) & nzchar(label))
   sprintf("no estimate has the name '%s'. %s %s. opal_estimates(x) has all.", label,
@@ -283,7 +293,8 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
           .opal_enumerate(e$label[if (length(like)) like else known], 10L, quote = TRUE))
 }
 
-# `values` of the estimate `row`, in its unit, on the engine's scale.
+# `values` of the estimate `row`, in its unit, and `scaled`, the same on the engine's scale. A bound
+# as it is printed, here or in a table, is the bound itself, with its value.
 .opal_profile_values <- function(x, row, dt, removed, values) {
   problem <- function(...) .opal_abort("profile_values", paste0("opal_profile(): ", ...))
   if (!is.numeric(values) || !length(values) || any(!is.finite(values)) || anyDuplicated(values)) {
@@ -303,10 +314,17 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
   row <- row[c(1L, 1L), ]
   row$value <- bounds
   limits <- .opal_table_values(row, dt)$estimate
-  # A bound that was printed, here or in a table, is the bound: 5 digits have to agree.
-  is_bound <- function(limit) abs(values - limit) <= 5e-5 * abs(limit)
-  outside <- (engine < bounds[1L] & !is_bound(limits[1L])) |
-    (engine > bounds[2L] & !is_bound(limits[2L]))
+  close <- function(a, b) is.finite(b) & abs(a - b) <= 1e-10 * pmax(1, abs(b))
+  # Without the printed form only the rounding of the way to the engine's scale is allowed for.
+  at_bound <- function(i) {
+    printed <- close(values, signif(limits[i], 5)) & !close(values, limits[i])
+    list(printed = printed, any = printed | close(engine, bounds[i]))
+  }
+  lower <- at_bound(1L)
+  upper <- at_bound(2L)
+  below <- engine < bounds[1L]
+  above <- engine > bounds[2L]
+  outside <- below & !lower$any | above & !upper$any
   if (any(outside)) {
     limits <- vapply(signif(limits, 5), format, "")
     problem(sprintf("the values of '%s' must be from %s to %s%s, its bounds; %s %s outside.",
@@ -314,7 +332,14 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
                     .opal_enumerate(vapply(values[outside], format, ""), 5L),
                     if (sum(outside) == 1L) "is" else "are"))
   }
-  pmin(pmax(engine, bounds[1L]), bounds[2L])
+  values[below & lower$printed] <- limits[1L]
+  values[above & upper$printed] <- limits[2L]
+  engine <- pmin(pmax(engine, bounds[1L]), bounds[2L])
+  if (anyDuplicated(engine)) {
+    problem(sprintf("two of the values of '%s' are the same bound, %s%s.", row$label[1L],
+                    format(signif(limits[match(engine[duplicated(engine)][1L], bounds)], 5)), unit))
+  }
+  list(values = values, scaled = engine)
 }
 
 #' Plot an objective profile
@@ -357,7 +382,8 @@ plot_opal_profile <- function(x, name = "profile") {
 #'   verbs, such as [parameter_values()] or [weights()], and give them by name.
 #'   Each is set up with [opal_setup()]. Of `x` only `control`,
 #'   `makeadfun_args` and the metadata are used; the phases are those of each
-#'   configuration, also when [opal_update()] gave `x` others. A message or
+#'   configuration, and so is the table of outputs, also when [opal_update()]
+#'   gave `x` others. A message or
 #'   warning of the set-up that several scenarios have is given once. A
 #'   scenario in which nothing is estimated is evaluated, not fitted.
 #'
@@ -382,6 +408,7 @@ plot_opal_profile <- function(x, name = "profile") {
 #' @export
 opal_grid <- function(x, scenarios, directory = NULL, resume = TRUE, fit_args = list()) {
   validate_opal_obj(x)
+  .opal_obj_same_contract(x)
   v7 <- .opal_is_v7(x)
   .opal_grid_check_form(scenarios, v7)
   .opal_validate_named_list(scenarios, "scenarios")
@@ -389,12 +416,7 @@ opal_grid <- function(x, scenarios, directory = NULL, resume = TRUE, fit_args = 
   if (!length(scenarios) || anyDuplicated(names(scenarios))) stop("Supply distinct named scenarios.")
   if (v7) .opal_grid_check_scenarios(x, scenarios)
   if (length(intersect(names(fit_args), c("data", "x", "check")))) stop("Grid controls cannot override model inputs or checks.")
-  # A scenario without estimates is not fitted, so opal_fit() would not find them there.
-  unknown <- if (v7) setdiff(names(fit_args), names(formals(opal_fit)))
-  if (length(unknown)) {
-    stop("`fit_args` has no arguments of opal_fit(): ", .opal_enumerate(unknown, quote = TRUE), ".",
-         call. = FALSE)
-  }
+  if (v7) .opal_grid_check_fit_args(fit_args)
   .opal_obj_flag(resume, "resume")
   .opal_grid_check_directory(directory)
   models <- stats::setNames(vector("list", length(scenarios)), names(scenarios))
@@ -419,8 +441,9 @@ opal_grid <- function(x, scenarios, directory = NULL, resume = TRUE, fit_args = 
       if (!v7) candidate <- opal_build(candidate)
       # The phase plan is a fitting setting outside the identity. It enters the
       # key only when set, so checkpoints of unphased scenarios keep their keys.
-      key <- list(identity = candidate$identity, control = candidate$control,
-        fit_args = fit_args, validation = .opal_validation_version)
+      key <- list(identity = candidate$identity,
+        control = if (v7) candidate$control %||% .opal_default_control else candidate$control,
+        fit_args = .opal_grid_key_args(fit_args), validation = .opal_validation_version)
       if (!is.null(candidate$phases)) key$phases <- candidate$phases
       # Also outside the identity of an object of the new engine.
       if (v7) key$outputs <- candidate$configuration$outputs_id
@@ -431,6 +454,7 @@ opal_grid <- function(x, scenarios, directory = NULL, resume = TRUE, fit_args = 
         # The rows' origin and the metadata are no part of the key: those of this grid.
         if (v7) {
           saved$config <- candidate[["config"]]
+          saved$configuration <- candidate$configuration
           saved$provenance$metadata <- candidate$provenance$metadata
         }
         candidate <- saved
@@ -464,8 +488,10 @@ print.opal_grid <- function(x, ...) {
   cat("<opal_grid> ", nrow(s), if (nrow(s) == 1L) " scenario, " else " scenarios, ",
       sum(s$passes), " passed the fit check\n", sep = "")
   # An error can have several lines.
-  s$error <- substr(gsub("[[:space:]]+", " ", s$error), 1L, 60L)
-  print(if (all(is.na(s$error))) s[names(s) != "error"] else s, row.names = FALSE)
+  s$error <- trimws(gsub("[[:space:]]+", " ", s$error))
+  long <- !is.na(s$error) & nchar(s$error) > 60L
+  s$error[long] <- paste0(substr(s$error[long], 1L, 57L), "...")
+  print(if (all(is.na(s$error))) s[names(s) != "error"] else s, row.names = FALSE, ...)
   invisible(x)
 }
 
@@ -474,6 +500,10 @@ print.opal_grid <- function(x, ...) {
 # Before the first fit: a directory that takes no file would be noticed after it.
 .opal_grid_check_directory <- function(directory) {
   if (is.null(directory)) return(invisible())
+  if (!is.character(directory) || length(directory) != 1L || is.na(directory) ||
+      !nzchar(directory)) {
+    .opal_abort("grid_directory", "opal_grid(): `directory` must be NULL or the path of one directory.")
+  }
   dir.create(directory, recursive = TRUE, showWarnings = FALSE)
   file <- tempfile("check-", tmpdir = directory)
   on.exit(unlink(file))
@@ -488,8 +518,10 @@ print.opal_grid <- function(x, ...) {
   temporary <- tempfile(tmpdir = dirname(path))
   on.exit(unlink(temporary), add = TRUE)
   written <- tryCatch({
-    suppressWarnings(saveRDS(saved, temporary))
-    file.rename(temporary, path)
+    suppressWarnings({
+      saveRDS(saved, temporary)
+      file.rename(temporary, path)
+    })
   }, error = function(e) FALSE)
   if (!isTRUE(written)) {
     .opal_warn("grid_checkpoint", sprintf(paste(
@@ -500,16 +532,20 @@ print.opal_grid <- function(x, ...) {
 
 # The model of a checkpoint, which has to be that of `candidate`.
 .opal_grid_read <- function(path, key, candidate) {
+  why <- NULL
   model <- tryCatch({
-    saved <- readRDS(path)
+    saved <- suppressWarnings(readRDS(path))
     stopifnot(is.list(saved), identical(saved$key, key),
               .opal_obj_hash_matches(saved$payload_id, saved$model),
               identical(saved$model$identity$target, candidate$identity$target))
     validate_opal_obj(saved$model, results = TRUE)
     saved$model
-  }, error = function(e) NULL)
+  }, error = function(e) {
+    why <<- trimws(conditionMessage(e))
+    NULL
+  })
   if (is.null(model)) {
-    stop("Invalid grid checkpoint '", path, "'. Delete the file, or use resume = FALSE, which ",
+    stop("Invalid grid checkpoint '", path, "' (", why, "). Delete the file, or use resume = FALSE, which ",
          "writes it again.", call. = FALSE)
   }
   model
@@ -517,8 +553,35 @@ print.opal_grid <- function(x, ...) {
 
 # Scenarios -------------------------------------------------------------------------------
 
+# The arguments of opal_fit() for every scenario, before the first one: a scenario without
+# estimates is not fitted, so opal_fit() would not see them there.
+.opal_grid_check_fit_args <- function(fit_args) {
+  unknown <- setdiff(names(fit_args), c("n_passes", "control", "check_args", "newton_steps",
+                                        "verbose", "start"))
+  if (length(unknown)) {
+    stop("Unknown arguments in `fit_args` for opal_fit(): ", .opal_enumerate(unknown, quote = TRUE),
+         ".", call. = FALSE)
+  }
+  .opal_optimise_check_args(list(random = character()), fit_args$n_passes %||% 2L, TRUE,
+                            fit_args$newton_steps %||% 0L, fit_args$verbose %||% 0L)
+  if (!is.null(fit_args$control)) .opal_validate_named_list(fit_args$control, "control")
+  .opal_validate_check_args(fit_args$check_args %||% list())
+}
+
+# What of `fit_args` can change a fit: not how much is printed.
+.opal_grid_key_args <- function(fit_args) {
+  if (is.null(fit_args[["verbose"]])) return(fit_args)
+  fit_args$verbose <- NULL
+  if (length(fit_args)) fit_args else list()
+}
+
 # What is given in place of the list, and configurations for 0.2.0's engine.
 .opal_grid_check_form <- function(scenarios, v7) {
+  if (inherits(scenarios, "opal_setup")) {
+    .opal_abort("grid_scenarios", paste(
+      "opal_grid(): `scenarios` is the value of opal_setup(). Give a named list of configurations,",
+      "for example scenarios = list(base = cfg)."))
+  }
   if (inherits(scenarios, "opal_config")) {
     .opal_abort("grid_scenarios", paste(
       "opal_grid(): `scenarios` is one configuration. Give a named list of them, for example",

@@ -56,7 +56,7 @@ test_that("a chain process that fails is named as the cause (#301)", {
 test_that("the chains tape the objective without the reported quantities (#303)", {
   local_mocked_bindings(.opal_adreport_outputs = function(walk, inputs) {
     if (length(inputs$outputs)) stop("outputs")
-  })
+  }, .package = "opal")
   for (cfg in list(mcmc_config(), mcmc_config(random = TRUE))) {
     given <- mcmc_given(s301_object(cfg))
     # As a new process does.

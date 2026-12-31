@@ -104,7 +104,8 @@
 # Fitted opal_objs from `...` (or one list of them), named.
 .opal_compare_inputs <- function(...) {
   fits <- list(...)
-  if (length(fits) == 1L && is.list(fits[[1L]]) && !inherits(fits[[1L]], "opal_obj")) {
+  if (length(fits) == 1L && is.list(fits[[1L]]) &&
+      !inherits(fits[[1L]], c("opal_obj", "opal_point"))) {
     fits <- fits[[1L]]
   }
   if (!length(fits)) stop("Supply at least one fitted opal_obj.", call. = FALSE)

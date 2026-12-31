@@ -157,14 +157,15 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
   validate_opal_obj(x, results = TRUE)
   .opal_check_sampled_weight(x)
   x <- opal_build(x)
-  .opal_warn_tempered(x)
   .opal_obj_flag(check, "check")
   .opal_validate_named_list(check_args, "check_args")
   supplied <- list(...)
   .opal_validate_named_list(supplied, "sampler arguments")
   if (length(intersect(names(supplied), c("obj", "globals", "lower", "upper")))) {
     stop("Sampler objective, globals, and bounds are managed by opal_mcmc(); change bounds with ",
-         if (.opal_is_v7(x)) "parameter_values(lower = , upper = ) and set the model up again." else
+         if (.opal_is_v7(x)) paste(
+           "parameter_values(cfg, ..., lower = , upper = ), then make a new object with",
+           "opal_setup() and opal_obj().") else
            "opal_update().", call. = FALSE)
   }
   fun <- if (is.function(sampler)) sampler else if (identical(sampler, "snuts")) {
@@ -179,13 +180,29 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
     init = init, metric = "stan", skip_optimization = TRUE, laplace = FALSE,
     num_samples = 500L, num_warmup = 1000L, chains = 4L, cores = 4L), supplied)
   snuts <- !is.function(sampler)
-  if (snuts) args <- .opal_snuts_counts(args)
+  if (snuts) {
+    args <- .opal_snuts_counts(args)
+    # One chain, say, needs no process of its own.
+    if (!"cores" %in% names(supplied)) args$cores <- min(args$cores, args$chains)
+  }
   if (snuts && .opal_is_v7(x)) .opal_check_installed(args$cores)
-  if (length(x$random) && isTRUE(args$laplace) && identical(args$metric, "stan")) {
+  # Not length(x$random): a random vector can have only fixed elements.
+  random <- .opal_obj_has_random(x)
+  if (!length(object$env$last.par.best)) {
+    .opal_abort("mcmc_nothing_estimated", paste(
+      "opal_mcmc(): nothing is estimated in this model, so it has no posterior."))
+  }
+  if (isTRUE(args$laplace) && (!random || !length(object$par))) {
+    .opal_abort("mcmc_laplace_effects", sprintf(paste(
+      "opal_mcmc(): laplace = TRUE samples the fixed effects, with the random effects integrated",
+      "out, and in this model no %s effect is estimated. Use laplace = FALSE."),
+      if (random) "fixed" else "random"))
+  }
+  if (random && isTRUE(args$laplace) && identical(args$metric, "stan")) {
     stop("SparseNUTS's stan metric requires joint sampling; use metric = 'unit' for Laplace sampling.", call. = FALSE)
   }
   bounds <- x$bounds
-  if (length(x$random) && !isTRUE(args$laplace)) {
+  if (random && !isTRUE(args$laplace)) {
     # Sampling the joint density requires a full parameter vector and bounds.
     parameters <- object$env$parList(par = object$env$last.par.best)
     object <- .opal_make_tape(target$x, parameters, x$map, random = NULL, silent = TRUE)
@@ -196,11 +213,7 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
     bounds$lower[fixed] <- x$bounds$lower
     bounds$upper[fixed] <- x$bounds$upper
   }
-  if (!length(object$par)) {
-    .opal_abort("mcmc_nothing_estimated", paste(
-      "opal_mcmc(): nothing is estimated in this model, so it has no posterior."))
-  }
-  if (snuts) .opal_check_laplace_metric(x, bounds, args)
+  if (snuts) .opal_check_laplace_metric(bounds, args)
   if (.opal_is_v7(x)) object$env$opal_report_outputs(FALSE)
   if (isTRUE(target$standard)) {
     # At the starting sigma_r: bounds do not move with it.
@@ -222,6 +235,7 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
     list(type = "function", signature = .opal_text_checksum(.opal_function_text(sampler)))
   } else list(type = "package", name = "SparseNUTS::sample_snuts")
   .opal_obj_portable(settings, "sampler settings")
+  .opal_warn_tempered(x)
   # Parameters at a bound at the fitted point (#288): their posterior is
   # truncated by the bounds. Warned once the arguments are validated (#328).
   at_bounds <- .opal_fit_at_bounds(x)
@@ -372,11 +386,15 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
 }
 
 # Stops before sampling when SparseNUTS would refuse the metric.
-.opal_check_laplace_metric <- function(x, bounds, args) {
-  if (!length(x$random) || !isTRUE(args$laplace) || identical(args$metric, "unit")) {
-    return(invisible())
-  }
+.opal_check_laplace_metric <- function(bounds, args) {
+  if (!isTRUE(args$laplace)) return(invisible())
   bounded <- any(is.finite(c(bounds$lower, bounds$upper)))
+  if (identical(args$metric, "unit")) {
+    if (!bounded || isTRUE(args$skip_optimization)) return(invisible())
+    .opal_abort("mcmc_laplace_metric", paste(
+      "opal_mcmc(): leave skip_optimization at TRUE. The optimisation by SparseNUTS does not know",
+      "the bounds of the model and can start the chains outside them."))
+  }
   if (!bounded && !isTRUE(args$skip_optimization)) return(invisible())
   .opal_abort("mcmc_laplace_metric", sprintf(paste(
     "opal_mcmc(): with laplace = TRUE use metric = \"unit\". The metric \"%s\" needs an",
@@ -409,7 +427,8 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
     "MCMC failed; previous results retained. A chain, which runs in an R process of its own, did",
     "not start or ended early, so the draws of all chains of this run are lost. Known causes: too",
     "little memory for that many processes, a `.Rprofile` in the working directory (%s) that",
-    "stops, and a sampler setting that Stan refuses. Try again with cores = 1, or fewer cores.%s%s"),
+    "stops or, as that of renv, sets another library, and a sampler setting that Stan refuses. Try",
+    "again with cores = 1, or fewer cores.%s%s"),
     getwd(), if (grepl("Failed to run parallel chains", said, fixed = TRUE)) "" else
       paste0(" (SparseNUTS: ", said, ")"), advice))
 }
@@ -423,7 +442,6 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
 # effects. For such a model its metrics "unit" and "stan" are one and the same, but "stan" asks for
 # no standard errors.
 .opal_laplace_run <- function(x, object, args) {
-  if (!length(x$random)) return(c(list(obj = object), args))
   if (.opal_is_v7(x)) object[c("fn", "gr")] <- lapply(object[c("fn", "gr")], .opal_compressed)
   if (identical(args$metric, "unit") && isTRUE(args$skip_optimization)) {
     env <- object$env
@@ -476,9 +494,12 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
 # of 0.2.0's engine takes those of another object, as it always did, but not those of the new
 # engine, which alone have `bias_adjustment`.
 .opal_check_draws_owner <- function(x, mcmc) {
-  if (!inherits(mcmc, "opal_mcmc") || is.null(mcmc$target_id) ||
-      identical(mcmc$target_id, x$identity$target)) return(invisible())
-  if (!.opal_is_v7(x) && is.null(mcmc$bias_adjustment)) return(invisible())
+  if (!inherits(mcmc, "opal_mcmc")) return(invisible())
+  of_new_engine <- !is.null(mcmc$bias_adjustment)
+  # Those in a fit of the class of 0.2.0 do not name their model, but are of its engine.
+  own <- if (.opal_is_v7(x)) of_new_engine && identical(mcmc$target_id, x$identity$target) else
+    !of_new_engine
+  if (own) return(invisible())
   .opal_abort("mcmc_other_model", paste(
     "opal_attach_mcmc(): these draws were sampled from another model: its data, configuration,",
     "estimated parameters or bounds differ from those of `x`. Sample `x` with opal_mcmc(x)."))

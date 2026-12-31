@@ -3,9 +3,8 @@
 
 # The estimates of a fit as outputs_by_hand() and s301_joint() take them.
 outputs_start <- function(fit) {
-  # The deviations have another name in the model by hand.
-  stats::setNames(fit$fit$parameters[c("log_B0", "log_cpue_q", "rdev_est")],
-                  c("log_B0", "log_cpue_q", "rdev_y"))
+  p <- fit$fit$parameters
+  list(log_B0 = p$log_B0, log_cpue_q = p$log_cpue_q, rdev_y = p$rdev_est)
 }
 
 outputs_joint <- function() {

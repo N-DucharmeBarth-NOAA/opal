@@ -18,6 +18,8 @@ test_that("each engine has its own name, in every place", {
       expect_length(x[[i]]$parameters[[own]], 5L)
       expect_length(x[[i]]$map[[own]], 5L)
       expect_identical(x[[i]]$random, if (random) own else character())
+      expect_identical(.opal_random_parameters(x[[i]]),
+                       if (random) "recruitment_deviation" else character())
       expect_identical(sum(names(opal_rtmb(x[[i]])$env$par) == own), 4L)
       model <- unclass(x[[i]])[c("parameters", "map", "random", "bounds", "build", "phases")]
       expect_false(any(grepl(other, unlist(c(model, rapply(model, names, how = "unlist"),
@@ -41,17 +43,44 @@ test_that("a model of 0.2.0 is imported with its name translated", {
   expect_length(old$parameters$rdev_y, length(src$parameters$rdev_y))
 })
 
-test_that("an unknown name in `random` of an import is an error, not left out", {
+test_that("an unknown name in an import is an error, not left out", {
   src <- setup_legacy_sources()$opakapaka
-  import <- function(random) tryCatch(
-    s301_quiet(opal_from_legacy(src$data, list(first_year = 1, dt = 1), src$parameters, src$map,
-                                random = random)),
-    opal_legacy_argument = conditionMessage)
-  expect_match(import(c("rdev_y", "nonsense")), "in `random`: nonsense[.]\\s*$")
-  expect_match(import("rdev_est"), "On the engine of opal 0.2.0 `rdev_est` is `rdev_y`.",
-               fixed = TRUE)
+  import <- function(...) {
+    given <- list(data = src$data, calendar = list(first_year = 1, dt = 1),
+                  parameters = src$parameters, map = src$map)
+    given[...names()] <- list(...)
+    tryCatch(s301_quiet(do.call(opal_from_legacy, given)),
+             opal_legacy_argument = conditionMessage)
+  }
+  hint <- "On the engine of opal 0.2.0 `rdev_est` is `rdev_y`."
+  n <- length(src$parameters$rdev_y)
+  fixed <- factor(rep(NA, n))
+  # Each argument with the wrong name, and with the right one.
+  given <- function(name) {
+    named <- function(value) stats::setNames(list(value), name)
+    others <- src$parameters[names(src$parameters) != "rdev_y"]
+    list(random = name, parameters = c(others, named(src$parameters$rdev_y)), map = named(fixed),
+         phases = named(rep(2L, n)), phases = list(named(rep(FALSE, n)), list()))
+  }
+  for (k in 1:5) {
+    one <- function(name) do.call(import, given(name)[k])
+    expect_match(one("rdev_est"), hint, fixed = TRUE)
+    expect_match(one("nonsense"), sprintf("in `%s`: nonsense[.]\\s*$", names(given("a"))[k]))
+    expect_s3_class(one("rdev_y"), "opal_config")
+  }
+  expect_match(import(random = c("rdev_est", NA)), paste0("rdev_est and NA. ", hint, "$"))
+  expect_match(import(map = list(fixed)), "`map` must be a named list")
+  # The map and the phases with the right name are those of the model.
+  engine <- function(...) s301_quiet(opal_setup(import(...), engine = "event_walk"))$engine_inputs
+  map <- src$map
+  map$rdev_y <- fixed
+  expect_true(all(is.na(engine(map = map)$map$rdev_est)))
+  expect_true(all(engine(phases = list(rdev_y = rep(2L, n)))$phases$rdev_est %in% c(2L, NA)))
   # A vector of 0.2.0 that this model does not have is no mistake in the name.
-  expect_s3_class(import(c("rdev_y", "log_k_mult")), "opal_config")
+  expect_s3_class(import(random = c("rdev_y", "log_k_mult")), "opal_config")
+  # The start values of a list.
+  cfg <- s301_quiet(import())
+  expect_error(init_from(cfg, list(rdev_est = numeric(n))), hint, fixed = TRUE)
 })
 
 test_that("phases with the former name are an error that names the present one", {
@@ -76,12 +105,25 @@ test_that("an object that did not come through opal_read() is told so", {
   calls <- list(opal_report, opal_estimates, opal_data_weights, opal_diagnose,
                 function(x) opal_rtmb(x, fresh = TRUE), function(x) init_from(cfg, x),
                 function(x) opal_compare(a = fit, b = x),
-                function(x) opal_compare(a = x, b = fit, parameters = TRUE))
+                function(x) opal_compare(a = x, b = fit, parameters = TRUE),
+                function(x) opal_compare(a = fit, b = x, what = "phases"),
+                opal_check, summary, print, validate_opal_obj, opal_phase_records,
+                function(x) opal_derived(x, "none"), function(x) opal_phases(x, rdev_est = 2),
+                function(x) opal_phases(x, rdev_y = 2),
+                function(x) opal_update(x, control = list(iter.max = 100)),
+                function(x) opal_update(x, makeadfun_args = list(ridge.correct = FALSE)))
   for (f in calls) {
     error <- expect_error(s301_quiet(f(stored)), class = "opal_engine_inputs_changed")
     expect_match(conditionMessage(error), "opal_save(x, file)", fixed = TRUE)
     expect_no_match(conditionMessage(error), "opal_setup")
   }
+  # Before what an object with random deviations is not used for.
+  random <- names_former(s301_attach(s301_random(cfg)))
+  expect_error(opal_data_weights(random), class = "opal_engine_inputs_changed")
+  # One that was changed by hand is told that.
+  changed <- stored
+  changed$parameters$rdev_y[1] <- 1
+  expect_error(opal_check(changed), "modified directly")
   # What it says works.
   file <- withr::local_tempfile(fileext = ".rds")
   opal_save(stored, file)
@@ -96,13 +138,24 @@ test_that("a fit that was stored with the former name reads with the present one
     k <- which(cfg$parameters$parameter == "recruitment_deviation")[3]
     if (!random) cfg$parameters[k, c("lower", "init", "upper")] <- list(0.5, 0.6, 0.7)
     if (random) cfg <- s301_random(cfg)
-    fit <- s301_fit(cfg, newton_steps = 0L)
-    fit <- s301_quiet(opal_check(fit))
+    # One has a prior, whose table names the vector, and they are free in phase 2.
+    if (!random) {
+      k <- which(cfg$parameters$parameter == "recruitment_deviation")[1]
+      cfg$parameters$prior[k] <- "normal"
+      cfg$parameters[k, c("prior_par1", "prior_par2")] <- list(0, 1)
+    }
+    x <- s301_quiet(opal_build(s301_object(cfg)))
+    x <- opal_update(x, phases = opal_phases(x, rdev_est = 2))
+    fit <- s301_quiet(opal_check(opal_fit(x, newton_steps = 0L)))
+    if (!random) expect_true("rdev_est" %in% fit$engine_inputs$priors$parameter)
+    # It was made by another version, whose signature differs.
+    fit <- names_signed(fit)
     held <- fit$validation$fit$metrics$at_bounds$parameter
     expect_identical(as.character(held), if (random) character() else "rdev_est[3]")
     stored <- names_former(fit)
     expect_true("rdev_y" %in% names(stored$fit$parameters))
-    expect_silent(validate_opal_obj(stored, results = TRUE))
+    expect_true(.opal_obj_identity_matches(stored))
+    expect_identical(stored$phases$rdev_y, rep(2L, 5))
     file <- withr::local_tempfile(fileext = ".rds")
     saveRDS(list(format = "opal_obj", version = 1L, object = stored,
                  checksum = .opal_obj_hash(stored)), file)
@@ -116,7 +169,8 @@ test_that("a fit that was stored with the former name reads with the present one
     expect_equal(same(back), same(fit))
     expect_identical(back$identity, fit$identity)
     expect_true(.opal_validation_current(back, "fit"))
-    expect_identical(opal_report(back)$objective_terms, opal_report(fit)$objective_terms)
+    expect_identical(s301_quiet(opal_report(back))$objective_terms,
+                     s301_quiet(opal_report(fit))$objective_terms)
     expect_identical(names_estimates(back), names_estimates(fit))
     table <- s301_quiet(opal_compare(back = back, fit = fit, parameters = TRUE))
     expect_identical(table$max_abs_par_diff, c(0, 0))
@@ -149,6 +203,27 @@ test_that("records, elements and matrices get the present name, configurations a
   expect_identical(names(y), names(x))
   expect_identical(y$table, data.frame(parameter = "rdev_est", x = 1))
   expect_identical(y$config, x$config)
+})
+
+test_that("what a user called `rdev_y` keeps its name", {
+  cfg <- s301_random(rdev_config())
+  renamed <- function(v) {
+    if (is.list(v)) v[] <- lapply(v, renamed)
+    if (is.character(v)) v[v %in% "srv"] <- "rdev_y"
+    v
+  }
+  cfg <- renamed(cfg)
+  tag <- list(tag = "rdev_y[1]")
+  fit <- s301_attach(s301_quiet(opal_obj(opal_setup(cfg, engine = "event_walk"), metadata = tag)))
+  # As it was stored: only the engine's names were others, the fleet's was this one.
+  stored <- names_former(fit)
+  expect_true("rdev_y" %in% unlist(stored$engine_inputs))
+  file <- withr::local_tempfile(fileext = ".rds")
+  opal_save(stored, file)
+  back <- s301_quiet(opal_read(file, rebuild = TRUE))
+  expect_identical(back$engine_inputs, fit$engine_inputs)
+  expect_identical(back$configuration, fit$configuration)
+  expect_identical(back$provenance$metadata, tag)
 })
 
 test_that("messages that read the deviations are the same on both engines", {
