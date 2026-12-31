@@ -182,7 +182,7 @@ and IO YFT, `opal_setup()` for both (`opaka_setup`, `io_yft_setup`), and four ca
 the new engine (below). BET timing, tape
 construction, reports, repeated fits, trajectories and Hessians
 remain in the full weekly suite and the memory suite (43 cases, 292 baseline rows). In hosted validation the PR
-timing measurement step took 14–21 minutes (the range is runner speed; the four cases of the new engine are 4–7 of them), within its
+timing measurement step took 14–23 minutes (the range is runner speed; the four cases of the new engine are 4–8 of them), within its
 30-minute PR timeout (raised from 20 minutes in #319, since slow runners reached 16 minutes); setup and uncached dependency restoration add to the job time.
 
 **The new engine** (`opal_setup(cfg, engine = "event_walk")`, #301) is measured beside
@@ -518,7 +518,10 @@ Validation ran in the fork through a temporary push trigger
 library installed twice. In six runs on five types of processor every case passed, with
 ratios from 0.97 to 1.03. With an engine whose tape has some 14% more operations, only the
 cases of the new engine failed, with ratios of 1.31 to 1.40; the case with random effects
-failed on the size of its tape alone, because the operations did not reach the Hessian.
+failed on the size of its tape alone. Its time is that of the Hessian of the random
+effects: with the same operations on the recruitment deviations it failed too, at 1.21
+([53015814074](https://github.com/N-DucharmeBarth/opal/actions/runs/53015814074), which also
+passed the PR profile on equal code and the `memory` job against the new rows).
 The rows of these cases in the baseline are from the same run (memory: Intel Xeon 8370C),
 with the instruction counts of all eight cases.
 
