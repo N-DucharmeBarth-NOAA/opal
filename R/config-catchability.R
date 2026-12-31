@@ -127,16 +127,38 @@
 # Changing the rows ------------------------------------------------------------------------
 
 # `cfg` with the catchability of each version in `shift` (names) multiplied by exp(shift): start,
-# bounds and centre of the prior.
-.opal_shift_catchability <- function(cfg, shift) {
+# bounds and centre of the prior. `start`, by version, are starts that are known already. What is
+# 0.001, 1 or 10 times the start, as in a default row, stays exactly so.
+.opal_shift_catchability <- function(cfg, shift, start = numeric()) {
   p <- cfg$parameters
   k <- which(p$parameter == "catchability" & p$version %in% names(shift))
   by <- exp(unname(shift[p$version[k]]))
-  for (column in c("init", "lower", "upper")) p[[column]][k] <- p[[column]][k] * by
+  old <- p$init[k]
+  new <- .opal_shorter_number(old * by)
+  known <- p$version[k] %in% names(start)
+  new[known] <- start[p$version[k][known]]
+  convert <- function(x) {
+    out <- .opal_shorter_number(x * by)
+    for (times in c(0.001, 1, 10)) {
+      same <- is.finite(x) & abs(x - times * old) <= 1e-12 * abs(x)
+      out[same %in% TRUE] <- (times * new)[same %in% TRUE]
+    }
+    out
+  }
+  p$init[k] <- new
+  for (column in c("lower", "upper")) p[[column]][k] <- convert(p[[column]][k])
   centred <- p$prior[k] == "lognormal"
-  p$prior_par1[k[centred]] <- p$prior_par1[k[centred]] * by[centred]
+  p$prior_par1[k[centred]] <- convert(p$prior_par1[k])[centred]
   cfg$parameters <- p
   cfg
+}
+
+# `x`, or the number of at most 14 digits that is the same but for rounding: a value that was typed
+# comes back from two conversions as it was.
+.opal_shorter_number <- function(x) {
+  short <- signif(x, 14)
+  same <- is.finite(x) & abs(short - x) <= 4e-15 * abs(x)
+  ifelse(same, short, x)
 }
 
 # setting(cfg, "catchability_unit", unit): the setting and the rows, with a message. A start that
@@ -168,7 +190,11 @@
   centre <- ifelse(by_rule, of_version$unfished, of_version$centre)
   default <- .opal_has_default_prior(cfg, cfg$parameters$parameter == "catchability")
   sign <- if (unit == "uncentred") -1 else 1
-  out <- set(.opal_shift_catchability(cfg, stats::setNames(sign * centre, of_version$version)))
+  # The way back to the default start of "centred" is the number that it was.
+  known <- of_version$version[by_rule & unit == "centred"]
+  start <- vapply(stats::setNames(nm = known), function(v) .opal_index_scale(cfg, v), 1)
+  out <- set(.opal_shift_catchability(cfg, stats::setNames(sign * centre, of_version$version),
+                                      start))
   out$parameters$prior_par2[default] <- .opal_default_prior_rule("catchability", out)$sd
   .opal_inform_catchability_unit(q, out, of_version, unit)
   out
@@ -221,7 +247,8 @@
             .opal_catchability_unit_text(unit), unit,
             .opal_enumerate(sprintf("%s %s (was %s)", of_version$version, signif(now, 4),
                                     signif(before$init[k], 4)), 10L)),
-    "Bounds and the centres of priors are converted with it.",
+    paste("Bounds and the centres of priors are converted with it, and stay when the start of B0",
+          "changes."),
     if (length(several)) sprintf(paste(
       "%s stands for several series, each with a mean of its own, so the model changes:",
       "\"centred\" lets their levels differ, \"uncentred\" does not."),
@@ -311,8 +338,8 @@
   number <- function(x) vapply(signif(x[k], 3), format, "")
   .opal_inform("setup_catchability_start", sprintf(paste(
     "The start of catchability, or its bounds, are far from the level of the index over the stock:",
-    "%s. B0 or another start may have been changed after catchability was calculated. Calculate it",
-    "again with %s."),
+    "%s. B0 or another start may have been changed after catchability was calculated; its",
+    "bounds and the centre of its prior stay where they were. Calculate all three again with %s."),
     .opal_enumerate(sprintf("%s starts at %s in %s to %s, the level is %s to %s",
                             centres$version[k], number(q$init), number(q$lower), number(q$upper),
                             number(low), number(high)), 10L),

@@ -1430,9 +1430,10 @@ parameter_values <- function(cfg, parameter, target = NULL, version = NULL, init
 #' model, so that the predictions there stay the same. A default prior gets the
 #' SD of a default prior in the new unit. So the model has to be complete: change the
 #' unit after the biology, B0 and selectivity. When B0 or another start is
-#' changed later, the start of catchability stays: `form(cfg, "catchability",
-#' index, "estimated")` calculates it again, and [opal_setup()] says when it
-#' is far off (`opal_setup_catchability_start`). A fixed value is not converted
+#' changed later, the start of catchability, its bounds and the centre of its
+#' prior stay where they were: `form(cfg, "catchability", index,
+#' "estimated")` calculates them again, and [opal_setup()] says when they
+#' are far off (`opal_setup_catchability_start`). A fixed value is not converted
 #' (`opal_verb_catchability_fixed`): the size of the stock at the starting
 #' values would decide it. One value for several indices is converted at the mean
 #' of theirs, and the model changes.

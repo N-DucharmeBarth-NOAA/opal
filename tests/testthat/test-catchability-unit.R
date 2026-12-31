@@ -103,7 +103,7 @@ test_that("the start is the level of the index over the unfished stock, in numbe
     there <- cu_unit(centred)
     expect_equal(cu_rows(there)$init, q$init, tolerance = 1e-12)
     expect_identical(cu_rows(there)$prior_par2, 5)
-    expect_equal(cu_unit(there, "centred"), centred, tolerance = 1e-12)
+    expect_identical(cu_unit(there, "centred"), centred)
   }
 })
 
@@ -141,7 +141,14 @@ test_that("a value that the user gave is converted at the starting values, exact
   # Nothing else changes, and the way back gives the same table.
   other <- out$parameters$parameter != "catchability"
   expect_identical(out$parameters[other, ], cfg$parameters[other, ])
-  expect_equal(cu_unit(out, "centred"), cfg, tolerance = 1e-14)
+  expect_identical(cu_unit(out, "centred"), cfg)
+  # Typed numbers come back as they were; one with all digits, but for its last ones.
+  for (q in c(0.3, 1.7e-5, 123.456, 0.0123456789, 1 / 3, pi)) {
+    own <- s301_quiet(parameter_values(cfg, "catchability", init = q, lower = q / 7, upper = 3 * q))
+    back <- cu_rows(cu_unit(cu_unit(own), "centred"))
+    if (q == signif(q, 14)) expect_identical(back$init, q)
+    expect_equal(back, cu_rows(own), tolerance = 1e-14)
+  }
   expect_identical(cu_unit(cfg, "centred"), cfg)
   expect_equal(cu_start_objective(out), cu_start_objective(cfg), tolerance = 1e-12)
 })
