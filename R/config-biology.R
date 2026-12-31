@@ -569,9 +569,11 @@ print.opal_biology <- function(x, ...) {
 }
 
 # The origin of parameter rows that a verb writes: the user's, but for a default fecundity that
-# still has no value.
-.opal_origin_by_user <- function(rows) {
-  ifelse(.opal_rows_default_fecundity(rows), rows$origin, "user")
+# still has no value, and for reference ages of growth without a value from the user (`valued`):
+# origin "user" there ends the message on the ages of growth (setup_growth_ages).
+.opal_origin_by_user <- function(rows, valued = FALSE) {
+  ages <- rows$parameter %in% c("growth_ref_age_1", "growth_ref_age_2")
+  ifelse(.opal_rows_default_fecundity(rows) | (ages & !valued), rows$origin, "user")
 }
 
 # What the fecundity that the model uses is: "default" when no element has a value; for the

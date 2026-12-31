@@ -1258,7 +1258,7 @@ priors <- function(cfg, parameter, target = NULL, version = NULL, prior, par1 = 
   p$prior_par1[i] <- par1
   p$prior_par2[i] <- par2
   p$prior_lambda[i] <- lambda
-  p$origin[i] <- "user"
+  p$origin[i] <- .opal_origin_by_user(p[i, ])
   cfg$parameters <- p
   cfg
 }
@@ -1384,7 +1384,7 @@ parameter_values <- function(cfg, parameter, target = NULL, version = NULL, init
   }
   if (any(p$lower[i] > p$upper[i])) .opal_verb_value(verb, "lower", "at most upper")
   if (restore) p$origin[i] <- .opal_default_origin(cfg)
-  p$origin[i] <- .opal_origin_by_user(p[i, ])
+  p$origin[i] <- .opal_origin_by_user(p[i, ], valued = !is.null(init))
   if (!is.null(init) || !is.null(estimate)) p <- .opal_verb_deviation_bias(cfg, p, old, i)
   cfg$parameters <- p
   if (!is.null(init)) cfg <- .opal_verb_move_priors(cfg, default_prior)

@@ -82,6 +82,29 @@ test_that("ages, not lengths, decide, and the ages of the model count", {
   expect_equal(g$sd / g$mean, cvo_cv(1:9, g$mean, c(60, 90), TRUE), tolerance = 1e-10)
 })
 
+test_that("K multipliers move the length at A2: both engines hold the CV there", {
+  # The case of the review: A2 is the oldest class, so no class lies outside.
+  bio <- engine_biology(growth = c(L1 = 30, L2 = 80, k = 0.3, A1 = 1, A2 = 8),
+                        growth_cv = c(0.05, 0.3), n_age = 8)
+  config <- function(preset) engine_multipliers(engine_config(
+    bio, engine_data(compositions = FALSE), preset = preset,
+    length_bins = c(start = 0, width = 5, count = 40)), 3:5)
+  sd <- c(default = 0.3 * 78.67, legacy = 23.08)
+  for (preset in names(sd)) {
+    cfg <- config(preset)
+    g <- cvo_growth(cfg)
+    expect_equal(c(g$mean[8], g$sd[8]), c(78.67, sd[[preset]]), tolerance = 1e-3)
+    old <- setup_quiet(cfg)$inputs
+    expect_identical(isTRUE(old$data$growth_cv_hold), preset == "default")
+    report <- RTMB::MakeADFun(cmb(opal_model, old$data), old$parameters, map = old$map,
+                              silent = TRUE)$report()
+    key <- get_pla(old$data$len_lower, old$data$len_upper, g$mean, g$sd)
+    expect_equal(c(report$weight_fya_mod[1, 1, ]),
+                 c(t(key) %*% (old$data$lw_a * old$data$len_mid^old$data$lw_b)),
+                 tolerance = 1e-10, label = preset)
+  }
+})
+
 test_that("nothing changes without a class outside, nor with the SD on a line", {
   # One class outside at either end is enough for the field.
   for (A in list(c(2, 9), c(1, 8))) {
@@ -149,6 +172,13 @@ test_that("an import has the line, and data with the held CV are not imported", 
   expect_equal(g$sd / g$mean, cvo_cv(1:9, g$mean, c(60, 90), FALSE), tolerance = 1e-10)
 })
 
+cvo_fit <- function(cfg, engine = "0.2.0") {
+  x <- engine_quiet(opal_obj(opal_setup(cfg, engine = engine)))
+  par <- opal_rtmb(x)$par
+  engine_quiet(opal_attach_fit(x, list(par = par, objective = as.numeric(opal_rtmb(x)$fn(par)),
+                                       convergence = 0L), check = FALSE))
+}
+
 test_that("a comparison of fits names the rule where the models have use for it", {
   rule <- function(cfg, engine) {
     x <- engine_quiet(opal_obj(opal_setup(cfg, engine = engine)))
@@ -157,7 +187,47 @@ test_that("a comparison of fits names the rule where the models have use for it"
   for (engine in c("0.2.0", "event_walk")) {
     expect_identical(unname(rule(cvo_config(), engine)), "held")
     expect_identical(unname(rule(cvo_config("legacy"), engine)), "line")
+    expect_identical(unname(rule(engine_multipliers(cvo_config(A = c(1, 9))), engine)), "held")
     expect_true(is.na(rule(cvo_config(A = c(1, 9)), engine)))
     expect_true(is.na(rule(cvo_config(growth_variability = "sd"), engine)))
+  }
+})
+
+test_that("opal_compare() shows it for two fits of the 0.2.0 engine, and nothing else", {
+  held <- cvo_fit(cvo_config())
+  line <- cvo_fit(cvo_config("legacy"))
+  rules <- function(...) attr(engine_quiet(opal_compare(...)), "rules")
+  expect_identical(rules(held = held, line = line), data.frame(
+    rule = "CV of length outside the reference ages", held = "held", line = "line"))
+  expect_output(print(engine_quiet(opal_compare(held = held, line = line))),
+                "CV of length outside the reference ages: held (held); line (line)", fixed = TRUE)
+  expect_null(rules(a = held, b = held))
+  # A model without use for the rule does not differ in it.
+  expect_null(rules(a = held, b = cvo_fit(cvo_config(A = c(1, 9)))))
+})
+
+test_that("init_from() says when the rules differ and matter", {
+  said <- function(cfg, fit) {
+    m <- character()
+    withCallingHandlers(init_from(cfg, fit),
+                        opal_init_from_cv_rule = function(c) m <<- c(m, conditionMessage(c)),
+                        message = function(c) invokeRestart("muffleMessage"))
+    trimws(m)
+  }
+  for (engine in c("0.2.0", "event_walk")) {
+    line <- cvo_fit(cvo_config("legacy"), engine)
+    expect_identical(said(cvo_config(), line), paste(
+      "init_from(): outside the reference ages the CV of length is on the straight line through",
+      "both in the fit, and that of the nearest reference age in `cfg` (the default preset). The",
+      "values of the fit therefore give another SD of length at these ages, and another objective",
+      "than the fit had."))
+    expect_match(said(cvo_config("legacy"), cvo_fit(cvo_config(), engine)),
+                 "both in `cfg` (the legacy preset)", fixed = TRUE)
+    expect_length(said(cvo_config("legacy"), line), 0)
+    # No class outside in `cfg`, the SD on a line there, or equal CVs in the fit.
+    expect_length(said(cvo_config(A = c(1, 9)), line), 0)
+    expect_length(said(cvo_config(growth_variability = "sd"), line), 0)
+    equal <- engine_quiet(parameter_values(cvo_config("legacy"), "growth_cv_2", init = 0.2))
+    expect_length(said(cvo_config(), cvo_fit(equal, engine)), 0)
   }
 })

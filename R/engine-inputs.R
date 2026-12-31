@@ -128,10 +128,10 @@
 }
 
 # Whether that makes a difference: a class outside the reference ages `A1` and `A2` (places
-# among the `n_age` classes), or an oldest class whose length `plus_group`, the adjustment of
-# the plus group, moves beyond that at `A2`.
-.opal_growth_has_outside <- function(A1, A2, n_age, plus_group) {
-  A1 > 1 || A2 < n_age || plus_group == "ss3_approximation"
+# among the `n_age` classes), or a length at `A2` that is not L2, because of the plus group's
+# adjustment (`plus_group`) or of K multipliers (`n_multiplier` of them).
+.opal_growth_has_outside <- function(A1, A2, n_age, plus_group, n_multiplier) {
+  A1 > 1 || A2 < n_age || plus_group == "ss3_approximation" || n_multiplier > 0
 }
 
 # The choices that are not values: each is a named form, never the preset (R4).

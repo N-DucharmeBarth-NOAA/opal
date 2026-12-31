@@ -1695,8 +1695,8 @@ between the reference ages `A1` and `A2`. Outside them:
 * **Legacy preset:** the straight line goes on (`"line"`), as in opal 0.2.0. The SD can fall to 0
   or below; setup warns (`setup_growth_sd`).
 * **The 0.2.0 engine** has the rule of the preset too: the adapter gives it `growth_cv_hold = TRUE`
-  under the default preset, when a class lies outside the reference ages or the plus group's
-  adjustment moves the oldest one beyond L2. Data with that field are not imported
+  under the default preset, when a class lies outside the reference ages, or the plus group's
+  adjustment or K multipliers make the length at `A2` another than L2. Data with that field are not imported
   (`legacy_not_imported`) *(proposed)*.
 * Under the default preset the SD can still fall to 0 or below between the reference ages, when K
   multipliers make a mean length there greater than L2 or smaller than L1.

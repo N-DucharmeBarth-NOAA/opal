@@ -1653,11 +1653,8 @@ print.opal_setup <- function(x, ...) {
 }
 
 # Mean length at age and its SD are above 0 at the starting values. The mean comes first, because
-# one below 0 can be the cause of an SD below 0. With growth variability "cv" the CV is on a
-# straight line in mean length, under the legacy preset also outside the reference ages, and can
-# fall below 0. Under the default preset only a length outside L1 to L2 at an age between the
-# reference ages can do that (K multipliers). Models of the legacy preset run with both, as in
-# opal 0.2.0.
+# one below 0 can be the cause of an SD below 0. NaN counts too. Models of the legacy preset run
+# with both, as in opal 0.2.0.
 .opal_setup_check_length_at_age <- function(cfg, engine, issue) {
   tell <- if (identical(.opal_setting(cfg, "preset"), "legacy")) .opal_warn else issue
   ages <- (engine$options$first_age + seq_len(engine$options$n_age) - 1) * .opal_setting(cfg, "dt")
@@ -1665,22 +1662,42 @@ print.opal_setup <- function(x, ...) {
     .opal_enumerate(sprintf("age %s years (%s %s)", vapply(ages[k], format, "", digits = 6), name,
                             vapply(x[k], format, "", digits = 3)))
   }
+  above_0 <- function(x) (x > 0) %in% TRUE
   said <- character()
   for (row in seq_len(nrow(engine$biology))) {
     g <- .opal_engine_growth_at_start(engine, row)
-    short <- which(!(g$mean > 0))
-    wrong <- which(!(g$sd > 0))
-    id <- if (length(short)) "setup_growth_length" else "setup_growth_sd"
-    text <- if (length(short)) {
-      sprintf("Mean length at age is not above 0 at the starting values for %s. Give growth values whose curve is above 0 at every age class, for example a larger growth_L1.",
-              classes(short, "mean length", g$mean))
+    short <- which(!above_0(g$mean))
+    wrong <- which(!above_0(g$sd))
+    if (length(short)) {
+      id <- "setup_growth_length"
+      text <- sprintf("Mean length at age is not above 0 at the starting values for %s. Give growth values whose curve is above 0 at every age class, for example a larger growth_L1.",
+                      classes(short, "mean length", g$mean))
     } else if (length(wrong)) {
-      sprintf("The SD of length at age is not above 0 at the starting values for %s. With growth variability \"cv\" the CV follows a straight line in mean length, under the legacy preset also outside the reference ages: form(cfg, \"growth_variability\", form = \"sd\") holds the SD there.",
-              classes(wrong, "SD", g$sd))
+      id <- "setup_growth_sd"
+      text <- sprintf("The SD of length at age is not above 0 at the starting values for %s. %s",
+                      classes(wrong, "SD", g$sd),
+                      .opal_growth_sd_advice(engine, row, g$sd, wrong))
+    } else {
+      next
     }
-    if (length(text) && !(text %in% said)) tell(id, text)
+    if (!(text %in% said)) tell(id, text)
     said <- c(said, text)
   }
+}
+
+# What helps against the SDs `sd` of a row of `biology` that are not above 0, those of the
+# classes `wrong`.
+.opal_growth_sd_advice <- function(engine, row, sd, wrong) {
+  if (anyNA(sd[wrong])) {
+    return("Check the growth values: the lengths at the two reference ages have to differ.")
+  }
+  o <- engine$options
+  curve <- .opal_engine_growth_curve(engine$biology[row, ], engine$parameters, engine, .opal_once())
+  A <- unlist(curve$reference_age) - o$first_growth_age + 1
+  if (o$growth_cv_outside == "line" && any(wrong < A[1] | wrong >= A[2])) {
+    return("Under the legacy preset the CV of length follows a straight line in mean length also outside the reference ages: form(cfg, \"growth_variability\", form = \"sd\") holds the SD there.")
+  }
+  "Between the reference ages the CV or SD follows a straight line in mean length, and K multipliers make fish there longer than L2 or shorter than L1: change growth_k_multiplier, or bring the two values of the CV or SD closer together."
 }
 
 # The labels and growth of a model start at different ages: an import from opal 0.2.0, which

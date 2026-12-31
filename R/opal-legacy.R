@@ -1612,7 +1612,8 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     if (form != "cv") data$growth_sd_model <- form
     # Only where it matters, so that the data of other models are those of 0.2.0.
     if (form == "cv" && .opal_growth_cv_outside(cfg) == "held" &&
-          .opal_growth_has_outside(data$A1, data$A2, ctx$n_age, s("growth_plus_group"))) {
+          .opal_growth_has_outside(data$A1, data$A2, ctx$n_age, s("growth_plus_group"),
+                                   length(data$k_mult_ages))) {
       data$growth_cv_hold <- TRUE
     }
   }
@@ -2190,6 +2191,7 @@ init_from <- function(cfg, fit) {
       "init_from(): `fit` is the parameter list of a model of the engine \"event_walk\", which",
       "does not say what its values are of. Give the fitted object: init_from(cfg, fit)."))
   }
+  if (inherits(fit, "opal_obj")) .opal_init_inform_cv_rule(cfg, fit, values)
   named <- if (inherits(fit, "opal_obj")) .opal_init_elements(fit)
   if (!is.null(named)) {
     .opal_init_check_units(cfg, fit)

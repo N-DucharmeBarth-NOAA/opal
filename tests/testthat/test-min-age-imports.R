@@ -140,6 +140,18 @@ test_that("the advice on growth ages can be followed twice, and ends the message
   expect_equal(.opal_config_growth_curve(once)[1], 6, tolerance = 0.001)
   expect_identical(follow_growth_advice(once, said)$parameters, once$parameters)
   expect_length(growth_ages_said(once), 0)
+  # Verbs that give no age do not end it.
+  for (verb in list(
+    function(cfg) form(cfg, "growth", form = "richards"),
+    function(cfg) parameter_values(parameter_values(cfg, "growth_ref_age_1", lower = 0),
+                                   "growth_ref_age_2", lower = 0),
+    function(cfg) .opal_copy_version(cfg, "growth", "base", "other"))) {
+    x <- engine_quiet(verb(cfg))
+    if ("other" %in% x$versions$version) {
+      x$version_map$version[x$version_map$quantity == "growth"] <- "other"
+    }
+    expect_length(growth_ages_said(x), 1)
+  }
   # The other calls keep the growth and end the message. One of the two does not.
   one <- engine_quiet(parameter_values(cfg, "growth_ref_age_1", init = 0))
   expect_length(growth_ages_said(one), 1)
@@ -198,7 +210,22 @@ test_that("an SD of length at age that is not above 0 is named", {
   expect_s3_class(setup_quiet(cfg), "opal_setup")
   cfg$parameters <- rbind(cfg$parameters, .opal_parameter_rows(
     "growth", "growth_k_multiplier", 0.2, 1, version = "base", index = 5))
-  expect_s3_class(setup_error(cfg), "opal_setup_growth_sd")
+  e <- setup_error(cfg)
+  expect_s3_class(e, "opal_setup_growth_sd")
+  expect_match(conditionMessage(e), "K multipliers make fish there longer than L2", fixed = TRUE)
+  expect_no_match(conditionMessage(e), "form = \"sd\"", fixed = TRUE)
+  # Two values closer together help.
+  expect_s3_class(setup_quiet(engine_quiet(parameter_values(cfg, "growth_cv_2", init = 0.25))),
+                  "opal_setup")
+  # An SD that is no number is not passed over: cessation growth without growth.
+  bio <- engine_biology(growth = c(L1 = 30, L2 = 80, k = 0.3, A1 = 1, A2 = 5),
+                        growth_form = "cessation")
+  flat <- engine_config(bio, engine_data(compositions = FALSE))
+  flat$parameters$init[flat$parameters$parameter == "growth_rmax"] <- 1e-300
+  e <- setup_error(flat)
+  expect_s3_class(e, "opal_setup_growth_sd")
+  expect_match(conditionMessage(e), "the lengths at the two reference ages have to differ",
+               fixed = TRUE)
 })
 
 test_that("a mean length that is not above 0 is named before the SD", {

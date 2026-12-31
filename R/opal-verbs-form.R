@@ -386,7 +386,7 @@ form <- function(cfg, quantity, target = NULL, form, basis = NULL) {
     # unchanged); the rows all forms share are kept, and so are the form's own
     # optional ones, which have no default (the K multipliers).
     keep <- old[!(old$parameter %in% setdiff(specific, entry$optional)), , drop = FALSE]
-    keep$origin <- rep("user", nrow(keep))
+    keep$origin <- .opal_origin_by_user(keep)
     add <- setdiff(entry$own, entry$optional)
     # Dropped rows that going back to a form that uses them would not restore.
     lost <- intersect(setdiff(old$parameter, entry$parameters),
