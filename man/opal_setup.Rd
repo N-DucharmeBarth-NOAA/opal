@@ -42,9 +42,10 @@ read, fitted (\code{\link[=opal_fit]{opal_fit()}}, \code{\link[=opal_attach_fit]
 \code{\link[=opal_report]{opal_report()}}, \code{\link[=opal_diagnose]{opal_diagnose()}} and \code{\link[=opal_derived]{opal_derived()}} give its values,
 \code{\link[=opal_estimates]{opal_estimates()}} and \code{\link[=opal_data_weights]{opal_data_weights()}} its estimates and data weights;
 \code{\link[=opal_compare]{opal_compare()}} compares it with other fits and \code{\link[=init_from]{init_from()}} takes start
-values from it.
-Profiles, grids, jitter and multistart, MCMC, projections, most tables and all plots
-do not work on it yet: such a function stops with an error of class
+values from it. \code{\link[=opal_profile]{opal_profile()}}, \code{\link[=opal_jitter]{opal_jitter()}}, \code{\link[=opal_multistart]{opal_multistart()}} and
+\code{\link[=opal_grid]{opal_grid()}} work on it, and MCMC with \code{\link[=opal_mcmc]{opal_mcmc()}} and \code{\link[=opal_posterior]{opal_posterior()}}.
+Projections, reference points, residuals, the bias adjustment after a fit,
+most tables and all plots but that of a profile do not yet: such a function stops with an error of class
 \code{opal_engine_unsupported}. Under the default preset the
 two are not the same model in every detail, for example in how often the prior
 of a shared value counts. \code{print()} and \code{summary()} say which one is used, and

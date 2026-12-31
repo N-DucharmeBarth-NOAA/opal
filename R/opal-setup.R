@@ -22,9 +22,10 @@
 #' [opal_report()], [opal_diagnose()] and [opal_derived()] give its values,
 #' [opal_estimates()] and [opal_data_weights()] its estimates and data weights;
 #' [opal_compare()] compares it with other fits and [init_from()] takes start
-#' values from it.
-#' Profiles, grids, jitter and multistart, MCMC, projections, most tables and all plots
-#' do not work on it yet: such a function stops with an error of class
+#' values from it. [opal_profile()], [opal_jitter()], [opal_multistart()] and
+#' [opal_grid()] work on it, and MCMC with [opal_mcmc()] and [opal_posterior()].
+#' Projections, reference points, residuals, the bias adjustment after a fit,
+#' most tables and all plots but that of a profile do not yet: such a function stops with an error of class
 #' `opal_engine_unsupported`. Under the default preset the
 #' two are not the same model in every detail, for example in how often the prior
 #' of a shared value counts. `print()` and `summary()` say which one is used, and

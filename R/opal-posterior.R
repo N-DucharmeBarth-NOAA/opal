@@ -140,12 +140,14 @@ opal_posterior <- function(x,
   cfg$outputs <- rows
   inputs <- context$inputs
   inputs$outputs <- .opal_engine_outputs(cfg, inputs)
-  table <- .opal_output_table(cfg, inputs, context$walk(context$values[1L, ]))
+  first <- context$walk(context$values[1L, ])
+  table <- .opal_output_table(cfg, inputs, first)
   values <- matrix(NA_real_, nrow(context$values), nrow(table))
   for (i in seq_len(nrow(values))) {
-    walk <- context$walk(context$values[i, ])
-    value <- .opal_output_no_nan(unlist(lapply(inputs$outputs, .opal_output_value, walk, inputs)))
-    wrong <- which(!is.finite(value) & !(is.na(value) & is.na(table$value)))
+    walk <- if (i == 1L) first else context$walk(context$values[i, ])
+    value <- unlist(lapply(inputs$outputs, .opal_output_numbers, walk, inputs))
+    # NA is what the model does not have.
+    wrong <- which(is.nan(value) | is.infinite(value))
     if (length(wrong)) {
       stop("Invalid report at retained draw ", context$ids$draw[i], ": ",
            table$quantity[wrong[1L]], call. = FALSE)

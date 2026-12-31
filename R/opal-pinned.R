@@ -88,7 +88,8 @@
 
 .opal_point_whole <- function(stored, x) {
   if (!inherits(stored, "opal_point")) return(stored)
-  whole <- c(unclass(stored), unclass(x)[.opal_point_shared])[union(names(x), "pinned")]
+  whole <- c(unclass(stored), unclass(x)[.opal_point_shared])
+  whole <- whole[intersect(union(names(x), "pinned"), names(whole))]
   structure(whole, class = class(x))
 }
 

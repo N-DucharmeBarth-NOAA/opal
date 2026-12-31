@@ -48,11 +48,21 @@ test_that("a scenario has the settings of x, and its own phases", {
 })
 
 test_that("what is no configuration is refused before the first fit", {
+  error <- NULL
   cfg <- grid_config()
   x <- s301_object(cfg)
-  local_mocked_bindings(opal_fit = function(...) stop("fitted"))
-  error <- expect_error(opal_grid(x, list(ok = cfg, a = list(), b = s301_setup(cfg))),
-                        class = "opal_grid_scenarios")
+  scenarios <- list(ok = cfg, a = list(), b = s301_setup(cfg))
+  # An error inside a scenario is only a row of the table, so what was called is counted.
+  called <- 0L
+  count <- function(...) {
+    called <<- called + 1L
+    stop("called")
+  }
+  local({
+    local_mocked_bindings(opal_setup = count, opal_fit = count)
+    error <<- expect_error(opal_grid(x, scenarios), class = "opal_grid_scenarios")
+  })
+  expect_identical(called, 0L)
   expect_match(conditionMessage(error), "'a' and 'b' are not", fixed = TRUE)
   # The example runs.
   low <- parameter_values(x$config, "steepness", init = 0.7)
@@ -248,11 +258,18 @@ test_that("a directory that takes no file is refused at once, and a lost file lo
   file <- withr::local_tempfile()
   writeLines("a", file)
   dir <- withr::local_tempdir()
+  called <- 0L
   local({
-    local_mocked_bindings(opal_fit = function(...) stop("fitted"))
-    expect_error(opal_grid(x, list(a = cfg), file), class = "opal_grid_directory")
-    expect_error(opal_grid(old, list(a = list()), file), class = "opal_grid_directory")
+    local_mocked_bindings(opal_fit = function(...) {
+      called <<- called + 1L
+      stop("fitted")
+    })
+    for (wrong in list(file, "", character(), c(dir, dir), 123, NA_character_, TRUE)) {
+      expect_error(opal_grid(x, list(a = cfg), wrong), class = "opal_grid_directory")
+      expect_error(opal_grid(old, list(a = list()), wrong), class = "opal_grid_directory")
+    }
   })
+  expect_identical(called, 0L)
   expect_true(file.exists(file))
   # The directory goes while the model is fitted.
   local_mocked_bindings(opal_fit = local({
@@ -299,4 +316,93 @@ test_that("only the texts named are held back in a fit, and every one in a set-u
   said <- new.env()
   expect_message(give(said, every = TRUE), "a text")
   expect_no_message(give(said, every = TRUE))
+})
+
+test_that("models without a fixed effect are read and compared beside others (#301)", {
+  cfg <- grid_config()
+  random <- s301_random(s301_config(estimate = "recruitment_deviation", rec_lambda = 1))
+  grid <- grid_quiet(s301_object(cfg), list(
+    fitted = cfg, fixed = s301_config(estimate = character()), random = random))
+  expect_identical(nrow(s301_quiet(opal_estimates(grid$models$fixed))), 0L)
+  e <- s301_quiet(opal_estimates(grid$models$random))
+  expect_identical(e$label, sprintf("recruitment_deviation[%d]", 2001:2005))
+  expect_true(all(is.finite(e$se)))
+  for (reference in 1:3) {
+    table <- s301_quiet(do.call(opal_compare, c(grid$models, list(parameters = TRUE,
+                                                                  reference = reference))))
+    expect_identical(table$n_par, c(2L, 0L, 0L))
+  }
+})
+
+test_that("a checkpoint is known again when only its circumstances differ (#301)", {
+  cfg <- grid_config()
+  dir <- withr::local_tempdir()
+  x <- s301_object(cfg)
+  run <- function(x, ...) grid_quiet(x, list(a = cfg), dir, ...)
+  expect_false(run(x)$summary$reused)
+  # opal_fit() writes the default control on the object; and how much is printed.
+  expect_true(run(s301_fit(x))$summary$reused)
+  expect_true(run(x, fit_args = list(verbose = 1L))$summary$reused)
+  # What the set-up recorded is that of this grid.
+  mine <- cfg
+  mine$parameters$origin[mine$parameters$parameter == "B0"] <- "data"
+  reused <- grid_quiet(x, list(a = mine), dir)
+  expect_true(reused$summary$reused)
+  expect_identical(reused$models$a$configuration, s301_object(mine)$configuration)
+  # A file that cannot be replaced: one warning, and the fit.
+  file <- list.files(dir, full.names = TRUE)
+  unlink(file)
+  dir.create(file.path(file, "in"), recursive = TRUE)
+  said <- s301_conditions(grid <- opal_grid(x, list(a = cfg), dir, resume = FALSE))
+  expect_identical(sum(grepl("Warning|warning", said$all)), 1L)
+  expect_true("opal_grid_checkpoint" %in% said$class)
+  expect_true(grid$summary$passes)
+  # One that cannot be read: the cause is in the error.
+  unlink(file, recursive = TRUE)
+  writeLines("a", file)
+  expect_match(run(x)$summary$error, "Invalid grid checkpoint .* \\(.+\\)\\. Delete the file")
+})
+
+test_that("the arguments of a grid are checked before the first scenario (#301)", {
+  fixed <- s301_config(estimate = character())
+  x <- s301_object(grid_config())
+  for (wrong in list(list(n_pass = 1L), list(bounds = list()), list(n_passes = "bad"),
+                     list(newton_steps = -1), list(verbose = 9), list(control = 3),
+                     list(check_args = list(x = 1)))) {
+    expect_error(grid_quiet(x, list(a = fixed), fit_args = wrong), info = names(wrong))
+  }
+  expect_error(opal_grid(x, list(a = fixed), fit_args = list(n_passes = 2L, n_pass = 1L)),
+               "Unknown arguments in `fit_args` for opal_fit(): 'n_pass'.", fixed = TRUE)
+  expect_error(opal_grid(x, stats::setNames(list(fixed, fixed), c("a", NA))), "unique names")
+  expect_error(opal_grid(x, s301_setup(fixed)), "is the value of opal_setup()", fixed = TRUE,
+               class = "opal_grid_scenarios")
+  later <- x
+  later$model$scientific_version <- "opal_model_contract_v8"
+  later$identity <- .opal_obj_identity(later)
+  expect_error(opal_grid(later, list(a = fixed)), "different scientific model contract")
+  # A bias adjustment that random deviations do not have is said here too.
+  low <- s301_random(s301_config(estimate = "recruitment_deviation", rec_lambda = 1))
+  low <- s301_quiet(parameter_values(low, "recruitment_bias_adjustment", init = 0.5))
+  expect_length(s301_said(opal_grid(x, list(a = low)), "bias_adjust_value"), 1L)
+})
+
+test_that("a long error is cut with a mark, and print() passes its arguments on (#301)", {
+  cfg <- grid_config()
+  bad <- cfg
+  bad$parameters$init[bad$parameters$parameter == "B0"] <- -5
+  grid <- grid_quiet(s301_object(cfg), list(good = cfg, bad = bad))
+  text <- withr::with_options(list(width = 200), capture.output(print(grid, digits = 3)))
+  expect_match(text[4], "[.]{3}$")
+  objective <- grid$summary$objective[1]
+  expect_match(text[3], format(objective, digits = 3), fixed = TRUE)
+  expect_no_match(text[3], format(objective, digits = 7), fixed = TRUE)
+})
+
+test_that("rules on length bins are not compared in a model without them (#301)", {
+  cfg <- s301_no_grid(grid_config())
+  other <- setting(cfg, "length_grid_tails", "renormalise")
+  fits <- lapply(list(a = cfg, b = other), function(cfg) s301_attach(cfg))
+  expect_false(any(grepl("length", names(.opal_rules_of_v7(fits$a)))[1:2]))
+  expect_no_match(paste(capture.output(print(s301_quiet(do.call(opal_compare, fits)))), collapse = " "),
+                  "length grid tails", fixed = TRUE)
 })
