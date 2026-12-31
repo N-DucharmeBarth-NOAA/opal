@@ -296,7 +296,7 @@ setup1
 #> Parameter rows by origin: data 104, default 601, preset 0, user 81 
 #> Messages (6):
 #>   [message] setup_bins_rebinned: 1114 length samples of 'fishing_bb_1', 'fishing_gi_1', 'fishing_gi_4', 'fishing_hd_1', 'fishing_ll_1' and 10 more have bin edges off the model grid (width 5 cm from 10) and are rebinned by fractional overlap, uniform within a model bin (first: length bins of 'fishing_bb_1' in year 1983, season 1); largest share of a model bin split off: 0.4. 2 distinct bin mappings in all. Set composition_require_aligned = TRUE to make this an error.
-#>   [warning] engine: LF scheme 1 has observed bins narrower than the model grid.
+#>   [message] setup_bins_narrow: Some observed bins of the length compositions of 'fishing_bb_1', 'fishing_gi_1', 'fishing_gi_4', 'fishing_hd_1', 'fishing_ll_1', 'fishing_ll_2', 'fishing_ll_3', 'fishing_ll_4', 'fishing_other_1', 'fishing_other_4' and 5 more are narrower than the model's bins there (the length grid; for weight, its bins converted to weight). The fish predicted in one model bin are shared among the observed bins by width, so the data cannot resolve the fit within a model bin.
 #>   [message] setup_dm_integerization: LF Dirichlet-multinomial rounding: counts are rounded to whole numbers. Where bins that hold fish round to 0, the fitted distribution can be too narrow. Affected (median sample size; samples that lose more than 5% of their fish, their median loss): fishing_gi_4 (5; 46.2%, 15.7%), fishing_hd_1 (5; 72.3%, 16.3%), fishing_ll_1 (3; 96%, 40%), fishing_ll_2 (2; 77.8%, 40%), fishing_ll_3 (2; 78.6%, 40%), fishing_ll_4 (3; 98.8%, 40%), fishing_other_4 (5; 61.1%, 37.4%), fishing_bb_1 (5; 52.6%, 14%), fishing_ps_1 (6; 99%, 40%), fishing_ps_2 (6; 100%, 29%), fishing_ps_4 (7; 100%, 36.4%). Ways out:
 #> * use the number of fish measured as the sample size
 #> * combine length bins of the composition data (can help)
@@ -308,19 +308,21 @@ setup1
 setup1$messages[, c("phase", "kind", "id")]
 #>         phase    kind                      id
 #> 1  likelihood message     setup_bins_rebinned
-#> 2      inputs warning                    <NA>
+#> 2  likelihood message       setup_bins_narrow
 #> 3      inputs message setup_dm_integerization
 #> 4 diagnostics message   setup_bias_adjustment
 #> 5 diagnostics warning    composition_no_catch
 #> 6 diagnostics message          setup_defaults
 ```
 
-The engine warning is about the same bins: SS3’s 195-198 cm bin is 3 cm
-wide, narrower than the 5 cm grid, and the rebinning handles it. The
-first message is the one to read for these data. The fishery
-compositions use SS3’s data bins, whose upper edge 198 cm is the one
-edge that does not fall on the 5 cm grid (it ends the bin 195-198 and
-starts the plus bin 198-205, in the 1114 fishery samples), so
+The `setup_bins_narrow` message is about the same bins: SS3’s 195-198 cm
+bin is 3 cm wide, narrower than the 5 cm grid, so the fish predicted in
+the model bin 195-200 cm are shared between it and the plus bin by
+width. The `setup_bins_rebinned` message is the one to read for these
+data. The fishery compositions use SS3’s data bins, whose upper edge 198
+cm is the one edge that does not fall on the 5 cm grid (it ends the bin
+195-198 and starts the plus bin 198-205, in the 1114 fishery samples),
+so
 [`opal_setup()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md)
 rebins those samples by fractional overlap and says so. Setting
 `composition_require_aligned = TRUE` would make it an error instead. The
@@ -952,6 +954,7 @@ cfg_pope <- opal_config(io_yft_obs, dt = 0.25, catch_method = "pope", biology = 
 #> Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): B0 lognormal SD 1 (of the log), catchability lognormal SD 1.5 (of the log), selectivity normal SD 2 grid SDs (locations), lognormal SD 2 of the log (widths, shapes; 1 for the double normal's widths), logitnormal SD 2 on the logit (probabilities), growth_L1 lognormal SD 0.1 (of the log), growth_L2 lognormal SD 0.2 (of the log), growth_k lognormal SD 0.3 (of the log), growth_cv_1 lognormal SD 0.3 (of the log), growth_cv_2 lognormal SD 0.3 (of the log), length_comp_theta lognormal SD 2 (of the log). Change them with priors().
 tryCatch(opal_setup(cfg_pope), error = function(e) cat(conditionMessage(e), "\n"))
 #> 1114 length samples of 'fishing_bb_1', 'fishing_gi_1', 'fishing_gi_4', 'fishing_hd_1', 'fishing_ll_1' and 10 more have bin edges off the model grid (width 5 cm from 10) and are rebinned by fractional overlap, uniform within a model bin (first: length bins of 'fishing_bb_1' in year 1983, season 1); largest share of a model bin split off: 0.4. 2 distinct bin mappings in all. Set composition_require_aligned = TRUE to make this an error.
+#> Some observed bins of the length compositions of 'fishing_bb_1', 'fishing_gi_1', 'fishing_gi_4', 'fishing_hd_1', 'fishing_ll_1', 'fishing_ll_2', 'fishing_ll_3', 'fishing_ll_4', 'fishing_other_1', 'fishing_other_4' and 5 more are narrower than the model's bins there (the length grid; for weight, its bins converted to weight). The fish predicted in one model bin are shared among the observed bins by width, so the data cannot resolve the fit within a model bin.
 #> catch_method "pope" is not available on this engine until stage 6 (Pope's approximation with data-driven pulses); the configuration is kept and will run then.
 ```
 

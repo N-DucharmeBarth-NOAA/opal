@@ -141,7 +141,9 @@ The configuration.
   `composition_dispersion` row (`length_comp_theta` or
   `weight_comp_theta`, `target` the fleet, the row's `group`, `init` 1)
   when it has none, after the last `composition_dispersion` row (or at
-  the end of the table); `"multinomial"` removes it.
+  the end of the table); `"multinomial"` removes it, and without
+  `target` also the rows of fleets that have no likelihood row for the
+  component.
 
 The row added depends on the preset. Under the default preset it is
 estimated with the default prior (lognormal, median 1, SD 2 of the log:
