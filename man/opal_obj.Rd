@@ -108,7 +108,8 @@ free, in one of two forms:
 estimated element a positive whole number \code{k} (held at its current value
 in phases \verb{1, ..., k - 1}, estimated from phase \code{k} on) and \code{NA} where the
 map fixes the element. Parameters left out are in phase 1, so
-\code{list(rdev_y = 2)} estimates the recruitment deviations in phase 2 only.
+\code{list(rdev_y = 2)} estimates the recruitment deviations in phase 2 only
+(\code{rdev_est} on the new engine).
 \item Explicit phase sets: an unnamed list with one entry per phase, each a
 named list shaped like \code{map} holding \code{TRUE} where the element is free in
 that phase, \code{FALSE} where it is held and \code{NA} where the map fixes it.

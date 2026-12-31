@@ -106,6 +106,18 @@ names_former <- function(x) {
   now <- unlist(x$identity)
   k <- setdiff(names(x), c("config", "identity"))
   x[k] <- former(unclass(x)[k])
+  names_identified(x, now)
+}
+
+# `x` as a version of opal with another engine made it: the signature is not this one's.
+names_signed <- function(x) {
+  now <- unlist(x$identity)
+  x$model$signature <- strrep("0", 32)
+  names_identified(x, now)
+}
+
+# `x` with the identities of what it holds, also in its checks, which had those in `now`.
+names_identified <- function(x, now) {
   x$identity <- .opal_obj_identity(x)
   x$validation[] <- lapply(x$validation, function(r) {
     r$identity <- lapply(r$identity, function(id) unlist(x$identity)[match(id, now)][[1]])

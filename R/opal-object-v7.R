@@ -14,7 +14,7 @@
 .opal_model_from_inputs <- function(inputs) {
   at_top <- c("parameters", "map", "random", "bounds", "phases")
   c(list(engine_inputs = inputs[setdiff(names(inputs), at_top)]),
-    # The values have 0.2.0's names but other places and scales: init_from() must know them.
+    # The names are mostly 0.2.0's, the places and scales are not: init_from() must know them.
     list(parameters = structure(inputs$parameters, engine = "event_walk")),
     inputs[c("map", "random")],
     list(bounds = .opal_optimiser_bounds(inputs)))
@@ -303,7 +303,6 @@
 # code that makes them, so only an object whose signature differs can be concerned, and for one
 # with the same inputs the warning about that is enough.
 .opal_check_engine_inputs <- function(x) {
-  .opal_check_present_names(x)
   if (.opal_signature_matches(x$model$signature, .opal_engine_signature())) return(invisible())
   # A later version of opal can have given the tables another meaning: these inputs would be
   # wrong. The other checks of opal_setup() are left out, since only the inputs are compared.

@@ -25,7 +25,7 @@
   cfg$parameters$origin[row[changed]] <- "user"
 
   .opal_init_inform_clamped(from[at[k], , drop = FALSE])
-  .opal_init_inform_held(fit)
+  .opal_init_inform_held(fit, from$label[at[k]][to$estimate[k]])
   .opal_init_inform_fixed(before, cfg, to)
   .opal_init_inform_lost(cfg, fit, from[setdiff(seq_len(nrow(from)), at), , drop = FALSE])
   unnamed <- .opal_init_inform_unnamed(named$elements)
@@ -44,7 +44,6 @@
 # The elements of a fit with their names, and its `dt`; NULL for a fit without names.
 .opal_init_elements <- function(fit) {
   .opal_init_parameter_list(fit)
-  .opal_check_present_names(fit)
   ctx <- tryCatch(.opal_names_context(fit, .opal_sel_fit_context(fit)), error = function(e) NULL)
   if (!is.null(ctx)) list(elements = .opal_fit_elements(fit, ctx), dt = ctx$dt)
 }
@@ -142,10 +141,11 @@
     "set to its limit: %s."), .opal_enumerate(beyond$label, 10L)))
 }
 
-# A point of a profile: what it holds is no estimate.
-.opal_init_inform_held <- function(fit) {
+# A point of a profile: what it holds is no estimate. `estimated` has the names of the values that went
+# to a row that `cfg` estimates.
+.opal_init_inform_held <- function(fit, estimated) {
   held <- .opal_held_text(fit)
-  if (is.null(held)) return(invisible())
+  if (is.null(held) || !any(fit[["pinned"]]$at$label %in% estimated)) return(invisible())
   .opal_inform("init_from_held", sprintf(paste(
     "init_from(): the fit is a point of a profile, which holds %s. That is now only a starting",
     "value: a row of `cfg` that is estimated will be estimated. To keep it, fix the row with",

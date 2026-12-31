@@ -74,6 +74,7 @@ opal_data_weights <- function(fit, cfg = NULL) {
   if (!inherits(fit, "opal_obj") || !is.list(fit$fit) || is.null(fit$fit$opt$par)) {
     .opal_abort("weights_fit", "opal_data_weights(): `fit` must be a fitted model from opal_fit().")
   }
+  if (.opal_is_v7(fit)) validate_opal_obj(fit)
   if (length(fit$random)) {
     # opt$par holds only the fixed effects and fn() is the Laplace marginal,
     # not the sum of the joint terms (review 4, S2).
