@@ -98,6 +98,28 @@ test_that("fleets that take the shorter fish are named apart", {
   expect_false(any(.opal_selected_longer(inputs)))
 })
 
+test_that("an age class of which a fleet takes almost nothing does not count", {
+  inputs <- s301_setup(weight_at_age_config())$engine_inputs
+  inputs$parameters <- s301_object(weight_at_age_config())$parameters
+  bins <- nrow(inputs$length_bins)
+  # Age 1 is half in the first and half in the second bin, the others in the last one. Of the
+  # second bin the fleet takes `few` and of the first a third of that, so its fish of age 1 are
+  # longer than the average one.
+  key <- matrix(0, bins, 3)
+  key[1:2, 1] <- 0.5
+  key[bins, 2:3] <- 1
+  few <- 0.001
+  local_mocked_bindings(
+    .opal_engine_key = function(growth, inputs) key,
+    .opal_engine_selectivity_curve = function(version, parameters, inputs) {
+      c(few / 3, few, rep(1, bins - 2))
+    })
+  expect_length(.opal_selected_longer(inputs), 0L)
+  few <- 0.1
+  expect_true(all(.opal_selected_longer(inputs)))
+  expect_gt(length(.opal_selected_longer(inputs)), 0L)
+})
+
 test_that("what the message says is what the engine does", {
   curves <- function(cfg) {
     inputs <- .opal_object_inputs(s301_object(cfg))
