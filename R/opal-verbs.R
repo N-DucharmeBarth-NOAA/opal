@@ -1162,6 +1162,10 @@ weights.opal_config <- function(object, component, target = NULL, group = "all",
 #' growth rates) takes only a lognormal prior (a normal prior on its
 #' estimation scale); `opal_setup()` (#243) rejects other combinations.
 #'
+#' A normal prior on recruitment deviations that are random effects or sampled is a
+#' second density beside that of `sigma_r`, and on the new engine their bias adjustment
+#' follows both. A mean other than 0 moves mean recruitment off the curve.
+#'
 #' **Rows written:** `parameters`: `prior`, `prior_par1`, `prior_par2`,
 #' `prior_lambda` and `origin = "user"` of the matched rows. `prior = "none"`
 #' sets `prior_par1` and `prior_par2` to `NA`.

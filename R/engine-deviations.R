@@ -67,14 +67,13 @@
 # draws all that is estimated. The engine multiplies recruits by exp(rdev - b sigma_r^2 / 2), and
 # the mean of that is 1 when b sigma_r^2 is the variance of rdev.
 #
-# An estimate that is integrated out or sampled has the variance of its density: with sigma_r^2 as
-# the unit 1 / (lambda * count). With a weight of 0 a normal prior of its own can be its density,
-# which then has the SD of that prior. A penalised one varies less; its adjustment is the value in the
+# An estimate that is integrated out or sampled has the variance of its density
+# (.opal_deviation_variance()). A penalised one varies less; its adjustment is the value in the
 # configuration, which opal_bias_adjust() works out. A deviation fixed at 0 has none, and one fixed
 # at another value keeps that of the configuration, as value and adjustment belong together.
 #
-# The legacy preset has the rules of opal 0.2.0 where it can: a weight does not count, and in a
-# penalised fit every element has the value of the configuration.
+# Under the legacy preset every element has the value of the configuration in a penalised fit, as in
+# opal 0.2.0.
 #
 # `inputs` has the options and `deviation_terms`; `rows` are those of the parameters, and `map` is
 # that of the configuration, not of a phase or of a point of a profile, which hold an element
@@ -82,51 +81,60 @@
 .opal_deviation_bias_values <- function(cfg, inputs, rows, map, random = character(),
                                         sampled = FALSE) {
   legacy <- identical(.opal_setting(cfg, "preset"), "legacy")
-  weight <- c(rdev_est = inputs$options$lambda_recruitment,
-              init_rdev_a = inputs$options$lambda_initial_recruitment)
-  out <- lapply(stats::setNames(nm = names(.opal_deviation_vectors)), function(name) {
+  lapply(stats::setNames(nm = names(.opal_deviation_vectors)), function(name) {
     dev <- rows[rows$parameter == .opal_deviation_vectors[[name]], , drop = FALSE]
     b <- .opal_configured_bias(rows, dev, name)
     fixed <- if (is.null(map[[name]])) logical(nrow(dev)) else is.na(map[[name]])
     integrated <- sampled || name %in% random
     if (integrated || !legacy) b[fixed & dev$init %in% 0] <- 0
-    if (!integrated) return(b)
-    terms <- inputs$deviation_terms[inputs$deviation_terms$parameter == name, , drop = FALSE]
-    element <- .opal_deviation_element(map[[name]], nrow(dev))
-    count <- terms$count[match(element, terms$position)]
-    lambda <- if (legacy) 1 else weight[[name]]
-    b[!fixed] <- if (lambda != 0) {
-      1 / (lambda * count[!fixed])
-    } else {
-      # Without any density there is no variance to correct for; setup refuses such a model.
-      sigma_r <- rows$init[rows$parameter == "sigma_r"][1L]
-      own <- .opal_deviation_prior_sd(inputs, name, map[[name]], nrow(dev))[!fixed]
-      ifelse(is.na(own), 0, (own / sigma_r)^2)
+    if (integrated) {
+      b[!fixed] <- .opal_deviation_variance(cfg, inputs, rows, map[[name]], name, nrow(dev))[!fixed]
     }
     b
   })
-  out
 }
 
-# The SD of the normal prior that each of the `n` elements of the vector `name` has of its own, or
-# the first of those that share its estimate; NA without one. With the weights of the prior.
-.opal_deviation_prior_sd <- function(inputs, name, map, n) {
+# The variance that the density gives each of the `n` elements of the vector `name`, with sigma_r^2
+# as the unit. The density is that of the deviations, with its weight and count, and a normal prior
+# of their own if they have one, so the variance is
+#   1 / (lambda * count + (sigma_r / SD of the prior)^2)
+# at the sigma_r of the configuration. 0 without any density: setup refuses such a model where that
+# matters. Under the legacy preset a weight is not followed, as in opal 0.2.0, but one of 0 leaves
+# the prior alone.
+.opal_deviation_variance <- function(cfg, inputs, rows, map, name, n) {
+  terms <- inputs$deviation_terms[inputs$deviation_terms$parameter == name, , drop = FALSE]
+  element <- .opal_deviation_element(map, n)
+  prior <- .opal_deviation_prior_precision(inputs, name, element)
+  lambda <- .opal_deviation_lambda(inputs, name)
+  if (identical(.opal_setting(cfg, "preset"), "legacy")) lambda <- ifelse(lambda == 0 & prior > 0, 0, 1)
+  sigma_r <- rows$init[rows$parameter == "sigma_r"][1L]
+  precision <- lambda * terms$count[match(element, terms$position)] + sigma_r^2 * prior
+  ifelse(precision > 0, 1 / precision, 0)
+}
+
+# The weight of the density of the vector `name`.
+.opal_deviation_lambda <- function(inputs, name) {
+  switch(name, rdev_est = inputs$options$lambda_recruitment,
+         init_rdev_a = inputs$options$lambda_initial_recruitment)
+}
+
+# The precision, 1 / SD^2, of the normal priors on the estimate of each element of the vector `name`,
+# with their weights; `element` is .opal_deviation_element(). 0 without one.
+.opal_deviation_prior_precision <- function(inputs, name, element) {
   p <- inputs$priors
   p <- p[p$parameter == name & p$use & p$distribution == "normal", , drop = FALSE]
-  k <- match(.opal_deviation_element(map, n), p$position)
-  weight <- p$lambda[k] * inputs$options$lambda_prior
-  ifelse(weight > 0, p$par2[k] / sqrt(weight), NA_real_)
+  of <- element[p$position]
+  each <- p$lambda * inputs$options$lambda_prior / p$par2^2
+  vapply(element, function(e) sum(each[of == e]), 1)
 }
 
 # Whether one of the `n` elements of the vector `name` that `map` estimates has no density: a weight
 # of 0 and no normal prior of its own. (No other prior has a known mean of exp(deviation) to
 # correct for.)
 .opal_deviations_without_density <- function(inputs, name, map, n) {
-  lambda <- c(rdev_est = inputs$options$lambda_recruitment,
-              init_rdev_a = inputs$options$lambda_initial_recruitment)[[name]]
-  if (lambda != 0) return(FALSE)
+  if (.opal_deviation_lambda(inputs, name) != 0) return(FALSE)
   estimated <- if (is.null(map)) rep(TRUE, n) else !is.na(map)
-  anyNA(.opal_deviation_prior_sd(inputs, name, map, n)[estimated])
+  any(.opal_deviation_prior_precision(inputs, name, .opal_deviation_element(map, n))[estimated] == 0)
 }
 
 # The adjustments that the configuration gives the deviations `dev`, rows of `name`: without a row
@@ -171,19 +179,38 @@
   terms <- inputs$deviation_terms
   terms <- terms[terms$parameter == name, , drop = FALSE]
   if (inherits(x, "simref")) {
-    if (length(x)) .opal_draw_deviations(x, name, sigma_r, terms, inputs$map[[name]], lambda)
+    if (length(x)) {
+      .opal_draw_deviations(x, name, sigma_r, terms, inputs$map[[name]], lambda,
+                            if (lambda == 0) .opal_prior_as_density(inputs, name, length(x)))
+    }
     return(0)
   }
   if (!nrow(terms) || lambda == 0) return(0)
   lambda * -sum(terms$count * RTMB::dnorm(x[terms$position], 0, sigma_r, log = TRUE))
 }
 
+# The `mean` and `sd` of the normal priors that are the only density of the `n` elements of `name`,
+# or NULL when an estimated one has another density or several.
+.opal_prior_as_density <- function(inputs, name, n) {
+  p <- inputs$priors
+  p <- p[p$parameter == name & p$use & p$lambda != 0, , drop = FALSE]
+  estimated <- which(if (is.null(inputs$map[[name]])) rep(TRUE, n) else !is.na(inputs$map[[name]]))
+  at <- match(.opal_deviation_element(inputs$map[[name]], n), p$position)
+  weight <- inputs$options$lambda_prior
+  if (!nrow(p) || weight == 0 || anyNA(at[estimated]) || anyDuplicated(p$position) ||
+        !all(p$distribution == "normal") || !all(p$position %in% at)) {
+    return(NULL)
+  }
+  list(mean = p$par1[at], sd = p$par2[at] / sqrt(weight * p$lambda[at]))
+}
+
 # Draws the random deviations `x`, a `simref` of RTMB: each estimate once, with the SD that its
 # weight and count in the density give, and the same value for all elements that share it. An
 # element that the map fixes keeps the value of the object, which may have been built at others
-# than the configuration's.
-.opal_draw_deviations <- function(x, name, sigma_r, terms, map, lambda) {
-  if (lambda == 0) {
+# than the configuration's. With a weight of 0 and a normal prior of their own on all (`prior`,
+# rows of the table), the prior is their density.
+.opal_draw_deviations <- function(x, name, sigma_r, terms, map, lambda, prior = NULL) {
+  if (lambda == 0 && is.null(prior)) {
     warning("The deviations '", name, "' are simulated without their weight (lambda) of 0.",
             call. = FALSE)
   }
@@ -197,7 +224,11 @@
   if (!length(first)) return(invisible())
   count <- terms$count[match(first, terms$position)]
   drawn <- x[first]
-  RTMB::dnorm(drawn, 0, sigma_r / sqrt(.opal_drawn_lambda(lambda) * count), log = TRUE)
+  if (is.null(prior)) {
+    RTMB::dnorm(drawn, 0, sigma_r / sqrt(.opal_drawn_lambda(lambda) * count), log = TRUE)
+  } else {
+    RTMB::dnorm(drawn, prior$mean[first], prior$sd[first], log = TRUE)
+  }
   others <- setdiff(which(element != seq_len(n)), fixed)
   set(others, drawn$value[match(element[others], first)])
   invisible()

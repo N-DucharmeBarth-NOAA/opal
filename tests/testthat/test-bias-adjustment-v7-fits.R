@@ -74,6 +74,9 @@ test_that("a weight and deviations per year are in the adjustment", {
     parameter_values(cfg, "recruitment_deviation", index = 4:20, init = 0, estimate = FALSE)
   }))
   expect_identical(methot_taylor_ramp(none)$recruitment$bias_adjustment, numeric(20))
+  # Without data on the last one there is no standard error; the weight is why.
+  expect_error(methot_taylor_ramp(bias_fit(weight(0))), "weights(cfg, \"recruitment\", lambda = 1)",
+               fixed = TRUE)
   prior <- function(cfg) priors(cfg, "recruitment_deviation", prior = "normal", par1 = 0, par2 = 1)
   expect_error(opal_bias_adjust(bias_fit(prior)), "deviations have a prior of their own",
                class = "opal_bias_adjust_prior")
@@ -104,6 +107,29 @@ test_that("a deviation at a bound has the SE that it has without the bound, and 
                   methot_taylor_ramp(free)$recruitment$bias_adjustment[j]), 0.05)
 })
 
+test_that("another parameter at its bound stays out of the standard errors", {
+  skip_on_cran()
+  free <- bias_fit()
+  at <- exp(free$fit$parameters$log_B0) * 0.9
+  fit <- bias_fit(function(cfg) parameter_values(cfg, "B0", init = at, upper = at))
+  held <- bias_fit(function(cfg) parameter_values(cfg, "B0", init = at, estimate = FALSE))
+  expect_equal(methot_taylor_ramp(fit)$recruitment$bias_adjustment,
+               methot_taylor_ramp(held)$recruitment$bias_adjustment, tolerance = 1e-3)
+})
+
+test_that("the ramp is in model years, and its top follows the weight", {
+  skip_on_cran()
+  mt <- methot_taylor_ramp(bias_fit(weight(0.25)))
+  expect_gt(mt$ramp$max_bias_adj, 1)
+  t <- mt$recruitment
+  time <- t$year + (t$step_in_year - 1) / 4
+  expect_equal(t$ramp, mt$ramp$max_bias_adj * get_bias_adj_vector(time, TRUE, mt$ramp$bias_years, 1),
+               tolerance = 1e-6)
+  mt <- methot_taylor_ramp(bias_fit(years = TRUE))
+  expect_equal(mt$recruitment$ramp, mt$ramp$max_bias_adj *
+                 get_bias_adj_vector(2001:2005, TRUE, mt$ramp$bias_years, 1), tolerance = 1e-6)
+})
+
 test_that("rows of the adjustment that are not there are added", {
   skip_on_cran()
   ages <- function(cfg) {
@@ -118,6 +144,8 @@ test_that("rows of the adjustment that are not there are added", {
   k <- deviation_rows(x$config, "initial_bias_adjustment")
   expect_equal(x$config$parameters$init[k], used$initial$bias_adjustment)
   expect_identical(s301_object(x$config)$engine_inputs, x$engine_inputs)
+  # A choice made with the function is the user's: init_from() spares it.
+  expect_identical(unique(x$config$parameters$origin[k]), "user")
 })
 
 test_that("opal_tune_sigma_r() gives the same on both engines and writes the configuration", {
@@ -217,5 +245,19 @@ test_that("a point of a profile keeps its bias adjustment", {
     expect_equal(.opal_object_bias(point)$rdev_est, 1:5 / 10)
     expect_equal(.opal_inputs_for(point)$settlement$bias_adjustment, 1:5 / 10)
     expect_equal(.opal_inputs_for(point, sampled = TRUE)$settlement$bias_adjustment, rep(1, 5))
+    expect_true(all(.opal_pinned_elements(point, "rdev_est") == (1:5 == 3)))
   }
+})
+
+test_that("the formula keeps the adjustment of a deviation that a profile holds at 0", {
+  skip_on_cran()
+  fit <- bias_fit()
+  at <- .opal_profile_estimate(fit, "recruitment_deviation[2003, step 1]", 0)
+  point <- s301_quiet(opal_fit(.opal_pin(fit, at, 1L)))
+  expect_identical(methot_taylor_ramp(point)$recruitment$bias_adjustment[9], 1)
+  # One that the configuration fixes at 0 has none.
+  fixed <- bias_fit(function(cfg) {
+    parameter_values(cfg, "recruitment_deviation", index = 9, init = 0, estimate = FALSE)
+  })
+  expect_identical(methot_taylor_ramp(fixed)$recruitment$bias_adjustment[9], 0)
 })

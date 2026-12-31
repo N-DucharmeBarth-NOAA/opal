@@ -35,7 +35,7 @@
   .opal_init_inform_lost(cfg, fit, from[setdiff(seq_len(nrow(from)), at), , drop = FALSE])
   unnamed <- .opal_init_inform_unnamed(named$elements)
   .opal_init_inform_kept(to$label[is.na(at) & to$estimate & !(to$parameter %in% unnamed)])
-  cfg <- .opal_init_take_bias(cfg, from[at[k], , drop = FALSE], to[k, , drop = FALSE])
+  cfg <- .opal_init_take_bias(cfg, from[at[k], , drop = FALSE], to[k, , drop = FALSE], fixed)
   .opal_init_inform_bias(cfg, fit)
   cfg
 }
@@ -44,25 +44,51 @@
 # without it the same values give other recruits, and an adjusted fit loses its adjustment. `from`
 # and `to`: the elements of the fit and the rows of `cfg` that took their values. A deviation that
 # the fit held at 0 has none; where `cfg` estimates it, `cfg` keeps its own.
-.opal_init_take_bias <- function(cfg, from, to) {
+#
+# The adjustment of random effects follows from their being that, so `cfg` keeps its own where the
+# fit has them and `cfg` penalises them, and where `cfg` has random ones none is read. With `fixed`
+# "keep" it also keeps values that a user has set: 0 and 1 are what the verbs write.
+.opal_init_take_bias <- function(cfg, from, to, fixed) {
   known <- !is.na(from$bias) & !(to$estimate & is.na(from$position) & from$value %in% 0)
-  said <- character()
+  said <- kept <- of_random <- character()
   for (deviation in names(.opal_deviation_bias)) {
     k <- which(known & to$parameter == deviation)
-    if (!length(k)) next
+    p <- cfg$parameters[cfg$parameters$parameter == deviation, , drop = FALSE]
+    if (!length(k) || any(p$random & p$estimate)) next
     setting <- .opal_deviation_bias[[deviation]]
     rows <- cfg$parameters[cfg$parameters$parameter == setting, , drop = FALSE]
-    before <- rows$init[match(to$index[k], rows$index)]
-    default <- if (deviation == "recruitment_deviation") 1 else 0
-    before[is.na(before)] <- default
+    rows <- rows[match(to$index[k], rows$index), , drop = FALSE]
+    before <- rows$init
+    before[is.na(before)] <- if (deviation == "recruitment_deviation") 1 else 0
     now <- from$bias[k]
     changed <- abs(now - before) > 1e-12
-    if (!any(changed)) next
-    cfg <- .opal_write_bias(cfg, setting, to$index[k][changed], now[changed])
-    number <- function(x) format(signif(mean(x), 2))
-    said <- c(said, sprintf("%d %s deviation(s) (`%s`, mean %s, was %s)", sum(changed),
-                            .opal_deviation_noun[[deviation]], setting, number(now[changed]),
-                            number(before[changed])))
+    text <- function(i, form) {
+      number <- function(x) format(signif(mean(x), 2))
+      sprintf(form, sum(i), .opal_deviation_noun[[deviation]], setting, number(now[i]),
+              number(before[i]))
+    }
+    random <- changed & from$bias_of_random[k]
+    set <- changed & !random & fixed == "keep" & rows$origin %in% "user" & !before %in% c(0, 1)
+    taken <- changed & !random & !set
+    if (any(random)) of_random <- c(of_random, .opal_deviation_noun[[deviation]])
+    if (any(set)) {
+      kept <- c(kept, text(set, "%1$d %2$s deviation(s) (`%3$s`, mean %5$s, in the fit %4$s)"))
+    }
+    if (any(taken)) {
+      cfg <- .opal_write_bias(cfg, setting, to$index[k][taken], now[taken], origin = "default")
+      said <- c(said, text(taken, "%1$d %2$s deviation(s) (`%3$s`, mean %4$s, was %5$s)"))
+    }
+  }
+  if (length(of_random)) {
+    .opal_inform("init_from_bias_kept", sprintf(paste(
+      "init_from(): `cfg` keeps its bias adjustment of the %s deviations. They are random effects in",
+      "the fit, and the adjustment of these is not one for a penalised fit."),
+      paste(of_random, collapse = " and ")))
+  }
+  if (length(kept)) {
+    .opal_inform("init_from_bias_kept", sprintf(paste(
+      "init_from(): `cfg` keeps the bias adjustment that was set in it for %s. To take that of the",
+      "fit: init_from(cfg, fit, fixed = \"replace\")."), paste(kept, collapse = " and ")))
   }
   if (length(said)) {
     .opal_inform("init_from_bias_taken", sprintf(paste(
@@ -90,6 +116,7 @@
   if (.opal_is_v7(fit)) {
     b <- .opal_object_bias(fit)
     for (name in names(b)) elements$bias[elements$block == name] <- b[[name]]
+    elements$bias_of_random <- elements$block %in% fit$random
   }
   list(elements = elements, dt = ctx$dt)
 }

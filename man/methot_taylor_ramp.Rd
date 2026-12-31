@@ -24,7 +24,8 @@ For a fit of the new engine two data frames take the place of the vectors:
 \code{recruitment} (\code{NULL} without deviations) and \code{initial}, with a row for each
 deviation: \code{label} (its name in \code{\link[=opal_estimates]{opal_estimates()}}), \code{year} and \code{step_in_year},
 or \code{age}; its \code{estimate}; whether it is \code{estimated}; \code{se}; \code{at_bound};
-\code{bias_adjustment}; and, for recruitment, \code{ramp}.
+\code{bias_adjustment}; and, for recruitment, \code{ramp}. The \code{bias_years} are then model
+years, with a step as a part of one (2001.25 is the second of four).
 }
 \description{
 Computes the recruitment bias adjustment that suits recruitment deviations
@@ -108,7 +109,8 @@ would have without the bound: with 0 the refits of \code{\link[=opal_bias_adjust
 and fro for ever. The formula takes the true deviations to be shared as in the
 fit. In simulations with four quarters sharing one deviation that were independent
 in truth, \code{B0} came out 9\% too high; with the last three steps of a series shared
-it made no difference.
+it made no difference. With a short series and an unknown \code{B0} estimated recruits can
+be further off the curve (12\% with an index of five years alone).
 
 The adjustment is for penalised fits only. Deviations that are integrated
 out (random effects) or sampled (MCMC) need 1, or 1/m for one that \code{m} steps

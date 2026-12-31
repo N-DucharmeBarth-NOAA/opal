@@ -179,7 +179,7 @@
     .opal_abort("bias_adjust_prior", sprintf(
       "%s(): %s. The formula b = 1 - SE^2 / sigma_R^2 takes the prior of the deviations to be N(0, sigma_R^2), so it would give the wrong adjustment. %s",
       fn, paste(found, collapse = " and "),
-      if (.opal_is_v7(x)) "Take the prior off with priors(cfg, ..., prior = \"none\") and set the model up again." else
+      if (.opal_is_v7(x)) "Take the prior off, for example with priors(cfg, \"recruitment_deviation\", prior = \"none\"), and set the model up again." else
         "The adjustment is only for fits with a lambda of 1 and no prior on the deviations."))
   }
   shared <- reasons[names(reasons) == "shared"]
@@ -189,6 +189,14 @@
       fn, paste(shared, collapse = " and ")))
   }
   invisible(NULL)
+}
+
+# The blocks with estimated deviations of a fit of the new engine whose density has a weight of 0.
+.opal_blocks_without_weight <- function(x) {
+  if (!.opal_is_v7(x)) return(character())
+  names(Filter(function(block) {
+    .opal_bias_lambda(x, block) == 0 && any(.opal_bias_estimated(x, block$parameter))
+  }, .opal_bias_blocks_of(x)))
 }
 
 # The gradient tolerance of the fit's current check, else opal_check()'s default.
@@ -299,7 +307,9 @@
   if (is.null(mt)) {
     if (!strict) return(NULL)
     .opal_abort("bias_adjust_hessian", sprintf(
-      "%s(): the Hessian at the fitted point is not positive definite, so the deviations have no standard errors. Check the fit (opal_check()).", fn))
+      "%s(): the Hessian at the fitted point is not positive definite, so the deviations have no standard errors. %s", fn,
+      if (length(.opal_blocks_without_weight(x))) "Those with a weight (lambda) of 0 have none where no data inform them: give them a weight, with weights(cfg, \"recruitment\", lambda = 1), say." else
+        "Check the fit (opal_check())."))
   }
   n_step <- length(estimated$recruitment)
   usable <- mt$recruitment$usable %||% logical()
@@ -593,7 +603,8 @@
 #' and fro for ever. The formula takes the true deviations to be shared as in the
 #' fit. In simulations with four quarters sharing one deviation that were independent
 #' in truth, `B0` came out 9% too high; with the last three steps of a series shared
-#' it made no difference.
+#' it made no difference. With a short series and an unknown `B0` estimated recruits can
+#' be further off the curve (12% with an index of five years alone).
 #'
 #' The adjustment is for penalised fits only. Deviations that are integrated
 #' out (random effects) or sampled (MCMC) need 1, or 1/m for one that `m` steps
@@ -619,7 +630,8 @@
 #'   `recruitment` (`NULL` without deviations) and `initial`, with a row for each
 #'   deviation: `label` (its name in [opal_estimates()]), `year` and `step_in_year`,
 #'   or `age`; its `estimate`; whether it is `estimated`; `se`; `at_bound`;
-#'   `bias_adjustment`; and, for recruitment, `ramp`.
+#'   `bias_adjustment`; and, for recruitment, `ramp`. The `bias_years` are then model
+#'   years, with a step as a part of one (2001.25 is the second of four).
 #' @references Methot, R.D. and Taylor, I.G. 2011. Adjusting for bias due to
 #'   variability of estimated recruitments in fishery assessment models. Can.
 #'   J. Fish. Aquat. Sci. 68: 1744-1760. \doi{10.1139/f2011-092}
@@ -645,6 +657,7 @@ methot_taylor_ramp <- function(fit) {
   mt <- .opal_bias_compute(fit, fn)
   if (!.opal_is_v7(fit)) return(mt)
   .opal_inform_shared_sd(fit, fn)
+  mt$ramp <- .opal_ramp_in_years(fit, mt$ramp)
   c(.opal_bias_tables(fit, mt), mt[c("sigma_r", "ramp", "rmse", "note")])
 }
 
@@ -815,7 +828,7 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
     bias_adj_y = result$used$bias_adj_y, init_bias_adj_a = result$used$init_bias_adj_a,
     se_y = mt$se_y, se_a = mt$se_a, at_bound = mt$at_bound, previous = .opal_bias_of(fit))
   x$fit$diagnostics$bias_adjustment <- c(list(form = form, sigma_r = mt$sigma_r), used, list(
-    ramp = mt$ramp, rmse = mt$rmse,
+    ramp = .opal_ramp_in_years(fit, mt$ramp), rmse = mt$rmse,
     first = list(par = fit$fit$opt$par, objective = fit$fit$opt$objective,
                  B0 = .opal_fit_B0(fit)),
     n_refits = result$n_refits, max_change = result$max_change,

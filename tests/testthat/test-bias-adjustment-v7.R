@@ -90,6 +90,20 @@ test_that("with a weight of 0 and a normal prior of its own, b follows the SD of
   tie <- function(cfg) deviation_share(own(0.3)(cfg), 18:20)
   expect_equal(b(tie, sampled = TRUE), rep(0.25, 20))
   expect_equal(b(own(0.3)), rep(1, 20))
+  # With a weight above 0 there are two densities, and their precisions add up: 1 / (1 + 4).
+  both <- function(lambda, sd = 0.3) function(cfg) {
+    priors(weights(cfg, "recruitment", lambda = lambda), "recruitment_deviation",
+           prior = "normal", par1 = 0, par2 = sd)
+  }
+  expect_equal(b(both(1), sampled = TRUE), rep(0.2, 20))
+  expect_equal(b(both(0.5), random = "rdev_est"), rep(1 / 4.5, 20))
+  shared <- function(cfg) deviation_share(both(1)(cfg), 18:20)
+  expect_equal(b(shared, sampled = TRUE), rep(0.2, 20))
+  # The legacy preset counts three times what three steps share, the prior too: 1 / (3 + 12). It does
+  # not follow the weight.
+  expect_equal(b(shared, preset = "legacy", sampled = TRUE), rep(1 / c(5, 15), c(17, 3)))
+  expect_equal(b(both(0.5), preset = "legacy", sampled = TRUE), rep(0.2, 20))
+  expect_equal(b(own(0.3), preset = "legacy", sampled = TRUE), rep(0.25, 20))
   # The usual model to every digit.
   one <- function(edit) {
     e <- engine_quiet(.opal_engine_inputs(deviation_config(both_edits(edit, function(cfg) {
@@ -153,6 +167,7 @@ test_that("a ramp that random effects do not use is named", {
   said <- setup_said(both_edits(random_recruitment, ramp), "setup_bias_adjustment_unused")
   expect_match(said, "random effects and have a bias adjustment of 1", fixed = TRUE)
   expect_match(said, "(mean 0.26), such as a ramp, is for a penalised fit", fixed = TRUE)
+  expect_match(said, "Unfished biomass (B0) is then higher than with the ramp", fixed = TRUE)
   expect_length(setup_said(ramp, "setup_bias_adjustment_unused"), 0L)
   expect_length(setup_said(random_recruitment, "setup_bias_adjustment_unused"), 0L)
   # Written on deviations that are fixed at 0.
@@ -182,6 +197,7 @@ test_that("a weight on the deviations is said as the sigma_r that it means", {
   expect_match(said, "weight (lambda) of 0.25 on the recruitment deviations", fixed = TRUE)
   expect_match(said, "`sigma_r` = 1.2 for them (0.6 / sqrt(0.25))", fixed = TRUE)
   expect_match(said, "values in the configuration are used as they are", fixed = TRUE)
+  expect_match(said, "parameter_values(cfg, \"sigma_r\", init = 1.2) with a weight of 1", fixed = TRUE)
   expect_match(setup_said(both_edits(weight(0.25), random_recruitment), "setup_deviation_weight"),
                "adjustment follows it.", fixed = TRUE)
   expect_length(setup_said(identity, "setup_deviation_weight"), 0L)
@@ -203,6 +219,13 @@ test_that("random deviations with a weight of 0 are refused, with advice that wo
   }
   expect_length(setup_said(both_edits(edit, prior("normal")), "setup_deviation_weight_zero"), 0L)
   expect_length(setup_said(both_edits(edit, prior("student")), "setup_deviation_weight_zero"), 1L)
+  # That prior says nothing of sigma_r, so sigma_r cannot be estimated.
+  free <- function(cfg) parameter_values(cfg, "sigma_r", estimate = TRUE)
+  said <- setup_said(both_edits(edit, prior("normal"), free), "setup_deviation_weight_zero")
+  expect_match(said, "cfg <- parameter_values(cfg, \"sigma_r\", estimate = FALSE)", fixed = TRUE)
+  expect_length(setup_said(both_edits(random_recruitment, free), "setup_deviation_weight_zero"), 0L)
+  # The refusal says enough: no message on the adjustment beside it.
+  expect_length(setup_said(edit, "setup_bias_adjustment_unused"), 0L)
   # Penalised ones run, and 0.2.0's preset stays as it is.
   expect_length(setup_said(weight(0), "setup_deviation_weight_zero"), 0L)
   expect_length(setup_said(edit, "setup_deviation_weight_zero", preset = "legacy"), 0L)
@@ -251,6 +274,9 @@ test_that("deviations with a weight of 0 are not sampled", {
   cfg <- s301_quiet(priors(cfg, "recruitment_deviation", prior = "normal", par1 = 0, par2 = 0.3))
   y <- s301_quiet(opal_mcmc(s301_object(cfg), sampler = mock_opal_sampler, seed = 1, check = FALSE))
   expect_equal(y$mcmc$bias_adjustment$recruitment, rep(0.25, 5))
+  cfg <- s301_quiet(parameter_values(cfg, "sigma_r", estimate = TRUE))
+  expect_error(s301_quiet(opal_mcmc(s301_object(cfg), sampler = mock_opal_sampler)),
+               "It says nothing of `sigma_r`", class = "opal_mcmc_deviation_weight")
 })
 
 # init_from() --------------------------------------------------------------------------------------
@@ -269,11 +295,49 @@ test_that("init_from() takes the adjustment that a fit used, and says so (#373)"
   expect_equal(as.numeric(opal_rtmb(s301_object(to))$fn()), fit$fit$opt$objective,
                tolerance = 1e-10)
   expect_identical(nrow(s301_conditions(init_from(to, fit))), 0L)
-  # After a fit with random deviations: 1, in place of a ramp.
-  random <- s301_attach(s301_random(adjusted))
-  expect_equal(value(s301_quiet(init_from(adjusted, random))), rep(1, 5))
+  # The values are the fit's, not a choice of the user.
+  expect_identical(unique(to$parameters$origin[deviation_rows(to, "recruitment_bias_adjustment")]),
+                   "default")
   # Where the fit held a deviation at 0 and `cfg` estimates it, `cfg` keeps its own.
   fixed <- engine_quiet(parameter_values(adjusted, "recruitment_deviation", index = 2,
                                          estimate = FALSE, init = 0))
   expect_equal(value(s301_quiet(init_from(cfg, s301_attach(fixed)))), c(0.1, 1, 0.3, 0.4, 0.5))
+})
+
+test_that("init_from() takes no adjustment of random effects, and spares one that a user set", {
+  cfg <- s301_config(estimate = c("catchability", "recruitment_deviation"), rec_lambda = 1)
+  adjusted <- engine_quiet(parameter_values(cfg, "recruitment_bias_adjustment", init = 1:5 / 10))
+  value <- function(cfg) cfg$parameters$init[deviation_rows(cfg, "recruitment_bias_adjustment")]
+  taken <- function(...) {
+    said <- s301_conditions(to <- init_from(...))
+    list(b = value(to), text = said$text[grepl("bias", said$class)],
+         class = said$class[grepl("bias", said$class)])
+  }
+  # The b of random deviations, 1 or that of a weight, is not one for a penalised fit.
+  for (lambda in c(1, 0.25)) {
+    random <- s301_attach(s301_quiet(weights(s301_random(adjusted), "recruitment",
+                                             lambda = lambda)))
+    for (fixed in c("keep", "replace")) {
+      x <- taken(adjusted, random, fixed = fixed)
+      expect_equal(x$b, 1:5 / 10)
+      expect_identical(x$class, "opal_init_from_bias_kept")
+      expect_match(x$text, "keeps its bias adjustment of the recruitment deviations", fixed = TRUE)
+    }
+  }
+  # Random deviations do not read the values: nothing is taken and nothing said.
+  x <- taken(s301_random(cfg), s301_attach(adjusted))
+  expect_equal(x$b, rep(1, 5))
+  expect_length(x$class, 0L)
+  # A ramp typed in stays, unless all of the fit is asked for.
+  ramp <- engine_quiet(parameter_values(cfg, "recruitment_bias_adjustment", init = 5:9 / 10))
+  for (fit in list(s301_attach(cfg), s301_attach(adjusted))) {
+    x <- taken(ramp, fit)
+    expect_equal(x$b, 5:9 / 10)
+    expect_identical(x$class, "opal_init_from_bias_kept")
+    expect_match(x$text, "fixed = \"replace\"", fixed = TRUE)
+    expect_equal(taken(ramp, fit, fixed = "replace")$b, .opal_object_bias(fit)$rdev_est)
+  }
+  # What a fit gave is no choice of the user, so the next fit's is taken again.
+  to <- s301_quiet(init_from(cfg, s301_attach(ramp)))
+  expect_equal(taken(to, s301_attach(adjusted))$b, 1:5 / 10)
 })

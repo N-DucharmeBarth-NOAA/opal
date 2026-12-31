@@ -119,6 +119,17 @@
     stop("internal: no prior '", distribution, "'."))
 }
 
+# The priors but for those from which simulate() has drawn the deviations.
+.opal_priors_not_drawn <- function(parameters, inputs) {
+  drawn <- Filter(function(name) {
+    x <- parameters[[name]]
+    inherits(x, "simref") && .opal_deviation_lambda(inputs, name) == 0 &&
+      !is.null(.opal_prior_as_density(inputs, name, length(x)))
+  }, names(.opal_deviation_vectors))
+  priors <- inputs$priors
+  if (length(drawn)) priors[!priors$parameter %in% drawn, , drop = FALSE] else priors
+}
+
 # The weighted term of the table `priors`.
 .opal_prior_term <- function(parameters, priors, lambda) {
   k <- which(priors$use & priors$lambda != 0)
@@ -152,7 +163,7 @@
                                       o$lambda_recruitment)
   initial <- .opal_deviation_term(init_rdev_a, "init_rdev_a", sigma_r, inputs,
                                   o$lambda_initial_recruitment)
-  prior <- .opal_prior_term(parameters, inputs$priors, o$lambda_prior)
+  prior <- .opal_prior_term(parameters, .opal_priors_not_drawn(parameters, inputs), o$lambda_prior)
   index_obs <- inputs$index_obs
   index_obs <- OBS(index_obs)
   comp_obs <- inputs$comp_obs

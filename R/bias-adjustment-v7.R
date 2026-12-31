@@ -28,23 +28,12 @@
   seq_along(x$parameters[[parameter]]) %in% at$position[at$parameter %in% parameter]
 }
 
-# How often and with which weight the density counts each element of a block: `w`, so that its
-# variance is sigma_r^2 / w.
-.opal_deviation_weight <- function(x, block) {
-  terms <- x[["engine_inputs"]]$deviation_terms
-  terms <- terms[terms$parameter == block$parameter, , drop = FALSE]
-  n <- length(x$parameters[[block$parameter]])
-  rows <- .opal_engine_parameter_rows(x[["config"]], x[["engine_inputs"]]$versions)
-  element <- .opal_deviation_element(.opal_configured_map(x, rows)[[block$parameter]], n)
-  .opal_bias_lambda(x, block) * terms$count[match(element, terms$position)]
-}
-
-# The variance that the density gives each of the `n` elements of a block, in units of sigma_r^2.
-# With a weight of 0 there is no density, so nothing to correct for (decided 2026-12-31).
+# The variance that the density gives each of the `n` elements of a block, in units of sigma_r^2: the
+# adjustment that it would have if it were sampled. With a weight of 0 there is no density, so
+# nothing to correct for (decided 2026-12-31).
 .opal_bias_prior_variance <- function(x, block, n) {
   if (!.opal_is_v7(x)) return(rep(1, n))
-  if (.opal_bias_lambda(x, block) == 0) return(numeric(n))
-  1 / .opal_deviation_weight(x, block)
+  .opal_object_bias(x, sampled = TRUE)[[block$parameter]]
 }
 
 # Refusals ----------------------------------------------------------------------------------
@@ -118,19 +107,20 @@
 
 # `cfg` with the values of the bias adjustment `setting` of the deviations `index`. Rows that are
 # not there are added: the model takes 1 for recruitment and 0 for an initial age without one.
-.opal_write_bias <- function(cfg, setting, index, value) {
+# `origin` says whose choice they are; init_from() spares those of a user.
+.opal_write_bias <- function(cfg, setting, index, value, origin = "user") {
   p <- cfg$parameters
   k <- which(p$parameter == setting)
   at <- k[match(index, p$index[k])]
   has <- !is.na(at)
   changed <- has & !(p$init[at] == value) %in% TRUE
   p$init[at[changed]] <- value[changed]
-  p$origin[at[changed]] <- "user"
+  p$origin[at[changed]] <- origin
   if (any(!has)) {
     quantity <- .opal_parameter_spec$quantity[[match(setting, .opal_parameter_spec$parameter)]][1L]
     p <- .opal_replace_rows(p, rep(FALSE, nrow(p)), .opal_parameter_rows(
       quantity, setting, value[!has], .opal_setting(cfg, "dt"), index = index[!has],
-      origin = "user"))
+      origin = origin))
   }
   cfg$parameters <- p
   cfg
@@ -159,6 +149,16 @@
   }
   list(recruitment = table("recruitment", mt$b_y, mt$se_y, mt$at_bound$rdev_y, mt$ramp_y),
        initial = table("initial", mt$b_a, mt$se_a, mt$at_bound$init_rdev_a))
+}
+
+# The `ramp` of a fit of the new engine with its breakpoints in model years, a step by the time at
+# which it starts, as its tables have years; that of 0.2.0's engine stays in steps.
+.opal_ramp_in_years <- function(x, ramp) {
+  if (is.null(ramp) || !.opal_is_v7(x)) return(ramp)
+  cfg <- x[["config"]]
+  per_year <- if (.opal_deviations_by_year(cfg)) 1 else max(cfg$calendar$step_in_year)
+  ramp$bias_years <- min(cfg$calendar$year) + (ramp$bias_years - 1) / per_year
+  ramp
 }
 
 # Under the legacy preset the density counts a shared deviation once for each step or age, so its
@@ -191,15 +191,20 @@
     setting <- .opal_deviation_bias[[.opal_deviation_vectors[[name]]]]
     given <- .opal_configured_bias(rows, dev, name)
     written <- dev$index %in% rows$index[rows$parameter == setting]
-    differs <- written & abs(given - takes[[name]]) > 1e-8
+    # Random deviations without a density are refused, which says enough.
+    without <- .opal_deviations_without_density(inputs, name, inputs$map[[name]], nrow(dev))
+    differs <- written & abs(given - takes[[name]]) > 1e-8 & !(without & dev$estimate)
     noun <- .opal_deviation_noun[[.opal_deviation_vectors[[name]]]]
     random <- differs & dev$estimate
     fixed <- differs & !dev$estimate
     number <- function(x) format(signif(mean(x), 2))
     c(if (any(random)) sprintf(paste(
         "the %s deviations are random effects and have a bias adjustment of %s; the `%s` in the",
-        "configuration (mean %s), such as a ramp, is for a penalised fit"), noun,
-        number(takes[[name]][random]), setting, number(given[random])),
+        "configuration (mean %s), such as a ramp, is for a penalised fit%s"), noun,
+        number(takes[[name]][random]), setting, number(given[random]),
+        if (mean(given[random]) < mean(takes[[name]][random])) {
+          ". Unfished biomass (B0) is then higher than with the ramp"
+        } else ""),
       if (any(fixed)) sprintf(paste(
         "%d %s deviation(s) are fixed at 0 and have no bias adjustment; the `%s` of these in the",
         "configuration (mean %s) has no effect"), sum(fixed), noun, setting, number(given[fixed])))
@@ -230,17 +235,22 @@
   if (length(none)) {
     issue("setup_deviation_weight_zero", .opal_capitalise(.opal_no_density_text(key[none])))
   }
+  own <- setdiff(names(weight)[estimated & weight == 0 & names(weight) %in% inputs$random], none)
+  if (length(own) && !anyNA(inputs$map$log_sigma_r %||% 1)) {
+    issue("setup_deviation_weight_zero", .opal_capitalise(.opal_prior_alone_text(key[own])))
+  }
   sigma_r <- exp(inputs$parameters$log_sigma_r[1L])
   for (name in names(weight)[estimated & !weight %in% c(0, 1)]) {
     .opal_inform("setup_deviation_weight", sprintf(paste(
       "The weight (lambda) of %s on the %s deviations is the same as `sigma_r` = %s for them",
       "(%s / sqrt(%s)). The bias adjustment %s. To set the standard deviation itself, use",
-      "parameter_values(cfg, \"sigma_r\", init = ) with a weight of 1."),
+      "parameter_values(cfg, \"sigma_r\", init = %s) with a weight of 1."),
       format(weight[[name]]), .opal_deviation_noun[[.opal_deviation_vectors[[name]]]],
       format(signif(sigma_r / sqrt(weight[[name]]), 3)), format(signif(sigma_r, 3)),
       format(weight[[name]]),
       if (name %in% inputs$random) "follows it" else
-        "of opal_bias_adjust() follows it, and values in the configuration are used as they are"))
+        "of opal_bias_adjust() follows it, and values in the configuration are used as they are",
+      format(signif(sigma_r / sqrt(weight[[name]]), 3))))
   }
   invisible()
 }

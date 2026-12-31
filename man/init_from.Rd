@@ -83,9 +83,11 @@ values, are not carried over, and a message says so. From a fit of the
 new engine (\code{opal_setup(engine = "event_walk")}) the deviations take the
 bias adjustment that the fit used too, so that an adjusted model stays
 adjusted; a message (\code{opal_init_from_bias_taken}) gives the values before
-and after. After a fit with random deviations that is the full one, 1. From
-a fit of 0.2.0's engine none is taken, and a message
-(\code{opal_init_from_bias_kept}) says where those of the fit are others.
+and after. \code{cfg} keeps its own, with the message \code{opal_init_from_bias_kept}, when
+the deviations are random effects in the fit, and, with \code{fixed = "keep"}, where a
+user has set another value than 0 or 1, such as a ramp. From
+a fit of 0.2.0's engine none is taken, and the same message
+says where those of the fit are others.
 
 \strong{Units.} A fit that was made from a configuration with another unit of
 length, mass or numbers is an error (\code{opal_init_from_units}): its values

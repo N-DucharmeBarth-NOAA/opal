@@ -59,9 +59,10 @@
 .opal_sigma_weight <- function(x, block) {
   n <- length(x$parameters[[block$parameter]])
   if (!.opal_is_v7(x)) return(rep(1, n))
-  weight <- .opal_deviation_weight(x, block)
-  # A fixed deviation that "ss3" counts is one that Stock Synthesis reads.
-  ifelse(.opal_bias_estimated(x, block$parameter), weight, 1)
+  variance <- .opal_bias_prior_variance(x, block, n)
+  # A fixed deviation that "ss3" counts is one that Stock Synthesis reads. One without a density
+  # says nothing of sigma_r.
+  ifelse(.opal_bias_estimated(x, block$parameter), ifelse(variance > 0, 1 / variance, 0), 1)
 }
 
 # The deviations that "ss3" counts though they are fixed, by block.

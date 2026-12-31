@@ -295,13 +295,27 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
   if (!.opal_is_v7(x) || identical(.opal_setting(x[["config"]], "preset"), "legacy")) {
     return(invisible())
   }
+  blocks <- Filter(function(block) {
+    .opal_bias_lambda(x, block) == 0 && any(.opal_bias_estimated(x, block$parameter))
+  }, .opal_bias_blocks_of(x))
   none <- Filter(function(block) {
     name <- block$parameter
     .opal_deviations_without_density(x[["engine_inputs"]], name, x$map[[name]],
                                      length(x$parameters[[name]]))
-  }, .opal_bias_blocks_of(x))
-  if (!length(none)) return(invisible())
-  .opal_abort("mcmc_deviation_weight", paste0("opal_mcmc(): ", .opal_no_density_text(names(none))))
+  }, blocks)
+  own <- setdiff(names(blocks), names(none))
+  text <- if (length(none)) .opal_no_density_text(names(none)) else
+    if (length(own) && any(.opal_bias_estimated(x, "log_sigma_r"))) .opal_prior_alone_text(own)
+  if (!is.null(text)) .opal_abort("mcmc_deviation_weight", paste0("opal_mcmc(): ", text))
+}
+
+# The prior of the deviations is their only density: their adjustment is worked out at one sigma_r.
+.opal_prior_alone_text <- function(keys) {
+  sprintf(paste(
+    "the only density of the %s deviations is a prior of their own, as they have a weight (lambda)",
+    "of 0. It says nothing of `sigma_r`, which is estimated, and their bias adjustment would be wrong",
+    "at another value. Fix it: cfg <- parameter_values(cfg, \"sigma_r\", estimate = FALSE)."),
+    paste(c(recruitment = "recruitment", initial = "initial-age")[keys], collapse = " and "))
 }
 
 .opal_no_density_text <- function(keys) {

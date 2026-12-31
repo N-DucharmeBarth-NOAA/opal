@@ -1431,7 +1431,7 @@ the map and the estimation mode:
 
 | Deviations | b |
 |---|---|
-| random effects (Laplace), or sampled (MCMC) | 1; with a weight lambda `1 / lambda` |
+| random effects (Laplace), or sampled (MCMC) | the variance of their density over `sigma_r^2`: 1; with a weight lambda `1 / lambda`; with a normal prior too, see below |
 | penalised fixed effects | the `recruitment_bias_adjustment` rows (a ramp, or 1) |
 | fixed at 0 | 0 |
 | fixed at another value (for example `init_from()`, then `estimate = FALSE`) | the b it came with: its `recruitment_bias_adjustment` row, in every mode |
@@ -1449,15 +1449,19 @@ The rules one by one:
   the same model as the SD `sigma_r / sqrt(lambda)`, and b follows it: `1 / lambda`
   for random and sampled deviations, and the formula below for penalised ones.
   Values in the configuration are used as they are in penalised fits. Setup names
-  the SD that the weight means (`setup_deviation_weight`). With lambda 0 there is
-  no density: random and sampled deviations are refused, and `opal_bias_adjust()`
-  gives b = 0. Unless they have a normal prior of their own, which is then their
-  density: b follows it too, `(SD of the prior / sigma_r)^2`, so 1 when the prior
-  has the SD `sigma_r`, the same model as the usual one. The rule is the same
-  everywhere: `b sigma_r^2` is the variance that the density gives a deviation. With
-  b = 1 a prior with an SD of 0.3 at `sigma_r` 0.6 would put mean recruitment 13%
-  below the curve. b is a constant: `sigma_r`, which such a model has no other use
-  for, should stay fixed *(proposed, #361)*. Under the legacy preset b does not follow a weight.
+  the SD that the weight means (`setup_deviation_weight`). Under the legacy preset b does not follow a weight.
+* **Normal priors on random or sampled deviations** *(proposed, #361)*. `b sigma_r^2` is
+  the variance of the whole density, that of the deviations and a normal prior of
+  SD s together: `b = 1 / (lambda * count + (sigma_r / s)^2)`, with a weight of the
+  prior in s. Without a prior this is the rule above. With lambda 0 the prior is the
+  only density, and b is `(s / sigma_r)^2`: 1 when s is `sigma_r`, the same model as
+  the usual one. With b = 1 a prior with s 0.3 at `sigma_r` 0.6 would put mean
+  recruitment 13% below the curve. A prior mean other than 0 moves mean recruitment,
+  as it says. `simulate()` draws from the prior where it is the only density.
+* **Without a density** (lambda 0 and no normal prior) random and sampled deviations
+  are refused, and `opal_bias_adjust()` gives b = 0. Lambda 0, a prior and an
+  estimated `sigma_r` are refused too *(decided 2026-12-31)*: nothing informs
+  `sigma_r` then, and b, a constant, is worked out at one value of it.
 * Fixing a deviation at its own estimate leaves that recruitment unchanged
   (decided 2026-12-22); with b = 0 it would rise by `exp(0.5 * sigma_r^2)`,
   20% at SD 0.6.
@@ -1469,8 +1473,11 @@ The rules one by one:
   `opal_estimates()` and values in its unit, and its results show both (decided
   2026-12-31). A name of the engine is an error that gives the readable one.
 * `init_from()` given a fitted object also writes the b that the fit used into
-  the `recruitment_bias_adjustment` and `initial_bias_adjustment` rows (1
-  after a Laplace fit), and says when this replaces a ramp;
+  the `recruitment_bias_adjustment` and `initial_bias_adjustment` rows, and says so,
+  when both penalise the deviations. The b of random effects follows from their being
+  that, so a penalised `cfg` keeps its own. Under `fixed = "keep"` rows with
+  the origin "user" and a value other than 0 and 1, such as a ramp that was typed in,
+  stay, with a message; `"replace"` takes the fit's *(proposed, #373)*;
   `opal_bias_adjust()` gives a new one. Given a plain parameter list it leaves
   those rows alone and says so. In 0.2.x it copies the estimates only, and so it does from a fit of that
   engine. Where the fit held a deviation at 0 and the configuration estimates it,
@@ -1510,7 +1517,9 @@ pairs, by year) the mean multiplier was 0.995 to 1.004 and B0 off by at most 3%,
 without sharing. When the data are not linear, estimated recruits were 1 to 6% too
 high at `sigma_r` 0.6 in one-deviation cases. When the fit shares deviations that are
 independent in truth, the formula does not hold: with four quarters sharing one, B0
-was 9% too high; with the last three steps of a series it made no difference.
+was 9% too high; with the last three steps of a series it made no difference. A short
+series with an unknown B0 can be worse: with an index of five years alone, estimated
+recruits were 12% above the curve, and on it with B0 and catchability known.
 
 **Deviations at a bound** *(proposed, #361)*. The SE of a deviation at a bound is
 the one it would have without it: the deviations stay in the Hessian from which b is

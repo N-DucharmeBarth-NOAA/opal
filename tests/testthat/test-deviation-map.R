@@ -144,6 +144,21 @@ test_that("simulate() draws a shared deviation once, with the SD of the density"
   sd_is(z[, 18], 0.3)
 })
 
+test_that("simulate() draws from the prior of the deviations where that is their density", {
+  cfg <- deviation_config(function(cfg) {
+    cfg <- weights(deviation_share(cfg, 18:20), "recruitment", lambda = 0)
+    cfg <- priors(cfg, "recruitment_deviation", prior = "normal", par1 = 0.1, par2 = 0.3)
+    cfg$parameters$random[deviation_rows(cfg)] <- TRUE
+    cfg
+  })
+  obj <- opal_rtmb(s301_object(cfg))
+  set.seed(5)
+  z <- t(vapply(1:300, function(i) suppressWarnings(obj$simulate())$rdev_est, numeric(20)))
+  expect_equal(z[, 18], z[, 20])
+  expect_equal(mean(z[, 1:18]), 0.1, tolerance = 0.1)
+  expect_equal(stats::sd(z[, 1:18]), 0.3, tolerance = 0.03)
+})
+
 test_that("the simulated data come from the shared value", {
   e <- deviation_inputs(edit = tied_end)
   e$random <- "rdev_est"
