@@ -44,7 +44,9 @@
 
 # The elements that the density of the deviations counts and how often each (`count`). An
 # estimated one counts once, also when several events or ages share it, and a fixed one not at
-# all. opal 0.2.0 counts every element, and so does the legacy preset (R36).
+# all. opal 0.2.0 counts every element, and so does the legacy preset (R36): the objective of an
+# imported model must stay what it was. This table is all that the two presets differ in here;
+# the engine and simulate() only read it.
 .opal_engine_deviation_terms <- function(cfg, rows, map) {
   every <- identical(.opal_setting(cfg, "preset"), "legacy")
   terms <- lapply(names(.opal_deviation_vectors), function(name) {

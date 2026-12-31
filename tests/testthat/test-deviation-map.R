@@ -255,6 +255,11 @@ test_that("rows of one estimate with different `init` are refused", {
   said <- s301_said(opal_setup(deviation_config(tied(c(0.1, 0.1, 0.3))), engine = "event_walk"),
                     "setup_share_conflict")
   expect_match(said, "sharing 'tie' are one estimate but have different `init`: 0.1 and 0.3")
+  # The call of the message works.
+  call <- regmatches(said, regexpr("cfg <- parameter_values\\(.*\\)", said))
+  cfg <- deviation_config(tied(c(0.1, 0.1, 0.3)))
+  engine_quiet(eval(parse(text = call)))
+  expect_s3_class(s301_setup(cfg), "opal_setup")
   expect_length(s301_said(opal_setup(deviation_config(tied(0.1)), engine = "event_walk"),
                           "setup_share_conflict"), 0L)
   # Fixed rows are no estimate.
@@ -290,4 +295,31 @@ test_that("a Laplace fit with a deviation per year runs, with residuals of the i
   expect_true(is.finite(fit$fit$opt$objective))
   expect_false("rdev_est" %in% names(fit$fit$opt$par))
   expect_identical(length(fit$fit$parameters$rdev_est), 5L)
+})
+
+test_that("a shared deviation is one value for MCMC, for the Laplace fit and in the estimates", {
+  skip_on_cran()
+  cfg <- deviation_config(function(cfg) deviation_share(cfg, 18:20))
+  # Penalised: one row, with the names of the others.
+  e <- names_estimates(s301_attach(cfg))
+  e <- e[e$parameter == "recruitment_deviation", ]
+  expect_identical(nrow(e), 18L)
+  expect_identical(e$shared[18], "recruitment_deviation[2005, step 3]; recruitment_deviation[2005, step 4]")
+  # Random: the Hessian of the random effects has a row for each estimate, and the sampler gets
+  # each once.
+  cfg$parameters$random[deviation_rows(cfg)] <- TRUE
+  x <- s301_object(cfg)
+  runtime <- s301_quiet(opal_rtmb(x))
+  expect_identical(length(runtime$env$random), 18L)
+  runtime$fn(runtime$par)
+  expect_identical(dim(runtime$env$spHess(runtime$env$last.par, random = TRUE)), c(18L, 18L))
+  sampled <- NULL
+  s301_quiet(opal_mcmc(x, seed = 1, check = FALSE, sampler = function(obj, ...) {
+    sampled <<- names(obj$par)
+    par <- obj$env$last.par.best
+    out <- rbind(par, par)
+    colnames(out) <- .opal_expand_parameter_names(names(par))
+    out
+  }))
+  expect_identical(sum(sampled == "rdev_est"), 18L)
 })

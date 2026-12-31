@@ -1712,8 +1712,10 @@ print.opal_setup <- function(x, ...) {
     if (diff(range(value)) <= 1e-9 * max(1, abs(value))) next
     issue("setup_share_conflict", sprintf(paste(
       "Parameter '%s' elements sharing '%s' are one estimate but have different `init`: %s.",
-      "Give them the same value."), pt$parameter[rows[1L]], pt$share[rows[1L]],
-      .opal_enumerate(signif(unique(value), 6))))
+      "Give them the same value, for example cfg <- parameter_values(cfg, \"%s\", init = %s,",
+      "index = %s)."), pt$parameter[rows[1L]], pt$share[rows[1L]],
+      .opal_enumerate(signif(unique(value), 6)), pt$parameter[rows[1L]], signif(value[1L], 6),
+      .opal_index_text(pt$index[rows])))
   }
 }
 
