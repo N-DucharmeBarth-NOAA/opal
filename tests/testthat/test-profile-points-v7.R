@@ -183,3 +183,17 @@ test_that("small things of a profile (#301)", {
   old <- s301_fit(s301_object(profile_config(), engine = "0.2.0"))
   expect_error(opal_profile(old, "log_B0", -999, fit_args = list(check = TRUE)), "cannot override")
 })
+
+test_that("the results show the bound that is held for one given as it is printed (#301)", {
+  cfg <- s301_quiet(parameter_values(profile_config(), "B0", lower = 350.123456))
+  fit <- s301_fit(cfg)
+  x <- profile_quiet(fit, "B0", c(350.12, 800))
+  result <- opal_derived(x, "profile")
+  held <- c(350.123456, 800)
+  expect_equal(result$table$value, held, tolerance = 1e-12)
+  expect_equal(unique(result$components$value), held, tolerance = 1e-12)
+  expect_equal(plot_opal_profile(x)$data$value, held, tolerance = 1e-12)
+  point <- result$fits[[1]]
+  expect_equal(point$pinned$at$value, held[1], tolerance = 1e-12)
+  expect_equal(exp(as.numeric(point$fit$parameters$log_B0)), held[1], tolerance = 1e-12)
+})
