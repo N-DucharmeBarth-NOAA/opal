@@ -65,8 +65,8 @@ test_that("a point holds its elements and is a whole object", {
   expect_identical(point$config, fit$config)
   expect_identical(point$engine_inputs, fit$engine_inputs)
   expect_identical(point$pinned$at, data.frame(
-    estimate = 1L, label = sprintf("recruitment_deviation[%d]", c(2002, 2004)), value = 0.3,
-    unit = NA_character_, parameter = "rdev_est", position = c(2L, 4L), engine_value = 0.3))
+    estimate = 1L, label = sprintf("recruitment_deviation[%d]", c(2004, 2002)), value = 0.3,
+    unit = NA_character_, parameter = "rdev_est", position = c(4L, 2L), engine_value = 0.3))
   expect_identical(point$fit$parameters$rdev_est[c(2, 4)], c(0.3, 0.3))
   # It starts from the estimates of the fit, and has the elements of an object in their order.
   start <- fit$fit$parameters
@@ -76,9 +76,9 @@ test_that("a point holds its elements and is a whole object", {
   expect_identical(as.integer(point$map$rdev_est), c(NA, NA, 1L, NA, 2L))
   expect_identical(names(point$bounds$lower), names(point$fit$opt$par) |>
                      .opal_expand_parameter_names())
-  # A shared estimate once, by its name in opal_estimates().
+  # A shared estimate once, by the name that was given.
   text <- capture.output(print(point))
-  expect_match(text, "^Held by a profile: recruitment_deviation\\[2002\\] = 0.3 *$", all = FALSE)
+  expect_match(text, "^Held by a profile: recruitment_deviation\\[2004\\] = 0.3 *$", all = FALSE)
   expect_false(any(grepl("Held", capture.output(print(fit)))))
   # Its report, check, estimates and comparison.
   expect_equal(sum(opal_report(point)$objective_terms), point$fit$opt$objective)
@@ -92,11 +92,11 @@ test_that("a point holds its elements and is a whole object", {
   # One model is part of the other: no note, but the printed table says what is held.
   said <- s301_conditions(table <- opal_compare(fit = fit, point = point))
   expect_identical(nrow(said), 0L)
-  expect_output(print(table), "held by a profile: (none) (fit); recruitment_deviation[2002] = 0.3",
+  expect_output(print(table), "held by a profile: (none) (fit); recruitment_deviation[2004] = 0.3",
                 fixed = TRUE)
   said <- s301_conditions(start <- init_from(cfg, point)$parameters)
   expect_match(said$text[said$class == "opal_init_from_held"],
-               "holds recruitment_deviation[2002] = 0.3", fixed = TRUE)
+               "holds recruitment_deviation[2004] = 0.3", fixed = TRUE)
   expect_false("opal_init_from_held" %in% s301_conditions(init_from(cfg, fit))$class)
   expect_equal(start$init[start$parameter == "recruitment_deviation"],
                point$fit$parameters$rdev_est)
@@ -175,7 +175,7 @@ test_that("a profile takes the names and units of opal_estimates(), and says so 
                "with 'recruitment_deviation[2002]', so all of them are held", fixed = TRUE)
   result <- opal_derived(x, "profile")
   expect_identical(result$parameter, "recruitment_deviation[2004]")
-  expect_identical(result$labels, sprintf("recruitment_deviation[%d]", c(2002, 2004)))
+  expect_identical(result$labels, sprintf("recruitment_deviation[%d]", c(2004, 2002)))
   expect_false(any(c("element", "mapped_elements") %in% names(result)))
   said <- s301_conditions(opal_profile(fit, "B0", 800))
   expect_false("opal_profile_shared" %in% said$class)
@@ -183,12 +183,27 @@ test_that("a profile takes the names and units of opal_estimates(), and says so 
   refused <- function(...) conditionMessage(expect_error(opal_profile(fit, ...),
                                                          class = "opal_profile_parameter"))
   expect_match(refused("log_B0", 7), "`log_B0` is 'B0'", fixed = TRUE)
-  for (name in c("rdev_est[2]", "rdev_y[2]")) {
-    expect_match(refused(name, 0), "is 'recruitment_deviation[2003]'.", fixed = TRUE)
+  # A number is that of the element, as in a script for 0.2.0's engine. The number of the
+  # estimate, as in `engine_name`, is another here, because the first element is fixed.
+  for (name in c("rdev_est[3]", "rdev_y[3]")) {
+    text <- refused(name, 0)
+    expect_match(text, sprintf("`%s` is 'recruitment_deviation[2003]'.", name), fixed = TRUE)
+    expect_match(text, "in the column `engine_name`, it is 'recruitment_deviation[2005]'",
+                 fixed = TRUE)
   }
+  expect_match(refused("rdev_y[1]", 0), "is 'recruitment_deviation[2001]', not estimated",
+               fixed = TRUE)
+  expect_no_match(refused("rdev_y[5]", 0), "engine_name")
+  expect_match(refused("rdev_y[6]", 0), "`rdev_y` has 5 elements: 'recruitment_deviation[2001]'",
+               fixed = TRUE)
   expect_match(refused("rdev_y", 0), "'recruitment_deviation[2002]', 'recruitment_deviation[2003]'",
                fixed = TRUE)
+  expect_no_match(refused("rdev_y", 0), "2001")
+  expect_match(refused("log_h", 0), "`log_h` is 'steepness', not estimated in this fit", fixed = TRUE)
   expect_match(refused("b0", 0), "no estimate has the name 'b0'. There are 'B0', ", fixed = TRUE)
+  expect_match(refused("recruitment_deviation", 0),
+               "These begin with it: 'recruitment_deviation[2002]', ", fixed = TRUE)
+  expect_match(refused("", 0), "There are 'B0', ", fixed = TRUE)
   for (name in c("recruitment_deviation[2001]", "steepness")) {
     expect_match(refused(name, 0), "is not estimated", fixed = TRUE)
   }
@@ -210,6 +225,15 @@ test_that("a profile takes the names and units of opal_estimates(), and says so 
   # Also when rounding puts it just beyond.
   expect_identical(.opal_profile_estimate(fit, "B0", 350 * (1 - 1e-12))$engine_values,
                    fit$bounds$lower[["log_B0"]])
+  # A bound with more digits than a table prints: what is printed, in the message too, is taken.
+  odd <- fit
+  odd$bounds$lower[["log_B0"]] <- log(350.123456)
+  taken <- function(value) .opal_profile_estimate(odd, "B0", value)$engine_values
+  message <- conditionMessage(expect_error(taken(300), class = "opal_profile_values"))
+  expect_match(message, "from 350.12 to", fixed = TRUE)
+  expect_identical(taken(350.12), log(350.123456))
+  expect_identical(taken(350.1235), log(350.1235))
+  expect_error(taken(350.05), class = "opal_profile_values")
 })
 
 test_that("selectivity, rates and ages are held at the value in their unit", {
@@ -278,17 +302,19 @@ test_that("a profile of a fit with random deviations, and one of a point", {
   expect_equal(r$new$table$objective, r$old$table$objective, tolerance = 1e-6)
   expect_error(opal_profile(fits$new, "recruitment_deviation[2003]", 0), "is a random effect",
                class = "opal_profile_parameter")
+  expect_error(opal_profile(fits$new, "rdev_y", 0), "random effects, which have no profile",
+               class = "opal_profile_parameter")
   # Both are held then.
   fit <- s301_fit(profile_config(), newton_steps = 5L)
   first <- profile_of(fit, "B0", exp(fit$fit$parameters$log_B0 + 0.1))$fits[[1]]
   second <- profile_of(first, "recruitment_deviation[2003]", 0.2)$fits[[1]]
   expect_identical(second$pinned$at$parameter, c("log_B0", "rdev_est"))
-  expect_error(opal_profile(second, "B0", 800), "'B0' is not estimated in this fit",
-               class = "opal_profile_parameter")
+  expect_error(opal_profile(second, "recruitment_deviation[2003]", 0),
+               "is held at 0.2 by this point of a profile", class = "opal_profile_parameter")
   # Two estimates that are held at one value are two.
   third <- profile_of(second, "recruitment_deviation[2005]", 0.2)$fits[[1]]
   expect_match(.opal_held_text(third), paste0(
-    "recruitment_deviation[2003] = 0.2; recruitment_deviation[2005] = 0.2"), fixed = TRUE)
+    "recruitment_deviation[2003] = 0.2, recruitment_deviation[2005] = 0.2"), fixed = TRUE)
   expect_identical(second$pinned$configured, fit$parameters)
   expect_equal(second$fit$parameters$log_B0, first$fit$parameters$log_B0)
   opal_clear_cache()
@@ -301,9 +327,12 @@ test_that("a stored point says where the whole one is", {
   x <- profile_quiet(fit, "B0", 812.4)
   stored <- x$derived$profile$result$fits[[1]]
   for (f in list(opal_report, opal_check, opal_estimates, opal_fit, validate_opal_obj,
-                 function(p) opal_save(p, tempfile()))) {
+                 function(p) opal_save(p, tempfile()), function(p) opal_compare(fit, p),
+                 function(p) init_from(fit$config, p), opal_data_weights, check_estimability,
+                 function(p) get_bounds(p, NULL))) {
     expect_error(f(stored), "opal_derived(x, name)$fits", fixed = TRUE, class = "opal_stored_point")
   }
+  expect_identical(capture.output(print(summary(stored))), capture.output(print(stored)))
   text <- capture.output(print(stored))
   expect_length(text, 2L)
   expect_match(text[1], "holds B0 = 812.4.", fixed = TRUE)
@@ -372,8 +401,9 @@ test_that("a point below the fit, and a profile without a point, are said", {
   table <- opal_derived(x, "profile")$table
   expect_lt(table$delta, -1e-3)
   expect_equal(table$delta, table$objective - loose$fit$opt$objective)
-  expect_match(said$text[said$class == "opal_profile_below_fit"], "not at its optimum",
-               fixed = TRUE)
+  text <- said$text[said$class == "opal_profile_below_fit"]
+  expect_match(text, "not at its optimum", fixed = TRUE)
+  expect_match(text, sprintf("at B0 = %s the objective", format(signif(at, 5))), fixed = TRUE)
   local_mocked_bindings(.opal_pin = function(...) stop("nothing works"))
   said <- s301_conditions(x <- opal_profile(loose, "B0", at))
   expect_match(said$text[said$class == "opal_profile_failed"], "nothing works", fixed = TRUE)

@@ -119,6 +119,7 @@
       stop("`", labels[[i]], "` is NULL (a failed opal_multistart() start?).", call. = FALSE)
     }
     if (!inherits(fit, "opal_obj")) {
+      .opal_refuse_point(fits[[i]])
       stop("`", labels[[i]], "` is not an opal_obj.", call. = FALSE)
     }
     validate_opal_obj(fit)

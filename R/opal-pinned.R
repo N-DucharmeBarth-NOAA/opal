@@ -56,14 +56,14 @@
   .opal_model_from_inputs(inputs)
 }
 
-# What a point holds, for a text: "B0 = 700 t; recruitment_deviation[2003] = 0.3", each estimate
-# once, by the first of its names. NULL for another object.
+# What a point holds, for a text: "B0 = 700 t, recruitment_deviation[2003] = 0.3", each estimate
+# once, by the name that was given to opal_profile(). NULL for another object.
 .opal_held_text <- function(x) {
   at <- x[["pinned"]]$at
   if (is.null(at)) return(NULL)
   at <- at[!duplicated(at$estimate), , drop = FALSE]
   paste0(at$label, " = ", vapply(signif(at$value, 5), format, ""),
-         ifelse(is.na(at$unit), "", paste0(" ", at$unit)), collapse = "; ")
+         ifelse(is.na(at$unit), "", paste0(" ", at$unit)), collapse = ", ")
 }
 
 # The end of a text that names the configuration of `x` as the way to another model.
@@ -105,6 +105,10 @@
     "opal_derived(x, name)$fits gives the points as whole objects, with `x` the object that has",
     "the profile and `name` its name, \"profile\" if you gave none."))
 }
+
+# summary() prints the same: there is nothing more to say of it.
+#' @export
+summary.opal_point <- function(object, ...) object
 
 #' @export
 print.opal_point <- function(x, ...) {
