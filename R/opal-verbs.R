@@ -1398,7 +1398,8 @@ parameter_values <- function(cfg, parameter, target = NULL, version = NULL, init
   last_year = "rebuild the configuration with opal_config(last_year = )",
   year_start_month = "rebuild the configuration with opal_config(year_start_month = )",
   n_age = "n_age is written by opal_config(biology = ); rebuild the configuration to change it",
-  min_age = "min_age follows dt; rebuild the configuration with opal_config(dt = )",
+  min_age = "rebuild the configuration with opal_config(min_age = )",
+  growth_first_age = "opal_from_legacy() writes it, and otherwise growth follows min_age: rebuild the configuration with opal_config(min_age = )",
   length_bin_start = "rebuild the configuration with opal_config(length_bins = )",
   length_bin_width = "rebuild the configuration with opal_config(length_bins = )",
   length_bin_count = "rebuild the configuration with opal_config(length_bins = )",
@@ -1423,7 +1424,7 @@ parameter_values <- function(cfg, parameter, target = NULL, version = NULL, init
 #' relationship was changed since. One that you gave or edited stays.
 #'
 #' The calendar, age and grid settings (`dt`, `first_year`, `last_year`,
-#' `year_start_month`, `min_age`, `n_age`, the `length_bin_*` and
+#' `year_start_month`, `min_age`, `growth_first_age`, `n_age`, the `length_bin_*` and
 #' `weight_bin_*` settings) and `preset` are fixed once they are set:
 #' per-step, per-age and per-bin rows depend on them. Rebuild the
 #' configuration with [opal_config()] to change them. One that has no row
@@ -1477,7 +1478,8 @@ setting <- function(cfg, name, value, target = NA_character_) {
       "setting(): 'config_format' records the format the configuration's tables were written in (%d in this version of opal); it is not changed by hand.",
       .opal_config_format))
   }
-  if (name %in% names(.opal_settings_read_only) && present) {
+  # `growth_first_age` is an import's only.
+  if (name %in% names(.opal_settings_read_only) && (present || name == "growth_first_age")) {
     .opal_abort("verb_setting_read_only", sprintf(
       "setting(): '%s' is fixed once it is set (the calendar, ages and grids set the per-step, per-age and per-bin rows); %s.",
       name, .opal_settings_read_only[[name]]))

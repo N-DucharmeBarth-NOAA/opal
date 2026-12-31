@@ -406,7 +406,8 @@ One row per scalar setting. `target` is NA for a global setting.
 | `biology_timing` | chr | `"auto"` | `"auto"`, `"exact"`, `"interpolated"` |
 | `biology_grid_months` | int | 1 | divides `12 * dt` |
 | `n_age` | int | from biology inputs | `>= 2` |
-| `min_age` | dbl | `dt` (one step) | age of the first class, years |
+| `min_age` | dbl | `dt` (one step), or `opal_config(min_age = )` (#360) | age in years of the first class when recruits enter it: 0 or `dt`. All ages follow it, growth included (`dev/ENGINE-SPEC.md` R43). 0 needs the new engine (`setup_new_engine_only`). An import has that of its source, and growth from one step (`growth_first_age`) |
+| `growth_first_age` *(proposed, #360)* | dbl | no row: growth has the ages of `min_age` | written only by `opal_from_legacy()`, when the source's `min_age` is not 1: `dt`, the age in years that growth gives to the first class, because 0.2.0 counts the ages of growth from one step. Read-only |
 | `length_units` | chr | `"cm"` | a length unit (section 3); the units of model lengths (growth, length bins) |
 | `mass_units` | chr | `"kg"` | a mass unit; the units of the length-weight relationship's output (weight at age, weight bins) |
 | `count_units` | chr | `"1000s"` | a count unit; the units of recruitment and numbers at age |
@@ -2050,7 +2051,7 @@ opal_units(dimension = NULL)
 opal_config(data, dt = NULL, catch_method = NULL,
             preset = c("default", "legacy"), biology = NULL,
             year_start_month = 1L, first_year = NULL, last_year = NULL,
-            length_bins = NULL)
+            length_bins = NULL, min_age = NULL)
 biology(natural_mortality, growth, growth_cv, maturity, length_weight,
         steepness, sigma_r = 0.6, fecundity = NULL, weight = NULL,
         spawning_potential = NULL, sex_ratio = NULL, n_age = NULL,
@@ -2079,7 +2080,8 @@ opal_catchability(x)
   the data's structure are #240's (sections 5.9, 5.10), the values derived
   from the data and `biology` #246's rules. `length_bins =
   c(start = , width = , count = )` (in `length_units`) sets the model length
-  grid; `NULL` derives it from the length compositions (section 5.2). Given an
+  grid; `NULL` derives it from the length compositions (section 5.2). `min_age`
+  is the age of the first class, 0 or one step (`NULL`; #360). Given an
   `opal_config` as `data` (and no other arguments), it validates the
   structure and returns it unchanged (`identical()`), the round trip of
   #239.
@@ -2210,7 +2212,7 @@ values (section 9.3).
 | `weights()` | `weights(object, component, target = NULL, group = "all", lambda = NULL, var_adjust = NULL, n_cap = NULL, distribution = NULL, use = NULL, add_to_comp = NULL, min_size = NULL, max_size = NULL, tails = NULL, form = NULL, length_time = NULL)` | `likelihood` columns given, for (`component`, `target`, `group`; `target = NULL`: every row of the component and group); a target with no row gets one: a new composition row takes `distribution`, `n_cap`, `add_to_comp` and `tails` (one value per component on this engine) from the component's fitted rows, else from any row, else the defaults (a value given in the call overrides it), and with the distribution its dispersion row; a composition `distribution` that needs dispersion (Dirichlet, Dirichlet-multinomial) adds the fleet's `length_comp_theta`/`weight_comp_theta` row (group of the likelihood row, `init` 1) after the last `composition_dispersion` row if absent, and one that does not removes it (for the multinomial without `target`, also the component's theta rows of fleets without a likelihood row for it, which an import may hold; #427). Default preset (#246; one rule, project lead 2026-12-15): the row added, Dirichlet or Dirichlet-multinomial, is estimated with the default prior (lognormal median 1, SD 2 of the log), as `opal_config()` writes it, so a multinomial-and-back round trip restores the default model. Legacy preset: added fixed, no prior, as in 0.2.0. An existing row is kept as it is (a change between the two Dirichlet distributions, or the same distribution again), so `parameter_values()` edits survive. `lambda`, `var_adjust` and `n_cap` take one value (every target), one per target in `target` order (`verb_value` for another length, naming both), or a vector named by target (with `target = NULL` several values must be named, since the rows' order carries no meaning; a subset: other targets are unchanged; unknown names are `verb_unknown_target`; with `target = NULL` any fleet or index series may be named and gets a row). The result is `identical()` to the per-target loop. `use = FALSE` leaves `parameters` as it is: `opal_setup()` does not estimate the dispersion row of a fleet whose rows of that component are all `use = FALSE` (`setup_dispersion_unused`). A target given no value keeps its row; with `target = NULL` and a named vector every argument of the call applies to the named targets only; with `target = NULL` and a named vector the targets may have no rows yet; zero-length vectors and duplicated `target` are `verb_value`. The dispersion rule is keyed by (target, group); a row with a `share` label stays estimated while any row with the same label of the same parameter is |
 | `priors()` | `priors(cfg, parameter, target = NULL, version = NULL, prior, par1 = NULL, par2 = NULL, lambda = 1, index = NULL, quantity = NULL, group = NULL, slot = NULL, years = NULL, step_in_year = NULL)` | `parameters` prior columns of the matched rows (vectors in table order; `par1 = "init"` centres each prior on its row's `init`; `prior = "none"` sets `prior_par1`/`prior_par2` NA) |
 | `parameter_values()` | `parameter_values(cfg, parameter, target = NULL, version = NULL, init = NULL, lower = NULL, upper = NULL, estimate = NULL, phase = NULL, index = NULL, quantity = NULL, group = NULL, slot = NULL, years = NULL, step_in_year = NULL)` | `init`, `lower`, `upper`, `estimate`, `phase` of the matched rows (as `priors()`). With `init` or `estimate`, matched recruitment or initial-age deviations that end up fixed at 0 get a bias adjustment of 0, and one with an adjustment of 0 that is estimated again, or fixed at 0 before and now at another value, gets 1 (other adjustments stay; `verb_bias_adjustment`). Fixing recruitment deviations at 0 in a configuration without `recruitment_bias_adjustment` rows adds them for every deviation, all 1, and sets 0 for the matched ones only; no initial-age rows are added (absent is 0). With `init` under the default preset, a prior that equals the default rule's for the old `init` (type, centre, SD, weight 1) is rewritten by the rule for the new one (`verb_prior_moved`); any other prior stays. No column records who wrote a prior, so a `priors()` call identical to the default rule moves too |
-| `setting()` | `setting(cfg, name, value, target = NA)`; `setting(cfg, name)` reads | `settings` row of (`name`, `target`), replaced or added, then checked as setup does (`setup_setting`). Never changed: `config_format`. Read-only once set (`verb_setting_read_only`): `preset`, `dt`, `first_year`, `last_year`, `year_start_month`, `min_age`, `n_age`, `length_bin_*`, `weight_bin_*` (per-step, per-age and per-bin rows depend on them; rebuild with `opal_config()`); one without a row yet (e.g. `n_age` of a configuration built without `biology`) may be set |
+| `setting()` | `setting(cfg, name, value, target = NA)`; `setting(cfg, name)` reads | `settings` row of (`name`, `target`), replaced or added, then checked as setup does (`setup_setting`). Never changed: `config_format`. Read-only once set (`verb_setting_read_only`): `preset`, `dt`, `first_year`, `last_year`, `year_start_month`, `min_age`, `growth_first_age` (also without a row), `n_age`, `length_bin_*`, `weight_bin_*` (per-step, per-age and per-bin rows depend on them; rebuild with `opal_config()`); one without a row yet (e.g. `n_age` of a configuration built without `biology`) may be set |
 
 `summary()` of an `opal_config` (`summary.opal_config()`) writes nothing:
 per fleet the selectivity component, form and versions and the fleets
@@ -2433,7 +2435,7 @@ has rows, else the cumulative form for the parameters with a `phase` above
 | `first_yr_catch` | B O W Y | `settings.first_catch_step + first_yr - 1` |
 | `n_fishery` | B O W Y | number of `fleets` rows |
 | `n_age` | B O W Y | `settings.n_age` |
-| `min_age` | O Y | `settings.min_age / dt` |
+| `min_age` | O Y | `settings.min_age / dt`; when it is not 1 also `settings.growth_first_age` = `dt`, because growth ages count from 1 whatever it is (`legacy_growth_ages`) |
 | `age_a` | B O W Y | `seq(min_age / dt, by = 1, length.out = n_age)` |
 | `n_index` | B O Y | number of index names |
 | `len_bin_start`, `len_bin_width`, `n_len` | B O W Y | `settings.length_bin_*` |
@@ -2761,6 +2763,7 @@ Ids marked * were added by #239, ** by #241.
 | `config_catch_method_default` | M | `catch_method` not given | "Catch method: \"{method}\", the method this version of the engine runs. The default becomes \"pope\" at stage 6 and \"continuous\" at stage 10; set catch_method to keep a method." |
 | `config_dt_default` | M | `dt` not given | "No step length given: using annual steps (dt = 1)." |
 | `config_dt` | E | `1/dt` or `12*dt` not whole | "dt = {dt} does not divide the year into whole months; use 1, 1/2, 1/3, 1/4, 1/6 or 1/12." |
+| `config_min_age` *(proposed, #360)* | E | `min_age` is not 0 or `dt` | "opal_config(): `min_age`, the age of the first age class in years, must be 0 or one step ({dt})." |
 | `config_catch_method` | E | unknown method | "catch_method '{x}' is not known; use \"continuous\", \"pope\" or \"harvest_rate\"." |
 | `config_preset` | E | unknown preset | "preset '{x}' is not known; use \"default\" or \"legacy\"." |
 | `config_legacy_method` | M | legacy preset with another method | "The legacy preset with catch_method = \"{x}\" no longer reproduces opal 0.2.0." |
@@ -2971,6 +2974,7 @@ timing that this engine does not run (section 8.4: otherwise equivalent).
 | Id | Kind | Condition | Text |
 |---|---|---|---|
 | `legacy_month_outside_step` | M | index month not in its step | "{n} index rows have a month outside their step; placed at the step's first month." |
+| `legacy_growth_ages` *(proposed, #360)* | M | the source's `min_age` is not 1. opal 0.2.0 counts the ages of growth from 1 all the same, and the import keeps that | "The first age class has age {age} (min_age = {min_age}), but opal 0.2.0 counts the ages of growth, and with them `A1` and `A2`, from one step: for growth this class has age {dt}. The import keeps that. If `A1` and `A2` of your data are ages as min_age counts them, the fish are {d} years too {old / young} for their age; correct the data before the import: data$A1 <- data$A1 + {n}; data$A2 <- data$A2 + {n}." |
 | `legacy_sample_collision` | E | two samples of one fleet and type in one step | "Fleet '{fleet}' has {n} {type} compositions in step {step}; opal_from_legacy() cannot place them at distinct times." |
 | `legacy_calendar` | E | `calendar` rows do not match `n_year`, or a calendar table does not match its first year, `dt` and year start | "The calendar has {n} steps but the data have {n_year} model years." / "The calendar table does not match first_year, dt and year_start_month." |
 | `legacy_argument` | E | an argument of `opal_from_legacy()` or `init_from()` is not what it takes (#242; `init_from()`: an element that is not numeric or has NA, duplicated or empty list names, or an old `opal_fit` object, #336) | "opal_from_legacy(): `{argument}` must be {what}." (data list, named parameter list, parameter names, calendar list or table, bounds per active parameter); "opal_from_legacy(): unknown parameter(s) {names}."; "opal_from_legacy(): `{field}` has length {n}, neither n_age nor n_len."; "opal_from_legacy(): {lf, wf} row {i} has {n} bins but its edges give {m}."; "init_from(): `cfg` must be an opal_config object." / "... `fit` must be an opal_obj with a fit, or a named parameter list." / "... the opal_obj has no fit; fit it first." / "... unknown parameter(s) {names}." / "... `fit` is the parameter list of a model of the engine \"event_walk\", which does not say what its values are of. Give the fitted object: init_from(cfg, fit)." *(proposed, #301)* |

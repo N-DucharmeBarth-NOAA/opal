@@ -417,6 +417,7 @@ form <- function(cfg, quantity, target = NULL, form, basis = NULL) {
     A1 <- value("growth_ref_age_1")
     A2 <- value("growth_ref_age_2")
     n_age <- .opal_setting(cfg, "n_age")
+    first <- .opal_first_growth_age(cfg)
     offset <- value("growth_age_offset")
     if (is.na(offset)) offset <- 0
     # Under cessation the SD's reference lengths are the curve's at A1 and A2
@@ -426,13 +427,14 @@ form <- function(cfg, quantity, target = NULL, form, basis = NULL) {
     cessation <- any(v$quantity == "growth" & v$version %in% growth_version &
                        v$form == "cessation")
     ref <- if (!length(growth_version)) c(NA_real_, NA_real_) else if (cessation)
-      .opal_form_reference_lengths(growth_rows, n_age, dt) else c(L1, L2)
+      .opal_form_reference_lengths(growth_rows, n_age, dt, first) else c(L1, L2)
     starts <- list(
       growth_richards_b = 1,
       growth_L0 = L1,
       growth_rmax = if (!is.na(A2 - A1) && A2 > A1) (L2 - L1) / (A2 - A1) else NA_real_,
       growth_k_cessation = 1 / dt,
-      growth_t50 = if (is.null(n_age)) NA_real_ else (1 + n_age) / 2 * dt + offset,
+      growth_t50 = if (is.null(n_age)) NA_real_ else
+        (2 * first + n_age - 1) / 2 * dt + offset,
       growth_sd_1 = own("growth_cv_1") * ref[1],
       growth_sd_2 = own("growth_cv_2") * ref[2])
     # Default preset (#246 M2): cessation starts at the curve closest to the
@@ -445,9 +447,9 @@ form <- function(cfg, quantity, target = NULL, form, basis = NULL) {
       values <- list(growth_L1 = L1, growth_L2 = L2, growth_k = k, growth_ref_age_1 = A1,
                      growth_ref_age_2 = A2,
                      growth_age_offset = if (offset == 0) NULL else offset)
-      target <- .opal_growth_curve(values, "von_bertalanffy", n_age, dt)
+      target <- .opal_growth_curve(values, "von_bertalanffy", n_age, dt, first)
       if (all(is.finite(target) & target > 0)) {
-        cessation_start <- .opal_cessation_start(target, values, n_age, dt)
+        cessation_start <- .opal_cessation_start(target, values, n_age, dt, first)
         starts[names(cessation_start)] <- cessation_start
       }
     }
@@ -517,14 +519,14 @@ form <- function(cfg, quantity, target = NULL, form, basis = NULL) {
 
 # The cessation curve's lengths at A1 and A2 from a growth version's rows
 # (NA when a row or n_age is missing).
-.opal_form_reference_lengths <- function(rows, n_age, dt) {
+.opal_form_reference_lengths <- function(rows, n_age, dt, first) {
   values <- stats::setNames(as.list(rows$init), rows$parameter)
   need <- .opal_form_required("growth", "cessation")
   if (is.null(n_age) || !all(need %in% names(values))) return(c(NA_real_, NA_real_))
-  curve <- tryCatch(.opal_growth_curve(values, "cessation", n_age, dt),
+  curve <- tryCatch(.opal_growth_curve(values, "cessation", n_age, dt, first),
                     error = function(e) NULL)
   if (is.null(curve)) return(c(NA_real_, NA_real_))
-  .opal_curve_at(curve, seq_len(n_age),
+  .opal_curve_at(curve, first + seq_len(n_age) - 1,
                  c(values$growth_ref_age_1, values$growth_ref_age_2) / dt)
 }
 

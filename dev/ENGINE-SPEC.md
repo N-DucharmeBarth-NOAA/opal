@@ -97,7 +97,7 @@ is agreed), and are corrected by the pull requests that implement the rules:
 | 5.10 | `distribution`, `n_cap`, `add_to_comp` and `tails` take one value per component | section 1 *(proposed, #300)* |
 | 5.12 | `recruitment_deviation` is `rdev_y` in the engine | R33 *(proposed, #361)* |
 | 5.12 | stage 1b "removes centring from the engine" | R37 |
-| 5.2, 6.1, 9.3 | `min_age` follows `dt`; `opal_config()` has no argument for it | R43 *(proposed, #360)* |
+| 5.2, 6.1, 9.3 | `min_age` followed `dt`; `opal_config()` had no argument for it | R43 (#360) |
 | 6.1 | `init_from()` writes `parameters.init` only | R35 *(proposed, #373)* |
 | 8.2 | `n_season > 1` and `sel_fa_external` are not imported | R42 |
 | 8.2, 9.6 | two samples of one fleet and type in one step are an error (`legacy_sample_collision`) | only when the step has too few months: section 1 *(proposed, #300)* |
@@ -1664,13 +1664,26 @@ one version per fleet, or per fleet and step for a three-dimensional array.
 
 ### 9.4 `min_age`
 
-**R43.** *(proposed, #360)* `min_age` is the age in years of the first age
+**R43.** (#360, decided 2026-12-30) `min_age` is the age in years of the first age
 class when recruits enter it. It is `dt` (default: a fish is one step old at
-settlement) or 0, set once in `opal_config(min_age = )` (**new** argument). It
+settlement) or 0, set once in `opal_config(min_age = )`. It
 moves the age labels of tables and outputs, the interpolation of vectors at
 age, age-based selectivity, and the ages of growth (reference ages,
 `growth_t50`, `growth_age_offset`, the K multipliers), all by the same shift.
 The walk does not read it.
+
+* A model with `min_age = 0` equals one with `min_age = dt` and every age one step higher.
+  Under cessation growth, whose curve starts at age 0, the shift by hand is a
+  `growth_age_offset` one step lower. `growth_plus_group = "ss3_approximation"` is not a
+  function of age differences: it reads the age of the oldest class, as Stock Synthesis does
+  with its accumulator age, so the length of the plus group differs *(proposed, #360)*.
+* The first age of growth stands in one function, `.opal_first_growth_age()`, which
+  `options$first_growth_age` and what setup calculates with a growth curve read
+  *(proposed, #360)*.
+* The 0.2.0 engine counts the ages of growth from one step, whatever `min_age` is. It does not
+  run a configuration with another first age (`setup_new_engine_only`), except an import, which
+  keeps the growth it had on both engines and says so (`legacy_growth_ages`). The setting
+  `growth_first_age` holds it, so that the tables alone give the model *(proposed, #360)*.
 
 ## 10. Outputs
 

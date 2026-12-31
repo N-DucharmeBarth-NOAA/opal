@@ -129,11 +129,11 @@ test_that("a form gets its options, the ages of the model and the mean length at
   e <- replace_values(e, vs, c("s299_sel", "cutoff"))
 
   curves <- s299g_curves(e)
-  # Ages 2 to 7 in the model; growth counts its ages from 1 (#360), so that the mean lengths
-  # are those at 1 to 6: L1 = 20 at age 1, L2 = 80 at age 5, k = 0.3 (the review reads them
+  # Ages 2 to 7 in the model, and in its growth (#360), so that the mean lengths are those at
+  # these ages: L1 = 20 at age 1, L2 = 80 at age 5, k = 0.3 (the review reads them
   # from the engine).
   r <- exp(-0.3)
-  L <- 20 + 60 * (1 - r^(0:5)) / (1 - r^4)
+  L <- 20 + 60 * (1 - r^(1:6)) / (1 - r^4)
   s299g_equal(curves$biology[[1]]$natural_mortality, 0.1 * (2:7) + 0.02 * L)
   s299g_equal(curves$selectivity[[1]][[e$selectivity$selectivity[of_vs]]],
               c(0, 0, 0, 0.8, 0.8, 0.8))

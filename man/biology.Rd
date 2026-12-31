@@ -67,7 +67,7 @@ values derived from the data.
 \details{
 \strong{Units.} Lengths are in the model's length units (\code{"cm"} by default),
 weights in its mass units (\code{"kg"}), ages in years and rates per year
-(CONFIG-SPEC section 5.12). Age class \code{k} is the age \code{min_age + (k - 1) * dt} years, with \code{min_age = dt} (one step) by default.
+(CONFIG-SPEC section 5.12). Age class \code{k} is the age \code{min_age + (k - 1) * dt} years, with \code{min_age = dt} (one step) by default; \code{opal_config(min_age = 0)} makes the first class age 0.
 
 \strong{Growth.} \code{growth} is either the reference lengths at reference ages,
 \code{c(L1 = , L2 = , k = , A1 = , A2 = )} (the Schnute form opal uses: mean

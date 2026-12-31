@@ -131,14 +131,19 @@ test_that("a curve is made once per version, and a key once per growth", {
   expect_identical(curves$selectivity[[1]], curves$selectivity[[2]])
 })
 
-test_that("growth counts its ages from the first class, whatever the model's first age", {
+test_that("growth has the ages of the model, and in an import those from one step on", {
+  length_at <- function(age) 20 + 60 * (1 - exp(-0.3 * (age - 1))) / (1 - exp(-0.3 * 4))
   cfg <- engine_config()
   cfg$settings$value[[which(cfg$settings$setting == "min_age")]] <- 5
   e <- .opal_engine_inputs(cfg)
   expect_identical(e$options$first_age, 5)
-  # 20 at age 1 and 80 at age 5, k 0.3, for the classes 1 to 6.
-  gone <- (1 - exp(-0.3 * 0:5)) / (1 - exp(-0.3 * 4))
-  expect_equal(.opal_engine_curves(e$parameters, e)$biology[[1]]$length[, 1], 20 + 60 * gone,
+  # 20 at age 1 and 80 at age 5, k 0.3, for the ages 5 to 10.
+  expect_equal(.opal_engine_curves(e$parameters, e)$biology[[1]]$length[, 1], length_at(5:10),
+               tolerance = 1e-12)
+  # An import has the ages 1 to 6 of growth for the classes 5 to 10 (#360).
+  e <- engine_quiet(.opal_engine_inputs(engine_import(engine_config(), 5)))
+  expect_identical(e$options$first_age, 5)
+  expect_equal(.opal_engine_curves(e$parameters, e)$biology[[1]]$length[, 1], length_at(1:6),
                tolerance = 1e-12)
 })
 

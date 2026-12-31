@@ -69,6 +69,8 @@
   biology_grid_months = list(type = "int", write = TRUE),
   n_age = list(type = "int", write = FALSE),
   min_age = list(type = "dbl", write = TRUE),
+  # Only in an import whose growth has other ages: .opal_first_growth_age().
+  growth_first_age = list(type = "dbl", write = FALSE),
   length_units = list(type = "chr", write = TRUE, global = TRUE, dimension = "length"),
   mass_units = list(type = "chr", write = TRUE, global = TRUE, dimension = "mass"),
   count_units = list(type = "chr", write = TRUE, global = TRUE, dimension = "count"),
@@ -191,6 +193,17 @@
 #' these tables and of `cfg$timing` says who wrote it in `origin`
 #' (`"default"`, `"preset"`, `"data"` or `"user"`).
 #'
+#' **First age class.** Age class `k` has the age `min_age + (k - 1) * dt` years.
+#' With `min_age = 0` the recruits are fish of age 0, as in Stock Synthesis. All
+#' ages of a model follow it: the reference ages of growth, `growth_t50`,
+#' `growth_age_offset` and the K multipliers, vectors at age, selectivity at age,
+#' and the ages that tables and plots show. A model with `min_age = 0` equals one
+#' with `min_age = dt` whose ages are all one step higher, except that
+#' `growth_plus_group = "ss3_approximation"` reads the age of the oldest class.
+#' `min_age = 0` needs the new engine (`opal_setup(cfg, engine = "event_walk")`):
+#' that of opal 0.2.0 counts the ages of growth from one step. A model imported by
+#' [opal_from_legacy()] keeps its growth, counted from one step.
+#'
 #' **Length bins.** The model's length bins are uniform, set by the settings
 #' `length_bin_start`, `length_bin_width` and `length_bin_count` (in
 #' `length_units`). By default they come from the length compositions (with
@@ -265,6 +278,8 @@
 #' @param length_bins The model's length bins, `c(start = , width = , count =
 #'   )` in the model's length units (`"cm"`); `NULL` derives them from the
 #'   length compositions.
+#' @param min_age Age in years of the first age class, the one that recruits
+#'   enter: 0, or one step (`dt`, the default, `NULL`). See First age class.
 #' @return An `opal_config` object: a list of `data`, `calendar`, `settings`,
 #'   `partitions`, `partition_groups`, `timing`, `versions`, `version_map`,
 #'   `recruitment`, `spawning`, `parameters`, `likelihood`, `outputs` and
@@ -289,7 +304,7 @@
 opal_config <- function(data, dt = NULL, catch_method = NULL,
                         preset = c("default", "legacy"), biology = NULL,
                         year_start_month = 1L, first_year = NULL, last_year = NULL,
-                        length_bins = NULL) {
+                        length_bins = NULL, min_age = NULL) {
   if (inherits(data, "opal_config")) {
     if (nargs() > 1L) {
       .opal_abort("config_argument",
@@ -314,6 +329,7 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
     dt <- 1
   }
   dt <- .opal_config_dt(dt)
+  min_age <- .opal_config_min_age(min_age, dt)
   catch_method <- .opal_config_catch_method(catch_method, preset)
   year_start_month <- .opal_config_whole(year_start_month, "year_start_month", 1L, 12L)
   years <- .opal_config_years(data, dt, year_start_month, first_year, last_year)
@@ -329,7 +345,7 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
     year_start_month = year_start_month, first_year = years[1], last_year = years[2],
     first_catch_step = 1L, catch_method = catch_method,
     catch_newton_steps = 3L, f_cap = 2, catch_penalty_cv = 0.05, catch_spread_warning = 1 / 6,
-    biology_timing = "auto", biology_grid_months = 1L, min_age = dt,
+    biology_timing = "auto", biology_grid_months = 1L, min_age = min_age,
     length_units = "cm", mass_units = "kg", count_units = "1000s",
     composition_require_aligned = FALSE, growth_plus_group = "none",
     initial_state = "equilibrium", prior_mapped_only = FALSE,
@@ -385,6 +401,17 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
       paste(format(dt), collapse = ", ")))
   }
   1 / per_year
+}
+
+# The age of the first age class in years: 0 or one step, as `dt` holds it.
+.opal_config_min_age <- function(min_age, dt) {
+  if (is.null(min_age)) return(dt)
+  ok <- is.numeric(min_age) && length(min_age) == 1L && is.finite(min_age)
+  if (ok && min_age == 0) return(0)
+  if (ok && abs(min_age - dt) <= 1e-8) return(dt)
+  .opal_abort("config_min_age", sprintf(
+    "opal_config(): `min_age`, the age of the first age class in years, must be 0 or one step (%s).",
+    format(dt)))
 }
 
 .opal_config_catch_method <- function(catch_method, preset) {

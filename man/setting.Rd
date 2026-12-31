@@ -35,7 +35,7 @@ calculated again by the new rule, unless growth or the length-weight
 relationship was changed since. One that you gave or edited stays.
 
 The calendar, age and grid settings (\code{dt}, \code{first_year}, \code{last_year},
-\code{year_start_month}, \code{min_age}, \code{n_age}, the \verb{length_bin_*} and
+\code{year_start_month}, \code{min_age}, \code{growth_first_age}, \code{n_age}, the \verb{length_bin_*} and
 \verb{weight_bin_*} settings) and \code{preset} are fixed once they are set:
 per-step, per-age and per-bin rows depend on them. Rebuild the
 configuration with \code{\link[=opal_config]{opal_config()}} to change them. One that has no row

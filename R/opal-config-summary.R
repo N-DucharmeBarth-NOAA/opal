@@ -7,8 +7,9 @@
 
 # opal_config()'s default values of the settings that do not depend on the
 # data (CONFIG-SPEC section 5.2); the calendar, grid and unit settings are
-# shown separately, and length_grid_tails goes by the preset
-# (.opal_preset_length_grid_tails). A test checks these against opal_config().
+# shown separately, length_grid_tails goes by the preset
+# (.opal_preset_length_grid_tails), min_age is one step, and growth_first_age is
+# in an import only. A test checks these against opal_config().
 .opal_settings_defaults <- list(
   first_catch_step = 1L, catch_method = "harvest_rate", catch_newton_steps = 3L, f_cap = 2,
   catch_penalty_cv = 0.05, catch_spread_warning = 1 / 6, biology_timing = "auto",
@@ -117,11 +118,11 @@ summary.opal_config <- function(object, ...) {
   n_random <- count(p[est & p$random, , drop = FALSE])
   s <- cfg$settings
   changed <- vapply(seq_len(nrow(s)), function(i) {
-    d <- if (s$setting[i] == "length_grid_tails") {
-      .opal_length_grid_tails_of_preset(cfg)
-    } else {
-      .opal_settings_defaults[[s$setting[i]]]
-    }
+    d <- switch(s$setting[i],
+                length_grid_tails = .opal_length_grid_tails_of_preset(cfg),
+                min_age = .opal_setting(cfg, "dt"),
+                growth_first_age = NA,
+                .opal_settings_defaults[[s$setting[i]]])
     !is.na(s$target[i]) || (!is.null(d) && !identical(s$value[[i]], d))
   }, logical(1))
   settings <- s[changed, c("setting", "target"), drop = FALSE]

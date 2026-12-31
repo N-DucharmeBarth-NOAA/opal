@@ -14,7 +14,8 @@ opal_config(
   year_start_month = 1L,
   first_year = NULL,
   last_year = NULL,
-  length_bins = NULL
+  length_bins = NULL,
+  min_age = NULL
 )
 
 \method{print}{opal_config}(x, ...)
@@ -55,6 +56,9 @@ start in January.}
 
 \item{length_bins}{The model's length bins, \code{c(start = , width = , count = )} in the model's length units (\code{"cm"}); \code{NULL} derives them from the
 length compositions.}
+
+\item{min_age}{Age in years of the first age class, the one that recruits
+enter: 0, or one step (\code{dt}, the default, \code{NULL}). See First age class.}
 
 \item{x}{An \code{opal_config} object.}
 
@@ -141,6 +145,17 @@ are \code{NA}, the population at all ages). Blocks, seasons, mirrors and
 partition-specific versions are rows of \code{cfg$version_map}. Each row of
 these tables and of \code{cfg$timing} says who wrote it in \code{origin}
 (\code{"default"}, \code{"preset"}, \code{"data"} or \code{"user"}).
+
+\strong{First age class.} Age class \code{k} has the age \code{min_age + (k - 1) * dt} years.
+With \code{min_age = 0} the recruits are fish of age 0, as in Stock Synthesis. All
+ages of a model follow it: the reference ages of growth, \code{growth_t50},
+\code{growth_age_offset} and the K multipliers, vectors at age, selectivity at age,
+and the ages that tables and plots show. A model with \code{min_age = 0} equals one
+with \code{min_age = dt} whose ages are all one step higher, except that
+\code{growth_plus_group = "ss3_approximation"} reads the age of the oldest class.
+\code{min_age = 0} needs the new engine (\code{opal_setup(cfg, engine = "event_walk")}):
+that of opal 0.2.0 counts the ages of growth from one step. A model imported by
+\code{\link[=opal_from_legacy]{opal_from_legacy()}} keeps its growth, counted from one step.
 
 \strong{Length bins.} The model's length bins are uniform, set by the settings
 \code{length_bin_start}, \code{length_bin_width} and \code{length_bin_count} (in

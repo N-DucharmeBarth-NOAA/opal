@@ -213,18 +213,15 @@ test_that("ages, forms and units: other growth, dt and min_age equal the adapter
   expect_equal(e$constants$M, rep(0.05, 24))
   expect_equal(exp(e$parameters$log_k), 0.075)
   expect_equal(e$options$first_age, 1)
-  cfg <- engine_config()
-  cfg$settings$value[[which(cfg$settings$setting == "min_age")]] <- 0
-  e <- expect_equal_adapter(cfg)
+  # A model of 0.2.0 with min_age 0 counts the ages of growth from 1 all the same (#360).
+  e <- expect_equal_adapter(engine_import(engine_config(), 0))
   expect_identical(e$options$first_age, 0)
-  # Growth counts its ages from 1 all the same (#360).
   expect_identical(e$options$first_growth_age, 1)
   expect_identical(e$options$catchability_unit, "centred")
 })
 
-test_that("K multipliers count from the model's first age when min_age is 0", {
-  cfg <- engine_multipliers(engine_config())
-  cfg$settings$value[[which(cfg$settings$setting == "min_age")]] <- 0
+test_that("K multipliers count from the model's first age in an import with min_age 0", {
+  cfg <- engine_import(engine_multipliers(engine_config()), 0)
   # Index 2 to 4 are the ages 1 to 3 of growth.
   e <- expect_equal_adapter(cfg)
   # Multipliers add up over the ages, and Linf has K of the oldest age (SS3).
@@ -243,8 +240,7 @@ test_that("K multipliers count from the model's first age when min_age is 0", {
   # Index 1 is age 0, which the growth curve does not have.
   first <- engine_multipliers(engine_config(), 1:3)
   expect_s3_class(setup_quiet(first), "opal_setup")
-  first$settings <- cfg$settings
-  err <- setup_error(first)
+  err <- setup_error(engine_import(first, 0))
   expect_s3_class(err, "opal_setup_parameter_value")
   expect_identical(err$phase, "values")
   expect_match(conditionMessage(err), paste(
@@ -253,8 +249,7 @@ test_that("K multipliers count from the model's first age when min_age is 0", {
   # Several ages, each with the decimals it needs. The curve ends at 14 / 3 years.
   bio <- engine_biology(growth = c(L1 = 20, L2 = 80, k = 0.3, A1 = 1, A2 = 5), n_age = 14)
   late <- engine_multipliers(engine_config(bio, dt = 1 / 3), 12:14)
-  late$settings$value[[which(late$settings$setting == "min_age")]] <- 4 / 3
-  expect_match(conditionMessage(setup_error(late)),
+  expect_match(conditionMessage(setup_error(engine_import(late, 4))),
                "rows at index 12, 13 and 14 (age 5, 5.33333 and 5.66667 years)", fixed = TRUE)
 })
 
@@ -1031,8 +1026,9 @@ for (months in c(1, 2, 4)) {
     for (first in c(5, 7)) {
       years <- first * months / 12
       expect_false(years / dt == first)
-      cfg <- engine_multipliers(engine_config(bio, dt = dt), 2:4)
-      cfg$settings$value[[which(cfg$settings$setting == "min_age")]] <- years
+      model <- engine_multipliers(engine_config(bio, dt = dt), 2:4)
+      cfg <- engine_import(model, first)
+      expect_equal(.opal_setting(cfg, "min_age"), years, tolerance = 1e-15)
       e <- expect_equal_adapter(cfg)
       expect_identical(e$options$first_age, first)
       expect_equal(.opal_engine_growth_at_start(e)$mean,
@@ -1043,6 +1039,14 @@ for (months in c(1, 2, 4)) {
       expect_identical(inputs$data$min_age, first)
       expect_identical(inputs$data$k_mult_ages, as.integer(first + 1:3))
       expect_equal(exp(inputs$parameters$log_k_mult), c(0.9, 1.1, 1.2))
+      # Growth has the ages of the model where it is not an import (#360).
+      model$settings$value[[which(model$settings$setting == "min_age")]] <- years
+      e <- .opal_engine_inputs(model)
+      expect_identical(c(e$options$first_age, e$options$first_growth_age), c(first, first))
+      expect_equal(.opal_engine_growth_at_start(e)$mean,
+                   get_growth(12, 7, 10, 40, 50, log(0.3 * dt), min_age = first,
+                              log_k_mult = log(c(0.9, 1.1, 1.2)),
+                              k_mult_ages = first + 1:3), tolerance = 1e-12)
     }
   })
 }

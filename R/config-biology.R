@@ -46,7 +46,8 @@
 #' **Units.** Lengths are in the model's length units (`"cm"` by default),
 #' weights in its mass units (`"kg"`), ages in years and rates per year
 #' (CONFIG-SPEC section 5.12). Age class `k` is the age `min_age + (k - 1) *
-#' dt` years, with `min_age = dt` (one step) by default.
+#' dt` years, with `min_age = dt` (one step) by default; `opal_config(min_age =
+#' 0)` makes the first class age 0.
 #'
 #' **Growth.** `growth` is either the reference lengths at reference ages,
 #' `c(L1 = , L2 = , k = , A1 = , A2 = )` (the Schnute form opal uses: mean
@@ -541,10 +542,11 @@ print.opal_biology <- function(x, ...) {
   width <- .opal_setting(cfg, "length_bin_width")
   lower <- mids - width / 2
   cv <- bio$growth_cv
+  # get_sd_at_age() counts the age classes from 1.
+  A <- unname(reference[c("A1", "A2")]) / dt - .opal_first_growth_age(cfg) + 1
   sd_a <- if (bio$growth_variability == "sd") {
     get_sd_at_age(curve, ref[1], ref[2], sd_model = "sd", log_SD1 = log(cv[1] * ref[1]),
-                  log_SD2 = log(cv[2] * ref[2]), A1 = reference[["A1"]] / dt,
-                  A2 = reference[["A2"]] / dt)
+                  log_SD2 = log(cv[2] * ref[2]), A1 = A[1], A2 = A[2])
   } else {
     get_sd_at_age(curve, ref[1], ref[2], log(cv[1]), log(cv[2]))
   }
@@ -568,26 +570,24 @@ print.opal_biology <- function(x, ...) {
 }
 
 # Mean length at the age classes from the growth rows' values, as the engine
-# computes it: opal_model() calls get_growth() without `min_age`, so growth
-# ages are 1, ..., n_age whatever the setting min_age (R/model.R). The curve
-# is indexed by engine age; passing min_age here would part it from the
-# engine (#246 review N3, not applied).
+# computes it. `first` is the age of the first class for growth, in steps
+# (.opal_first_growth_age()).
 # The switch names the forms because it calls the 0.2.0 engine's get_growth(). The
 # `engine` functions of the form registry give the same curves from values on the log
 # scale, so the start values derived here would change in their last digits: it goes
 # with get_growth() (#309). A growth form from a user's script needs it before (#384).
-.opal_growth_curve <- function(values, form, n_age, dt) {
+.opal_growth_curve <- function(values, form, n_age, dt, first) {
   e <- function(parameter) .opal_parameter_to_engine(values[[parameter]], parameter, dt)
   A1 <- .opal_whole_steps(e("growth_ref_age_1"))
   A2 <- .opal_whole_steps(e("growth_ref_age_2"))
   offset <- if (is.null(values$growth_age_offset)) 0 else e("growth_age_offset")
   switch(form,
          von_bertalanffy = get_growth(n_age, A1, A2, values$growth_L1, values$growth_L2,
-                                      e("growth_k")),
+                                      e("growth_k"), min_age = first),
          richards = get_growth(n_age, A1, A2, values$growth_L1, values$growth_L2,
-                               e("growth_k"), growth_model = "richards",
+                               e("growth_k"), min_age = first, growth_model = "richards",
                                b = values$growth_richards_b),
-         cessation = get_growth(n_age, A1, A2, growth_model = "cessation",
+         cessation = get_growth(n_age, A1, A2, min_age = first, growth_model = "cessation",
                                 L0 = values$growth_L0, log_rmax = e("growth_rmax"),
                                 log_k_gc = e("growth_k_cessation"), t50 = e("growth_t50"),
                                 age_offset = offset))
@@ -615,20 +615,22 @@ print.opal_biology <- function(x, ...) {
                r("growth_k", values$growth_k), r("growth_ref_age_1", values$growth_ref_age_1),
                r("growth_ref_age_2", values$growth_ref_age_2))
   defaults <- character()
-  vb_curve <- .opal_growth_curve(values, "von_bertalanffy", n_age, dt)
+  first <- .opal_first_growth_age(cfg)
+  vb_curve <- .opal_growth_curve(values, "von_bertalanffy", n_age, dt, first)
   if (form == "richards") {
     values$growth_richards_b <- b
     rows <- c(rows, list(r("growth_richards_b", b)))
   }
   if (form == "cessation") {
-    start <- .opal_cessation_start(vb_curve, values, n_age, dt)
+    start <- .opal_cessation_start(vb_curve, values, n_age, dt, first)
     values <- c(values, start)
     rows <- c(rows, lapply(names(start), function(p) {
       r(p, start[[p]], origin = "default", estimate = TRUE)
     }))
     defaults <- c(defaults, .opal_cessation_message(start, cfg))
   }
-  list(rows = rows, curve = .opal_growth_curve(values, form, n_age, dt), defaults = defaults)
+  list(rows = rows, curve = .opal_growth_curve(values, form, n_age, dt, first),
+       defaults = defaults)
 }
 
 # Cessation growth started at the curve closest to a target curve (M2 from
@@ -638,14 +640,15 @@ print.opal_biology <- function(x, ...) {
 # starts (k and t50 on a grid; L0 and rmax from the line through the
 # reference points); the best is kept. t50 is fitted on the log scale, so it
 # stays inside its bounds (> 0). Plain R, before taping.
-.opal_cessation_start <- function(target, values, n_age, dt) {
+.opal_cessation_start <- function(target, values, n_age, dt, first) {
   offset <- if (is.null(values$growth_age_offset)) 0 else values$growth_age_offset / dt
-  t <- seq_len(n_age) + offset
-  A <- round(c(values$growth_ref_age_1, values$growth_ref_age_2) / dt)
+  t <- first + seq_len(n_age) - 1 + offset
+  # The age classes of the reference ages.
+  A <- round(c(values$growth_ref_age_1, values$growth_ref_age_2) / dt) - first + 1
   A <- pmin(pmax(A, 1L), n_age)
   w <- rep(1, n_age)
   w[A] <- 100
-  curve <- function(p) .growth_cessation(n_age, exp(p[1]), p[2], p[3], exp(p[4]), 1L, offset)
+  curve <- function(p) .growth_cessation(n_age, exp(p[1]), p[2], p[3], exp(p[4]), first, offset)
   objective <- function(p) {
     out <- sum(w * (curve(p) / target - 1)^2)
     if (is.finite(out)) out else 1e10

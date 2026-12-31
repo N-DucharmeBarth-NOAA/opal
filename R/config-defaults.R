@@ -346,7 +346,7 @@
     }
     # to_age() gives positions among the age classes (1, 2, ...); the engine
     # ages start at min_age / dt steps.
-    first <- .opal_setting(cfg, "min_age") / .opal_setting(cfg, "dt")
+    first <- .opal_first_age(cfg)
     shape <- lapply(shape, function(l) to_age(l) + first - 1)
     x <- first + ages - 1
   }
@@ -403,7 +403,8 @@
   values <- stats::setNames(as.list(rows$init), rows$parameter)
   form <- v$form[v$quantity == "growth" & v$version == growth][1]
   if (!all(.opal_form_required("growth", form) %in% names(values))) return(NULL)
-  curve <- tryCatch(.opal_growth_curve(values, form, n_age, .opal_setting(cfg, "dt")),
+  curve <- tryCatch(.opal_growth_curve(values, form, n_age, .opal_setting(cfg, "dt"),
+                                       .opal_first_growth_age(cfg)),
                     error = function(e) NULL)
   if (is.null(curve) || any(!is.finite(curve))) NULL else curve
 }
@@ -554,7 +555,9 @@
     used <- unique(cfg$version_map$version[cfg$version_map$quantity == quantity])
     v$form[v$quantity == quantity & v$version %in% used][1]
   }
-  A <- c(value("growth_ref_age_1"), value("growth_ref_age_2")) / dt
+  # The reference ages as places among the age classes, which get_sd_at_age() counts from 1.
+  A <- c(value("growth_ref_age_1"), value("growth_ref_age_2")) / dt -
+    .opal_first_growth_age(cfg) + 1
   if (length(A) != 2L) return(NULL)
   if (identical(form_of("growth"), "cessation")) {
     L <- curve[pmin(pmax(round(A), 1L), length(curve))]
