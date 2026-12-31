@@ -22,11 +22,11 @@ s301_bounded_config <- function(random = FALSE) {
   set(cfg, 5, init = -0.5, lower = -1, upper = -0.1)
 }
 
-# The objective at those bounds: index, prior of B0 and five densities. Until #361 the fixed
-# deviation counts, and the shared one twice.
+# The objective at those bounds: index, prior of B0 and three densities. The fixed deviation does
+# not count, and the shared one once (R33).
 s301_bounded_objective <- function() {
   s301_q_by_hand(280, 1.3, 0.1)$index + s301_normal(log(600), log(660), 0.5) +
-    s301_normal(c(0.05, 0.05, 0.3, 0.2, -0.1), 0, 0.6)
+    s301_normal(c(0.05, 0.2, -0.1), 0, 0.6)
 }
 
 test_that("a shared, a fixed and three free deviations go to their own bounds (section 5)", {
@@ -58,8 +58,8 @@ test_that("the check names the values that are held at a bound (section 5)", {
   expect_equal(B0$bound_value, log(600), tolerance = 1e-12)
   # The slope there: of the prior on log B0, (log(600) - log(660)) / 0.5^2.
   expect_within(B0$gradient, log(600 / 660) / 0.25, tolerance = 1e-6)
-  # The slope of a deviation is x / sigma^2. Until #361 the shared one counts for both elements.
-  expect_within(rdev$gradient[order(rdev$bound_value)], c(-0.1, 2 * 0.05, 0.2) / 0.36,
+  # The slope of a deviation is x / sigma^2, also of the shared one, which counts once (R33).
+  expect_within(rdev$gradient[order(rdev$bound_value)], c(-0.1, 0.05, 0.2) / 0.36,
                 tolerance = 1e-5)
   expect_identical(fit$validation$fit$metrics$status, "converged at bounds")
 })
