@@ -318,8 +318,8 @@ test_that("N2: a recruitment deviation without a row is 0, not NA", {
   expect_false(anyNA(e$deviation_map$entries$column))
   # Five steps, four deviations, in the order of their steps.
   parameters <- e$parameters
-  expect_length(parameters$rdev_y, 4L)
-  parameters$rdev_y <- c(0.1, 0.2, 0.3, 0.4)
+  expect_length(parameters$rdev_est, 4L)
+  parameters$rdev_est <- c(0.1, 0.2, 0.3, 0.4)
   rdev <- c(0.1, 0, 0.2, 0.3, 0.4)
   sigma <- exp(parameters$log_sigma_r)
   b <- e$settlement$bias_adjustment

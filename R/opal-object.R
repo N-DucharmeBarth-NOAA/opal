@@ -74,12 +74,24 @@
 # already portable are returned unchanged.
 .opal_obj_migrate <- function(x, payloads = FALSE) {
   if (!is.list(x$identity)) return(x)
+  ids <- character()
+  # A fit of the new engine that was made before a vector got its present name.
+  present <- function(value) value
+  if (.opal_is_v7(x) && any(names(x$parameters) %in% .opal_former_names) &&
+      .opal_obj_identity_matches(x)) {
+    present <- .opal_with_present_names
+    payloads <- TRUE
+    old <- unlist(x$identity)
+    k <- setdiff(names(x), c("mcmc", "mcmc_history", "validation", "derived"))
+    x[k] <- present(unclass(x)[k])
+    x$identity <- .opal_obj_identity(x)
+    ids <- stats::setNames(unlist(x$identity), old)
+  }
   current <- .opal_obj_identity(x)
   stale <- names(current)[!vapply(names(current), function(k) {
     identical(x$identity[[k]], current[[k]])
   }, logical(1L))]
   if (!payloads && !length(stale)) return(x)
-  ids <- character()
   if (length(stale)) {
     legacy <- .opal_obj_identity(x, legacy = TRUE)
     for (k in stale) {
@@ -98,7 +110,7 @@
     old <- record$payload_id
     body <- function(r) r[setdiff(names(r), "payload_id")]
     if (!.opal_obj_hash_matches(old, body(record))) return(record)
-    record <- update(record)
+    record <- update(present(record))
     record$payload_id <- .opal_obj_hash(body(record))
     if (!identical(record$payload_id, old)) ids[[old]] <<- record$payload_id
     record
@@ -445,8 +457,11 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
                model = !missing(model), phases = !missing(phases))
     if (any(given)) {
       .opal_abort("setup_argument", sprintf(
-        "opal_obj(): %s come from the configuration when `data` is an opal_setup object; change them in the configuration (e.g. parameter_values()) and run opal_setup() again.",
-        .opal_enumerate(paste0("`", names(given)[given], "`"))))
+        "opal_obj(): %s come from the configuration when `data` is an opal_setup object; change them in the configuration (e.g. parameter_values()) and run opal_setup() again.%s",
+        .opal_enumerate(paste0("`", names(given)[given], "`")),
+        .opal_former_name_text(
+          mget(setdiff(names(given)[given], "model"), inherits = FALSE),
+          names(data$engine_inputs$parameters))))
     }
     if (identical(data$engine, "event_walk")) {
       return(.opal_obj_from_setup_v7(data, control, makeadfun_args, metadata))

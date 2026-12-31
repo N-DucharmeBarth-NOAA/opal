@@ -158,6 +158,7 @@ test_that("random effects have the same names, values and errors on both engines
   row.names(old) <- NULL
   expect_identical(sum(new$effect == "random"), 5L)
   expect_true(all(new$se > 0))
+  old$engine_name <- sub("^rdev_y", "rdev_est", old$engine_name)
   expect_equal(new, old, tolerance = 1e-5)
   expect_error(opal_data_weights(fits[[1]]), class = "opal_weights_fit")
   # The terms at the modes, which opal_compare() shows.
@@ -166,16 +167,12 @@ test_that("random effects have the same names, values and errors on both engines
 
 test_that("another name in the engine changes no name of an estimate, also of a stored fit (R5)", {
   cfg <- s301_config(estimate = c("catchability", "recruitment_deviation"), rec_lambda = 1)
-  stored <- names_attach(cfg)
-  before <- names_estimates(stored)
-  k <- .opal_parameter_spec$engine %in% "rdev_y"
-  expect_true(any(k))
-  renamed <- .opal_parameter_spec
-  renamed$engine[k] <- "rdev_est"
-  local_mocked_bindings(.opal_parameter_spec = renamed,
-                        .opal_former_names = c(rdev_est = "rdev_y"))
+  fit <- names_attach(cfg)
+  stored <- names_former(fit)
   after <- names_estimates(stored)
-  expect_identical(after, before)
+  expect_identical(after$engine_name, sub("rdev_est", "rdev_y", names_estimates(fit)$engine_name))
+  after$engine_name <- names_estimates(fit)$engine_name
+  expect_identical(after, names_estimates(fit))
   i <- s301_conditions(cfg2 <- init_from(cfg, stored))
   expect_identical(nrow(i), 0L)
   expect_equal(cfg2$parameters$init, cfg$parameters$init, tolerance = 1e-12)

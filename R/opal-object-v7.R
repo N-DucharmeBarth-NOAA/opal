@@ -393,16 +393,17 @@
   "parameter_values(init = ) also moves the default prior of the parameter, which is another",
   "model.")
 
-# `supplied`: the names of the arguments given, also those given as NULL.
-.opal_update_check_v7 <- function(supplied) {
+# `supplied`: the names of the arguments given, also those given as NULL; `former`: what to say
+# of a former name of a vector in them.
+.opal_update_check_v7 <- function(supplied, former = "") {
   refused <- intersect(names(.opal_update_refused), supplied)
   if (!length(refused)) return(invisible())
   condition <- .opal_condition("update_configured", sprintf(paste(
     "opal_update(): %s cannot be changed on an object of the new engine: its configuration",
     "would no longer describe the model. Instead, %s. Then run opal_setup() again",
-    "and make a new object with opal_obj().%s"), .opal_enumerate(paste0("`", refused, "`"), 10L),
+    "and make a new object with opal_obj().%s%s"), .opal_enumerate(paste0("`", refused, "`"), 10L),
     .opal_enumerate(.opal_update_refused[refused], 10L),
-    if ("parameters" %in% refused) .opal_update_start_advice else ""))
+    if ("parameters" %in% refused) .opal_update_start_advice else "", former))
   condition$argument <- refused
   stop(condition)
 }

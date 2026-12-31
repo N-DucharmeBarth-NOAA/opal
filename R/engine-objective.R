@@ -166,15 +166,16 @@
 
 # The seven weighted terms. The deviations come first: simulate() draws them where their
 # density is evaluated, and the walk needs them. The observations are marked here, once each.
-# RTMB finds what it simulates by its name in a running function, so `rdev_y`, `init_rdev_a`,
+# RTMB finds what it simulates by its name in a running function, so `rdev_est`, `init_rdev_a`,
 # `index_obs` and `comp_obs` have to be variables here. `walk` is the value of .opal_engine()
 # at `parameters` where the caller has it (the numeric pass).
 .opal_engine_terms <- function(parameters, inputs, walk = NULL) {
   o <- inputs$options
   sigma_r <- exp(parameters$log_sigma_r)
-  rdev_y <- parameters$rdev_y
+  rdev_est <- parameters$rdev_est
   init_rdev_a <- parameters$init_rdev_a
-  recruitment <- .opal_deviation_term(rdev_y, "rdev_y", sigma_r, inputs, o$lambda_recruitment)
+  recruitment <- .opal_deviation_term(rdev_est, "rdev_est", sigma_r, inputs,
+                                      o$lambda_recruitment)
   initial <- .opal_deviation_term(init_rdev_a, "init_rdev_a", sigma_r, inputs,
                                   o$lambda_initial_recruitment)
   prior <- .opal_prior_term(parameters, inputs$priors, o$lambda_prior)

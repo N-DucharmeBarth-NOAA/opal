@@ -98,7 +98,7 @@ test_that("an object that was changed by hand is noticed (section 4)", {
       x
     },
     config = function(x) { x[["config"]]$data$catch$value[1] <- 41; x },
-    random = function(x) { x[["random"]] <- "rdev_y"; x })
+    random = function(x) { x[["random"]] <- "rdev_est"; x })
   for (name in names(edits)) {
     expect_error(s301_quiet(validate_opal_obj(edits[[name]](x))), info = name)
   }

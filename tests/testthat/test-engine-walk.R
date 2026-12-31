@@ -215,7 +215,7 @@ test_that("rows of settlement: their shares and their deviations", {
     deviation_map = list(r0 = c(0, 0.2),
                          entries = data.frame(row = 1:2, column = 2:1, weight = c(0.5, 1))))
   expect_equal(.opal_first_entry(inputs), c(0.125, 0.875))
-  expect_equal(.opal_recruitment_multiplier(list(rdev_y = c(0.1, 0.5), log_sigma_r = log(0.4)),
+  expect_equal(.opal_recruitment_multiplier(list(rdev_est = c(0.1, 0.5), log_sigma_r = log(0.4)),
                                             inputs), exp(c(0.3, 0.25 - 0.08, 0.3)))
 })
 
@@ -309,7 +309,7 @@ test_that("deviations of recruitment and of the initial ages", {
   inputs <- walk_model(walk_events(3))$inputs
   inputs$deviation_map <- list(entries = data.frame(row = c(2, 1, 2), column = c(1, 2, 3),
                                                     weight = c(0.5, 1, 2)), r0 = c(0, 0, 0.7))
-  parameters <- replace(inputs$parameters, "rdev_y", list(c(0.1, 0.2, 0.3)))
+  parameters <- replace(inputs$parameters, "rdev_est", list(c(0.1, 0.2, 0.3)))
   expect_equal(.opal_recruitment_multiplier(parameters, inputs),
                exp(c(0.2, 0.05 + 0.6, 0.7)))
 })

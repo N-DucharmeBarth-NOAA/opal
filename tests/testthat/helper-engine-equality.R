@@ -27,7 +27,8 @@ walk_both <- function(cfg) {
   old <- engine_quiet(.opal_setup_inputs(cfg, on_context = function(x) ctx <<- x))
   old$data <- .opal_fill_length_grid(old$data)
   e <- engine_quiet(.opal_engine_inputs(cfg))
-  names <- intersect(names(old$parameters), names(e$parameters))
+  names <- names(old$parameters)
+  names <- names[engine_vector(names) %in% names(e$parameters)]
   positions <- lapply(stats::setNames(nm = names), engine_positions, e, cfg, old, ctx)
   step_of <- function(kind) {
     k <- e$events$kind == kind
@@ -49,7 +50,7 @@ walk_parameters <- function(both, parameters = both$parameters) {
   for (name in names(both$positions)) {
     at <- both$positions[[name]]
     has <- !is.na(at)
-    out[[name]][at[has]] <- as.vector(parameters[[name]])[has]
+    out[[engine_vector(name)]][at[has]] <- as.vector(parameters[[name]])[has]
   }
   out
 }
@@ -182,7 +183,7 @@ walk_gradients <- function(both, points) {
   at_new <- place(both$e$parameters)
   k <- do.call(rbind, lapply(names, function(name) {
     data.frame(name = name, element = seq_along(at_old[[name]]), old = as.vector(at_old[[name]]),
-               new = at_new[[name]][both$positions[[name]]],
+               new = at_new[[engine_vector(name)]][both$positions[[name]]],
                estimated = if (is.null(both$map[[name]])) TRUE else !is.na(both$map[[name]]))
   }))
   k <- k[!is.na(k$new), ]

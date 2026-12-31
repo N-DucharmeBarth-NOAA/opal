@@ -32,16 +32,16 @@ s301_bounded_objective <- function() {
 test_that("a shared, a fixed and three free deviations go to their own bounds (section 5)", {
   fit <- s301_fit(s301_bounded_config(), newton_steps = 0L)
   par <- fit$fit$opt$par
-  expect_identical(sort(names(par)), c("log_B0", "log_cpue_q", rep("rdev_y", 3)))
+  expect_identical(sort(names(par)), c("log_B0", "log_cpue_q", rep("rdev_est", 3)))
   # Notices bounds taken by row of the bounds table: the fixed step 3 and the second element of
   # the shared pair have rows there and no element here.
-  expect_within(s301_par(fit, "rdev_y"), c(0.05, 0.2, -0.1), tolerance = 1e-7)
+  expect_within(s301_par(fit, "rdev_est"), c(0.05, 0.2, -0.1), tolerance = 1e-7)
   expect_within(s301_par(fit, "log_B0"), log(600), tolerance = 1e-7)
   expect_within(s301_par(fit, "log_cpue_q"), s301_q_by_hand(280, 1.3, 0.1)$log_q,
                 tolerance = 1e-5)
   expect_within(fit$fit$opt$objective, s301_bounded_objective(), tolerance = 1e-7)
   # The whole vector, with the shared value twice and the fixed one in its place.
-  expect_within(fit$fit$parameters$rdev_y, c(0.05, 0.05, 0.3, 0.2, -0.1), tolerance = 1e-7)
+  expect_within(fit$fit$parameters$rdev_est, c(0.05, 0.05, 0.3, 0.2, -0.1), tolerance = 1e-7)
 })
 
 test_that("the check names the values that are held at a bound (section 5)", {
@@ -50,7 +50,7 @@ test_that("the check names the values that are held at a bound (section 5)", {
   at <- fit$validation$fit$metrics$at_bounds
   # The deviations are held at the lower, lower and upper end, B0 at its upper end.
   expect_equal(nrow(at), 4L)
-  rdev <- at[grepl("^rdev_y", at$parameter), ]
+  rdev <- at[grepl("^rdev_est", at$parameter), ]
   expect_equal(sort(rdev$bound_value), c(-0.1, 0.05, 0.2), tolerance = 1e-12)
   expect_identical(rdev$bound[order(rdev$bound_value)], c("upper", "lower", "lower"))
   B0 <- at[at$parameter == "log_B0", ]
@@ -83,7 +83,7 @@ test_that("the order of the rows and the share label change no value (R19, invar
   row.names(turned$parameters) <- NULL
   turned$parameters$share[turned$parameters$share %in% "first_two"] <- "another_name"
   fit <- s301_fit(turned, newton_steps = 0L)
-  expect_within(fit$fit$parameters$rdev_y, c(0.05, 0.05, 0.3, 0.2, -0.1), tolerance = 1e-7)
+  expect_within(fit$fit$parameters$rdev_est, c(0.05, 0.05, 0.3, 0.2, -0.1), tolerance = 1e-7)
   expect_within(s301_par(fit, "log_B0"), log(600), tolerance = 1e-7)
   expect_within(s301_par(fit, "log_cpue_q"), s301_q_by_hand(280, 1.3, 0.1)$log_q,
                 tolerance = 1e-5)

@@ -52,7 +52,11 @@ opal_update <- function(x, data, parameters, map, random, bounds, control,
   supplied$x <- NULL
   # After this no part of the model of a v7 object can change but `makeadfun_args`, and what
   # is said of `data` below compares NULL with NULL.
-  if (.opal_is_v7(x)) .opal_update_check_v7(names(supplied))
+  if (.opal_is_v7(x)) {
+    named <- intersect(names(supplied), c("parameters", "map", "random", "bounds"))
+    .opal_update_check_v7(names(supplied), .opal_former_name_text(
+      mget(named, inherits = FALSE), names(x$parameters)))
+  }
   configuration <- c("data", "parameters", "map", "random", "bounds", "makeadfun_args")
   for (name in intersect(names(supplied), configuration)) {
     value <- get(name, inherits = FALSE)

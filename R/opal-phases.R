@@ -118,7 +118,7 @@
   unknown <- setdiff(supplied, names(parameters))
   if (length(unknown)) {
     stop("`phases` contains unknown parameters: ", paste(unknown, collapse = ", "), ".",
-         call. = FALSE)
+         .opal_former_name_text(unknown, names(parameters)), call. = FALSE)
   }
   if (form == "cumulative") {
     for (name in names(phases)) {
@@ -431,6 +431,9 @@
 #' the last phase with it: in an earlier phase they would be estimated from
 #' the deviations held at their starting values and whatever else uses them,
 #' not from the variability of the random effects (see [opal_fit()]).
+#'
+#' On an object of the new engine (`opal_setup(engine = "event_walk")`) the
+#' recruitment deviations are `rdev_est`, not `rdev_y`.
 #' For phases that hold part of a parameter, or hold a parameter again in a
 #' later phase, give `phases` in its explicit form (see [opal_obj()]).
 #' @seealso [opal_fit()] for how phases are fitted and recorded.
@@ -452,7 +455,8 @@ opal_phases <- function(x, ...) {
   .opal_validate_named_list(phases, "...")
   unknown <- setdiff(names(phases), names(x$parameters))
   if (length(unknown)) {
-    stop("Unknown parameters: ", paste(unknown, collapse = ", "), ".", call. = FALSE)
+    stop("Unknown parameters: ", paste(unknown, collapse = ", "), ".",
+         .opal_former_name_text(unknown, names(x$parameters)), call. = FALSE)
   }
   bad <- !vapply(phases, function(k) {
     is.numeric(k) && !is.factor(k) && length(k) == 1L && is.finite(k) && k >= 1 &&

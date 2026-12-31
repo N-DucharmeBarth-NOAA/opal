@@ -38,8 +38,49 @@
 
 # The present names of the engine's vectors `name`, which can be former ones.
 .opal_present_name <- function(name) {
-  k <- match(name, .opal_former_names)
-  ifelse(is.na(k), name, names(.opal_former_names)[k])
+  k <- name %in% .opal_former_names
+  name[k] <- names(.opal_former_names)[match(name[k], .opal_former_names)]
+  name
+}
+
+# The names that 0.2.0's engine has for the vectors `name` of the new one.
+.opal_former_name <- function(name) {
+  k <- name %in% names(.opal_former_names)
+  name[k] <- .opal_former_names[name[k]]
+  name
+}
+
+# `x`, what a stored object of the new engine holds, with the present names of the engine's
+# vectors, also of their elements ("rdev_est[2]"). Not in the objects and configurations in it.
+.opal_with_present_names <- function(x) {
+  if (inherits(x, c("opal_obj", "opal_config"))) return(x)
+  present <- function(name) {
+    vector <- sub("\\[[0-9]+\\]$", "", name)
+    k <- which(vector %in% .opal_former_names)
+    name[k] <- paste0(.opal_present_name(vector[k]), substring(name[k], nchar(vector[k]) + 1L))
+    name
+  }
+  if (!is.null(names(x))) names(x) <- present(names(x))
+  if (!is.null(dimnames(x)) && !is.data.frame(x)) {
+    dimnames(x) <- lapply(dimnames(x), function(d) if (is.null(d)) d else present(d))
+  }
+  if (is.character(x)) x[] <- present(as.vector(x))
+  if (is.list(x)) x[] <- lapply(x, .opal_with_present_names)
+  x
+}
+
+# For a message on `unknown`, names that are not in `known`: which of them are former ones.
+# Also a list of arguments that name vectors: a parameter list, a map, a random set, bounds.
+.opal_former_name_text <- function(unknown, known) {
+  if (is.list(unknown)) {
+    unknown <- unlist(lapply(unname(unknown), function(x) {
+      c(names(x), if (is.character(x)) x, if (is.list(x)) names(x$lower))
+    }))
+    unknown <- unique(sub("\\[[0-9]+\\]$", "", unknown))
+  }
+  present <- .opal_present_name(unknown)
+  k <- present != unknown & present %in% known
+  paste(sprintf(" On the new engine `%s` is `%s`.", unknown[k], present[k]), collapse = "")
 }
 
 # The table of elements (.opal_engine_elements()) of `rows` of the configuration's

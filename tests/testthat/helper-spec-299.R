@@ -69,7 +69,7 @@ s299_model <- function(S = c(0.8, 0.5, 0.6), w = c(1, 3, 4), f = c(0, 2, 5),
 
   # Parameters and constants.
   parameters <- list(log_B0 = log(B0), log_h = log(h), log_sigma_r = log(sigma),
-                     rdev_y = rdev, log_cpue_q = 0, cpue_creep = 0, log_cpue_tau = -20,
+                     rdev_est = rdev, log_cpue_q = 0, cpue_creep = 0, log_cpue_tau = -20,
                      log_cpue_omega = 0, par_sel = unname(unlist(sel)),
                      log_L1 = log(20), log_L2 = log(80), log_k = log(0.3),
                      log_CV1 = log(0.1), log_CV2 = log(0.1))
@@ -352,7 +352,7 @@ s299_loop <- function(x, p = x$parameters, keep_history = TRUE) {
   rdev <- x$deviation_map$r0 + B0 * 0
   entries <- x$deviation_map$entries
   for (i in seq_len(nrow(entries))) {
-    rdev[entries$row[i]] <- rdev[entries$row[i]] + entries$weight[i] * p$rdev_y[entries$column[i]]
+    rdev[entries$row[i]] <- rdev[entries$row[i]] + entries$weight[i] * p$rdev_est[entries$column[i]]
   }
   hsum <- function(y) { s <- 0 * B0; for (j in seq_len(n_part)) s <- s + y[, j]; s }
 

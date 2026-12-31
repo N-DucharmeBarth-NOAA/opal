@@ -721,22 +721,12 @@ test_that("one catchability of 0.2.0 for several indices is matched with each of
 test_that("fits are matched by the configuration's names when the engine renames a vector", {
   cfg <- s301_config(estimate = c("catchability", "recruitment_deviation"), rec_lambda = 1,
                      preset = "legacy")
-  stored <- names_attach(cfg)
+  renamed <- names_attach(cfg)
+  stored <- names_former(renamed)
   old <- names_attach(cfg, "0.2.0")
-  # A fit of the renamed engine: the same with the new name in each place.
-  renamed <- stored
-  rename <- function(x) stats::setNames(x, sub("^rdev_y$", "rdev_est", names(x)))
-  renamed$parameters <- rename(renamed$parameters)
-  renamed$map <- rename(renamed$map)
-  renamed$fit$parameters <- rename(renamed$fit$parameters)
-  renamed$fit$opt$par <- rename(renamed$fit$opt$par)
   of_old <- list(estimates = .opal_named_estimates(old), data = .opal_term_data(old),
                  values = .opal_named_values(.opal_init_elements(old)))
   expect_identical(of_old$data$recruitment$deviations, 5L)
-  spec <- .opal_parameter_spec
-  spec$engine[spec$engine %in% "rdev_y"] <- "rdev_est"
-  local_mocked_bindings(.opal_parameter_spec = spec,
-                        .opal_former_names = c(rdev_est = "rdev_y"))
   expect_identical(.opal_random_parameters(list(random = "rdev_y")), "recruitment_deviation")
   expect_identical(.opal_random_parameters(list(random = "rdev_est")), "recruitment_deviation")
   for (x in list(stored, renamed)) {
@@ -822,7 +812,7 @@ test_that("each value goes to the row of its name, in another order and calendar
   later$calendar$year <- later$calendar$year + 1L
   said <- s301_conditions(to <- init_by_name(later, from))
   p <- to$parameters
-  dev <- unname(par[names(par) == "rdev_y"])
+  dev <- unname(par[names(par) == "rdev_est"])
   expect_equal(p$init[p$parameter == "recruitment_deviation"], c(dev[2:5], 0))
   expect_equal(p$init[p$parameter == "B0"], exp(par[["log_B0"]]))
   expect_equal(p$init[p$parameter == "catchability"], exp(par[["log_cpue_q"]]))

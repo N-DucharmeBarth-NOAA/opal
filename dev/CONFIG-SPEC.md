@@ -1141,7 +1141,7 @@ element's `index` is the model length bin.
 | `stock_recruit` | `B0` | unfished spawning output (`mass_units` x `count_units` when spawning output is mature biomass) | `log(B0)` (`log_B0`) |
 | | `steepness` | proportion | `log` (`log_h`) |
 | | `sigma_r` | SD of log recruitment | `log` (`log_sigma_r`) |
-| `recruitment_deviation` | `recruitment_deviation` | log-scale deviation | unchanged (`rdev_y`) |
+| `recruitment_deviation` | `recruitment_deviation` | log-scale deviation | unchanged (`rdev_y`; `rdev_est` on the engine "event_walk") |
 | | `recruitment_bias_adjustment` | proportion | unchanged (`bias_adj_y`) |
 | `initial_state` | `initial_f` | annual instantaneous F | `log(F * dt)` (`log_init_F_f`) |
 | | `initial_deviation` | log-scale deviation | unchanged (`init_rdev_a`) |
@@ -2663,7 +2663,7 @@ likelihood reads them (step 12.5 is step 12).
 | `osa_steps_unreadable` | W | residuals of indices and counts of a model with random effects on the new engine: the installed TMB does not print the steps of its calculation as expected, so failures cannot be seen (#300; ENGINE-SPEC R7); no such residuals are given |
 | `simulate_dirichlet_concentration` | M | `simulate()` on the new engine: a Dirichlet sample has a bin with n x theta x p below 0.01, from which theta is not estimated again (#300; ENGINE-SPEC R54) |
 | `engine_unsupported` | E | *(proposed, #301)* a function that does not work on the new engine yet, or never will, is given an object of that engine, its runtime, a file with one (`read_opal_fit()`), or a list that holds one at any depth. The condition has `fn` and `engine`. It names `engine = "0.2.0"` as the way out when that engine can run the models given, and says "if" when that is not known: for a runtime, which has no configuration, and for a list with more than three different configurations, of which only three are tried. The table `.opal_engine_functions` lists every exported function that takes an object |
-| `update_configured` | E | *(proposed, #301)* `opal_update()` of an object of the new engine with `data`, `parameters`, `map`, `random`, `bounds`, `priors` or `lambdas` (ENGINE-SPEC R6). Names the verb to use for each; the condition has `argument` |
+| `update_configured` | E | *(proposed, #301)* `opal_update()` of an object of the new engine with `data`, `parameters`, `map`, `random`, `bounds`, `priors` or `lambdas` (ENGINE-SPEC R6). Names the verb to use for each, and `rdev_est` where the arguments have `rdev_y`; the condition has `argument` |
 | `inner_failed` | E | *(proposed, #301)* building a runtime: the inner optimisation of the random effects failed, at the start or at a stored optimum. Only for objects of the new engine: the 0.2.0 engine gives the same text at the start as an error without a class of opal |
 | `engine_inputs_changed` | E | *(proposed, #301)* building a runtime of an object of the new engine that was made with another version of it, when this version makes other inputs of its configuration (ENGINE-SPEC section 11). Names the call that makes a new object from `x$config` |
 | `read_inner_failed` | E | *(proposed, #301)* `opal_read(rebuild = TRUE)` of an object of the new engine for which `inner_failed` was raised: the file is intact |

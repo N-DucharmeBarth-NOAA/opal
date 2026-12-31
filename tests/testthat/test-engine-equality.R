@@ -59,7 +59,7 @@ test_that("Opakapaka equals 0.2.0", {
   e <- both$e
   obj <- .opal_engine_object(e, walk_scalar_new, silent = TRUE)
   p <- obj$par + 0.05 * sin(seq_along(obj$par))
-  k <- c(which(names(p) != "rdev_y"), which(names(p) == "rdev_y")[c(1, 20)])
+  k <- c(which(names(p) != "rdev_est"), which(names(p) == "rdev_est")[c(1, 20)])
   central <- vapply(k, function(i) {
     d <- replace(0 * p, i, 1e-5)
     (obj$fn(p + d) - obj$fn(p - d)) / 2e-5
@@ -215,16 +215,16 @@ test_that("a Laplace value does not depend on earlier evaluations (#232)", {
   both <- walk_both(walk_config("opakapaka"))
   objective <- function(p, inputs) {
     # The density of the deviations comes before the walk (section 4.2).
-    nll <- -sum(RTMB::dnorm(p$rdev_y, 0, exp(p$log_sigma_r), log = TRUE))
+    nll <- -sum(RTMB::dnorm(p$rdev_est, 0, exp(p$log_sigma_r), log = TRUE))
     w <- .opal_engine(p, inputs)
     target <- log(w$B0) - 0.02 * seq_along(w$spawning_output)
     nll - sum(RTMB::dnorm(log(w$spawning_output), target, 0.3, log = TRUE)) + w$penalty
   }
   build <- function() {
-    .opal_engine_object(both$e, objective, random = "rdev_y", silent = TRUE)
+    .opal_engine_object(both$e, objective, random = "rdev_est", silent = TRUE)
   }
   obj <- build()
-  expect_false("rdev_y" %in% names(obj$par))
+  expect_false("rdev_est" %in% names(obj$par))
   p <- obj$par
   first <- c(obj$fn(p))
   elsewhere <- obj$fn(p + 0.1)
