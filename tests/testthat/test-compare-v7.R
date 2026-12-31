@@ -53,6 +53,12 @@ test_that("the same model on both engines differs in the engine only", {
   text <- compare_table(old = both$old, new = other)
   expect_match(text, "spawning classes: all (old); from_second (new)", fixed = TRUE, all = FALSE)
   expect_match(text, "length within age: average (old); selected (new)", fixed = TRUE, all = FALSE)
+  # Both leave out the fish beyond the length grid, unless the setting says otherwise (#304).
+  expect_no_match(text, "length grid tails")
+  tails <- setting(engine_config(), "length_grid_tails", "accumulate")
+  text <- compare_table(old = names_attach(engine_config(), "0.2.0"), new = names_attach(tails))
+  expect_match(text, "length grid tails: renormalise (old); accumulate (new)", fixed = TRUE,
+               all = FALSE)
   expect_false(anyNA(compare_quiet(both$old, other)$delta))
 })
 

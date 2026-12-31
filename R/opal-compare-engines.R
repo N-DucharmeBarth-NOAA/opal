@@ -72,7 +72,8 @@
 # How 0.2.0's engine does what the new engine has a choice of (its `options`): the rules of the
 # "legacy" preset and the only catch method and initial state it has.
 .opal_rules_v6 <- c(spawning_classes = "all", penalty_reads = "sum_of_rates",
-                    length_within_age = "average", catchability_unit = "centred",
+                    length_within_age = "average", length_grid_tails = "renormalise",
+                    catchability_unit = "centred",
                     catch_method = "harvest_rate", initial_state = "equilibrium")
 
 # The rules and forms of a fit by name, as text: the engine, its rules, and the form of each
