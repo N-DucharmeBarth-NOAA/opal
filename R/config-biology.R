@@ -548,7 +548,7 @@ print.opal_biology <- function(x, ...) {
   } else {
     get_sd_at_age(curve, ref[1], ref[2], log(cv[1]), log(cv[2]))
   }
-  t(get_pla(lower, lower + width, curve, sd_a))
+  t(.opal_length_key(lower, lower + width, curve, sd_a, .opal_length_grid_tails(cfg)))
 }
 
 # A1 and A2 must be ages of age classes for the cessation curve and the SD

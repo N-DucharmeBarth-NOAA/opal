@@ -1106,6 +1106,9 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
       sprintf("biology vectors at length (%s) on a length grid with as many bins as there are age classes (%d)",
               .opal_enumerate(at_length), as.integer(n_age))
     },
+    if (.opal_length_grid_tails(cfg) != "renormalise") {
+      sprintf("the setting length_grid_tails = \"%s\"", .opal_length_grid_tails(cfg))
+    },
     if (!identical(.opal_setting(cfg, "preset"), "legacy") &&
           any(cfg$data$compositions$type == "weight") && !all(grid %in% cfg$settings$setting)) {
       sprintf("weight compositions without the settings %s", .opal_enumerate(grid))

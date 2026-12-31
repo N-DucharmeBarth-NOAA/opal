@@ -40,6 +40,22 @@
        origin = origin)
 }
 
+.opal_versions_in_use <- function(cfg, quantity) {
+  unique(cfg$version_map$version[cfg$version_map$quantity == quantity])
+}
+
+# The rows of cfg$parameters of a parameter, by index, those of the versions in use only.
+.opal_rows_in_use <- function(cfg, name) {
+  p <- cfg$parameters
+  rows <- which(p$parameter == name)
+  keep <- vapply(rows, function(i) {
+    used <- .opal_versions_in_use(cfg, p$quantity[i])
+    !length(used) || p$version[i] %in% used
+  }, logical(1))
+  rows <- rows[keep]
+  rows[order(p$index[rows])]
+}
+
 # Spawning output is mature biomass, and so has the biomass unit, only with
 # opal's default fecundity, no spawning potential, and fecundity values that are
 # still the weight (a table edit does not change `origin`): the weight vector
@@ -47,23 +63,11 @@
 # over the length distribution at age for a fecundity at age.
 .opal_spawning_is_biomass <- function(cfg) {
   pt <- cfg$parameters
-  used_versions <- function(quantity) {
-    unique(cfg$version_map$version[cfg$version_map$quantity == quantity])
-  }
-  # A parameter's rows, those of the versions in use only.
-  rows <- function(name) {
-    r <- pt[pt$parameter == name, , drop = FALSE]
-    keep <- vapply(seq_len(nrow(r)), function(i) {
-      used <- used_versions(r$quantity[i])
-      !length(used) || r$version[i] %in% used
-    }, logical(1))
-    r <- r[keep, , drop = FALSE]
-    r[order(r$index), , drop = FALSE]
-  }
+  rows <- function(name) pt[.opal_rows_in_use(cfg, name), , drop = FALSE]
   fecundity <- rows("fecundity")
   if (!nrow(fecundity) || !all(fecundity$origin %in% "default") ||
       nrow(rows("spawning_potential"))) return(FALSE)
-  used <- used_versions("fecundity")
+  used <- .opal_versions_in_use(cfg, "fecundity")
   if (length(used) != 1L) return(FALSE)
   value <- fecundity$init[fecundity$version == used]
   same <- function(x) isTRUE(all.equal(as.numeric(x), as.numeric(value), tolerance = 1e-8))
@@ -77,12 +81,45 @@
   basis <- cfg$versions$basis[cfg$versions$quantity == "fecundity" &
                                 cfg$versions$version == used]
   if (!identical(as.character(basis), "age")) return(same(at_length))
+  at_age <- .opal_mean_over_lengths(cfg, at_length, .opal_length_grid_tails(cfg))
+  !is.null(at_age) && same(at_age)
+}
+
+# Values at the bins' middles, `at_length`, averaged over the lengths of each age at the starting
+# growth, by the rule `tails`. NULL without growth or length bins.
+.opal_mean_over_lengths <- function(cfg, at_length, tails) {
+  mids <- .opal_grid_mids(cfg)
   curve <- .opal_config_growth_curve(cfg)
   sd_a <- if (!is.null(curve)) .opal_config_sd_at_age(cfg, curve)
-  if (is.null(sd_a)) return(FALSE)
-  lower <- mids - .opal_setting(cfg, "length_bin_width") / 2
-  pla <- get_pla(lower, lower + .opal_setting(cfg, "length_bin_width"), curve, sd_a)
-  same(c(t(pla) %*% at_length))
+  if (is.null(mids) || is.null(sd_a)) return(NULL)
+  width <- .opal_setting(cfg, "length_bin_width")
+  lower <- mids - width / 2
+  c(t(.opal_length_key(lower, lower + width, curve, sd_a, tails)) %*% at_length)
+}
+
+# opal_config() writes a default fecundity at age, from the weight at length, when a model has as
+# many length bins as ages. It depends on `length_grid_tails` (#304). The rows and the values of
+# such a fecundity by the setting of `cfg`, when it has those of the other rule; else NULL: also
+# for one that was imported, given or edited, that is not used, or after a change of growth.
+.opal_fecundity_of_other_tails <- function(cfg) {
+  p <- cfg$parameters
+  in_use <- function(name) .opal_rows_in_use(cfg, name)
+  mids <- .opal_grid_mids(cfg)
+  rows <- in_use("fecundity")
+  a <- p$init[in_use("length_weight_a")]
+  b <- p$init[in_use("length_weight_b")]
+  if (!is.null(cfg$legacy) || !all(p$origin[rows] %in% c("default", "preset")) ||
+        !all(c(length(rows), .opal_setting(cfg, "n_age")) == length(mids)) ||
+        length(a) != 1L || length(b) != 1L ||
+        length(unlist(lapply(c("weight", "spawning_potential", "growth_k_multiplier"), in_use))) ||
+        .opal_setting(cfg, "growth_plus_group", "none") != "none") return(NULL)
+  tails <- .opal_length_grid_tails(cfg)
+  now <- .opal_mean_over_lengths(cfg, a * mids^b, tails)
+  other <- .opal_mean_over_lengths(cfg, a * mids^b, setdiff(
+    .opal_settings_spec$length_grid_tails$options, tails))
+  same <- function(x) isTRUE(all.equal(x, p$init[rows], tolerance = 1e-8))
+  if (is.null(now) || same(now) || !same(other)) return(NULL)
+  list(rows = rows, values = now)
 }
 
 # The origin of every element of a block from the record (NA when unknown).

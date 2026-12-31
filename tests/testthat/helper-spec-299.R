@@ -255,7 +255,7 @@ s299_model <- function(S = c(0.8, 0.5, 0.6), w = c(1, 3, 4), f = c(0, 2, 5),
                    lambda_recruitment = 1, lambda_initial_recruitment = 1, lambda_prior = 1,
                    lambda_penalty = 1, catch_method = "harvest_rate",
                    penalty_reads = penalty_reads, length_within_age = length_within_age,
-                   cap_eps = cap_eps,
+                   length_grid_tails = "renormalise", cap_eps = cap_eps,
                    catch_penalty_eps = catch_penalty_eps,
                    spawning_classes = c(out = "from_second", `in` = "all")[[youngest]]))
 }

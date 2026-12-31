@@ -83,10 +83,28 @@
   composition_require_aligned = list(type = "lgl", write = TRUE, global = TRUE),
   growth_plus_group = list(type = "chr", write = TRUE,
                            options = c("none", "ss3_approximation")),
+  # opal_config() writes it too, but a configuration written before #304 has none:
+  # .opal_length_grid_tails().
+  length_grid_tails = list(type = "chr", write = FALSE, global = TRUE,
+                           options = c("renormalise", "accumulate")),
   initial_state = list(type = "chr", write = TRUE,
                        options = c("equilibrium", "equilibrium_catch", "solve_initial_f",
                                    "depletion", "spin_up")),
   prior_mapped_only = list(type = "lgl", write = TRUE))
+
+# The value of `length_grid_tails` that each preset writes (#304), the only place that says so.
+# The default preset gets "accumulate" together with the new engine as the default engine (decided
+# 2026-12-30), because the 0.2.0 engine cannot run it.
+.opal_preset_length_grid_tails <- c(default = "renormalise", legacy = "renormalise")
+
+# That of the preset of `cfg`, or NULL for a preset that does not exist.
+.opal_length_grid_tails_of_preset <- function(cfg) {
+  as.list(.opal_preset_length_grid_tails)[[.opal_setting(cfg, "preset", "")]]
+}
+
+# How a configuration treats fish beyond its length grid. One without the setting was written
+# when "renormalise" was the only rule.
+.opal_length_grid_tails <- function(cfg) .opal_setting(cfg, "length_grid_tails", "renormalise")
 
 # The configuration format this package writes and reads (CONFIG-SPEC section
 # 5.2, reservation R1): a new table, a new column or a change of what a key
@@ -185,6 +203,22 @@
 #' up (by fractional overlap, with a message), or rejected when the setting
 #' `composition_require_aligned` is `TRUE`. Without length compositions no
 #' grid is written.
+#'
+#' **Fish beyond the length bins.** Lengths at age are normally distributed, so
+#' some fish are shorter than the first bin or longer than the last. The setting
+#' `length_grid_tails` says what happens to them. `"renormalise"`, the value of
+#' both presets, cuts the lengths of each age at the bins and rescales the rest
+#' to sum to 1. `"accumulate"` counts them in the first and the last bin, as
+#' Stock Synthesis does; it needs the new engine
+#' (`opal_setup(cfg, engine = "event_walk")`). Weight, maturity, selectivity and
+#' natural mortality at length are those of the middle of the bin, also for the
+#' fish counted in it from beyond. The two hardly differ when the bins cover the
+#' fish. Change it with `setting(cfg, "length_grid_tails", "accumulate")`;
+#' the starting value of B0 that `opal_config()` has already written stays as it
+#' is, while a default fecundity at age, which is fixed, follows the setting,
+#' unless growth or the length-weight relationship was changed since.
+#' When the new engine becomes the default one, the default preset will change to
+#' `"accumulate"`; the legacy preset keeps `"renormalise"`.
 #'
 #' **Defaults from the data.** Each fleet's selectivity starts from its
 #' compositions (the mode and the lengths where the pooled composition is
@@ -298,7 +332,8 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
     biology_timing = "auto", biology_grid_months = 1L, min_age = dt,
     length_units = "cm", mass_units = "kg", count_units = "1000s",
     composition_require_aligned = FALSE, growth_plus_group = "none",
-    initial_state = "equilibrium", prior_mapped_only = FALSE)
+    initial_state = "equilibrium", prior_mapped_only = FALSE,
+    length_grid_tails = .opal_preset_length_grid_tails[[preset]])
   structure_tables <- .opal_structure_tables(data, preset, length_bins, values$length_units,
                                              years, dt, year_start_month)
   values <- c(values, structure_tables$settings)
