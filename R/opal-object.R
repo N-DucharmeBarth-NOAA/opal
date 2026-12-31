@@ -1457,7 +1457,7 @@ summary.opal_obj <- function(object, ...) {
     # What the current fit check stored (#388); nothing is computed here.
     failed_on = .opal_check_failed_on(object),
     attempts = length(object$mcmc_history), metadata = object$provenance$metadata,
-    phases = .opal_phases_summary(object)),
+    phases = .opal_phases_summary(object), held = object$pinned$at),
     class = c("summary.opal_obj", "list"))
 }
 
@@ -1471,6 +1471,10 @@ print.summary.opal_obj <- function(x, ...) {
   }
   cat("Active parameters:", x$parameters, "\n")
   if (!is.null(x$objective)) cat("Objective:", format(x$objective), "\n")
+  if (!is.null(x$held)) {
+    cat("Held by a profile:", paste0(x$held$parameter, "[", x$held$position, "] = ",
+                                     format(x$held$value), collapse = ", "), "\n")
+  }
   fit <- x$checks$fit
   if (length(x$at_bounds)) {
     fit <- paste0(fit, " (at bounds: ", .opal_at_bounds_names(data.frame(

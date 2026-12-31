@@ -35,6 +35,13 @@
 #'     conditional map fixes. Each conditional fit starts from the fitted
 #'     values of `x`.
 #'
+#'   On the new engine (`opal_setup(engine = "event_walk")`) the components are
+#'   the terms of `opal_report()$objective_terms`. The conditional fits are
+#'   stored without the configuration, which is that of `x`; [opal_derived()]
+#'   gives them whole. In such a fit `pinned$at` has the elements that are held,
+#'   with their values. They keep their prior, their density and their bias
+#'   adjustment, as in `x`.
+#'
 #'   A conditional fit passes when the optimiser converged, the maximum
 #'   absolute gradient of the parameters not held at a bound
 #'   (`max_gradient_kkt`, as in [opal_check()]) is at most `1e-3`, and
@@ -43,12 +50,15 @@
 #' @family assessment sensitivity
 #' @export
 opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), name = "profile") {
-  .opal_gate("opal_profile", list(x))
   validate_opal_obj(x)
   if (is.null(x$fit$opt)) stop("Profiling requires a fitted model.")
-  # Once, before any point: every profile path fails alike (#338).
-  .opal_validate_catch_observations(.opal_data_of(x), "object")
-  .opal_require_len_mid(.opal_fill_length_grid(.opal_data_of(x)), x$parameters)
+  v7 <- .opal_is_v7(x)
+  # Once, before any point: every profile path fails alike (#338). opal_setup() has checked the
+  # data of the new engine.
+  if (!v7) {
+    .opal_validate_catch_observations(.opal_data_of(x), "object")
+    .opal_require_len_mid(.opal_fill_length_grid(.opal_data_of(x)), x$parameters)
+  }
   if (length(parameter) != 1L || !parameter %in% names(x$parameters) || parameter %in% x$random) {
     stop("Choose one fixed-effect parameter block.")
   }
@@ -68,19 +78,21 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
   # Resolve mapped-only priors against the original map, not the conditional
   # map, so the profiled element keeps its prior and objectives are comparable.
   update <- list(phases = NULL)
-  if (isTRUE(get_lambdas(.opal_data_of(x))$prior_mapped_only) && length(.opal_data_of(x)$priors)) {
+  if (!v7 && isTRUE(get_lambdas(.opal_data_of(x))$prior_mapped_only) && length(.opal_data_of(x)$priors)) {
     update$data <- .opal_runtime_data(.opal_data_of(x), x$map, x$fit$parameters)
   }
   said <- new.env()
   fits <- vector("list", length(values)); table <- components <- vector("list", length(values))
   for (i in seq_along(values)) {
     attempt <- tryCatch({
-      p <- x$fit$parameters; p[[parameter]][members] <- values[i]
-      map <- x$map; mapping[members] <- NA; map[[parameter]] <- droplevels(mapping)
-      # A phase plan would name the now fixed element; profile fits use one phase.
-      candidate <- do.call(opal_update, c(list(x, parameters = p, map = map,
-        bounds = list(lower = unname(x$bounds$lower[-removed]), upper = unname(x$bounds$upper[-removed]))),
-        update))
+      candidate <- if (v7) .opal_pin(x, parameter, members, values[i]) else {
+        p <- x$fit$parameters; p[[parameter]][members] <- values[i]
+        map <- x$map; mapping[members] <- NA; map[[parameter]] <- droplevels(mapping)
+        # A phase plan would name the now fixed element; profile fits use one phase.
+        do.call(opal_update, c(list(x, parameters = p, map = map,
+          bounds = list(lower = unname(x$bounds$lower[-removed]), upper = unname(x$bounds$upper[-removed]))),
+          update))
+      }
       candidate <- opal_build(candidate)
       object <- opal_rtmb(candidate)
       if (!length(object$par)) {
@@ -98,11 +110,14 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
       } else list(max_gradient = 0, max_gradient_kkt = 0)
       biology <- opal_diagnose(candidate)
       report <- opal_report(candidate)
-      terms <- intersect(c("lp_prior_w", "lp_penalty_w", "lp_rec_w",
-        "lp_init_rec_w", "lp_cpue_w", "lp_lf_w", "lp_wf_w"), names(report))
-      components[[i]] <- data.frame(value = values[i], component = terms,
-        objective = vapply(report[terms], sum, numeric(1)))
-      fits[[i]] <- candidate
+      terms <- if (v7) report$objective_terms else {
+        terms <- intersect(c("lp_prior_w", "lp_penalty_w", "lp_rec_w",
+          "lp_init_rec_w", "lp_cpue_w", "lp_lf_w", "lp_wf_w"), names(report))
+        vapply(report[terms], sum, numeric(1))
+      }
+      components[[i]] <- data.frame(value = values[i], component = names(terms),
+        objective = terms)
+      fits[[i]] <- if (v7) .opal_point_store(candidate) else candidate
       data.frame(value = values[i], objective = candidate$fit$opt$objective,
         delta = candidate$fit$opt$objective - x$fit$opt$objective,
         max_gradient = kkt$max_gradient, max_gradient_kkt = kkt$max_gradient_kkt,
@@ -128,7 +143,6 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
 #' @family assessment sensitivity
 #' @export
 plot_opal_profile <- function(x, name = "profile") {
-  .opal_gate("plot_opal_profile", list(x))
   result <- opal_derived(x, name)
   ggplot2::ggplot(result$table, ggplot2::aes(x = .data$value, y = .data$delta)) +
     ggplot2::geom_hline(yintercept = 0, colour = "grey60") +

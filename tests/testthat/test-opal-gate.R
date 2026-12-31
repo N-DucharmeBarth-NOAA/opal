@@ -142,7 +142,7 @@ test_that("the advice of the gate leads somewhere (#301)", {
   # The engine of 0.2.0 cannot run a model without length bins: no advice to use it.
   cfg <- engine_config_at_age()
   x <- engine_quiet(opal_obj(opal_setup(cfg, engine = "event_walk")))
-  error <- gate_error(opal_jitter(x))
+  error <- gate_error(plot_cpue(x))
   expect_no_match(conditionMessage(error), "engine = \"0.2.0\"", fixed = TRUE)
   expect_match(conditionMessage(error), "later version of opal", fixed = TRUE)
   # Also when an object of the 0.2.0 engine comes first.
@@ -179,7 +179,7 @@ test_that("0.2.0's engine is not advised for a model that its adapter refuses (#
     expect_error(engine_quiet(opal_setup(cfg)), class = "opal_setup_errors")
     x <- engine_quiet(opal_obj(opal_setup(cfg, engine = "event_walk")))
     # Trying says nothing itself.
-    said <- s301_conditions(error <- tryCatch(opal_jitter(x), opal_engine_unsupported = identity))
+    said <- s301_conditions(error <- tryCatch(plot_cpue(x), opal_engine_unsupported = identity))
     expect_identical(nrow(said), 0L)
     expect_s3_class(error, "opal_engine_unsupported")
     expect_match(conditionMessage(error), "cannot run this model", fixed = TRUE)
@@ -191,7 +191,7 @@ test_that("the gate says nothing while it finds out what 0.2.0's engine can run 
   cfg <- engine_quiet(weights(setup_legacy_config("opakapaka"), "length_composition", n_cap = 50))
   expect_message(.opal_adapter(cfg), class = "opal_setup_legacy_recomputed")
   x <- engine_quiet(opal_obj(opal_setup(cfg, engine = "event_walk")))
-  said <- s301_conditions(tryCatch(opal_jitter(x), opal_engine_unsupported = identity))
+  said <- s301_conditions(tryCatch(plot_cpue(x), opal_engine_unsupported = identity))
   expect_identical(nrow(said), 0L)
 })
 
@@ -307,7 +307,13 @@ test_that("the functions that work are not stopped, and every row names an expor
     opal_estimates = function() opal_estimates(fit, sdreport = FALSE),
     opal_data_weights = function() opal_data_weights(fit),
     opal_compare = function() opal_compare(fit, fit),
-    init_from = function() s301_quiet(init_from(fit$config, fit)))
+    init_from = function() s301_quiet(init_from(fit$config, fit)),
+    opal_profile = function() s301_quiet(opal_profile(fit, "log_cpue_q", 0)),
+    plot_opal_profile = function() {
+      plot_opal_profile(s301_quiet(opal_profile(fit, "log_cpue_q", 0)))
+    },
+    opal_jitter = function() opal_jitter(x, 1),
+    opal_multistart = function() s301_quiet(opal_multistart(x, opal_jitter(x, 1, seed = 1))))
   expect_setequal(names(calls), setdiff(names(.opal_engine_functions), gate_refused()))
   for (fn in names(calls)) expect_no_error(calls[[fn]]())
 })

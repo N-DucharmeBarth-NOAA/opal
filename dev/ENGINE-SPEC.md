@@ -151,7 +151,13 @@ use instead: the tables would no longer describe the model. The `outputs`
 table is the exception: `opal_update(x, outputs = )` puts a new one on a
 fitted object, keeps the fit and the draws, and runs `sdreport()` again
 (#303). Functions that change the map themselves (`opal_profile()`) rebuild
-internally (R35).
+internally (R35): a point of a profile has the fit's `config` and
+`engine_inputs`, its own map and bounds, and an element `pinned`, part of the
+identity, with the elements held and their values (`at`) and the parameter list
+that follows from the configuration (`configured`). When the signature differs,
+the inputs that are made again get the same elements held before they are
+compared. A stored point (class `opal_point`) is without `config` and
+`engine_inputs`; `opal_derived()` puts them back.
 
 **R52. Simulation and residuals.** Every model can be simulated from and can
 give one-step-ahead residuals. No optimisation, likelihood form or estimation

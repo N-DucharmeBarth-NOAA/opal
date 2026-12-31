@@ -10,7 +10,9 @@
 #' Retrieve a stored assessment analysis
 #' @param x An `opal_obj`.
 #' @param name Name of the analysis under `x$derived`.
-#' @return The stored result after checking source identity and integrity.
+#' @return The stored result after checking source identity and integrity. The
+#'   fits of a profile are whole objects; those under `x$derived` are stored
+#'   without the configuration on the new engine (see [opal_profile()]).
 #' @family assessment workflow
 #' @export
 opal_derived <- function(x, name) {
@@ -21,7 +23,12 @@ opal_derived <- function(x, name) {
       !.opal_obj_hash_matches(record$payload_id, record[setdiff(names(record), "payload_id")])) {
     stop("Stored analysis is stale or has been modified; recompute it.", call. = FALSE)
   }
-  record$result
+  result <- record$result
+  # The points of a profile on the new engine.
+  if (is.list(result) && is.list(result$fits)) {
+    result$fits[] <- lapply(result$fits, .opal_point_whole, x = x)
+  }
+  result
 }
 
 #' Summarise posterior parameters and derived model quantities

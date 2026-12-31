@@ -93,7 +93,9 @@
          config = .opal_obj_hash_kept(.opal_identity_config(x[["config"]])),
          engine_inputs = .opal_obj_hash_kept(x[["engine_inputs"]])),
     .opal_one_form(.opal_unmarked(
-      x[c("parameters", "map", "random", "makeadfun_args", "bounds")])))
+      x[c("parameters", "map", "random", "makeadfun_args", "bounds")])),
+    # Only a point of a profile has it.
+    if (!is.null(x$pinned)) list(pinned = .opal_one_form(x$pinned)))
 }
 
 # `x` without the mark on its parameter list (.opal_model_from_inputs()): it says what the list
@@ -304,10 +306,15 @@
   newer <- .opal_newer_config_format(x[["config"]])
   if (!is.null(newer)) .opal_abort("setup_config_format", newer)
   # opal_setup() has given the messages when the object was made.
-  now <- tryCatch(
-    suppressMessages(suppressWarnings(
-      .opal_model_from_inputs(.opal_engine_inputs(x[["config"]])))),
-    error = function(e) conditionMessage(e))
+  now <- tryCatch(suppressMessages(suppressWarnings({
+    inputs <- .opal_engine_inputs(x[["config"]])
+    # What a point of a profile holds is not in its configuration, but follows from `pinned`.
+    if (!is.null(x$pinned)) {
+      inputs$map <- .opal_pin_map(inputs$map, inputs$parameters, x$pinned$at)
+      x$parameters <- x$pinned$configured
+    }
+    .opal_model_from_inputs(inputs)
+  })), error = function(e) conditionMessage(e))
   if (is.list(now) && .opal_same_values(.opal_unmarked(unclass(x)[names(now)]),
                                          .opal_unmarked(now))) {
     return(invisible())
@@ -316,7 +323,10 @@
     "This object was made with another version of opal's new engine, and ",
     if (is.list(now)) "this version makes other inputs of its configuration" else
       paste0("inputs for this version cannot be made of its configuration (", now, ")"),
-    ". Set the model up again and make a new object: ",
+    # The configuration alone would give the model without what is held.
+    if (!is.null(x$pinned)) ". It is a point of a profile, so fit the model again and run " else
+      ". Set the model up again and make a new object: ",
+    if (!is.null(x$pinned)) "opal_profile() again. The model: ",
     "x <- opal_obj(opal_setup(x$config, engine = \"event_walk\")). Give `control`, ",
     "`makeadfun_args` and `metadata` again if you used them, and fit the new object if this ",
     "one was fitted. opal_read(file) without rebuild = TRUE still gives the stored object."))

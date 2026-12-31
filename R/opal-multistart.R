@@ -34,7 +34,8 @@
 #' @param parameters Optional names of the parameters to jitter (names of
 #'   `opal_rtmb(x)$par`); the others keep their values.
 #' @param method `"uniform"` or `"normal"`.
-#' @param seed Optional integer seed for the draws.
+#' @param seed Optional integer seed for the draws. The two engines have the
+#'   parameters in another order, so one seed gives them other starts.
 #' @param include_start Include the unjittered centre as the first start.
 #' @param around Centre on the object's starting values (`"start"`, from
 #'   `x$parameters`) or on its fitted optimum (`"fit"`).
@@ -58,7 +59,6 @@
 opal_jitter <- function(x, n, scale = 0.1, parameters = NULL,
                         method = c("uniform", "normal"), seed = NULL,
                         include_start = TRUE, around = c("start", "fit")) {
-  .opal_gate("opal_jitter", list(x))
   validate_opal_obj(x)
   method <- match.arg(method)
   around <- match.arg(around)
@@ -275,7 +275,6 @@ opal_multistart <- function(x, starts, ..., summarise = NULL, tolerance = 1e-4,
                             summarise_tolerance = NULL,
                             keep = c("best", "minima", "all"),
                             verbose = getOption("opal.verbose", 0L)) {
-  .opal_gate("opal_multistart", list(x))
   validate_opal_obj(x)
   keep <- match.arg(keep)
   verbose <- .opal_verbose_level(verbose)
