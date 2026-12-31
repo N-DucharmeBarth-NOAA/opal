@@ -209,22 +209,21 @@
     return(list(n = .opal_phases_count(x$phases), changes = NULL))
   }
   sets <- .opal_phase_sets(x$phases, x$parameters, x$map, x$random)
-  if (.opal_is_v7(x)) sets <- .opal_phase_sets_by_word(sets, x)
+  vector <- rep(names(sets[[1L]]), lengths(sets[[1L]]))
+  sets <- lapply(sets, unlist, use.names = FALSE)
+  shown <- function(here) unique(vector[here])
+  if (.opal_is_v7(x)) {
+    # By readable name. The last phase has every estimate.
+    e <- .opal_fit_elements(x, .opal_names_context_v7(x))
+    words <- .opal_parameter_words(e)
+    shown <- function(here) .opal_words_text(here, sets[[length(sets)]], words, e$label)
+  }
   changes <- lapply(seq_along(sets), function(k) {
     now <- sets[[k]]
-    before <- if (k > 1L) sets[[k - 1L]] else lapply(now, function(v) logical(length(v)))
-    which_names <- function(test) {
-      names(now)[vapply(names(now), function(p) any(test(now[[p]], before[[p]])), logical(1L))]
-    }
-    list(freed = which_names(function(a, b) a & !b), held = which_names(function(a, b) !a & b))
+    before <- if (k > 1L) sets[[k - 1L]] else logical(length(now))
+    list(freed = shown(now & !before), held = shown(!now & before))
   })
   list(n = length(sets), changes = changes)
-}
-
-# `sets` with the elements of each vector by readable name, in the words of opal_phases().
-.opal_phase_sets_by_word <- function(sets, x) {
-  word <- .opal_parameter_words(.opal_fit_elements(x, .opal_names_context_v7(x)))
-  lapply(sets, function(set) split(unlist(set, use.names = FALSE), factor(word, unique(word))))
 }
 
 .opal_phases_print <- function(phases) {
@@ -494,8 +493,8 @@ opal_phases <- function(x, ..., names = c("readable", "internal")) {
   if (names == "readable") return(.opal_phases_readable(x, phases))
   unknown <- setdiff(names(phases), names(x$parameters))
   if (length(unknown) && .opal_is_v7(x)) {
-    .opal_abort("parameter_name", paste0("opal_phases(): ", .opal_no_name_text(
-      unknown[1L], .opal_fit_elements(x, .opal_names_context_v7(x)), "internal")))
+    .opal_abort("parameter_name", paste0("opal_phases(): ", .opal_no_internal_text(
+      unknown[1L], .opal_fit_elements(x, .opal_names_context_v7(x)))))
   }
   if (length(unknown)) {
     stop("Unknown parameters: ", paste(unknown, collapse = ", "), ".",
@@ -523,11 +522,19 @@ opal_phases <- function(x, ..., names = c("readable", "internal")) {
   .opal_phases_check_random(phases, e, number)
   out <- lapply(split(as.integer(number), factor(e$block, unique(e$block))), unname)
   out <- out[unique(e$block[!is.na(given)])]
-  for (name in names(out)) dim(out[[name]]) <- dim(x$parameters[[name]])
   .opal_phase_sets(out, x$parameters, x$map, x$random)
   k <- e$block %in% names(out)
   by <- function(text) split(text[k], factor(e$block[k], names(out)))
   structure(out, class = "opal_phases", words = by(.opal_parameter_words(e)), labels = by(e$label))
+}
+
+# The elements `here`, some of the `estimated` ones, in words: that of a parameter where it has no
+# other estimate, else their labels.
+.opal_words_text <- function(here, estimated, words, labels) {
+  unname(vapply(unique(words[here]), function(word) {
+    own <- words == word & estimated
+    if (all(here[own])) word else .opal_enumerate(labels[own & here])
+  }, ""))
 }
 
 # What opal_phases() gives for readable names is a list as any other, with the readable names of
@@ -547,11 +554,7 @@ print.opal_phases <- function(x, ...) {
   if (length(words) != length(number)) return(invisible(print(.opal_phases_plain(x))))
   cat("Phases of the parameters named (the others are in phase 1):\n")
   for (phase in sort(unique(number))) {
-    here <- number %in% phase
-    text <- vapply(unique(words[here]), function(word) {
-      own <- words == word & !is.na(number)
-      if (all(here[own])) word else .opal_enumerate(labels[own & here])
-    }, "")
+    text <- .opal_words_text(number %in% phase, !is.na(number), words, labels)
     cat("  ", phase, ": ", paste(text, collapse = ", "), "\n", sep = "")
   }
   cat("As a list for opal_update(x, phases = ), with the names of the engine: ",

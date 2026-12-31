@@ -34,6 +34,8 @@ test_that("the table of all parameters is that of the package, by hand for some"
   expect_identical(row("selectivity"), c(NA, "by slot", "par_sel", "par_sel"))
   expect_identical(row("selectivity", "peak"),
                    c("cm or yr", "(value - m) / s", "par_sel", "par_sel"))
+  # A length by this name; at age the slot is `a50`.
+  expect_identical(row("selectivity", "l50")[1], "cm")
   expect_identical(row("selectivity", "a95_minus_a50"),
                    c("yr", "log(value / s)", "par_sel", "par_sel"))
   expect_identical(row("selectivity", "plateau_fraction"), c(NA, "logit", "par_sel", "par_sel"))
@@ -197,6 +199,21 @@ test_that("an internal name comes with the place in the vector, and messages are
                         labels = c("rdev_est[4]", "rdev_est[2]")))
   expect_identical(opal_derived(x, "profile", "readable")$labels, deviation(c(2004, 2002)))
   expect_identical(r$fits[[2]]$fit$parameters$rdev_est[c(2, 4)], c(0.3, 0.3))
+  expect_identical(plot_opal_profile(x)$labels$x, "rdev_est[4]")
+  # A profile that was stored before it had the internal form shows it from its points.
+  stored <- x$derived$profile$result
+  before <- stored[setdiff(names(stored), c("internal", "names"))]
+  shown <- .opal_profile_shown(before, "internal")
+  expect_identical(shown[names(r) != "fits"], r[names(r) != "fits"])
+  expect_identical(.opal_profile_shown(before), before)
+  # Of a profile of a point, only what this profile holds.
+  y <- profile_quiet(r$fits[[1]], "log_B0", 6.7, names = "internal")$derived$profile$result
+  shown <- .opal_profile_shown(y[setdiff(names(y), c("internal", "names"))], "internal")
+  expect_identical(shown[c("labels", "element")], list(labels = "log_B0", element = 1L))
+  expect_identical(shown$table$value, 6.7)
+  before$fits[1] <- list(NULL)
+  expect_error(.opal_profile_shown(before, "internal"), "Run opal_profile() again", fixed = TRUE,
+               class = "opal_profile_no_internal")
   refused <- function(..., class = "opal_profile_parameter") {
     names_said(opal_profile(fit, ..., names = "internal"), class)
   }
@@ -210,9 +227,9 @@ test_that("an internal name comes with the place in the vector, and messages are
   }
   # Left out it is the first, as on 0.2.0's engine: here one that is fixed.
   expect_match(refused("rdev_est", 0), "'rdev_est[1]' is not estimated", fixed = TRUE)
-  expect_match(refused("B0", 800), "internal one is `log_B0`", fixed = TRUE)
+  expect_match(refused("B0", 800), "'B0' is `log_B0`", fixed = TRUE)
   expect_match(refused("rdev_y", 0), "`rdev_y` is `rdev_est`", fixed = TRUE)
-  expect_match(refused("log_b0", 7), "nearest name is 'log_B0'", fixed = TRUE)
+  expect_match(refused("log_b0", 7), "nearest name is `log_B0`", fixed = TRUE)
   expect_match(refused(NA_character_, 7), "column `internal`", fixed = TRUE)
   expect_match(refused("log_B0", 5, class = "opal_profile_values"),
                "'log_B0' must be from 5.8579 to 13.816, its bounds; 5 is outside", fixed = TRUE)
@@ -227,7 +244,7 @@ test_that("an internal name comes with the place in the vector, and messages are
                "'log_B0' is held at 6.6846", fixed = TRUE)
   # A wrong readable name gives the nearest one, and how to use an internal one.
   text <- names_said(opal_profile(fit, "b0", 800), "opal_profile_parameter")
-  expect_match(text, "The nearest is 'B0'.", fixed = TRUE)
+  expect_match(text, "The nearest name is 'B0'.", fixed = TRUE)
   expect_match(names_said(opal_profile(fit, "log_B0", 7), "opal_profile_parameter"),
                "names = \"internal\"", fixed = TRUE)
 })
@@ -262,6 +279,8 @@ test_that("phases by readable name are those by internal name", {
   one$rdev_est[3] <- 1L
   expect_output(print(one), "  1: recruitment_deviation\n", fixed = TRUE)
   expect_output(print(phases["log_B0"]), "$log_B0", fixed = TRUE)
+  expect_identical(lapply(summary(opal_update(fit, phases = one))$phases$changes, `[[`, "freed"),
+                   list(c("B0", "recruitment_deviation", "catchability")))
   stored <- opal_update(fit, phases = phases)$phases
   expect_null(attributes(stored)$class)
   phases <- .opal_phases_plain(phases)
@@ -300,6 +319,9 @@ test_that("two quantities in one vector have phases of their own", {
   plain <- function(...) .opal_phases_plain(opal_phases(...))
   expect_identical(plain(x, selectivity = 2), expected(2L, 2L))
   expect_identical(plain(x, selectivity_age = 2), expected(2L, 2L))
+  changes <- summary(opal_update(x, phases = opal_phases(x, "a:a50" = 2)))$phases$changes
+  expect_identical(changes[[2]]$freed, "a:a50")
+  expect_true("a:a95_minus_a50" %in% changes[[1]]$freed)
   expect_identical(plain(x, "a:a50" = 2), expected(2L, 1L))
   # A made-up table: elements 1 and 2 at length, 3 at age.
   e <- data.frame(block = "par_sel", parameter = "selectivity", position = 1:3, random = FALSE,
@@ -308,8 +330,8 @@ test_that("two quantities in one vector have phases of their own", {
   expect_identical(.opal_rows_named("selectivity_length", e, "readable"), 1:2)
   expect_identical(.opal_rows_named("selectivity", e, "readable"), 1:3)
   expect_identical(.opal_parameter_words(e), e$quantity)
-  expect_match(.opal_no_name_text("par_sel", e, "readable"),
-               "'selectivity_length' or 'selectivity_age'", fixed = TRUE)
+  expect_match(.opal_no_readable_text("par_sel", e), "'selectivity_length' and 'selectivity_age'",
+               fixed = TRUE)
 })
 
 test_that("phases by a wrong name, twice, or of random effects too early are errors", {
@@ -317,7 +339,8 @@ test_that("phases by a wrong name, twice, or of random effects too early are err
   phase <- function(name, ..., x = fit) {
     names_said(do.call(opal_phases, c(list(x), stats::setNames(list(2), name), list(...))))
   }
-  expect_match(phase("log_B0"), "The readable one is 'B0'. For internal names use names = \"internal\"",
+  expect_match(phase("b0"), "opal_parameter_names(x) has all", fixed = TRUE)
+  expect_match(phase("log_B0"), "`log_B0` is 'B0'. For internal names use names = \"internal\"",
                fixed = TRUE)
   expect_match(phase("rdev_est[3]"), "is 'recruitment_deviation[2003]'", fixed = TRUE)
   expect_match(phase("rdev_y"), "is 'recruitment_deviation'", fixed = TRUE)
@@ -326,9 +349,31 @@ test_that("phases by a wrong name, twice, or of random effects too early are err
   expect_match(phase("recruitment_deviation", names = "internal"),
                "is `rdev_est`. For readable names use names = \"readable\"", fixed = TRUE)
   expect_match(phase("rdev_est[3]", names = "internal"), "without a number", fixed = TRUE)
-  expect_match(names_said(opal_phases(fit, recruitment_deviation = 2, "recruitment_deviation[2003]" = 3),
-                          "opal_parameter_twice"),
-               "both mean 'recruitment_deviation[2003]'", fixed = TRUE)
+  text <- names_said(opal_phases(fit, recruitment_deviation = 2, "recruitment_deviation[2003]" = 3),
+                     "opal_parameter_twice")
+  expect_match(text, "both mean 'recruitment_deviation[2003]'", fixed = TRUE)
+  # The calls that it gives work when copied.
+  run <- function(text, x) {
+    s301_quiet(eval(parse(text = sub("[.]\\s*$", "", sub("^.*later call counts: ", "", text)))))
+    x$phases
+  }
+  expect_identical(run(text, fit)$rdev_est, c(NA, 2L, 3L, 2L, 2L))
+  # Not for one that shares its value: a call for one of its rows would not be right.
+  text <- names_said(opal_phases(fit, recruitment_deviation = 2, "recruitment_deviation[2004]" = 3),
+                     "opal_parameter_twice")
+  expect_no_match(text, "parameter_values")
+  cfg <- fit$config
+  # Both fleets, so that the call has to name one.
+  k <- cfg$parameters$parameter == "selectivity" & cfg$parameters$index <= 2
+  cfg$parameters$estimate[k] <- TRUE
+  cfg$parameters[k, c("lower", "upper")] <- list(c(-30, 0.1, -30, 0.1), c(0, 9, 0, 9))
+  x <- s301_object(cfg)
+  text <- names_said(opal_phases(x, selectivity_age = 2, "a:a50" = 3), "opal_parameter_twice")
+  number <- run(text, x)$par_sel
+  expect_identical(number[!is.na(number)], c(3L, 2L, 2L, 2L))
+  # A year that the model does not have.
+  expect_match(phase("recruitment_deviation[1990]"),
+               "go from 'recruitment_deviation[2001]' to 'recruitment_deviation[2005]'", fixed = TRUE)
   expect_silent(opal_phases(fit, recruitment_deviation = 2, "recruitment_deviation[2003]" = 2))
   expect_error(opal_phases(fit, B0 = 1.5), "whole numbers")
   expect_error(opal_phases(fit, B0 = 3), "contiguous")
@@ -372,7 +417,7 @@ test_that("starts by readable name are those by internal name, with internal nam
   # Both arguments together: what is in both.
   expect_identical(unname(moved(parameters = c("B0", "catchability"), scale = c(B0 = 0.1))),
                    which(par == "log_B0"))
-  expect_match(names_said(jitter(parameters = "log_B0")), "readable one is 'B0'", fixed = TRUE)
+  expect_match(names_said(jitter(parameters = "log_B0")), "`log_B0` is 'B0'", fixed = TRUE)
   expect_match(names_said(jitter(scale = c(b0 = 1))), "nearest name is 'B0'", fixed = TRUE)
   expect_match(names_said(jitter(parameters = "steepness")), "is not estimated", fixed = TRUE)
   expect_match(names_said(jitter(parameters = "B0", names = "internal")), "`log_B0`", fixed = TRUE)

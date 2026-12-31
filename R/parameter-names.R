@@ -20,11 +20,11 @@
   initial_bias_adjustment = "Bias adjustment of an initial deviation, from 0 (none) to 1 (full)",
   initial_depletion = "Spawning output in the first year, as a share of the unfished one",
   catchability = "Catchability of an index",
-  index_creep = "Creep: increase of catchability from one value of an index to the next",
+  index_creep = "Creep: increase of catchability with each value of an index, as a share of the first",
   index_extra_sd = "Additional observation error of an index (SD of the log)",
   index_hyperstability = "Exponent on the biomass or numbers that an index follows (1: proportional)",
-  length_comp_theta = "Overdispersion (theta) of the length compositions of a fleet",
-  weight_comp_theta = "Overdispersion (theta) of the weight compositions of a fleet",
+  length_comp_theta = "Theta of the length compositions of a fleet: the larger, the less overdispersion",
+  weight_comp_theta = "Theta of the weight compositions of a fleet: the larger, the less overdispersion",
   selectivity = "Selectivity of a fleet: one value for each slot of its form",
   selectivity_at_age = "Fixed selectivity of a fleet at an age",
   selectivity_at_length = "Fixed selectivity of a fleet at a length",
@@ -68,10 +68,10 @@
   start = "Double normal: selectivity at the first length",
   end = "Double normal: selectivity at the last length",
   ascending_l50 = "Double Richards: length at which half are selected, ascending side",
-  ascending_l95_minus_l50 = "Double Richards: from 50% to 95% selected, ascending side",
+  ascending_l95_minus_l50 = "Double Richards: from 50% to about 95% selected, ascending side",
   ascending_shape = "Double Richards: shape of the ascending side",
   descending_offset = "Double Richards: from the ascending to the descending 50% length",
-  descending_l05_minus_l50 = "Double Richards: from 50% to 5% selected, descending side",
+  descending_l05_minus_l50 = "Double Richards: from 50% to about 5% selected, descending side",
   descending_shape = "Double Richards: shape of the descending side")
 
 # The internal scale of a slot by its kind (.opal_sel_to_engine()).
@@ -114,7 +114,9 @@
 .opal_estimates_named <- function(fn, name, e, names, held = NULL, random = TRUE) {
   k <- .opal_rows_named(name, e, names)
   if (!length(k)) {
-    .opal_abort("parameter_name", paste0(fn, "(): ", .opal_no_name_text(name, e, names)))
+    .opal_abort("parameter_name", paste0(fn, "(): ", if (names == "internal") {
+      .opal_no_internal_text(name, e)
+    } else .opal_no_readable_text(name, e, held)))
   }
   free <- k[!is.na(e$position[k]) & (random | !e$random[k])]
   if (length(free)) return(free)
@@ -135,13 +137,37 @@
     twice <- k[!is.na(out[k]) & out[k] != values[[name]]]
     if (length(twice)) {
       .opal_abort("parameter_twice", sprintf(
-        "%s(): '%s' and '%s' both mean '%s' and give it different numbers. Name each estimate once.",
-        fn, by[twice[1L]], name, e$label[twice[1L]]))
+        "%s(): '%s' and '%s' both mean '%s' and give it different numbers. Name each estimate once.%s",
+        fn, by[twice[1L]], name, e$label[twice[1L]],
+        if (fn == "opal_phases") .opal_phase_calls_text(values, c(by[twice[1L]], name), e) else ""))
     }
     out[k] <- values[[name]]
     by[k] <- name
   }
   out
+}
+
+# The short way to one phase for a parameter and another for one of its estimates, when the two of
+# `given` are these: calls for the configuration, where the later one counts.
+.opal_phase_calls_text <- function(values, given, e) {
+  one <- given %in% e$label
+  row <- match(given[one], e$label)
+  if (sum(one) != 1L || sum(e$block == e$block[row] & e$position %in% e$position[row]) > 1L) return("")
+  r <- e[row, ]
+  keys <- c(quantity = r$quantity, version = r$version, target = r$target, slot = r$slot)
+  keys <- keys[!is.na(keys)]
+  keys <- sprintf(", %s = \"%s\"", names(keys), keys)
+  place <- if (!is.na(r$year)) {
+    sprintf(", years = %d, step_in_year = %d", r$year, r$step_in_year)
+  } else if (is.na(r$slot)) sprintf(", index = %d", r$index)
+  whole <- given[!one]
+  sprintf(paste(" Or give the phases in the configuration, where the later call counts:",
+                "cfg <- parameter_values(x$config, \"%s\"%s, phase = %d);",
+                "cfg <- parameter_values(cfg, \"%s\"%s, phase = %d);",
+                "x <- opal_obj(opal_setup(cfg, engine = \"event_walk\"))."),
+          r$parameter, if (whole == r$parameter) "" else sprintf(", quantity = \"%s\"", whole),
+          as.integer(values[[whole]]), r$parameter, paste(c(keys, place), collapse = ""),
+          as.integer(values[[given[one]]]))
 }
 
 # A wrong name --------------------------------------------------------------------------
@@ -168,37 +194,86 @@
     "For readable names use names = \"readable\", the default."
 }
 
-# Why `name` means nothing in the form `names`, with the right name.
-.opal_no_name_text <- function(name, e, names) {
+# Why `name` is no readable name of an estimate, with the right one. `held`: what a point of a
+# profile holds. `profile`: for opal_profile(), which takes the label of one estimate only, and
+# where a script for 0.2.0's engine gives the number of an `element`.
+.opal_no_readable_text <- function(name, e, held = NULL, element = NULL, profile = FALSE) {
+  quoted <- function(x, n = 5L) .opal_enumerate(x, n, quote = TRUE)
+  estimated <- !is.na(e$position) & !(profile & e$random)
+  what <- if (profile) "fit" else "model"
+  other <- .opal_other_names_text("readable")
+  if (is.numeric(element) && length(element) == 1L && sum(e$block == .opal_vector_name(name)) > 1L) {
+    name <- sprintf("%s[%d]", name, as.integer(element))
+  }
   vector <- sub("\\[[0-9]+\\]$", "", name)
-  text <- if (names == "readable") {
-    k <- which(e$block %in% .opal_vector_name(vector))
-    element <- if (vector != name) as.integer(sub("^.*\\[([0-9]+)\\]$", "\\1", name))
-    right <- if (length(element) && element %in% seq_along(k)) e$label[k[element]] else
-      .opal_parameter_words(e)[k]
-    if (length(k)) {
-      sprintf("`%s` is an internal name. The readable one is %s.", name,
-              .opal_enumerate(right, quote = TRUE, conjunction = "or"))
+  all <- which(e$block %in% .opal_vector_name(vector))
+  if (length(all)) {
+    k <- if (vector == name) all else all[as.integer(sub("^.*\\[([0-9]+)\\]$", "\\1", name))]
+    if (is.na(k[1L])) {
+      return(sprintf("`%s` has %d elements: %s.", vector, length(all), quoted(e$label[all])))
     }
+    not <- if (vector != name || !any(estimated[k])) k[!estimated[k]]
+    k <- if (length(not)) not else k[estimated[k]]
+    right <- if (profile || vector != name) e$label else .opal_parameter_words(e)
+    why <- if (!length(not)) "" else if (any(e$random[not])) {
+      ", random effects, which have no profile"
+    } else if (all(e$label[not] %in% held$label)) {
+      ", held by this point of a profile"
+    } else paste(", not estimated in this", what)
+    # opal_estimates()$engine_name counts the estimates, not the elements.
+    counted <- which(estimated & e$engine_name %in% paste0(e$block[all[1L]],
+                                                           substring(name, nchar(vector) + 1L)))
+    counted <- setdiff(counted[!duplicated(e$position[counted])], k)
+    return(paste(c(
+      sprintf("readable names are asked for: `%s` is %s%s.", name, quoted(right[k]), why),
+      if (vector != name && length(counted)) {
+        sprintf("As a number of the estimates, as in the column `engine_name`, it is %s.",
+                quoted(e$label[counted]))
+      },
+      if (profile && !length(not)) "The values are in the unit of opal_estimates().", other),
+      collapse = " "))
+  }
+  if (profile && !any(estimated)) {
+    return(paste0("no fixed effect is estimated in this ", if (is.null(held)) "fit" else
+      "point of a profile", ", so nothing in it has a profile."))
+  }
+  # The parameter is right and its year, age or number is not.
+  own <- e$label[e$parameter %in% sub("\\[.*$", "", name)]
+  if (grepl("[", name, fixed = TRUE) && length(own) > 1L) {
+    return(sprintf("there is no '%s' in this %s. Its names go from '%s' to '%s'. %s", name, what,
+                   own[1L], own[length(own)], other))
+  }
+  known <- estimated & !duplicated(paste(e$block, e$position))
+  known <- if (profile) e$label[known] else unique(.opal_parameter_words(e)[known])
+  like <- e$label[estimated & startsWith(e$label, name) & nzchar(name)]
+  every <- c(if (!profile) c(.opal_parameter_words(e), e$parameter), e$label)
+  paste(c(
+    sprintf("no estimate has the name '%s'. %s %s.", name,
+            if (length(like)) "These begin with it:" else "There are",
+            quoted(if (length(like)) like else known, 10L)),
+    if (!length(like) && nzchar(name)) {
+      sprintf("The nearest name is '%s'.", .opal_nearest_name(name, every))
+    }, paste(if (profile) "opal_estimates(x)" else "opal_parameter_names(x)", "has all."), other),
+    collapse = " ")
+}
+
+# The same for a name that is no vector of the engine.
+.opal_no_internal_text <- function(name, e) {
+  vector <- sub("\\[[0-9]+\\]$", "", name)
+  own <- .opal_vector_name(vector)
+  k <- .opal_rows_named(name, e, "readable")
+  text <- if (own != vector && own %in% e$block) {
+    sprintf("On the new engine `%s` is `%s`.", vector, own)
+  } else if (vector %in% e$block) {
+    sprintf("Give the whole vector `%s`, without a number.", vector)
+  } else if (length(k)) {
+    sprintf("internal names are asked for: '%s' is %s.", name,
+            .opal_enumerate(sprintf("`%s`", unique(e$block[k])), conjunction = "or"))
   } else {
-    own <- .opal_vector_name(vector)
-    k <- .opal_rows_named(name, e, "readable")
-    if (own != vector && own %in% e$block) {
-      sprintf("On the new engine `%s` is `%s`.", vector, own)
-    } else if (vector %in% e$block) {
-      sprintf("Give the whole vector `%s`, without a number.", vector)
-    } else if (length(k)) {
-      sprintf("'%s' is a readable name. The internal one is %s.", name,
-              .opal_enumerate(sprintf("`%s`", unique(e$block[k])), conjunction = "or"))
-    }
+    sprintf("there is no vector `%s` in this model. The nearest name is `%s`.", name,
+            .opal_nearest_name(name, e$block))
   }
-  if (is.null(text)) {
-    known <- if (names == "internal") e$block else
-      c(.opal_parameter_words(e), e$parameter, e$label)
-    text <- sprintf("there is no parameter '%s' in this model. The nearest name is '%s'.", name,
-                    .opal_nearest_name(name, known))
-  }
-  paste(text, .opal_other_names_text(names), "opal_parameter_names(x) has both.")
+  paste(text, .opal_other_names_text("internal"), "opal_parameter_names(x) has both.")
 }
 
 # The table ------------------------------------------------------------------------------
@@ -224,7 +299,9 @@
 #' (`opal_setup(engine = "event_walk")`) and of the engine of opal 0.2.0. Scale is
 #' what the engine does with a value: "log" takes its logarithm, "per step"
 #' turns a rate per year into one per model step, and "in steps" counts an age in
-#' model steps. In the scales of selectivity, m and s are the mean and the standard
+#' model steps. Some rows are not estimated by any engine, such as natural mortality
+#' and the reference ages: their internal names are those of its data, and the three
+#' functions do not take them. In the scales of selectivity, m and s are the mean and the standard
 #' deviation of the middles of the length bins, or of the ages. An empty internal
 #' name means that this engine has no vector of that name.
 #'
@@ -363,7 +440,9 @@ opal_parameter_names <- function(x = NULL) {
   }
   meaning <- unname(.opal_slot_meanings[slots$slot])
   own <- slots$age != slots$slot
-  rbind(one(slots$slot, paste(units$length_units, "or yr"), meaning),
+  # A slot with a name of its own at age is a length by this one.
+  unit <- ifelse(own, units$length_units, paste(units$length_units, "or yr"))
+  rbind(one(slots$slot, unit, meaning),
         one(slots$age, "yr", gsub("length", "age", meaning))[own, ])
 }
 

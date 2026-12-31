@@ -69,31 +69,31 @@ Readable name \tab Meaning \tab Unit \tab Scale \tab Internal, new engine \tab I
 \code{initial_deviation} \tab Deviation of the numbers at age in the first year (log scale) \tab  \tab none \tab \code{init_rdev_a} \tab \code{init_rdev_a} \cr
 \code{initial_bias_adjustment} \tab Bias adjustment of an initial deviation, from 0 (none) to 1 (full) \tab  \tab none \tab  \tab \code{init_bias_adj_a} \cr
 \code{catchability} \tab Catchability of an index \tab  \tab log \tab \code{log_cpue_q} \tab \code{log_cpue_q} \cr
-\code{index_creep} \tab Creep: increase of catchability from one value of an index to the next \tab  \tab none \tab \code{cpue_creep} \tab \code{cpue_creep} \cr
+\code{index_creep} \tab Creep: increase of catchability with each value of an index, as a share of the first \tab  \tab none \tab \code{cpue_creep} \tab \code{cpue_creep} \cr
 \code{index_extra_sd} \tab Additional observation error of an index (SD of the log) \tab  \tab log \tab \code{log_cpue_tau} \tab \code{log_cpue_tau} \cr
 \code{index_hyperstability} \tab Exponent on the biomass or numbers that an index follows (1: proportional) \tab  \tab log \tab \code{log_cpue_omega} \tab \code{log_cpue_omega} \cr
-\code{length_comp_theta} \tab Overdispersion (theta) of the length compositions of a fleet \tab  \tab log \tab \code{log_lf_tau} \tab \code{log_lf_tau} \cr
-\code{weight_comp_theta} \tab Overdispersion (theta) of the weight compositions of a fleet \tab  \tab log \tab \code{log_wf_tau} \tab \code{log_wf_tau} \cr
+\code{length_comp_theta} \tab Theta of the length compositions of a fleet: the larger, the less overdispersion \tab  \tab log \tab \code{log_lf_tau} \tab \code{log_lf_tau} \cr
+\code{weight_comp_theta} \tab Theta of the weight compositions of a fleet: the larger, the less overdispersion \tab  \tab log \tab \code{log_wf_tau} \tab \code{log_wf_tau} \cr
 \code{selectivity} \tab Selectivity of a fleet: one value for each slot of its form \tab  \tab by slot \tab \code{par_sel} \tab \code{par_sel} \cr
-slot \code{l50} \tab Logistic: length at which half are selected \tab cm or yr \tab (value - m) / s \tab \code{par_sel} \tab \code{par_sel} \cr
-slot \code{l95_minus_l50} \tab Logistic: from 50\% to 95\% selected \tab cm or yr \tab log(value / s) \tab \code{par_sel} \tab \code{par_sel} \cr
+slot \code{l50} \tab Logistic: length at which half are selected \tab cm \tab (value - m) / s \tab \code{par_sel} \tab \code{par_sel} \cr
+slot \code{l95_minus_l50} \tab Logistic: from 50\% to 95\% selected \tab cm \tab log(value / s) \tab \code{par_sel} \tab \code{par_sel} \cr
 slot \code{peak} \tab Double normal: length at the peak, where the plateau begins \tab cm or yr \tab (value - m) / s \tab \code{par_sel} \tab \code{par_sel} \cr
 slot \code{plateau_fraction} \tab Double normal: width of the plateau, as a share of the room above the peak \tab  \tab logit \tab \code{par_sel} \tab \code{par_sel} \cr
 slot \code{ascending_width} \tab Double normal: width of the ascending side, from half to full selection \tab cm or yr \tab log(value^2 / (s^2 * log(2))) \tab \code{par_sel} \tab \code{par_sel} \cr
 slot \code{descending_width} \tab Double normal: width of the descending side, from full to half selection \tab cm or yr \tab log(value^2 / (s^2 * log(2))) \tab \code{par_sel} \tab \code{par_sel} \cr
 slot \code{start} \tab Double normal: selectivity at the first length \tab  \tab logit \tab \code{par_sel} \tab \code{par_sel} \cr
 slot \code{end} \tab Double normal: selectivity at the last length \tab  \tab logit \tab \code{par_sel} \tab \code{par_sel} \cr
-slot \code{ascending_l50} \tab Double Richards: length at which half are selected, ascending side \tab cm or yr \tab (value - m) / s \tab \code{par_sel} \tab \code{par_sel} \cr
-slot \code{ascending_l95_minus_l50} \tab Double Richards: from 50\% to 95\% selected, ascending side \tab cm or yr \tab log(value / s) \tab \code{par_sel} \tab \code{par_sel} \cr
+slot \code{ascending_l50} \tab Double Richards: length at which half are selected, ascending side \tab cm \tab (value - m) / s \tab \code{par_sel} \tab \code{par_sel} \cr
+slot \code{ascending_l95_minus_l50} \tab Double Richards: from 50\% to about 95\% selected, ascending side \tab cm \tab log(value / s) \tab \code{par_sel} \tab \code{par_sel} \cr
 slot \code{ascending_shape} \tab Double Richards: shape of the ascending side \tab  \tab log \tab \code{par_sel} \tab \code{par_sel} \cr
 slot \code{descending_offset} \tab Double Richards: from the ascending to the descending 50\% length \tab cm or yr \tab log(value / s) \tab \code{par_sel} \tab \code{par_sel} \cr
-slot \code{descending_l05_minus_l50} \tab Double Richards: from 50\% to 5\% selected, descending side \tab cm or yr \tab log(value / s) \tab \code{par_sel} \tab \code{par_sel} \cr
+slot \code{descending_l05_minus_l50} \tab Double Richards: from 50\% to about 5\% selected, descending side \tab cm \tab log(value / s) \tab \code{par_sel} \tab \code{par_sel} \cr
 slot \code{descending_shape} \tab Double Richards: shape of the descending side \tab  \tab log \tab \code{par_sel} \tab \code{par_sel} \cr
 slot \code{a50} \tab Logistic: age at which half are selected \tab yr \tab (value - m) / s \tab \code{par_sel} \tab \code{par_sel} \cr
 slot \code{a95_minus_a50} \tab Logistic: from 50\% to 95\% selected \tab yr \tab log(value / s) \tab \code{par_sel} \tab \code{par_sel} \cr
 slot \code{ascending_a50} \tab Double Richards: age at which half are selected, ascending side \tab yr \tab (value - m) / s \tab \code{par_sel} \tab \code{par_sel} \cr
-slot \code{ascending_a95_minus_a50} \tab Double Richards: from 50\% to 95\% selected, ascending side \tab yr \tab log(value / s) \tab \code{par_sel} \tab \code{par_sel} \cr
-slot \code{descending_a05_minus_a50} \tab Double Richards: from 50\% to 5\% selected, descending side \tab yr \tab log(value / s) \tab \code{par_sel} \tab \code{par_sel} \cr
+slot \code{ascending_a95_minus_a50} \tab Double Richards: from 50\% to about 95\% selected, ascending side \tab yr \tab log(value / s) \tab \code{par_sel} \tab \code{par_sel} \cr
+slot \code{descending_a05_minus_a50} \tab Double Richards: from 50\% to about 5\% selected, descending side \tab yr \tab log(value / s) \tab \code{par_sel} \tab \code{par_sel} \cr
 \code{selectivity_at_age} \tab Fixed selectivity of a fleet at an age \tab  \tab none \tab \code{sel_fa_external} \tab \code{sel_fa_external} \cr
 \code{growth_L1} \tab Mean length at the first reference age \tab cm \tab log \tab \code{log_L1} \tab \code{log_L1} \cr
 \code{growth_L2} \tab Mean length at the second reference age \tab cm \tab log \tab \code{log_L2} \tab \code{log_L2} \cr
@@ -125,7 +125,9 @@ The internal names are those of the new engine
 (\code{opal_setup(engine = "event_walk")}) and of the engine of opal 0.2.0. Scale is
 what the engine does with a value: "log" takes its logarithm, "per step"
 turns a rate per year into one per model step, and "in steps" counts an age in
-model steps. In the scales of selectivity, m and s are the mean and the standard
+model steps. Some rows are not estimated by any engine, such as natural mortality
+and the reference ages: their internal names are those of its data, and the three
+functions do not take them. In the scales of selectivity, m and s are the mean and the standard
 deviation of the middles of the length bins, or of the ages. An empty internal
 name means that this engine has no vector of that name.
 }
