@@ -152,7 +152,7 @@ test_that("a quarterly bundled model counts its ages in quarters (#303)", {
   first <- inputs$options$first_age
   classes <- which((first + seq_len(inputs$options$n_age) - 1) %in% 4:8)
   expect_length(classes, 5)
-  expect_equal(.opal_output_value(inputs$outputs$rows[[1]], walk, inputs),
+  expect_equal(.opal_output_value(inputs$outputs[[1]], walk, inputs),
                colSums(walk$numbers[classes, 1, ]))
 })
 
@@ -167,7 +167,7 @@ test_that("quantities by partition are those of each partition (#303)", {
   e$outputs <- .opal_engine_outputs(cfg, e)
   r <- parts_reference(values, B0 = exp(e$parameters$log_B0))
   walk <- .opal_engine(e$parameters, e, keep_outputs = TRUE)
-  got <- lapply(e$outputs$rows, function(row) {
+  got <- lapply(e$outputs, function(row) {
     matrix(.opal_output_value(row, walk, e), ncol = 4)
   })
   names(got) <- paste0(cfg$outputs$quantity, ifelse(is.na(cfg$outputs$age_lower), "", "_2_4"))
@@ -195,7 +195,7 @@ test_that("quantities by partition are those of each partition (#303)", {
   # The rows that are no ratio sum to those that are not by partition.
   total <- cfg
   total$outputs$by_partition <- FALSE
-  rows <- .opal_engine_outputs(total, e)$rows
+  rows <- .opal_engine_outputs(total, e)
   for (k in c(1, 2, 5:8)) {
     expect_equal(.opal_output_value(rows[[k]], walk, e), rowSums(got[[k]]), tolerance = 1e-12)
   }
@@ -215,7 +215,7 @@ test_that("quantities by partition are those of each partition (#303)", {
   report <- s301_quiet(RTMB::sdreport(tape, par.fixed = tape$par, hessian.fixed = H))
   f <- function(par) {
     walk <- .opal_engine(tape$env$parList(par), e, keep_outputs = TRUE)
-    unlist(lapply(e$outputs$rows, .opal_output_value, walk, e))
+    unlist(lapply(e$outputs, .opal_output_value, walk, e))
   }
   expect_equal(unname(report$value), table$estimate, tolerance = 1e-12)
   expect_equal(report$sd, outputs_se(f, tape$par, solve(H)), tolerance = 1e-6)
@@ -228,7 +228,6 @@ test_that("the tape of the objective is the same with every row and with none (#
     x <- s301_quiet(opal_build(s301_object(outputs_config(random))))
     tape_of <- function(table) {
       r <- opal_rtmb(opal_update(x, outputs = table), fresh = TRUE)
-      # RTMB drops what the objective does not use.
       list(operations = RTMB::GetTape(r)$data.frame()[c("OpName", "Node")],
            fn = r$fn(r$par + 0.01), gr = r$gr(r$par + 0.01), terms = r$report()$objective_terms)
     }
@@ -237,6 +236,22 @@ test_that("the tape of the objective is the same with every row and with none (#
     expect_identical(tape_of(all), tape_of(none))
     expect_identical(tape_of(x$config$outputs), tape_of(none))
   }
+})
+
+test_that("a bundled model fits on the tape of its objective alone (#303)", {
+  # Large enough that RTMB would leave operations of the reported quantities on the tape.
+  cfg <- setup_legacy_config("io_yft")
+  cfg$outputs$adreport <- TRUE
+  x <- s301_object(cfg)
+  runtime <- .opal_make_tape(x, x$parameters, x$map, x$random, silent = TRUE)
+  inputs <- .opal_object_inputs(x)
+  inputs$outputs <- NULL
+  alone <- .opal_with_tape_settings(
+    .opal_engine_object(inputs, .opal_engine_objective, silent = TRUE))
+  operations <- function(r) RTMB::GetTape(r)$data.frame()[c("OpName", "Node")]
+  expect_identical(operations(runtime), operations(alone))
+  par <- alone$par + 0.001 * sin(seq_along(alone$par))
+  expect_identical(runtime$gr(par), alone$gr(par))
 })
 
 test_that("only a table that is not the default one makes a fit calculate more (#303)", {

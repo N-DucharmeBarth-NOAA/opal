@@ -894,11 +894,12 @@ the tape it keeps only the current state, the records, the accumulators and
 the penalty. Numbers at age by step, catch at age, harvest rates and
 selectivity come from a numeric pass of the same walk at given parameters. For
 a posterior draw the pass uses the bias adjustment the draw was sampled with
-(R35). Both modes run the same operators. *(proposed, #303)* When a row of
-`outputs` needs them, the tape also keeps the numbers at age by step, and the
-recruits, spawning output and index quantity by partition. That costs a fit
-nothing: RTMB leaves out of the objective's tape what the objective does not
-use.
+(R35). Both modes run the same operators. *(proposed, #303)* For the rows of
+`outputs` the walk also keeps the numbers at age by step, and the recruits,
+spawning output and index quantity by partition, but only on the tape that
+`sdreport()` makes. On the tape of the objective RTMB would not remove all of
+it (about 90 of 915,000 operations stay on IO yellowfin), and a gradient would change in its
+last digit with the table.
 
 ## 5. Catch and the cap
 

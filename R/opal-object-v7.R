@@ -343,11 +343,14 @@
 # RTMB would tape it at the first value, under the settings of that moment.
 .opal_make_tape_v7 <- function(x, parameters, map, random, silent) {
   inputs <- .opal_engine_inputs_at(x, parameters, map, random)
+  # The reported quantities are not on this tape, but on that of RTMB::sdreport().
+  model <- .opal_objective_for_reports()
   .opal_with_tape_settings({
     object <- .opal_mark_new_runtime(do.call(.opal_engine_object, c(
-      list(inputs = inputs, objective = .opal_engine_objective, silent = silent),
+      list(inputs = inputs, objective = model$objective, silent = silent),
       x$makeadfun_args)))
     .opal_runtime_tape_hessian_checked(object)
+    model$report()
     object
   })
 }

@@ -213,7 +213,7 @@
   asked <- cfg$outputs[cfg$outputs$adreport, , drop = FALSE]
   partitions <- inputs$partitions
   one <- function(i) {
-    row <- inputs$outputs$rows[[i]]
+    row <- inputs$outputs[[i]]
     when <- .opal_output_times(row, inputs)
     n <- nrow(when)
     p <- if (row$by_partition) rep(seq_len(nrow(partitions)), each = n) else rep(NA, n)

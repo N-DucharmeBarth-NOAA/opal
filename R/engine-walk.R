@@ -25,7 +25,7 @@
 # `penalty` (the total, with `initial_penalty`), the numbers after the last step
 # (`numbers_end`, `numbers_unfished_end`), the curves, and the stock-recruit values.
 # `keep_outputs = TRUE` adds `records`, what the rows of the table `outputs` need beside these
-# (R/engine-outputs.R): on the tape only when a row asks for it (R45).
+# (R/engine-outputs.R): never on the tape of the objective (R45).
 # `keep_history = TRUE` is the numeric pass, which adds numbers at age by step, recruits, and
 # per removal the catch at age, the harvest rate and the catch not taken, and maturity to
 # `biology`.
@@ -40,11 +40,11 @@
                      keep_outputs)
   end <- walk$state
   walk$state <- NULL
+  if (keep_outputs) walk$records$unfished_equilibrium <- .opal_unfished_equilibrium(
+    initial, curves$biology[[.opal_engine_first_biology(inputs$events)]])
   walk$penalty <- walk$penalty + initial$penalty
   c(walk, list(initial_penalty = initial$penalty, numbers_end = end$numbers,
-               numbers_unfished_end = end$numbers_unfished,
-               # By partition, without fishing and deviations.
-               unfished_equilibrium = initial$unfished_spawning), curves,
+               numbers_unfished_end = end$numbers_unfished), curves,
     # B0, alpha and beta only when the form returns them (R15).
     initial$stock_recruit[intersect(c("B0", "R0", "alpha", "beta"),
                                     names(initial$stock_recruit))],
@@ -136,8 +136,14 @@
   }
   list(state = list(numbers = N, numbers_unfished = N0, spawning_output = list(),
                     spawning_output_unfished = list()),
-       unfished_spawning = R0 * colSums(unfished * spawning_potential),
-       stock_recruit = stock_recruit, penalty = pulse_survival$penalty + recruits$penalty)
+       unfished_per_recruit = unfished, stock_recruit = stock_recruit,
+       penalty = pulse_survival$penalty + recruits$penalty)
+}
+
+# The spawning output of each partition at the start without fishing and deviations. Their sum
+# is B0.
+.opal_unfished_equilibrium <- function(initial, biology) {
+  initial$stock_recruit$R0 * colSums(initial$unfished_per_recruit * biology$spawning_potential)
 }
 
 # Walk ---------------------------------------------------------------------------------

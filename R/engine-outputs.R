@@ -5,24 +5,33 @@
 # not a part of the stored inputs: it is made when a tape is made, as the parameters and the map
 # are given then (R5, R9), so that another table makes no other model.
 #
-# ADREPORT() costs the objective nothing. RTMB leaves out of its tape what the objective does
-# not use, and tapes the model again when RTMB::sdreport() asks for the reported values.
+# RTMB::sdreport() tapes the model again for the reported values. Only then are they
+# calculated (.opal_objective_for_reports()): RTMB would not leave all of them out of the tape of
+# the objective, and a fit would change in its last digits with the table.
 
 # The rows of `cfg$outputs` that are reported, in order: `name`, that of the values in
 # RTMB::sdreport(); the quantity; whether by partition; for "numbers" the age classes; and for
-# "vulnerable_biomass" the rows of `index_records`. `needs_records`: whether a row needs more
-# of the walk than the likelihoods do.
+# "vulnerable_biomass" the rows of `index_records`.
 .opal_engine_outputs <- function(cfg, inputs) {
   out <- cfg$outputs[cfg$outputs$adreport, , drop = FALSE]
   age <- .opal_output_ages(cfg, inputs$options)
-  rows <- lapply(seq_len(nrow(out)), function(i) {
+  lapply(seq_len(nrow(out)), function(i) {
     list(name = .opal_output_name(out[i, ]), quantity = out$quantity[i],
          by_partition = out$by_partition[i],
          age_classes = .opal_output_age_classes(out[i, ], age),
          index_rows = which(inputs$index_records$index == out$target[i]))
   })
-  needs <- c("recruitment", "numbers", "vulnerable_biomass")
-  list(needs_records = any(out$by_partition | out$quantity %in% needs), rows = rows)
+}
+
+# The objective for one runtime: `objective`, which leaves the reported quantities out until
+# `report()` was called, once the runtime is made.
+.opal_objective_for_reports <- function() {
+  reports <- FALSE
+  list(objective = function(parameters, inputs) {
+         if (!reports) inputs$outputs <- NULL
+         .opal_engine_objective(parameters, inputs)
+       },
+       report = function() reports <<- TRUE)
 }
 
 # The age of each class in years.
@@ -53,7 +62,7 @@
 
 # Gives RTMB the reported quantities, each under its name.
 .opal_adreport_outputs <- function(walk, inputs) {
-  for (row in inputs$outputs$rows) {
+  for (row in inputs$outputs) {
     value <- stats::setNames(list(.opal_output_value(row, walk, inputs)), row$name)
     # ADREPORT() takes the name of the variable.
     eval(call("ADREPORT", as.name(row$name)), value)
@@ -63,7 +72,7 @@
 # The values of a row of .opal_engine_outputs(): by time, and with `by_partition` first those
 # of partition 1, then of partition 2, and so on. The times are the start of every step and the
 # end of the last one, for "vulnerable_biomass" those of the observations. `walk` is the value
-# of .opal_engine() with `records` where the row needs them.
+# of .opal_engine() with `records`.
 .opal_output_value <- function(row, walk, inputs) {
   spawning <- function(name) {
     if (row$by_partition) .opal_by_partition(walk$records[[name]]) else walk[[name]]
@@ -96,7 +105,7 @@
 # What static depletion divides by: B0, or where a row is by partition the unfished equilibrium
 # of the same partition, for each time. A stock-recruit form need not have a B0 (R15).
 .opal_output_unfished <- function(row, walk) {
-  equilibrium <- walk$unfished_equilibrium
+  equilibrium <- walk$records$unfished_equilibrium
   if (!row$by_partition) return(walk$B0 %||% sum(equilibrium))
   equilibrium[rep(seq_along(equilibrium), each = length(walk$spawning_output))]
 }
