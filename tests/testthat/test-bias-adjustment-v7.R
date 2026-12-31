@@ -140,6 +140,17 @@ test_that("a ramp that random effects do not use is named", {
   expect_length(setup_said(fixed, "setup_bias_adjustment_fixed", preset = "legacy"), 1L)
 })
 
+test_that("the messages of setup have their classes", {
+  expect_message(suppressWarnings(opal_setup(deviation_config(both_edits(random_recruitment, ramp)),
+                                             engine = "event_walk")),
+                 class = "opal_setup_bias_adjustment_unused")
+  expect_message(suppressWarnings(opal_setup(deviation_config(weight(0.25)), engine = "event_walk")),
+                 class = "opal_setup_deviation_weight")
+  expect_error(engine_quiet(opal_setup(deviation_config(both_edits(weight(0), random_recruitment)),
+                                       engine = "event_walk")),
+               class = "opal_setup_deviation_weight_zero")
+})
+
 test_that("a weight on the deviations is said as the sigma_r that it means", {
   said <- setup_said(weight(0.25), "setup_deviation_weight")
   expect_match(said, "weight (lambda) of 0.25 on the recruitment deviations", fixed = TRUE)

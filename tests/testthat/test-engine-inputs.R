@@ -1286,7 +1286,8 @@ test_that("by hand: the bounds of every element, with those of the table on thei
 })
 
 test_that("by hand: the bias adjustment of an initial age is that of its index", {
-  cfg <- engine_quiet(initial_state(engine_config(), deviations = rep(0, 6)))
+  # Not at 0, where a fixed deviation has none (R35).
+  cfg <- engine_quiet(initial_state(engine_config(), deviations = rep(0.1, 6)))
   k <- which(cfg$parameters$parameter == "initial_bias_adjustment")
   cfg$parameters$init[k] <- cfg$parameters$index[k] / 10
   # No row for age class 3, and the others in reverse order.

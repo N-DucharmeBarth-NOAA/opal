@@ -352,11 +352,12 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
 
 # The posterior is then another model than the penalised fit, whose estimates only start it.
 .opal_inform_sampled_bias <- function(x, other) {
-  if (is.null(other) || is.null(x$fit$opt)) return(invisible())
-  .opal_inform("mcmc_bias_adjustment", sprintf(paste(
-    "opal_mcmc(): the %s deviations are sampled with the bias adjustment that this needs, not with",
-    "that of the penalised fit (%s). So the fit is where the chains start, not the mode of the",
-    "posterior."), paste(c(recruitment = "recruitment", initial = "initial-age")[other],
+  if (is.null(other)) return(invisible())
+  fitted <- !is.null(x$fit$opt)
+  .opal_inform("mcmc_bias_adjustment", sprintf(paste0(
+    "opal_mcmc(): the %s deviations are sampled with the bias adjustment that this needs, not with ",
+    if (fitted) "that of the penalised fit (%s). So the fit is where the chains start, not the mode of the posterior." else
+      "that of the configuration, which is for a penalised fit (%s)."), paste(c(recruitment = "recruitment", initial = "initial-age")[other],
                          collapse = " and "),
     paste(vapply(other, function(name) {
       now <- .opal_bias_in_inputs(x[["engine_inputs"]])[[name]]

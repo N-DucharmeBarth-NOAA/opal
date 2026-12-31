@@ -7,7 +7,23 @@ test_that("the sampler gets the objective of the model and its bounds (#301)", {
   for (name in names(models)) {
     x <- s301_object(models[[name]])
     given <- mcmc_given(x)
-    runtime <- s301_quiet(opal_rtmb(x, fresh = TRUE))
+    # Sampled deviations have the full bias adjustment (#361): 1, or 1/m where the legacy preset
+    # counts m; 0 for one fixed at 0; its own for one fixed elsewhere.
+    full <- x
+    b <- function(vector, own) {
+      level <- as.integer(x$map[[vector]] %||% seq_along(x$parameters[[vector]]))
+      value <- if (name %in% c("shared", "opakapaka")) 1 / tabulate(level)[level] else
+        rep(1, length(level))
+      ifelse(is.na(level), ifelse(x$parameters[[vector]] == 0, 0, own), value)
+    }
+    full$engine_inputs$settlement$bias_adjustment <-
+      b("rdev_est", x$engine_inputs$settlement$bias_adjustment)
+    if (length(x$parameters$init_rdev_a)) {
+      full$engine_inputs$initial_ages$bias_adjustment <-
+        b("init_rdev_a", x$engine_inputs$initial_ages$bias_adjustment)
+    }
+    runtime <- s301_quiet(.opal_make_tape(full, x$parameters, x$map, x$random, silent = TRUE))
+    runtime$fn(runtime$par)
     expect_identical(names(given$obj$par), names(runtime$env$last.par.best), info = name)
     set.seed(3)
     for (i in 1:3) {

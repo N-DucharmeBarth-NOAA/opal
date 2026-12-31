@@ -900,7 +900,8 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
   # Silent where opal_bias_adjust() would refuse the fit.
   refused <- vapply(.opal_bias_blocks, function(block) {
     any(.opal_bias_estimated(inputs, block$parameter)) &&
-      (if (new) .opal_bias_has_prior(inputs, block$parameter) else
+      # Without a density there is nothing to adjust to.
+      (if (new) .opal_bias_has_prior(inputs, block$parameter) || inputs$data$lambdas[[block$lambda]] == 0 else
         length(.opal_bias_refusals(inputs, block)) > 0L)
   }, logical(1))
   if (length(.opal_bias_random(inputs)) || any(refused)) return(NULL)
