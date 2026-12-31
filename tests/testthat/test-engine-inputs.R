@@ -116,7 +116,12 @@ expect_equal_adapter <- function(cfg, tolerance = 1e-12) {
     expect_identical(form[v], ctx$sel_form[f])
   }
   if (nrow(e$initial_ages)) {
-    expect_identical(e$initial_ages$deviation, seq_along(e$parameters$init_rdev_a))
+    # Age classes that share an estimate read the first of them (#361).
+    level <- as.integer(e$map$init_rdev_a %||% seq_along(e$parameters$init_rdev_a))
+    shared <- !is.na(level)
+    expected <- seq_along(level)
+    expected[shared] <- match(level[shared], level)
+    expect_identical(e$initial_ages$deviation, expected)
     close(e$initial_ages$bias_adjustment, data$init_bias_adj_a %||% rep(0, nrow(e$initial_ages)),
           "init_bias_adj_a")
   }
