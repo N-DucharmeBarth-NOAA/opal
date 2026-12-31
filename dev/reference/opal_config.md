@@ -183,6 +183,23 @@ model is set up (by fractional overlap, with a message), or rejected
 when the setting `composition_require_aligned` is `TRUE`. Without length
 compositions no grid is written.
 
+**Fish beyond the length bins.** Lengths at age are normally
+distributed, so some fish are shorter than the first bin or longer than
+the last. The setting `length_grid_tails` says what happens to them.
+`"renormalise"`, the value of both presets, cuts the lengths of each age
+at the bins and rescales the rest to sum to 1. `"accumulate"` counts
+them in the first and the last bin, as Stock Synthesis does; it needs
+the new engine (`opal_setup(cfg, engine = "event_walk")`). Weight,
+maturity, selectivity and natural mortality at length are those of the
+middle of the bin, also for the fish counted in it from beyond. The two
+hardly differ when the bins cover the fish. Change it with
+`setting(cfg, "length_grid_tails", "accumulate")`; the starting value of
+B0 that `opal_config()` has already written stays as it is, while a
+default fecundity at age, which is fixed, follows the setting, unless
+growth or the length-weight relationship was changed since. When the new
+engine becomes the default one, the default preset will change to
+`"accumulate"`; the legacy preset keeps `"renormalise"`.
+
 **Defaults from the data.** Each fleet's selectivity starts from its
 compositions (the mode and the lengths where the pooled composition is
 half the mode), each index's catchability from its scale (geometric
@@ -229,7 +246,7 @@ cfg
 #> Catch method: harvest_rate
 #> Model units: lengths cm, masses kg, numbers 1000s (biomass t)
 #> Data: 1 fleet, 3 catch rows, 1 index series, 0 composition rows
-#> Tables (rows): calendar 12, settings 22, partitions 1, partition_groups 1, timing 17, versions 4, version_map 4, recruitment 1, spawning 1, parameters 28, likelihood 5, outputs 6, phases 0 
+#> Tables (rows): calendar 12, settings 23, partitions 1, partition_groups 1, timing 17, versions 4, version_map 4, recruitment 1, spawning 1, parameters 28, likelihood 5, outputs 6, phases 0 
 cfg$calendar[1:5, ]
 #>   step year step_in_year t_start   dt
 #> 1    1 2001            1 2001.00 0.25

@@ -229,6 +229,21 @@ Samples whose edges are off the grid are rebinned when the model is set
 up (by fractional overlap, with a message), or rejected when the setting
 <code>composition_require_aligned</code> is <code>TRUE</code>. Without length compositions no
 grid is written.</p>
+<p><strong>Fish beyond the length bins.</strong> Lengths at age are normally distributed, so
+some fish are shorter than the first bin or longer than the last. The setting
+<code>length_grid_tails</code> says what happens to them. <code>"renormalise"</code>, the value of
+both presets, cuts the lengths of each age at the bins and rescales the rest
+to sum to 1. <code>"accumulate"</code> counts them in the first and the last bin, as
+Stock Synthesis does; it needs the new engine
+(<code>opal_setup(cfg, engine = "event_walk")</code>). Weight, maturity, selectivity and
+natural mortality at length are those of the middle of the bin, also for the
+fish counted in it from beyond. The two hardly differ when the bins cover the
+fish. Change it with <code>setting(cfg, "length_grid_tails", "accumulate")</code>;
+the starting value of B0 that <code>opal_config()</code> has already written stays as it
+is, while a default fecundity at age, which is fixed, follows the setting,
+unless growth or the length-weight relationship was changed since.
+When the new engine becomes the default one, the default preset will change to
+<code>"accumulate"</code>; the legacy preset keeps <code>"renormalise"</code>.</p>
 <p><strong>Defaults from the data.</strong> Each fleet's selectivity starts from its
 compositions (the mode and the lengths where the pooled composition is
 half the mode), each index's catchability from its scale (geometric
@@ -268,7 +283,7 @@ message lists each default and the rule that gave it; the rules are in
 <span class="r-out co"><span class="r-pr">#&gt;</span> Catch method: harvest_rate</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Model units: lengths cm, masses kg, numbers 1000s (biomass t)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Data: 1 fleet, 3 catch rows, 1 index series, 0 composition rows</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Tables (rows): calendar 12, settings 22, partitions 1, partition_groups 1, timing 17, versions 4, version_map 4, recruitment 1, spawning 1, parameters 28, likelihood 5, outputs 6, phases 0 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Tables (rows): calendar 12, settings 23, partitions 1, partition_groups 1, timing 17, versions 4, version_map 4, recruitment 1, spawning 1, parameters 28, likelihood 5, outputs 6, phases 0 </span>
 <span class="r-in"><span><span class="va">cfg</span><span class="op">$</span><span class="va">calendar</span><span class="op">[</span><span class="fl">1</span><span class="op">:</span><span class="fl">5</span>, <span class="op">]</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   step year step_in_year t_start   dt</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1    1 2001            1 2001.00 0.25</span>

@@ -175,7 +175,7 @@ cfg1
 #> Model units: lengths cm, masses kg, numbers 1000s (biomass t)
 #> Length bins: 10-205 cm by 5 (39)
 #> Data: 17 fleets, 3642 catch rows, 1 index series, 45224 composition rows
-#> Tables (rows): calendar 256, settings 27, partitions 1, partition_groups 1, timing 1434, versions 43, version_map 43, recruitment 1, spawning 1, parameters 786, likelihood 21, outputs 6, phases 0
+#> Tables (rows): calendar 256, settings 28, partitions 1, partition_groups 1, timing 1434, versions 43, version_map 43, recruitment 1, spawning 1, parameters 786, likelihood 21, outputs 6, phases 0
 ```
 
 The messages name four defaults that matter for this stock:
