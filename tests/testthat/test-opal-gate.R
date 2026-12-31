@@ -308,9 +308,9 @@ test_that("the functions that work are not stopped, and every row names an expor
     opal_data_weights = function() opal_data_weights(fit),
     opal_compare = function() opal_compare(fit, fit),
     init_from = function() s301_quiet(init_from(fit$config, fit)),
-    opal_profile = function() s301_quiet(opal_profile(fit, "log_cpue_q", 0)),
+    opal_profile = function() s301_quiet(opal_profile(fit, "cpue:catchability", 1)),
     plot_opal_profile = function() {
-      plot_opal_profile(s301_quiet(opal_profile(fit, "log_cpue_q", 0)))
+      plot_opal_profile(s301_quiet(opal_profile(fit, "cpue:catchability", 1)))
     },
     opal_jitter = function() opal_jitter(x, 1),
     opal_multistart = function() s301_quiet(opal_multistart(x, opal_jitter(x, 1, seed = 1))))

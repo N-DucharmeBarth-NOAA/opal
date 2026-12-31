@@ -1736,6 +1736,9 @@ changing the fit object's identity or its engine side (#337, #342, #348).
   `<parameter>[year, step k]` (by step) and `<parameter>[age a]` (by age, in
   years). Where two labels would collide the quantity is added in
   parentheses.
+* On the new engine `opal_profile()` takes one of these labels and values in the
+  unit of `opal_estimates()` (decided 2026-12-31). Any label of a shared estimate
+  holds all its elements.
 * **`opal_estimates(fit, cfg = NULL, sdreport = NULL, max_distance = 0.01)`** returns one row per
   estimate of every parameter block, fixed parameters none: `label`,
   `quantity`, `parameter`, `version`, `target`, `group`, `index`, `slot`,
@@ -2658,6 +2661,9 @@ likelihood reads them (step 12.5 is step 12).
 | `fit_catch_not_taken` | W | *(proposed, #301)* `opal_fit()` and `opal_attach_fit()` of an object of the new engine: at the estimates more than 1e-6 of a fleet's catch in a step is not taken (ENGINE-SPEC R53). Names fleet, step and percentage (two significant digits) of the five largest shares and how many more there are; once per fit |
 | `fit_nothing_estimated` | E | *(proposed, #301)* `opal_fit()` or `opal_attach_fit()` of an object of the new engine in which every parameter is fixed or a random effect, before anything is built. Names `opal_report()` and `opal_diagnose()` for the values at the start (ENGINE-SPEC R53) |
 | `stored_point` | E | *(proposed, #301)* a point of a profile was taken from `x$derived` on the new engine, where it is stored without the configuration, and given to a function | "This is a stored point of a profile, without the configuration of the model. opal_derived(x, name)$fits gives the points as whole objects, with `x` the object that has the profile and `name` its name, \"profile\" if you gave none." |
+| `profile_parameter` | E | *(proposed, #301)* `opal_profile()` on the new engine: `parameter` is not the name of an estimated fixed effect in `opal_estimates()` (section 5.12a), or `element` is given | "opal_profile(): the new engine takes the names of opal_estimates(): `{name}` is '{label}'. The values are in the unit given there." (a name of an engine) / "... no estimate has the name '{name}'. There are {labels}. opal_estimates(x) has all." / "... '{label}' is a random effect; only fixed effects have a profile." / "... '{label}' is not estimated in this fit, so it has no profile." / "... `parameter` must be one name of opal_estimates(x)." / "... `element` is for the engine of opal 0.2.0. On the new engine `parameter` names one estimate, for example \"recruitment_deviation[2003]\"." |
+| `profile_values` | E | *(proposed, #301)* the values given to `opal_profile()` on the new engine | "opal_profile(): `values` must be distinct finite numbers." / "... '{label}' cannot be {values} {unit}: the value has no place on the scale of the estimate." / "... the values of '{label}' must be from {lower} to {upper} {unit}, its bounds; {values} are outside." |
+| `profile_shared` | M | *(proposed, #301)* several rows share the estimate that `opal_profile()` holds on the new engine | "opal_profile(): '{label}' shares one estimate with {labels}, so all of them are held." |
 | `profile_failed` | M | *(proposed, #301)* `opal_profile()` on the new engine fitted none of the values | "opal_profile(): no value could be fitted. The first error: {error} All are in the column `error` of opal_derived(x, name)$table." |
 | `profile_below_fit` | M | *(proposed, #301)* a point of `opal_profile()` on the new engine has an objective more than 1e-3 below that of the fit | "opal_profile(): at {value} the objective is {difference} below that of the fit, so the fit is not at its optimum. Fit the model again with more passes (`n_passes`) or with `newton_steps`." |
 | `estimability_nothing_estimated` | E | *(proposed, #301)* `check_estimability()` of a runtime without a fixed effect: every parameter is fixed or a random effect |

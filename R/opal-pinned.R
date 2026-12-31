@@ -7,16 +7,20 @@
 # fit with another map, and `pinned` says what that map holds; it is part of the identity.
 # What goes back to the configuration of an object has to look at it: .opal_configured_model().
 #
-# x$pinned: `at`, a row (parameter, position, value, label) for each element held, where the
-# label is that of the estimate in opal_estimates(); and `configured`, the parameter list
+# x$pinned: `at`, a row for each element held, with the number of the estimate held (`estimate`:
+# rows that share one have the same), the name, value and unit that
+# opal_estimates() has for it (`label`, `value`, `unit`) and its place and value in the engine's
+# vectors (`parameter`, `position`, `engine_value`); and `configured`, the parameter list
 # before, which follows from the configuration. The parameters of the point are the fitted
 # ones, from which it starts.
 
-# The object `x`, a fit, with the elements `held`, a list of .opal_profile_element(), at `value`.
-.opal_pin <- function(x, held, value) {
+# The object `x`, a fit, with the estimate `held` (.opal_profile_estimate()) at its value `i`.
+.opal_pin <- function(x, held, i) {
   pinned <- x$pinned %||% list(at = NULL, configured = x$parameters)
-  pinned$at <- rbind(pinned$at, data.frame(parameter = held$parameter, position = held$members,
-                                           value = value, label = held$label))
+  value <- held$engine_values[i]
+  pinned$at <- rbind(pinned$at, data.frame(
+    estimate = max(0L, pinned$at$estimate) + 1L, label = held$labels, value = held$values[i], unit = held$unit, parameter = held$parameter,
+    position = held$members, engine_value = value))
   names <- .opal_expand_parameter_names(names(x$fit$opt$par)[-held$removed])
   x$bounds <- lapply(x$bounds[c("lower", "upper")], function(b) {
     stats::setNames(unname(b)[-held$removed], names)
@@ -53,17 +57,13 @@
 }
 
 # What a point holds, for a text: "B0 = 700 t; recruitment_deviation[2003] = 0.3", each estimate
-# once, in the units of the tables. NULL for another object.
+# once, by the first of its names. NULL for another object.
 .opal_held_text <- function(x) {
   at <- x[["pinned"]]$at
   if (is.null(at)) return(NULL)
-  at <- at[!duplicated(at$label), , drop = FALSE]
-  ctx <- .opal_names_context_v7(x)
-  e <- do.call(rbind, Map(function(name, i) ctx$elements[[name]][i, , drop = FALSE],
-                          at$parameter, at$position))
-  e$value <- at$value
-  value <- format(signif(.opal_table_values(e, ctx$dt)$estimate, 5), trim = TRUE)
-  paste0(at$label, " = ", value, ifelse(is.na(e$unit), "", paste0(" ", e$unit)), collapse = "; ")
+  at <- at[!duplicated(at$estimate), , drop = FALSE]
+  paste0(at$label, " = ", vapply(signif(at$value, 5), format, ""),
+         ifelse(is.na(at$unit), "", paste0(" ", at$unit)), collapse = "; ")
 }
 
 # The end of a text that names the configuration of `x` as the way to another model.
@@ -108,8 +108,7 @@
 
 #' @export
 print.opal_point <- function(x, ...) {
-  at <- x$pinned$at[!duplicated(x$pinned$at$label), ]
-  cat("<opal_point> A stored point of a profile, with ", .opal_enumerate(at$label, 10L),
-      " held.\nopal_derived(x, name)$fits gives the points as whole objects.\n", sep = "")
+  cat("<opal_point> A stored point of a profile, which holds ", .opal_held_text(x),
+      ".\nopal_derived(x, name)$fits gives the points as whole objects.\n", sep = "")
   invisible(x)
 }

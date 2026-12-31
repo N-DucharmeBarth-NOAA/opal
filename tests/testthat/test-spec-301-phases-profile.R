@@ -83,11 +83,12 @@ test_that("the profile of a quadratic is the quadratic, and 0 at the estimate (R
 
   by_q <- q$log_q + c(-0.2, 0, 0.1)
   by_B0 <- log(800) + c(-0.5, 0, 0.25)
-  x <- s301_quiet(opal_profile(fit, "log_cpue_q", by_q, name = "q"))
-  x <- s301_quiet(opal_profile(x, "log_B0", by_B0, name = "B0"))
+  # Names and units of opal_estimates() (decided 2026-12-31).
+  x <- s301_quiet(opal_profile(fit, "cpue:catchability", exp(by_q), name = "q"))
+  x <- s301_quiet(opal_profile(x, "B0", exp(by_B0), name = "B0"))
   table <- opal_derived(x, "q")$table
   # The precision of log q is 1 / 0.1^2 + 1 / 0.1^2 = 200.
-  expect_equal(table$value, by_q, tolerance = 1e-12)
+  expect_equal(table$value, exp(by_q), tolerance = 1e-12)
   expect_within(table$objective, total + 200 * c(0.04, 0, 0.01) / 2, tolerance = 1e-7)
   expect_within(table$delta, c(4, 0, 1), tolerance = 1e-7)
   # Only the prior knows B0: a profile that loses the prior of the value it pins is flat.
@@ -103,7 +104,7 @@ test_that("a profile over a deviation keeps its bias adjustment, also at 0 (R35)
   cfg <- s301_lognormal(s301_config(estimate = free, rec_lambda = 1), "B0", 800, 0.5)
   fit <- s301_fit(s301_quiet(parameter_values(cfg, "B0", lower = 350)))
   estimate <- s301_par(fit, "rdev_est")[2]
-  x <- s301_quiet(opal_profile(fit, "rdev_est", c(estimate, 0, 0.5), element = 2L,
+  x <- s301_quiet(opal_profile(fit, "recruitment_deviation[2002]", c(estimate, 0, 0.5),
                                fit_args = list(newton_steps = 5L)))
   table <- opal_derived(x, "profile")$table
   expect_within(table$delta[1], 0, tolerance = 1e-7)
