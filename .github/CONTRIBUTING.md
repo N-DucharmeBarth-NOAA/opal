@@ -177,12 +177,26 @@ simulation tests. Its `memory` job runs on every pull request to `dev` or
 `main`, weekly against `dev`, and on manual dispatch. The PR `timing-ab`
 job installs the exact PR BASE and HEAD in separate libraries outside the
 checkouts and measures them interleaved on the same runner. PR timing uses five
-paired rounds of six indicative cases: objectives and gradients for Opakapaka
-and IO YFT, and `opal_setup()` for both (`opaka_setup`, `io_yft_setup`). BET timing, tape
+paired rounds of ten indicative cases: objectives and gradients for Opakapaka
+and IO YFT, `opal_setup()` for both (`opaka_setup`, `io_yft_setup`), and four cases of
+the new engine (below). BET timing, tape
 construction, reports, repeated fits, trajectories and Hessians
-remain in the full weekly suite and the memory suite (26 cases, 172 baseline rows with the R-side cases). In hosted validation the PR
+remain in the full weekly suite and the memory suite (43 cases). In hosted validation the PR
 timing measurement step took 11–16 minutes (7–11 before the setup cases; the range is runner speed, since the setup cases add about 40% to it), within its
 30-minute PR timeout (raised from 20 minutes in #319, since slow runners reached 16 minutes); setup and uncached dependency restoration add to the job time.
+
+**The new engine** (`opal_setup(cfg, engine = "event_walk")`, #301) is measured beside
+that of opal 0.2.0: `<model>_walk_<operation>` is the case `<model>_<operation>` on the
+new engine, with the same inputs. `opaka_random_walk_*` is Opakapaka with random
+recruitment deviations, the only model with random effects: its build includes the
+tape of their Hessian, and each value or gradient optimises them. On pull requests
+`opaka_walk_fn`, `opaka_walk_gr`, `io_yft_walk_gr` and `opaka_random_walk_gr` are timed.
+Left out there: the objective of IO YFT (its gradient contains it), the set-up of the
+new engine (`opal_setup()` makes its inputs for either engine, so the `*_setup` cases
+cover it), the build (see "Known limitations") and BET. The full profile and the
+`memory` job have all 17 cases, and the instruction counts the objective and gradient
+of `opaka_walk` and `io_yft_walk`. A BASE without the engine skips the cases. The
+cases of the 0.2.0 engine go with it (#309).
 
 The R-side pipeline before `MakeADFun()` has its own cases (#319):
 `io_yft_{data,config,legacy,setup,build}` and `opaka_{legacy,setup,build}`
@@ -239,7 +253,7 @@ The per-start table is in the artifact (`fit-starts.csv`) and the job summary.
 `opaka_fit`'s `mem_alloc_bytes` comes from the start-0 fit, so it scales with
 that fit's calls: it is reported, not gated. Allocation per evaluation is
 gated through `opaka_fn` and `opaka_gr`. The full profile also compares
-`bet_fit` and `io_yft_fit_evals` (one fit each), but only warns. The committed
+`bet_fit`, `io_yft_fit_evals`, `opaka_walk_fit` and `bet_walk_fit` (one fit each), but only warns. The committed
 baseline records these metrics as trends (Opakapaka counts as medians over
 the eight starts); it still gates the fit cases' peak RSS (at +20%, below)
 and structural size, which do not depend on the path.
@@ -247,7 +261,7 @@ and structural size, which do not depend on the path.
 estimates, so it starts from a fixed point away from them and stops after 40
 `nlminb()` iterations (`benchmark_fit_bounded()`), and fails if it stops earlier.
 
-Weekly `timing-ab` retains the full 25-case, ten-round suite, comparing two
+Weekly `timing-ab` retains the full 42-case, ten-round suite, comparing two
 separately installed copies of the same exact `dev` SHA. This checks
 same-runner stability, not cumulative timing creep; daily instruction counts
 provide the committed-baseline creep gate. Manual dispatch also compares
@@ -384,7 +398,7 @@ Rscript dev/combine-benchmark-baseline.R \
   https://github.com/N-DucharmeBarth-NOAA/opal/actions/runs/<run>/artifacts/<id>
 ```
 
-The script requires all four instruction cases and every memory, timing and
+The script requires all eight instruction cases and every memory, timing and
 fit-count metric. A partial artifact cannot replace layer-wide provenance.
 
 For an intentional A/B time or memory regression, explain the trade-off in a nonempty
@@ -505,8 +519,8 @@ memory job on AMD EPYC 7763). Against the baseline before it:
   Doubling the rounds would narrow intervals by about 30%: still short of
   reliable 15% detection for IO YFT, and over the 30-minute PR step limit.
   Smaller slowdowns of the `fn` and `gr` cases are caught by the instruction
-  counts, which run daily (below). The instruction counts cover only those
-  four cases, not the setup cases: creep in `opal_setup()` shows only at a
+  counts, which run daily (below). The instruction counts cover only the
+  `fn` and `gr` cases of Opakapaka and IO YFT on either engine, not the setup cases: creep in `opal_setup()` shows only at a
   baseline refresh or in a manual `base_ref` A/B run. `io_yft_setup` has seven
   rounds in `timing-ab` (not five): with five, one noisy pair can mask a +27%
   slowdown (simulated detection 90% at 5% and 56% at 8% run-to-run noise).
