@@ -28,7 +28,11 @@ this is easier than a direct edit, which it equals.
 \strong{Rows written:} \code{settings}: the row of (\code{name}, \code{target}), replaced or
 added (\code{value} a length-one value of the setting's type; whole numbers are
 stored as integers for integer settings). The settings are then checked
-as \code{opal_setup()} (#243) checks them (\code{setup_setting}).
+as \code{opal_setup()} (#243) checks them (\code{setup_setting}). With
+\code{length_grid_tails} also \code{parameters}: a default fecundity at age (written
+by \code{\link[=opal_config]{opal_config()}} when a model has as many length bins as ages) is
+calculated again by the new rule, unless growth or the length-weight
+relationship was changed since. One that you gave or edited stays.
 
 The calendar, age and grid settings (\code{dt}, \code{first_year}, \code{last_year},
 \code{year_start_month}, \code{min_age}, \code{n_age}, the \verb{length_bin_*} and
