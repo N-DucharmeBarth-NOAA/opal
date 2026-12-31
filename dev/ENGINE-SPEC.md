@@ -1452,7 +1452,13 @@ The rules one by one:
   Values in the configuration are used as they are in penalised fits. Setup names
   the SD that the weight means (`setup_deviation_weight`). With lambda 0 there is
   no density: random and sampled deviations are refused, and `opal_bias_adjust()`
-  gives b = 0. Under the legacy preset b does not follow a weight.
+  gives b = 0. Unless they have a normal prior of their own, which is then their
+  density: b follows it too, `(SD of the prior / sigma_r)^2`, so 1 when the prior
+  has the SD `sigma_r`, the same model as the usual one. The rule is the same
+  everywhere: `b sigma_r^2` is the variance that the density gives a deviation. With
+  b = 1 a prior with an SD of 0.3 at `sigma_r` 0.6 would put mean recruitment 13%
+  below the curve. b is a constant: `sigma_r`, which such a model has no other use
+  for, should stay fixed *(proposed, #361)*. Under the legacy preset b does not follow a weight.
 * Fixing a deviation at its own estimate leaves that recruitment unchanged
   (decided 2026-12-22); with b = 0 it would rise by `exp(0.5 * sigma_r^2)`,
   20% at SD 0.6.

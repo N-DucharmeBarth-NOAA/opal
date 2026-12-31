@@ -96,7 +96,8 @@ opal_attach_mcmc <- function(x, mcmc, settings = list(), check = TRUE,
 #' `engine = "event_walk"` is sampled with it, whatever its configuration has; a
 #' message (`opal_mcmc_bias_adjustment`) says when the fit had another one. Its draws
 #' keep the adjustment that they were sampled with. Deviations with a weight (lambda)
-#' of 0 have no density and are refused (`opal_mcmc_deviation_weight`).
+#' of 0 have no density and are refused (`opal_mcmc_deviation_weight`), unless they
+#' have a normal prior of their own, whose standard deviation the adjustment follows.
 #' @param x A configured or fitted `opal_obj`.
 #' @param sampler `"snuts"` or a function accepting an `obj` argument and sampler settings.
 #' @param init Initial-value policy or explicit sampler initial values.
@@ -335,7 +336,9 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
     return(invisible())
   }
   none <- Filter(function(block) {
-    .opal_bias_lambda(x, block) == 0 && any(.opal_bias_estimated(x, block$parameter))
+    name <- block$parameter
+    .opal_deviations_without_density(x[["engine_inputs"]], name, x$map[[name]],
+                                     length(x$parameters[[name]]))
   }, .opal_bias_blocks_of(x))
   if (!length(none)) return(invisible())
   .opal_abort("mcmc_deviation_weight", paste0("opal_mcmc(): ", .opal_no_density_text(names(none))))
@@ -345,8 +348,9 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
   noun <- c(recruitment = "recruitment", initial = "initial-age")[keys]
   component <- c(recruitment = "recruitment", initial = "initial_recruitment")[keys]
   sprintf(paste(
-    "the %s deviations have a weight (lambda) of 0, so they have no density to integrate or sample",
-    "them with. Give them one, %s, and set sigma_r as large as the deviations may vary."),
+    "the %s deviations have a weight (lambda) of 0 and no normal prior of their own, so they have",
+    "no density to integrate or sample them with. Give them one, %s, and set sigma_r as large as",
+    "the deviations may vary."),
     paste(noun, collapse = " and "),
     paste(sprintf("cfg <- weights(cfg, \"%s\", lambda = 1)", component), collapse = "; "))
 }

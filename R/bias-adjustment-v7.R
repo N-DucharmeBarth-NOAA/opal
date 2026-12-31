@@ -222,7 +222,11 @@
   estimated <- vapply(names(weight), function(name) {
     any(inputs$deviation_terms$parameter == name)
   }, NA)
-  none <- names(weight)[estimated & weight == 0 & names(weight) %in% inputs$random]
+  none <- intersect(names(weight), inputs$random)
+  none <- none[vapply(none, function(name) {
+    .opal_deviations_without_density(inputs, name, inputs$map[[name]],
+                                     length(inputs$parameters[[name]]))
+  }, NA)]
   if (length(none)) {
     issue("setup_deviation_weight_zero", .opal_capitalise(.opal_no_density_text(key[none])))
   }

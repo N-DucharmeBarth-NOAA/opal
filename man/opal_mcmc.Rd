@@ -52,7 +52,8 @@ that of a penalised fit (see \code{\link[=methot_taylor_ramp]{methot_taylor_ramp
 \code{engine = "event_walk"} is sampled with it, whatever its configuration has; a
 message (\code{opal_mcmc_bias_adjustment}) says when the fit had another one. Its draws
 keep the adjustment that they were sampled with. Deviations with a weight (lambda)
-of 0 have no density and are refused (\code{opal_mcmc_deviation_weight}).
+of 0 have no density and are refused (\code{opal_mcmc_deviation_weight}), unless they
+have a normal prior of their own, whose standard deviation the adjustment follows.
 
 Defaults are four chains, four cores, 1,000 warm-up iterations, and 500
 retained iterations per chain. Set \code{seed} and choose effort appropriate to

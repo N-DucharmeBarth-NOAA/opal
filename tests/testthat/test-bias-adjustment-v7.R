@@ -75,6 +75,32 @@ test_that("the bias adjustment follows a weight, but not under the legacy preset
   expect_equal(b(weight(0.25), sampled = TRUE, preset = "legacy"), rep(1, 20))
 })
 
+test_that("with a weight of 0 and a normal prior of its own, b follows the SD of the prior", {
+  own <- function(sd, ...) function(cfg) {
+    priors(weights(cfg, "recruitment", lambda = 0), "recruitment_deviation", prior = "normal",
+           par1 = 0, par2 = sd, ...)
+  }
+  b <- function(edit, ...) bias_inputs(edit, ...)$settlement$bias_adjustment
+  # sigma_r is 0.6. The same model as the usual one where the prior has that SD.
+  expect_equal(b(own(0.6), random = "rdev_est"), rep(1, 20))
+  expect_equal(b(own(0.3), random = "rdev_est"), rep(0.25, 20))
+  expect_equal(b(own(0.3), sampled = TRUE), rep(0.25, 20))
+  # A weight of the prior is another SD, and a shared deviation has the prior of the first.
+  expect_equal(b(own(0.3, lambda = 0.25), sampled = TRUE), rep(1, 20))
+  tie <- function(cfg) deviation_share(own(0.3)(cfg), 18:20)
+  expect_equal(b(tie, sampled = TRUE), rep(0.25, 20))
+  expect_equal(b(own(0.3)), rep(1, 20))
+  # The usual model to every digit.
+  one <- function(edit) {
+    e <- engine_quiet(.opal_engine_inputs(deviation_config(both_edits(edit, function(cfg) {
+      cfg$parameters$random[deviation_rows(cfg)] <- TRUE
+      cfg
+    }))))
+    sum(deviation_terms(e, rdev_est = 1:20 / 40))
+  }
+  expect_equal(one(own(0.6)), one(identity), tolerance = 1e-14)
+})
+
 test_that("a deviation fixed at 0 has none, one fixed elsewhere that of the configuration", {
   fix <- function(cfg) {
     cfg <- parameter_values(cfg, "recruitment_deviation", index = 1:2, init = c(0, 0.4),
@@ -171,6 +197,12 @@ test_that("random deviations with a weight of 0 are refused, with advice that wo
   cfg <- deviation_config(edit)
   cfg <- engine_quiet(weights(cfg, "recruitment", lambda = 1))
   expect_s3_class(s301_setup(cfg), "opal_setup")
+  # A normal prior of their own is a density; another prior has no known mean of exp(deviation).
+  prior <- function(type) function(cfg) {
+    priors(cfg, "recruitment_deviation", prior = type, par1 = 0, par2 = 0.3)
+  }
+  expect_length(setup_said(both_edits(edit, prior("normal")), "setup_deviation_weight_zero"), 0L)
+  expect_length(setup_said(both_edits(edit, prior("student")), "setup_deviation_weight_zero"), 1L)
   # Penalised ones run, and 0.2.0's preset stays as it is.
   expect_length(setup_said(weight(0), "setup_deviation_weight_zero"), 0L)
   expect_length(setup_said(edit, "setup_deviation_weight_zero", preset = "legacy"), 0L)
@@ -214,6 +246,11 @@ test_that("deviations with a weight of 0 are not sampled", {
                                rec_lambda = 0))
   expect_error(s301_quiet(opal_mcmc(x, sampler = function(...) stop("sampled"))),
                "no density to integrate or sample", class = "opal_mcmc_deviation_weight")
+  # With a normal prior of their own they are.
+  cfg <- s301_config(estimate = c("catchability", "recruitment_deviation"), rec_lambda = 0)
+  cfg <- s301_quiet(priors(cfg, "recruitment_deviation", prior = "normal", par1 = 0, par2 = 0.3))
+  y <- s301_quiet(opal_mcmc(s301_object(cfg), sampler = mock_opal_sampler, seed = 1, check = FALSE))
+  expect_equal(y$mcmc$bias_adjustment$recruitment, rep(0.25, 5))
 })
 
 test_that("the deviations can be sampled in units of sigma_r: the same density and draws (#351)", {

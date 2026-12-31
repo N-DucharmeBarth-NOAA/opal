@@ -69,7 +69,8 @@
 # the mean of that is 1 when b sigma_r^2 is the variance of rdev.
 #
 # An estimate that is integrated out or sampled has the variance of its density: with sigma_r^2 as
-# the unit 1 / (lambda * count). A penalised one varies less; its adjustment is the value in the
+# the unit 1 / (lambda * count). With a weight of 0 a normal prior of its own can be its density,
+# which then has the SD of that prior. A penalised one varies less; its adjustment is the value in the
 # configuration, which opal_bias_adjust() works out. A deviation fixed at 0 has none, and one fixed
 # at another value keeps that of the configuration, as value and adjustment belong together.
 #
@@ -95,10 +96,38 @@
     element <- .opal_deviation_element(map[[name]], nrow(dev))
     count <- terms$count[match(element, terms$position)]
     lambda <- if (legacy) 1 else weight[[name]]
-    b[!fixed] <- if (lambda == 0) 0 else 1 / (lambda * count[!fixed])
+    b[!fixed] <- if (lambda != 0) {
+      1 / (lambda * count[!fixed])
+    } else {
+      # Without any density there is no variance to correct for; setup refuses such a model.
+      sigma_r <- rows$init[rows$parameter == "sigma_r"][1L]
+      own <- .opal_deviation_prior_sd(inputs, name, map[[name]], nrow(dev))[!fixed]
+      ifelse(is.na(own), 0, (own / sigma_r)^2)
+    }
     b
   })
   out
+}
+
+# The SD of the normal prior that each of the `n` elements of the vector `name` has of its own, or
+# the first of those that share its estimate; NA without one. With the weights of the prior.
+.opal_deviation_prior_sd <- function(inputs, name, map, n) {
+  p <- inputs$priors
+  p <- p[p$parameter == name & p$use & p$distribution == "normal", , drop = FALSE]
+  k <- match(.opal_deviation_element(map, n), p$position)
+  weight <- p$lambda[k] * inputs$options$lambda_prior
+  ifelse(weight > 0, p$par2[k] / sqrt(weight), NA_real_)
+}
+
+# Whether one of the `n` elements of the vector `name` that `map` estimates has no density: a weight
+# of 0 and no normal prior of its own. (No other prior has a known mean of exp(deviation) to
+# correct for.)
+.opal_deviations_without_density <- function(inputs, name, map, n) {
+  lambda <- c(rdev_est = inputs$options$lambda_recruitment,
+              init_rdev_a = inputs$options$lambda_initial_recruitment)[[name]]
+  if (lambda != 0) return(FALSE)
+  estimated <- if (is.null(map)) rep(TRUE, n) else !is.na(map)
+  anyNA(.opal_deviation_prior_sd(inputs, name, map, n)[estimated])
 }
 
 # The adjustments that the configuration gives the deviations `dev`, rows of `name`: without a row
