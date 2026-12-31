@@ -577,13 +577,32 @@
 #' lie outside the model period. The ramp is an approximation to `b_y`: see
 #' `rmse`.
 #'
+#' **On the new engine** (`opal_setup(engine = "event_walk")`) more fits are
+#' accepted. The adjustment is the variance that the density gives a deviation less
+#' the variance that is left after the fit, `v - SE^2 / sigma_R^2`, limited to 0-`v`:
+#' * a deviation of its own, or one that several steps or ages share, has `v = 1`,
+#'   because the density counts a shared one once;
+#' * with a weight (lambda) on the deviations `v = 1 / lambda`, as such a weight is
+#'   the same as a standard deviation of `sigma_R / sqrt(lambda)`; with a weight of
+#'   0 the adjustment is 0;
+#' * under the legacy preset, which counts a deviation that `m` steps share `m`
+#'   times, `v = 1/m`, and a message says so. Weights are refused there.
+#'
+#' A deviation at a bound has the standard error, and so the adjustment, that it
+#' would have without the bound: with 0 the refits of [opal_bias_adjust()] can go to
+#' and fro for ever. The formula takes the true deviations to be shared as in the
+#' fit. In simulations with four quarters sharing one deviation that were independent
+#' in truth, `B0` came out 9% too high; with the last three steps of a series shared
+#' it made no difference.
+#'
 #' The adjustment is for penalised fits only. Deviations that are integrated
 #' out (random effects) or sampled (MCMC) need 1, or 1/m for one that `m` steps
 #' or initial ages share, because the recruitment prior counts every copy (with
 #' a recruitment lambda of 1). With 1 for a deviation that two steps share, mean
 #' recruitment comes out 6.5% too low at `sigma_R` 0.52. [opal_fit()],
 #' [opal_multistart()] and [opal_mcmc()] warn about an adjustment below these
-#' values, and above 1/m for a shared deviation.
+#' values, and above 1/m for a shared deviation. On the new engine such deviations
+#' always have the adjustment that they need, whatever the configuration has.
 #'
 #' @param fit A fitted `opal_obj` with deviations as fixed effects.
 #' @return A list: `b_y` (one value per step, by the rule above) and `se_y`
@@ -595,6 +614,12 @@
 #'   `ramp_y` and `b_y` where `se_y` is not `NA`; `at_bound`, the positions of
 #'   the deviations at a bound (`rdev_y`, `init_rdev_a`); and `note` (`NULL`
 #'   when there is none).
+#'
+#'   For a fit of the new engine two data frames take the place of the vectors:
+#'   `recruitment` (`NULL` without deviations) and `initial`, with a row for each
+#'   deviation: `label` (its name in [opal_estimates()]), `year` and `step_in_year`,
+#'   or `age`; its `estimate`; whether it is `estimated`; `se`; `at_bound`;
+#'   `bias_adjustment`; and, for recruitment, `ramp`.
 #' @references Methot, R.D. and Taylor, I.G. 2011. Adjusting for bias due to
 #'   variability of estimated recruitments in fishery assessment models. Can.
 #'   J. Fish. Aquat. Sci. 68: 1744-1760. \doi{10.1139/f2011-092}
@@ -650,7 +675,8 @@ methot_taylor_ramp <- function(fit) {
 #' A fit that [methot_taylor_ramp()] refuses is refused here too: random
 #' effects, a recruitment lambda other than 1 or a prior on the deviations,
 #' several steps or initial ages sharing one deviation, or a fit that has not
-#' converged.
+#' converged. On the new engine weights and shared deviations are accepted (see
+#' there).
 #'
 #' Fix `sigma_R` where you can: a penalised fit underestimates it when it is
 #' estimated (see [methot_taylor_ramp()]). [opal_tune_sigma_r()] finds a value
@@ -704,7 +730,14 @@ methot_taylor_ramp <- function(fit) {
 #' `check = FALSE`. So a problem in an earlier refit that the next one resolves
 #' is not reported.
 #'
-#' **Keeping the adjustment in a configuration.** The adjusted values are in the
+#' **Keeping the adjustment in a configuration.** On the new engine
+#' (`opal_setup(engine = "event_walk")`) the result has a configuration of its own,
+#' `adjusted$config`, with the adjusted values in the `recruitment_bias_adjustment`
+#' and `initial_bias_adjustment` rows of its parameters, so
+#' `opal_setup(adjusted$config, engine = "event_walk")` builds the adjusted model.
+#' [init_from()] takes them into another configuration.
+#'
+#' With the engine of opal 0.2.0 the adjusted values are in the
 #' model data of the result, not in a configuration. To build the adjusted model
 #' from the configuration `cfg` of `fit`:
 #'
@@ -733,7 +766,10 @@ methot_taylor_ramp <- function(fit) {
 #'   used by the last refit (`bias_adj_y`, `init_bias_adj_a`) with the `se_y`,
 #'   `se_a`, `ramp`, `rmse` and `at_bound` they came from, the vectors of `fit`
 #'   (`previous`), the first fit (`first`: `par`, `objective`, `B0`),
-#'   `n_refits`, `max_change` and `tolerance_met`.
+#'   `n_refits`, `max_change` and `tolerance_met`. For a fit of the new engine it has
+#'   the tables `recruitment` and `initial` of [methot_taylor_ramp()] in place of the
+#'   vectors, with the adjustment of the last refit as `bias_adjustment` and that of
+#'   `fit` as `previous`.
 #' @references Methot, R.D. and Taylor, I.G. 2011. Adjusting for bias due to
 #'   variability of estimated recruitments in fishery assessment models. Can.
 #'   J. Fish. Aquat. Sci. 68: 1744-1760. \doi{10.1139/f2011-092}. The ramp of

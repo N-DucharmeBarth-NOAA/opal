@@ -32,7 +32,10 @@ derived results are dropped, as they belong to the old model.
 used by the last refit (\code{bias_adj_y}, \code{init_bias_adj_a}) with the \code{se_y},
 \code{se_a}, \code{ramp}, \code{rmse} and \code{at_bound} they came from, the vectors of \code{fit}
 (\code{previous}), the first fit (\code{first}: \code{par}, \code{objective}, \code{B0}),
-\code{n_refits}, \code{max_change} and \code{tolerance_met}.
+\code{n_refits}, \code{max_change} and \code{tolerance_met}. For a fit of the new engine it has
+the tables \code{recruitment} and \code{initial} of \code{\link[=methot_taylor_ramp]{methot_taylor_ramp()}} in place of the
+vectors, with the adjustment of the last refit as \code{bias_adjustment} and that of
+\code{fit} as \code{previous}.
 }
 \description{
 Computes the bias adjustment of \code{\link[=methot_taylor_ramp]{methot_taylor_ramp()}} from a fit, puts it
@@ -62,7 +65,8 @@ give it (or the engine's default when the vector is absent).
 A fit that \code{\link[=methot_taylor_ramp]{methot_taylor_ramp()}} refuses is refused here too: random
 effects, a recruitment lambda other than 1 or a prior on the deviations,
 several steps or initial ages sharing one deviation, or a fit that has not
-converged.
+converged. On the new engine weights and shared deviations are accepted (see
+there).
 
 Fix \code{sigma_R} where you can: a penalised fit underestimates it when it is
 estimated (see \code{\link[=methot_taylor_ramp]{methot_taylor_ramp()}}). \code{\link[=opal_tune_sigma_r]{opal_tune_sigma_r()}} finds a value
@@ -116,7 +120,14 @@ The fit check (\code{\link[=opal_check]{opal_check()}}) runs once, on the last r
 \code{check = FALSE}. So a problem in an earlier refit that the next one resolves
 is not reported.
 
-\strong{Keeping the adjustment in a configuration.} The adjusted values are in the
+\strong{Keeping the adjustment in a configuration.} On the new engine
+(\code{opal_setup(engine = "event_walk")}) the result has a configuration of its own,
+\code{adjusted$config}, with the adjusted values in the \code{recruitment_bias_adjustment}
+and \code{initial_bias_adjustment} rows of its parameters, so
+\code{opal_setup(adjusted$config, engine = "event_walk")} builds the adjusted model.
+\code{\link[=init_from]{init_from()}} takes them into another configuration.
+
+With the engine of opal 0.2.0 the adjusted values are in the
 model data of the result, not in a configuration. To build the adjusted model
 from the configuration \code{cfg} of \code{fit}:
 

@@ -1,0 +1,192 @@
+# opal_bias_adjust(), methot_taylor_ramp() and opal_tune_sigma_r() on the new engine (#361, #373):
+# R/bias-adjustment.R, R/bias-adjustment-v7.R and R/tune-sigma-r.R.
+
+# A model with an estimated B0 and deviations that the index and compositions inform.
+bias_config <- function(edit = identity, ...) deviation_config(edit, ...)
+bias_fit <- function(edit = identity, ...) s301_fit(bias_config(edit, ...))
+# b by the formula from a Hessian of our own: finite differences of the gradient.
+bias_by_hand <- function(fit, variance, first = seq_along(fit$fit$parameters$rdev_est)) {
+  obj <- opal_rtmb(fit, fresh = TRUE)
+  par <- fit$fit$opt$par
+  H <- vapply(seq_along(par), function(i) {
+    step <- replace(0 * par, i, 1e-4)
+    as.vector(obj$gr(par + step) - obj$gr(par - step)) / 2e-4
+  }, 0 * par)
+  se2 <- diag(solve((H + t(H)) / 2))[names(par) == "rdev_est"]
+  pmin(pmax(variance - se2[first] / exp(fit$fit$parameters$log_sigma_r)^2, 0), variance)
+}
+
+test_that("both engines give the same adjusted fit, and the configuration rebuilds it (#373)", {
+  skip_on_cran()
+  cfg <- bias_config(preset = "legacy")
+  fit <- lapply(c(old = "0.2.0", new = "event_walk"), function(engine) {
+    s301_fit(s301_object(cfg, engine = engine))
+  })
+  adjusted <- lapply(fit, function(x) s301_quiet(opal_bias_adjust(x, max_refits = 5)))
+  expect_equal(adjusted$new$fit$opt$par[["log_B0"]], adjusted$old$fit$opt$par[["log_B0"]],
+               tolerance = 1e-8)
+  used <- adjusted$new$fit$diagnostics$bias_adjustment
+  expect_equal(used$recruitment$bias_adjustment, adjusted$old$data$bias_adj_y, tolerance = 1e-6)
+  expect_equal(used$recruitment$previous, rep(1, 20))
+  expect_identical(used$n_refits, adjusted$old$fit$diagnostics$bias_adjustment$n_refits)
+  # The object is the one that opal_setup() makes of its configuration.
+  x <- adjusted$new
+  again <- s301_object(x$config)
+  expect_identical(again$engine_inputs, x$engine_inputs)
+  expect_identical(again$identity$target, x$identity$target)
+  expect_equal(x$config$parameters$init[deviation_rows(x$config, "recruitment_bias_adjustment")],
+               used$recruitment$bias_adjustment)
+  expect_equal(as.numeric(opal_rtmb(again)$fn(x$fit$opt$par)), x$fit$opt$objective,
+               tolerance = 1e-10)
+  # The fit given is not changed.
+  expect_equal(fit$new$engine_inputs$settlement$bias_adjustment, rep(1, 20))
+})
+
+test_that("shared deviations: 1 - SE^2/sigma_r^2, and 1/m - SE^2/sigma_r^2 when all count", {
+  skip_on_cran()
+  first <- c(1:17, 18, 18, 18)
+  for (preset in c("default", "legacy")) {
+    fit <- bias_fit(function(cfg) deviation_share(cfg, 18:20), preset = preset)
+    said <- s301_conditions(mt <- methot_taylor_ramp(fit))
+    variance <- if (preset == "legacy") rep(c(1, 1 / 3), c(17, 3)) else rep(1, 20)
+    expect_equal(mt$recruitment$bias_adjustment, bias_by_hand(fit, variance, first),
+                 tolerance = 1e-5)
+    expect_identical(said$class, if (preset == "legacy") "opal_bias_adjust_shared_sd" else
+      character(), info = preset)
+    if (preset == "legacy") expect_match(said$text, "here down to 0.346", fixed = TRUE)
+  }
+})
+
+test_that("a weight and deviations per year are in the adjustment", {
+  skip_on_cran()
+  fit <- bias_fit(weight(0.5))
+  expect_equal(methot_taylor_ramp(fit)$recruitment$bias_adjustment, bias_by_hand(fit, rep(2, 20)),
+               tolerance = 1e-5)
+  yearly <- bias_fit(years = TRUE)
+  mt <- methot_taylor_ramp(yearly)
+  expect_equal(mt$recruitment$bias_adjustment, bias_by_hand(yearly, rep(1, 5)), tolerance = 1e-5)
+  expect_identical(mt$recruitment$label, sprintf("recruitment_deviation[%d]", 2001:2005))
+  x <- s301_quiet(opal_bias_adjust(yearly))
+  expect_equal(x$engine_inputs$settlement$bias_adjustment,
+               rep(mt$recruitment$bias_adjustment, each = 4))
+  # Without a density there is nothing to correct for; a prior of its own is refused.
+  none <- bias_fit(both_edits(weight(0), function(cfg) {
+    parameter_values(cfg, "recruitment_deviation", index = 4:20, init = 0, estimate = FALSE)
+  }))
+  expect_identical(methot_taylor_ramp(none)$recruitment$bias_adjustment, numeric(20))
+  prior <- function(cfg) priors(cfg, "recruitment_deviation", prior = "normal", par1 = 0, par2 = 1)
+  expect_error(opal_bias_adjust(bias_fit(prior)), "deviations have a prior of their own",
+               class = "opal_bias_adjust_prior")
+  expect_error(opal_bias_adjust(bias_fit(weight(0.5), preset = "legacy")),
+               "under the legacy preset the recruitment deviations have the weight 0.5",
+               class = "opal_bias_adjust_prior")
+})
+
+test_that("a deviation at a bound has the SE that it has without the bound, and refits settle", {
+  skip_on_cran()
+  free <- bias_fit()
+  z <- free$fit$parameters$rdev_est
+  j <- which.max(z)
+  held <- function(shared = FALSE) function(cfg) {
+    if (shared) cfg <- deviation_share(cfg, 18:20)
+    parameter_values(cfg, "recruitment_deviation", upper = z[j] - 0.01)
+  }
+  for (shared in c(FALSE, TRUE)) {
+    fit <- bias_fit(held(shared))
+    mt <- methot_taylor_ramp(fit)
+    expect_true(mt$recruitment$at_bound[j])
+    expect_gt(mt$recruitment$bias_adjustment[j], 0)
+    expect_match(mt$note, "those without the bound")
+    x <- s301_quiet(opal_bias_adjust(fit, max_refits = 10))
+    expect_true(x$fit$diagnostics$bias_adjustment$tolerance_met)
+  }
+  expect_lt(abs(methot_taylor_ramp(bias_fit(held()))$recruitment$bias_adjustment[j] -
+                  methot_taylor_ramp(free)$recruitment$bias_adjustment[j]), 0.05)
+})
+
+test_that("rows of the adjustment that are not there are added", {
+  skip_on_cran()
+  ages <- function(cfg) {
+    cfg <- parameter_values(initial_state(cfg, deviations = TRUE), "initial_deviation",
+                            estimate = TRUE)
+    cfg$parameters <- cfg$parameters[!grepl("_bias_adjustment$", cfg$parameters$parameter), ]
+    cfg
+  }
+  x <- s301_quiet(opal_bias_adjust(bias_fit(ages)))
+  used <- x$fit$diagnostics$bias_adjustment
+  expect_identical(nrow(used$initial), 8L)
+  k <- deviation_rows(x$config, "initial_bias_adjustment")
+  expect_equal(x$config$parameters$init[k], used$initial$bias_adjustment)
+  expect_identical(s301_object(x$config)$engine_inputs, x$engine_inputs)
+})
+
+test_that("opal_tune_sigma_r() gives the same on both engines and writes the configuration", {
+  skip_on_cran()
+  cfg <- s301_free(bias_config(preset = "legacy"), "sigma_r")
+  for (method in c("update", "ss3")) {
+    x <- lapply(c(old = "0.2.0", new = "event_walk"), function(engine) {
+      fit <- s301_fit(s301_object(cfg, engine = engine))
+      tryCatch(s301_quiet(opal_tune_sigma_r(fit, method = method)),
+               opal_tune_sigma_r_no_estimate = function(e) e)
+    })
+    expect_identical(class(x$new), class(x$old))
+    a <- if (inherits(x$new, "error")) x$new$path else x$new$fit$diagnostics$sigma_r_tuning$path
+    b <- if (inherits(x$old, "error")) x$old$path else x$old$fit$diagnostics$sigma_r_tuning$path
+    expect_equal(a, b, tolerance = 1e-5, info = method)
+    if (inherits(x$new, "error")) next
+    p <- x$new$config$parameters
+    expect_false(p$estimate[p$parameter == "sigma_r"])
+    expect_equal(p$init[p$parameter == "sigma_r"], x$new$fit$diagnostics$sigma_r_tuning$sigma_r)
+    expect_identical(s301_object(x$new$config)$engine_inputs, x$new$engine_inputs)
+  }
+})
+
+test_that("opal_tune_sigma_r() counts a shared deviation once, with its weight", {
+  skip_on_cran()
+  share <- function(cfg) deviation_share(cfg, 18:20)
+  estimated <- function(fit) .opal_bias_check_fit(fit, "f")
+  for (preset in c("default", "legacy")) {
+    fit <- bias_fit(share, preset = preset)
+    counted <- .opal_sigma_deviations(fit, .opal_bias_compute(fit, "f"), "update")
+    expect_identical(nrow(counted), 18L)
+    w <- c(rep(1, 17), if (preset == "legacy") 3 else 1)
+    expect_equal(counted$weight, w)
+    z <- fit$fit$parameters$rdev_est[1:18]
+    expect_equal(.opal_sigma_update(counted),
+                 sqrt(sum(w * (z - mean(z))^2) / 17 + mean(w * counted$se^2)))
+    # The slope of "ss3" is that of opal's objective with sum(w b) log(sigma_r) for its own
+    # count: from a tape with sigma_r free.
+    sigma_r <- .opal_sigma_value(fit)
+    free <- .opal_sigma_free(fit)
+    own <- sum(fit$engine_inputs$deviation_terms$count)
+    objective <- function(log_sigma) {
+      as.numeric(free$object$fn(replace(free$par, free$position, log_sigma))) +
+        (sum(w * counted$b) - own) * log_sigma
+    }
+    at <- log(sigma_r)
+    expect_equal(.opal_sigma_ss3_slope(fit, counted, sigma_r),
+                 (objective(at + 1e-4) - objective(at - 1e-4)) / 2e-4, tolerance = 1e-5)
+  }
+})
+
+test_that("a penalised fit that estimates sigma_r is told so on the new engine too", {
+  cfg <- s301_free(s301_config(estimate = c("catchability", "recruitment_deviation"),
+                               rec_lambda = 1), "sigma_r")
+  x <- s301_object(cfg)
+  expect_match(s301_said(opal_fit(x), "fit_sigma_r_estimated"), "let opal_tune_sigma_r() find it",
+               fixed = TRUE)
+  x <- s301_object(s301_random(cfg))
+  expect_length(s301_said(opal_fit(x), "fit_sigma_r_estimated"), 0L)
+})
+
+test_that("a point of a profile keeps its bias adjustment", {
+  cfg <- s301_config(estimate = c("catchability", "recruitment_deviation"), rec_lambda = 1)
+  cfg <- engine_quiet(parameter_values(cfg, "recruitment_bias_adjustment", init = 1:5 / 10))
+  fit <- s301_attach(cfg)
+  for (value in c(0, 0.3)) {
+    point <- .opal_pin(fit, .opal_profile_estimate(fit, "recruitment_deviation[2003]", value), 1L)
+    expect_equal(.opal_object_bias(point)$rdev_est, 1:5 / 10)
+    expect_equal(.opal_inputs_for(point)$settlement$bias_adjustment, 1:5 / 10)
+    expect_equal(.opal_inputs_for(point, sampled = TRUE)$settlement$bias_adjustment, rep(1, 5))
+  }
+})

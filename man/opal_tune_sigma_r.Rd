@@ -47,7 +47,8 @@ fixed as in Stock Synthesis (\code{NA} when there is none, and for \code{"update
 \code{se_note}, why \code{"ss3"} has none;
 \code{n_deviations}, how many estimated ones count; \code{sum_b}, the sum of the
 adjustments that count; \code{bias_adj_y} and \code{init_bias_adj_a},
-those of the last refit; \code{path}, a table with one row per refit of the search
+those of the last refit (on the new engine the tables \code{recruitment} and \code{initial}, as
+in \code{\link[=methot_taylor_ramp]{methot_taylor_ramp()}}); \code{path}, a table with one row per refit of the search
 (\code{sigma_r}; the \code{implied} value; the \code{distance} to the answer in \code{log(sigma_r)};
 and \code{b_change}, the largest change of the bias adjustment); \code{probe}, the same for
 the two values about 5\% below and above the answer; \code{several}, whether there may
@@ -137,6 +138,11 @@ or ages sharing one deviation. A fit that has not converged is accepted,
 because one that estimates \code{sigma_r} often has not; every refit has to
 converge.
 
+\strong{On the new engine} (\code{opal_setup(engine = "event_walk")}) a deviation that several
+steps or ages share counts once, in the sums and in the number of deviations. With a
+weight on the deviations the squares and \code{b} are multiplied by it. Only a prior on the
+deviations, and a weight under the legacy preset, are refused.
+
 \strong{When there is no estimate} the function stops with an error that says why,
 and returns nothing. All these errors have the class
 \code{opal_tune_sigma_r_no_estimate}, and the refits so far in the element \code{path}
@@ -182,7 +188,9 @@ yellowfin ones (88\% with \code{sigma_r} fixed at the truth).
 \code{"update"} does not use it, and says so. The bounds of \code{sigma_r} in the model
 are not used; \code{limits} are.
 
-\strong{Keeping the result in a configuration.} To build the tuned model from the
+\strong{Keeping the result in a configuration.} On the new engine the result has a
+configuration of its own, \code{tuned$config}, with \code{sigma_r} fixed at the answer and the
+adjustment in its rows. With the engine of opal 0.2.0, to build the tuned model from the
 configuration \code{cfg} of \code{fit}:
 
 \if{html}{\out{<div class="sourceCode">}}\preformatted{cfg <- init_from(cfg, tuned)

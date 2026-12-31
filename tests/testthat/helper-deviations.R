@@ -28,3 +28,9 @@ deviation_terms <- function(e, ...) {
   unlist(.opal_engine_terms(utils::modifyList(e$parameters, list(...)), e))
 }
 deviation_density <- function(x, sd) -sum(stats::dnorm(x, 0, sd, log = TRUE))
+
+# Edits of deviation_config() for the tests of the bias adjustment: weights and several together.
+weight <- function(lambda, component = "recruitment") {
+  function(cfg) weights(cfg, component, lambda = lambda)
+}
+both_edits <- function(...) function(cfg) Reduce(function(cfg, f) f(cfg), list(...), cfg)

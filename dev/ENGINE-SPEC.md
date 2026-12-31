@@ -1349,10 +1349,9 @@ expectation of the guard in R32.
 * *Fixed and shared deviations.* `simulate()` keeps a random deviation that
   the map fixes at its value. It draws each
   estimate once: elements that share it have the same value (#361).
-* *Open for #361:* deviations with a weight are drawn with SD `sigma_r /
-  sqrt(lambda)`, but the walk still corrects their mean by `b sigma_r^2 / 2`, so
-  that with a weight below 1 the simulated mean recruitment lies above the
-  curve (1.72 times at lambda 0.25 and `sigma_r` 0.6), as the fitted model says.
+* *Weighted deviations* are drawn with SD `sigma_r / sqrt(lambda)`, and their bias
+  adjustment follows the weight (R35; decided 2026-12-31), so that simulated mean
+  recruitment lies on the curve.
 
 **The objective** is the sum of the reported weighted terms (invariant 6).
 The report keeps the seven components that `opal_data_weights()` reads
@@ -1433,15 +1432,27 @@ the map and the estimation mode:
 
 | Deviations | b |
 |---|---|
-| random effects (Laplace), or sampled (MCMC) | 1 |
+| random effects (Laplace), or sampled (MCMC) | 1; with a weight lambda `1 / lambda` |
 | penalised fixed effects | the `recruitment_bias_adjustment` rows (a ramp, or 1) |
 | fixed at 0 | 0 |
 | fixed at another value (for example `init_from()`, then `estimate = FALSE`) | the b it came with: its `recruitment_bias_adjustment` row, in every mode |
 
 The rules one by one:
 
+* One function gives the b of every deviation from the configuration, the set of
+  random effects and whether the deviations are sampled
+  (`.opal_deviation_bias_values()`); setup, `opal_mcmc()` and, later, phased
+  random effects (#281) and projections (#310) call it. *(proposed, #361)*
 * An imported ramp is used for penalised fits only. Setup says when a ramp is
-  set aside *(proposed, #361)*.
+  set aside (`setup_bias_adjustment_unused`) *(proposed, #361)*. A deviation
+  without a row of its own has b = 0.
+* **Weights** (decided 2026-12-31). A weight lambda above 0 on the deviations is
+  the same model as the SD `sigma_r / sqrt(lambda)`, and b follows it: `1 / lambda`
+  for random and sampled deviations, and the formula below for penalised ones.
+  Values in the configuration are used as they are in penalised fits. Setup names
+  the SD that the weight means (`setup_deviation_weight`). With lambda 0 there is
+  no density: random and sampled deviations are refused, and `opal_bias_adjust()`
+  gives b = 0. Under the legacy preset b does not follow a weight.
 * Fixing a deviation at its own estimate leaves that recruitment unchanged
   (decided 2026-12-22); with b = 0 it would rise by `exp(0.5 * sigma_r^2)`,
   20% at SD 0.6.
@@ -1456,8 +1467,9 @@ The rules one by one:
   the `recruitment_bias_adjustment` and `initial_bias_adjustment` rows (1
   after a Laplace fit), and says when this replaces a ramp;
   `opal_bias_adjust()` gives a new one. Given a plain parameter list it leaves
-  those rows alone and says so. In 0.2.x it copies the estimates only
-  *(proposed, #373)*.
+  those rows alone and says so. In 0.2.x it copies the estimates only, and so it does from a fit of that
+  engine. Where the fit held a deviation at 0 and the configuration estimates it,
+  the configuration keeps its b *(proposed, #373)*.
 * In the first row of the table 1 stands for `diag(M M')` under the default
   preset. Under the legacy preset, whose density counts a deviation shared by m
   steps m times, its SD is `sigma_r / sqrt(m)` and b is 1/m, as the warning of
@@ -1465,23 +1477,45 @@ The rules one by one:
   of the number of steps that use each column. It does not apply to fixed
   deviations *(proposed, #361)*.
 * `opal_mcmc()` samples the deviations, so its build uses the first row
-  whatever mode the fit had *(proposed, #361)*.
+  whatever mode the fit had, and says so when the fit had another b
+  (`mcmc_bias_adjustment`) *(proposed, #361)*. Draws that another program made from
+  the runtime of the object keep the b of the object, with which they were sampled.
+* **Scale under MCMC** (#351). `.opal_sampled_deviation_scale()` is the one switch:
+  the deviations are sampled as they are, or in units of `sigma_r` with the
+  Jacobian added. The draws are stored as deviations either way.
 * Initial-age deviations follow the same rules with `initial_bias_adjustment`.
   The mode is decided per parameter vector: recruitment deviations can be
   random while the initial-age deviations are penalised *(proposed, #361)*.
 
-**Shared deviations in penalised fits** (#361). In 0.2.4 `opal_bias_adjust()`
-(#359) refuses a fit in which several steps or ages share a deviation: its
-formula, `b = 1 - SE^2 / sigma_r^2`, takes each to have its own N(0, sigma_r^2)
-density, while 0.2.x counts a shared one once per step. By decision
-(2026-12-22) #361 derives and tests b for recruitment deviations shared by
-several steps, and initial-age deviations shared by several ages, with the
-density counting each once (R33), and lifts the refusal. *(proposed, #361)*
-Starting point for the derivation, for `rdev = M z`: the variance the density
-gives a deviation less the variance left after the fit, `b = diag(M M') -
-diag(M Cov(z) M') / sigma_r^2`. With M an indicator this is the formula above
-with the SE of the shared value. Under the legacy preset, which counts a shared
-deviation once per step, the refusal stays unless #361 derives that case too.
+**Penalised fits: the formula** (#361). `opal_bias_adjust()` gives
+
+    b = diag(M V M') - diag(M Cov(z) M') / sigma_r^2,   V[k] = 1 / (lambda * count[k]),
+
+kept within 0 and its first term, with `count` from `deviation_terms` and `Cov(z)`
+the block of the inverse Hessian over all estimated parameters: the variance the
+density gives a deviation less the variance left after the fit. A deviation of its
+own, or one that m steps share under the default preset, has
+`1 - SE^2 / sigma_r^2` (Methot and Taylor 2011); one that m steps share under the
+legacy preset has `1/m - SE^2 / sigma_r^2`, and a message says that its SD is
+`sigma_r / sqrt(m)`. Initial-age deviations follow the same rule. The refusal of
+0.2.4 for shared deviations is lifted on this engine. *(proposed, #361)*
+
+By the law of total variance the estimates vary by the first term less the second,
+so estimated recruits average the estimated curve. This is exact for data that are
+linear in the deviations with normal errors, when the true deviations follow the
+density. In simulations (Opakapaka, quarterly yellowfin; steps tied at the end, in
+pairs, by year) the mean multiplier was 0.995 to 1.004 and B0 off by at most 3%, as
+without sharing. When the data are not linear, estimated recruits were 1 to 6% too
+high at `sigma_r` 0.6 in one-deviation cases. When the fit shares deviations that are
+independent in truth, the formula does not hold: with four quarters sharing one, B0
+was 9% too high; with the last three steps of a series it made no difference.
+
+**Deviations at a bound** *(proposed, #361)*. The SE of a deviation at a bound is
+the one it would have without it: the deviations stay in the Hessian from which b is
+computed, other parameters at a bound do not. If that Hessian is not positive
+definite, those at a bound get b = 0, as in 0.2.4. With b = 0 at a bound, b jumps
+between refits: of 240 simulated fits 180 settled with it, and all 240 with this
+rule.
 
 **`sigma_r` of penalised fits** (#377). `opal_tune_sigma_r()` refits with
 `sigma_r` fixed until the value a refit implies is the value it was given. Under
@@ -1495,7 +1529,14 @@ negative to positive, with b computed again at each value. The slope counts
   those at a bound. Under `"ss3"` so do those fixed at a value other than 0, with
   their b, as Stock Synthesis counts deviations it reads (decided 2026-12-30); not
   in a block whose lambda is 0, and with a lambda other than 0 and 1 the fit is
-  refused. Shared ones are refused, with `opal_bias_adjust()`, until #361; one then counts once.
+  refused under the legacy preset.
+* A shared deviation counts once, in the sums and in the number of deviations
+  *(proposed, #361)*. With `w = lambda * count` the weight of the density,
+  `"update"` is `sigma_r^2 = (sum(w (z - mean(z))^2) / (K - 1)) + mean(w SE^2)` over
+  the K distinct values, and `"ss3"` has `sum(w b)` for the weight of
+  `log(sigma_r)` and `w z^2` for the squares.
+* On this engine the result is written into the configuration: `sigma_r` fixed at
+  the answer, and the rows of b *(proposed, #361)*.
 * The next value is a secant step in `log(sigma_r)`. The search has settled when
   the distance to the zero of the secant, not only the change, and the change of
   b are within `tolerance`: towards `sigma_r` = 0 the change vanishes for any data.
