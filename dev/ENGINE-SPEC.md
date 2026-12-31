@@ -2125,6 +2125,7 @@ Decided, with the row of DESIGN.md section 9 or the invariant (section 6):
 | 2026-12-29 (#377) | When the b of a deviation goes to and fro between refits, `opal_tune_sigma_r()` goes half of the way to the b asked for; `opal_bias_adjust()` stays without such a step, because the effect is small | R35 |
 | 2026-12-30 (#377) | `opal_tune_sigma_r()`: no reliable value is an error, also when the approximate standard error of `log(sigma_r)` is above 0.5; `"ss3"` returns its value also where Stock Synthesis, which keeps b during a run, would have no estimate, without a warning; it counts deviations fixed at a value other than 0; the search covers 0.05 to 3 and starts at the value of the fit, or at 0.6; a message gives the answer with its interval, and `opal_fit()` says when `sigma_r` is estimated with penalised deviations | R35 |
 | 2026-12-30 (#304) | The default preset accumulates the tails of length at age (`length_grid_tails`), from the change of the default engine on; the legacy preset renormalises | 9.1, R49 |
+| 2026-12-31 (#361) | The bias adjustment follows a weight (lambda) on the recruitment and initial-age deviations, without an extra option; values given in the configuration are used as they are in penalised fits; lambda 0 is refused for random and sampled deviations; the legacy preset stays as it is | R35 |
 
 Earlier rows of section 9 (D1 to D3, #239) cover R10, R14, R18 and R20;
 invariants cover R24 (11) and part of R3, R48 and R50; CONFIG-SPEC covers R19.
