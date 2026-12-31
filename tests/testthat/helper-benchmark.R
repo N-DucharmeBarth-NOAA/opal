@@ -33,7 +33,28 @@ benchmark_operation_pattern <- function() {
                      collapse = "|"), ")$")
 }
 
-benchmark_is_r_side <- function(case) case %in% benchmark_r_side_cases()
+benchmark_is_r_side <- function(case) {
+  case %in% c(benchmark_r_side_cases(), benchmark_walk_setup_cases())
+}
+
+# The engine "event_walk" (#301) runs beside the one of 0.2.0: the case
+# `<model>_walk_<operation>` is `<model>_<operation>` on the new engine, with the same
+# inputs. `opaka_random_walk` has random recruitment deviations. When the 0.2.0 engine goes
+# (#309), its cases go with it.
+benchmark_walk_setup_cases <- function() c("opaka_walk_setup", "io_yft_walk_setup")
+
+benchmark_walk_cases <- function() {
+  c(paste0("opaka_walk_", c("makeadfun", "fn", "gr", "fit", "report")),
+    paste0("io_yft_walk_", c("makeadfun", "fn", "gr")),
+    paste0("bet_walk_", c("makeadfun", "fn", "gr", "fit")),
+    paste0("opaka_random_walk_", c("makeadfun", "fn", "gr")),
+    benchmark_walk_setup_cases())
+}
+
+benchmark_is_walk <- function(case) grepl("_walk_", case, fixed = TRUE)
+
+# The model whose inputs a case reads: "opaka" for "opaka_random_walk".
+benchmark_source_model <- function(model) sub("(_random)?_walk$", "", model)
 
 # The memory rule of the same-runner A/B for a case that runs R code only: it
 # fails only when both its peak RSS and `peak_heap_bytes` (the R heap the
@@ -72,15 +93,19 @@ benchmark_case_names <- function() {
     paste0("bet_", c("makeadfun", "fn", "gr", "trajectory", "fit", "sdreport")),
     paste0("io_yft_", c("makeadfun", "fn", "gr", "trajectory", "fit_evals")),
     "opal_model_plain",
-    benchmark_r_side_cases()
+    benchmark_r_side_cases(),
+    benchmark_walk_cases()
   )
 }
 
 benchmark_instruction_cases <- function() {
-  c("opaka_fn", "opaka_gr", "io_yft_fn", "io_yft_gr")
+  c("opaka_fn", "opaka_gr", "io_yft_fn", "io_yft_gr",
+    "opaka_walk_fn", "opaka_walk_gr", "io_yft_walk_fn", "io_yft_walk_gr")
 }
 
-benchmark_fit_count_cases <- function() c("opaka_fit", "bet_fit", "io_yft_fit_evals")
+benchmark_fit_count_cases <- function() {
+  c("opaka_fit", "bet_fit", "io_yft_fit_evals", "opaka_walk_fit", "bet_walk_fit")
+}
 
 benchmark_cases <- function() {
   cases <- benchmark_case_names()
@@ -107,7 +132,9 @@ benchmark_timing_cases <- function(profile = Sys.getenv("OPAL_BENCHMARK_TIMING_P
   if (profile == "smoke") {
     cases <- intersect(cases, c("opaka_fn", "opaka_gr",
                                 "io_yft_fn", "io_yft_gr",
-                                "io_yft_setup", "opaka_setup"))
+                                "io_yft_setup", "opaka_setup",
+                                "opaka_walk_fn", "opaka_walk_gr", "io_yft_walk_gr",
+                                "opaka_random_walk_gr"))
   }
   if (!length(cases)) stop("No timing cases selected for this profile.")
   cases
@@ -148,7 +175,7 @@ benchmark_model_datasets <- function(model) {
 
 benchmark_case_model <- function(case) {
   if (identical(case, "opal_model_plain")) return("opaka")
-  sub(benchmark_operation_pattern(), "", case)
+  benchmark_source_model(sub(benchmark_operation_pattern(), "", case))
 }
 
 # What an R-side case calls: the exported functions and data sets of its
@@ -158,7 +185,7 @@ benchmark_case_model <- function(case) {
 # that lacks one is an error.
 benchmark_r_side_requirements <- function(case) {
   model <- benchmark_case_model(case)
-  operation <- substring(case, nchar(model) + 2L)
+  operation <- sub(".*_", "", case)
   io_yft <- model == "io_yft"
   config <- if (io_yft) c("opal_config", "biology") else c("opaka_quickstart_inputs",
                                                             "opal_from_legacy")
@@ -175,8 +202,9 @@ benchmark_r_side_requirements <- function(case) {
 }
 
 benchmark_case_exports <- function(case) {
-  if (!benchmark_is_r_side(case)) return(character())
-  benchmark_r_side_requirements(case)$exports
+  if (benchmark_is_r_side(case)) return(benchmark_r_side_requirements(case)$exports)
+  if (benchmark_is_walk(case)) return(c("opal_from_legacy", "opal_setup", "opal_obj"))
+  character()
 }
 
 # Data sets a case needs: its model's, or for an R-side case its operation's.
@@ -193,6 +221,16 @@ benchmark_library_exports <- function(library) {
   sub("\\)$", "", sub("^export\\(", "", grep("^export\\(", lines, value = TRUE)))
 }
 
+# Whether an installed library has the engine "event_walk": its opal_setup() has the argument
+# `engine`. Read from the installed code without loading the package.
+benchmark_library_has_walk <- function(library) {
+  code <- file.path(library, "opal", "R", "opal")
+  if (!file.exists(paste0(code, ".rdx"))) return(FALSE)
+  functions <- new.env()
+  lazyLoad(code, envir = functions, filter = function(name) name == "opal_setup")
+  "engine" %in% names(formals(functions$opal_setup))
+}
+
 # Cases whose data sets an installed library lacks, one row per case and
 # library. The A/B harness runs from the HEAD checkout for both libraries, and
 # BASE can predate a model's data (opal 0.1.1 has no io_yft_* data sets).
@@ -202,12 +240,14 @@ benchmark_missing_datasets <- function(cases, libraries) {
     sub(" .*", "", items)
   })
   exports <- lapply(libraries, benchmark_library_exports)
+  walk <- vapply(libraries, benchmark_library_has_walk, logical(1))
   rows <- list()
   for (case in cases) {
     needed <- benchmark_case_datasets(case)
     for (version in names(libraries)) {
       missing <- c(setdiff(needed, installed[[version]]),
-                   setdiff(benchmark_case_exports(case), exports[[version]]))
+                   setdiff(benchmark_case_exports(case), exports[[version]]),
+                   if (benchmark_is_walk(case) && !walk[[version]]) "the engine \"event_walk\"")
       if (length(missing)) {
         rows[[length(rows) + 1L]] <- data.frame(
           case = case, version = version, missing = paste(missing, collapse = ", "),
@@ -231,6 +271,55 @@ benchmark_base_skips <- function(skipped) {
   skipped
 }
 
+# The bundled inputs of 0.2.0 as a configuration, set up for the new engine: the model that
+# the case without `_walk` runs.
+benchmark_walk_object <- function(model) {
+  source <- benchmark_source_model(model)
+  inputs <- benchmark_inputs(source)
+  calendar <- switch(source, opaka = list(first_year = 1949, dt = 1),
+                     io_yft = list(first_year = 1, dt = 0.25),
+                     bet = list(first_year = 1952, dt = 0.25))
+  random <- if (startsWith(model, "opaka_random")) "rdev_y" else character()
+  suppressMessages(suppressWarnings({
+    cfg <- opal::opal_from_legacy(inputs$data, calendar, inputs$parameters, inputs$map,
+                                  bounds = inputs$bounds, random = random)
+    opal::opal_obj(opal::opal_setup(cfg, engine = "event_walk"))
+  }))
+}
+
+# The operation of a case of the new engine, as users reach it: opal_rtmb() makes the tape (with
+# random effects also that of their Hessian) and checks the start. Objective, gradient and
+# fit then are those of the 0.2.0 cases.
+benchmark_walk_operation <- function(model, operation) {
+  object <- benchmark_walk_object(model)
+  tape <- function() suppressMessages(suppressWarnings(opal::opal_rtmb(object, fresh = TRUE)))
+  obj <- if (operation %in% c("fn", "gr", "fit")) tape()
+  fit <- NULL
+  next_par <- if (!is.null(obj)) benchmark_next_par(obj$par)
+  run <- switch(operation,
+    makeadfun = tape,
+    fn = function() obj$fn(next_par()),
+    gr = function() obj$gr(next_par()),
+    fit = function() {
+      fit_model <- if (model == "bet_walk") benchmark_fit_bounded else benchmark_fit
+      fit <<- fit_model(obj, bounds = object$bounds)
+      fit$opt
+    },
+    report = function() opal::opal_report(object),
+    stop("Unknown operation of the new engine: ", operation))
+  attr(run, "benchmark_state") <- function() list(obj = obj, fit = fit, inputs = NULL)
+  run
+}
+
+# Parameters that differ at each call, so that nothing kept from the last one is returned.
+benchmark_next_par <- function(par) {
+  direction <- -1
+  function() {
+    direction <<- -direction
+    par + direction * 1e-10
+  }
+}
+
 # Rounds of a case in the timing A/B: io_yft_setup is one cold run per round
 # and the slowest case, so it gets more rounds (a noisy pair cannot mask a
 # regression with five).
@@ -240,7 +329,7 @@ benchmark_case_rounds <- function(case, rounds) {
 
 # Cases measured as one run per round (a slow R-side step): no warm-up run in
 # the timing A/B (every profile).
-benchmark_single_run_cases <- function() "io_yft_setup"
+benchmark_single_run_cases <- function() c("io_yft_setup", "io_yft_walk_setup")
 
 # Inputs of the R-side cases: only the data sets of the case's operation.
 benchmark_r_side_inputs <- function(case) {
@@ -270,6 +359,8 @@ benchmark_io_yft_biology <- function() {
 # here, outside the measurement; messages and warnings are muffled.
 benchmark_r_side_operation <- function(model, operation) {
   quiet <- function(x) suppressMessages(suppressWarnings(x))
+  walk <- endsWith(model, "_walk")
+  model <- benchmark_source_model(model)
   inputs <- benchmark_r_side_inputs(paste0(model, "_", operation))
   config <- function() {
     if (identical(model, "opaka")) {
@@ -287,7 +378,8 @@ benchmark_r_side_operation <- function(model, operation) {
     config = function() config(),
     legacy = function() quiet(opal::opal_from_legacy(
       inputs$data, inputs$calendar, inputs$parameters, inputs$map)),
-    setup = function() quiet(opal::opal_setup(cfg)),
+    setup = if (walk) function() quiet(opal::opal_setup(cfg, engine = "event_walk")) else
+      function() quiet(opal::opal_setup(cfg)),
     build = function() quiet(opal::opal_obj(setup)))
   attr(run, "benchmark_state") <- function() list(obj = NULL, fit = NULL, inputs = inputs)
   run
@@ -396,7 +488,7 @@ benchmark_objective <- function(inputs) {
 
 # `bounds` is a list with `lower` and `upper` (the bundled bigeye model ships its
 # SC22 bounds, #321); NULL uses get_bounds()'s defaults.
-benchmark_fit <- function(obj, parameters, record = FALSE, start = obj$par,
+benchmark_fit <- function(obj, parameters = NULL, record = FALSE, start = obj$par,
                           allow_nonconvergence = FALSE, bounds = NULL) {
   if (is.null(bounds)) bounds <- opal::get_bounds(obj, parameters)
   counts <- c(fn_evals = 0L, gr_evals = 0L, iterations = 0L)
@@ -460,7 +552,7 @@ benchmark_fit <- function(obj, parameters, record = FALSE, start = obj$par,
 # on every run (no random numbers), and nlminb() stops after `iterations`
 # iterations, so the work does not depend on how a fit converges. A run that
 # stops earlier is an error: it would measure something else.
-benchmark_fit_bounded <- function(obj, parameters, bounds = NULL, iterations = 40L,
+benchmark_fit_bounded <- function(obj, parameters = NULL, bounds = NULL, iterations = 40L,
                                   amplitude = 0.1) {
   if (is.null(bounds)) bounds <- opal::get_bounds(obj, parameters)
   start <- pmin(pmax(obj$par + amplitude * sin(seq_along(obj$par)), bounds$lower),
@@ -657,6 +749,7 @@ benchmark_operation <- function(case, trajectory_dir =
     stop("Unknown benchmark case: ", case)
   }
   if (benchmark_is_r_side(case)) return(benchmark_r_side_operation(model, operation))
+  if (benchmark_is_walk(case)) return(benchmark_walk_operation(model, operation))
   inputs <- benchmark_inputs(model)
   obj <- NULL
   fit <- NULL
@@ -666,12 +759,7 @@ benchmark_operation <- function(case, trajectory_dir =
     trajectory <- benchmark_read_trajectory(model, trajectory_dir, inputs)
     if (operation != "trajectory") invisible(obj$fn(trajectory$opt$par))
   }
-  reference_par <- if (!is.null(obj)) obj$par else NULL
-  direction <- -1
-  next_par <- function() {
-    direction <<- -direction
-    reference_par + direction * 1e-10
-  }
+  next_par <- if (!is.null(obj)) benchmark_next_par(obj$par)
   run <- switch(operation,
     makeadfun = function() benchmark_objective(inputs),
     fn = function() obj$fn(next_par()),
@@ -754,7 +842,10 @@ benchmark_child <- function(case = NULL, library = NULL, iterations = 20L, idle 
   # profiles gigabytes for io_yft_setup), so the timing A/B (every profile) skips it: the
   # memory job gates allocation against the baseline.
   memory <- !(benchmark_is_r_side(case) && identical(Sys.getenv("OPAL_BENCHMARK_LAYER"), "timing-ab"))
-  adapter_trace <- if (grepl("_setup$", case)) benchmark_trace_adapter()
+  # The new engine has no adapter, so no split.
+  adapter_trace <- if (grepl("_setup$", case) && !benchmark_is_walk(case)) {
+    benchmark_trace_adapter()
+  }
   # An error in a measured run must not leave the library traced.
   if (!is.null(adapter_trace)) on.exit(adapter_trace$stop(), add = TRUE)
   # The allocation probe already warms long fits and tape construction.
@@ -781,6 +872,9 @@ benchmark_child <- function(case = NULL, library = NULL, iterations = 20L, idle 
     fixed_iterations <- if (grepl("_(makeadfun|fit|trajectory|sdreport)$", case) ||
                             benchmark_is_r_side(case)) {
       min(iterations, 3L)
+    } else if (startsWith(case, "opaka_random")) {
+      # Every evaluation optimises the random effects: a third of a second for a gradient.
+      min(iterations, 5L)
     } else {
       NULL
     }

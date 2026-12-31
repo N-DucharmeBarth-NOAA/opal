@@ -21,8 +21,10 @@ test_that("PR timing smoke covers Opakapaka and IO YFT objectives, gradients and
   Sys.unsetenv(c("OPAL_BENCHMARK_CASES", "OPAL_BENCHMARK_FULL_FITS"))
   smoke <- benchmark_timing_cases("smoke")
   expect_setequal(smoke, c("opaka_fn", "opaka_gr", "io_yft_fn", "io_yft_gr",
-                          "io_yft_setup", "opaka_setup"))
-  expect_length(benchmark_timing_cases("full"), 25L)
+                          "io_yft_setup", "opaka_setup",
+                          "opaka_walk_fn", "opaka_walk_gr", "io_yft_walk_gr",
+                          "opaka_random_walk_gr"))
+  expect_length(benchmark_timing_cases("full"), 42L)
   expect_true(all(smoke %in% benchmark_timing_cases("full")))
   expect_false(any(grepl("_(fit|fit_evals|sdreport|trajectory)$", smoke)))
   expect_true(all(c("bet_fn", "bet_gr") %in% benchmark_timing_cases("full")))
@@ -48,10 +50,12 @@ test_that("A/B fit counts gate only the Opakapaka fit on PRs", {
   Sys.unsetenv("OPAL_BENCHMARK_CASES")
   Sys.setenv(OPAL_BENCHMARK_FULL_FITS = "false")
   expect_identical(benchmark_count_cases("smoke"), "opaka_fit")
-  expect_identical(benchmark_count_cases("full"), c("opaka_fit", "bet_fit"))
+  expect_identical(benchmark_count_cases("full"),
+                   c("opaka_fit", "bet_fit", "opaka_walk_fit", "bet_walk_fit"))
   Sys.setenv(OPAL_BENCHMARK_FULL_FITS = "true")
   expect_identical(benchmark_count_cases("full"),
-                   c("opaka_fit", "bet_fit", "io_yft_fit_evals"))
+                   c("opaka_fit", "bet_fit", "io_yft_fit_evals", "opaka_walk_fit",
+                     "bet_walk_fit"))
   expect_identical(benchmark_gated_count_cases(), "opaka_fit")
   Sys.setenv(OPAL_BENCHMARK_CASES = "bet_fn")
   expect_length(benchmark_count_cases("smoke"), 0L)
