@@ -451,7 +451,9 @@
 #' (`"longline:l50" = 2`). A label of a shared estimate means all that share it.
 #' With `names = "internal"` a name is that of a whole vector of the engine
 #' (`par_sel = 2, rdev_est = 3`). The list that is returned and stored has the
-#' internal names in both cases, because it has a value for each element of a vector.
+#' internal names in both cases, because it has a value for each element of a vector;
+#' it prints with readable names when these were given, and so do the phases in
+#' `summary()` of an object.
 #'
 #' For phases that hold part of a parameter, or hold a parameter again in a
 #' later phase, give `phases` in its explicit form (see [opal_obj()]).
@@ -523,7 +525,38 @@ opal_phases <- function(x, ..., names = c("readable", "internal")) {
   out <- out[unique(e$block[!is.na(given)])]
   for (name in names(out)) dim(out[[name]]) <- dim(x$parameters[[name]])
   .opal_phase_sets(out, x$parameters, x$map, x$random)
-  out
+  k <- e$block %in% names(out)
+  by <- function(text) split(text[k], factor(e$block[k], names(out)))
+  structure(out, class = "opal_phases", words = by(.opal_parameter_words(e)), labels = by(e$label))
+}
+
+# What opal_phases() gives for readable names is a list as any other, with the readable names of
+# its elements for the print. An object stores the list alone.
+.opal_phases_plain <- function(phases) {
+  if (!inherits(phases, "opal_phases")) return(phases)
+  attributes(phases) <- attributes(phases)["names"]
+  phases
+}
+
+#' @export
+print.opal_phases <- function(x, ...) {
+  words <- unlist(attr(x, "words"), use.names = FALSE)
+  labels <- unlist(attr(x, "labels"), use.names = FALSE)
+  number <- unlist(.opal_phases_plain(x), use.names = FALSE)
+  # A list that was taken apart since has lost these names.
+  if (length(words) != length(number)) return(invisible(print(.opal_phases_plain(x))))
+  cat("Phases of the parameters named (the others are in phase 1):\n")
+  for (phase in sort(unique(number))) {
+    here <- number %in% phase
+    text <- vapply(unique(words[here]), function(word) {
+      own <- words == word & !is.na(number)
+      if (all(here[own])) word else .opal_enumerate(labels[own & here])
+    }, "")
+    cat("  ", phase, ": ", paste(text, collapse = ", "), "\n", sep = "")
+  }
+  cat("As a list for opal_update(x, phases = ), with the names of the engine: ",
+      paste(names(x), collapse = ", "), "\n", sep = "")
+  invisible(x)
 }
 
 # Stops when a random effect is free before the last phase, with a call that is right: the random

@@ -44,7 +44,9 @@ estimates (\code{selectivity = 2}), a quantity where a parameter belongs to seve
 (\code{"longline:l50" = 2}). A label of a shared estimate means all that share it.
 With \code{names = "internal"} a name is that of a whole vector of the engine
 (\verb{par_sel = 2, rdev_est = 3}). The list that is returned and stored has the
-internal names in both cases, because it has a value for each element of a vector.
+internal names in both cases, because it has a value for each element of a vector;
+it prints with readable names when these were given, and so do the phases in
+\code{summary()} of an object.
 
 For phases that hold part of a parameter, or hold a parameter again in a
 later phase, give \code{phases} in its explicit form (see \code{\link[=opal_obj]{opal_obj()}}).

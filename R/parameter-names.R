@@ -11,28 +11,28 @@
 # identity of the engine covers that table.
 .opal_parameter_meanings <- c(
   B0 = "Unfished spawning output",
-  steepness = "Recruitment at 20% of the unfished spawning output, as a share of the unfished one",
+  steepness = "Recruitment at 20% of the unfished spawning output, relative to unfished recruitment",
   sigma_r = "Standard deviation of log recruitment",
-  recruitment_deviation = "Deviation of log recruitment from the stock-recruitment curve",
-  recruitment_bias_adjustment = "Share of the bias adjustment of a recruitment deviation",
+  recruitment_deviation = "Deviation of recruitment from the stock-recruitment curve (log scale)",
+  recruitment_bias_adjustment = "Bias adjustment of a recruitment deviation, from 0 (none) to 1 (full)",
   initial_f = "Fishing mortality of a fleet before the first year",
-  initial_deviation = "Deviation of the log numbers at age in the first year",
-  initial_bias_adjustment = "Share of the bias adjustment of an initial deviation",
+  initial_deviation = "Deviation of the numbers at age in the first year (log scale)",
+  initial_bias_adjustment = "Bias adjustment of an initial deviation, from 0 (none) to 1 (full)",
   initial_depletion = "Spawning output in the first year, as a share of the unfished one",
   catchability = "Catchability of an index",
-  index_creep = "Increase of catchability from one value of an index to the next",
-  index_extra_sd = "Standard deviation added to those given for an index",
-  index_hyperstability = "Exponent on the vulnerable quantity of an index",
-  length_comp_theta = "Dispersion of the length compositions of a fleet",
-  weight_comp_theta = "Dispersion of the weight compositions of a fleet",
+  index_creep = "Creep: increase of catchability from one value of an index to the next",
+  index_extra_sd = "Additional observation error of an index (SD of the log)",
+  index_hyperstability = "Exponent on the biomass or numbers that an index follows (1: proportional)",
+  length_comp_theta = "Overdispersion (theta) of the length compositions of a fleet",
+  weight_comp_theta = "Overdispersion (theta) of the weight compositions of a fleet",
   selectivity = "Selectivity of a fleet: one value for each slot of its form",
   selectivity_at_age = "Fixed selectivity of a fleet at an age",
   selectivity_at_length = "Fixed selectivity of a fleet at a length",
   growth_L1 = "Mean length at the first reference age",
   growth_L2 = "Mean length at the second reference age",
   growth_L0 = "Mean length at age 0, for growth with cessation",
-  growth_k = "Growth coefficient",
-  growth_k_multiplier = "Factor on the growth coefficient at an age",
+  growth_k = "Growth coefficient K",
+  growth_k_multiplier = "Factor on K at an age",
   growth_rmax = "Largest growth rate, for growth with cessation",
   growth_k_cessation = "Steepness of the cessation of growth",
   growth_t50 = "Age at the middle of the cessation of growth",
@@ -235,7 +235,8 @@
 #'   and for each slot of a selectivity form, with
 #'   * `parameter` and `slot`: the readable names. The label of a slot in a
 #'     model begins with the version, as in `"longline:l50"`;
-#'   * `meaning`, and `unit` of the readable value;
+#'   * `meaning`, and `unit` of the readable value with the default units of
+#'     [opal_config()] (no unit for ratios, exponents and values on the log scale);
 #'   * `scale`: that of the internal value (see below);
 #'   * `internal` and `internal_0.2.0`: the names of the vector on the new engine
 #'     and on that of opal 0.2.0.
@@ -324,12 +325,12 @@ opal_parameter_names <- function(x = NULL) {
   if (!.opal_is_v7(x)) tryCatch(.opal_sel_fit_context(x), error = function(e) NULL)
 }
 
-# The table of opal_parameter_names() without a model.
+# The table of opal_parameter_names() without a model, in the default units.
 .opal_all_parameter_names <- function() {
   old <- .opal_parameter_spec$engine
   spec <- .opal_parameter_spec[!is.na(old), ]
   old <- old[!is.na(old)]
-  units <- list(b0_unit = "biomass", length_units = "length units", mass_units = "mass units")
+  units <- list(b0_unit = "t", length_units = "cm", mass_units = "kg")
   new <- .opal_vector_name(old)
   new[spec$parameter %in% .opal_engine_in_tables] <- NA
   time <- c(rate = "per step", age = "in steps", none = "")[spec$scale]

@@ -117,7 +117,7 @@ opal_update <- function(x, data, parameters, map, random, bounds, control,
   if (!missing(priors)) x$data["priors"] <- list(priors)
   if (!missing(lambdas)) x$data["lambdas"] <- list(lambdas)
   if (!missing(control)) x["control"] <- list(control)
-  if (!missing(phases)) x["phases"] <- list(phases)
+  if (!missing(phases)) x["phases"] <- list(.opal_phases_plain(phases))
   if (!missing(metadata)) {
     .opal_validate_named_list(metadata, "metadata")
     x$provenance$metadata <- utils::modifyList(x$provenance$metadata, metadata)

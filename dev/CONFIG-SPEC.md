@@ -1775,7 +1775,8 @@ changing the fit object's identity or its engine side (#337, #342, #348).
     meanings, because `engine_name` of `opal_estimates()` counts the estimates.
   * A stored profile has both names and both scales; `names` of `opal_derived()`
     and `plot_opal_profile()` shows either, by default the one that was asked for.
-  * `summary()` of an object lists its phases by readable name.
+  * What `opal_phases()` returns prints with readable names (class `opal_phases`; an
+    object stores the plain list), and `summary()` of an object lists its phases so.
   * Engine "0.2.0" keeps its internal names; `names = "readable"` is an error there.
 * **`opal_parameter_names(x = NULL)`** *(proposed, #301)* gives the map: without `x`
   a row for each parameter with an engine name and each named slot (`parameter`, `slot`,

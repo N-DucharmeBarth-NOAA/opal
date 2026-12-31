@@ -24,16 +24,16 @@ test_that("the table of all parameters is that of the package, by hand for some"
     r <- all[all$parameter == name & all$slot %in% slot, ]
     unlist(r[c("unit", "scale", "internal", "internal_0.2.0")], use.names = FALSE)
   }
-  expect_identical(row("B0"), c("biomass", "log", "log_B0", "log_B0"))
+  expect_identical(row("B0"), c("t", "log", "log_B0", "log_B0"))
   expect_identical(row("recruitment_deviation"), c(NA, "none", "rdev_est", "rdev_y"))
   expect_identical(row("recruitment_bias_adjustment"), c(NA, "none", NA, "bias_adj_y"))
   expect_identical(row("growth_k"), c("1/yr", "log, per step", "log_k", "log_k"))
   expect_identical(row("growth_t50"), c("yr", "in steps", "t50_gc", "t50_gc"))
   expect_identical(row("natural_mortality"), c("1/yr", "per step", "M", "M"))
-  expect_identical(row("weight"), c("mass units", "none", "weight", "weight"))
+  expect_identical(row("weight"), c("kg", "none", "weight", "weight"))
   expect_identical(row("selectivity"), c(NA, "by slot", "par_sel", "par_sel"))
   expect_identical(row("selectivity", "peak"),
-                   c("length units or yr", "(value - m) / s", "par_sel", "par_sel"))
+                   c("cm or yr", "(value - m) / s", "par_sel", "par_sel"))
   expect_identical(row("selectivity", "a95_minus_a50"),
                    c("yr", "log(value / s)", "par_sel", "par_sel"))
   expect_identical(row("selectivity", "plateau_fraction"), c(NA, "logit", "par_sel", "par_sel"))
@@ -254,6 +254,18 @@ test_that("a rate and a slot are converted between the two scales", {
 test_that("phases by readable name are those by internal name", {
   fit <- names_fit()
   phases <- opal_phases(fit, recruitment_deviation = 2, B0 = 3)
+  # It prints with readable names; the list, also the stored one, is that of internal names.
+  expect_output(print(phases), "  2: recruitment_deviation\n  3: B0\n", fixed = TRUE)
+  one <- opal_phases(fit, "recruitment_deviation[2003]" = 2)
+  expect_output(print(one), paste0("  1: recruitment_deviation[2002], recruitment_deviation[2004] ",
+                                   "and recruitment_deviation[2005]\n"), fixed = TRUE)
+  one$rdev_est[3] <- 1L
+  expect_output(print(one), "  1: recruitment_deviation\n", fixed = TRUE)
+  expect_output(print(phases["log_B0"]), "$log_B0", fixed = TRUE)
+  stored <- opal_update(fit, phases = phases)$phases
+  expect_null(attributes(stored)$class)
+  phases <- .opal_phases_plain(phases)
+  expect_identical(stored, phases)
   expect_identical(phases, list(rdev_est = c(NA, 2L, 2L, 2L, 2L), log_B0 = 3L)[names(phases)])
   internal <- opal_phases(fit, rdev_est = 2, log_B0 = 3, names = "internal")
   expect_identical(phases[names(internal)], internal)
@@ -262,7 +274,8 @@ test_that("phases by readable name are those by internal name", {
   cfg <- s301_quiet(parameter_values(cfg, "B0", phase = 3))
   expect_identical(s301_object(cfg)$phases[names(phases)], phases)
   # One label, and with it what shares the estimate.
-  expect_identical(do.call(opal_phases, c(list(fit), stats::setNames(list(2), deviation(2004)))),
+  plain <- function(...) .opal_phases_plain(opal_phases(...))
+  expect_identical(do.call(plain, c(list(fit), stats::setNames(list(2), deviation(2004)))),
                    list(rdev_est = c(NA, 2L, 1L, 2L, 1L)))
   expect_identical(opal_phases(fit), list())
   x <- opal_update(fit, phases = phases)
@@ -284,9 +297,10 @@ test_that("two quantities in one vector have phases of their own", {
     if (!is.null(dim(x$parameters$par_sel))) dim(out) <- dim(x$parameters$par_sel)
     list(par_sel = out)
   }
-  expect_identical(opal_phases(x, selectivity = 2), expected(2L, 2L))
-  expect_identical(opal_phases(x, selectivity_age = 2), expected(2L, 2L))
-  expect_identical(opal_phases(x, "a:a50" = 2), expected(2L, 1L))
+  plain <- function(...) .opal_phases_plain(opal_phases(...))
+  expect_identical(plain(x, selectivity = 2), expected(2L, 2L))
+  expect_identical(plain(x, selectivity_age = 2), expected(2L, 2L))
+  expect_identical(plain(x, "a:a50" = 2), expected(2L, 1L))
   # A made-up table: elements 1 and 2 at length, 3 at age.
   e <- data.frame(block = "par_sel", parameter = "selectivity", position = 1:3, random = FALSE,
                   quantity = c("selectivity_length", "selectivity_length", "selectivity_age"),

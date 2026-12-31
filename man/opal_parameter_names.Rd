@@ -17,7 +17,8 @@ and for each slot of a selectivity form, with
 \itemize{
 \item \code{parameter} and \code{slot}: the readable names. The label of a slot in a
 model begins with the version, as in \code{"longline:l50"};
-\item \code{meaning}, and \code{unit} of the readable value;
+\item \code{meaning}, and \code{unit} of the readable value with the default units of
+\code{\link[=opal_config]{opal_config()}} (no unit for ratios, exponents and values on the log scale);
 \item \code{scale}: that of the internal value (see below);
 \item \code{internal} and \code{internal_0.2.0}: the names of the vector on the new engine
 and on that of opal 0.2.0.
@@ -59,34 +60,34 @@ have internal names only in these functions.
 
 \tabular{llllll}{
 Readable name \tab Meaning \tab Unit \tab Scale \tab Internal, new engine \tab Internal, 0.2.0 \cr
-\code{B0} \tab Unfished spawning output \tab biomass \tab log \tab \code{log_B0} \tab \code{log_B0} \cr
-\code{steepness} \tab Recruitment at 20\% of the unfished spawning output, as a share of the unfished one \tab  \tab log \tab \code{log_h} \tab \code{log_h} \cr
+\code{B0} \tab Unfished spawning output \tab t \tab log \tab \code{log_B0} \tab \code{log_B0} \cr
+\code{steepness} \tab Recruitment at 20\% of the unfished spawning output, relative to unfished recruitment \tab  \tab log \tab \code{log_h} \tab \code{log_h} \cr
 \code{sigma_r} \tab Standard deviation of log recruitment \tab  \tab log \tab \code{log_sigma_r} \tab \code{log_sigma_r} \cr
-\code{recruitment_deviation} \tab Deviation of log recruitment from the stock-recruitment curve \tab  \tab none \tab \code{rdev_est} \tab \code{rdev_y} \cr
-\code{recruitment_bias_adjustment} \tab Share of the bias adjustment of a recruitment deviation \tab  \tab none \tab  \tab \code{bias_adj_y} \cr
+\code{recruitment_deviation} \tab Deviation of recruitment from the stock-recruitment curve (log scale) \tab  \tab none \tab \code{rdev_est} \tab \code{rdev_y} \cr
+\code{recruitment_bias_adjustment} \tab Bias adjustment of a recruitment deviation, from 0 (none) to 1 (full) \tab  \tab none \tab  \tab \code{bias_adj_y} \cr
 \code{initial_f} \tab Fishing mortality of a fleet before the first year \tab 1/yr \tab log, per step \tab \code{log_init_F_f} \tab \code{log_init_F_f} \cr
-\code{initial_deviation} \tab Deviation of the log numbers at age in the first year \tab  \tab none \tab \code{init_rdev_a} \tab \code{init_rdev_a} \cr
-\code{initial_bias_adjustment} \tab Share of the bias adjustment of an initial deviation \tab  \tab none \tab  \tab \code{init_bias_adj_a} \cr
+\code{initial_deviation} \tab Deviation of the numbers at age in the first year (log scale) \tab  \tab none \tab \code{init_rdev_a} \tab \code{init_rdev_a} \cr
+\code{initial_bias_adjustment} \tab Bias adjustment of an initial deviation, from 0 (none) to 1 (full) \tab  \tab none \tab  \tab \code{init_bias_adj_a} \cr
 \code{catchability} \tab Catchability of an index \tab  \tab log \tab \code{log_cpue_q} \tab \code{log_cpue_q} \cr
-\code{index_creep} \tab Increase of catchability from one value of an index to the next \tab  \tab none \tab \code{cpue_creep} \tab \code{cpue_creep} \cr
-\code{index_extra_sd} \tab Standard deviation added to those given for an index \tab  \tab log \tab \code{log_cpue_tau} \tab \code{log_cpue_tau} \cr
-\code{index_hyperstability} \tab Exponent on the vulnerable quantity of an index \tab  \tab log \tab \code{log_cpue_omega} \tab \code{log_cpue_omega} \cr
-\code{length_comp_theta} \tab Dispersion of the length compositions of a fleet \tab  \tab log \tab \code{log_lf_tau} \tab \code{log_lf_tau} \cr
-\code{weight_comp_theta} \tab Dispersion of the weight compositions of a fleet \tab  \tab log \tab \code{log_wf_tau} \tab \code{log_wf_tau} \cr
+\code{index_creep} \tab Creep: increase of catchability from one value of an index to the next \tab  \tab none \tab \code{cpue_creep} \tab \code{cpue_creep} \cr
+\code{index_extra_sd} \tab Additional observation error of an index (SD of the log) \tab  \tab log \tab \code{log_cpue_tau} \tab \code{log_cpue_tau} \cr
+\code{index_hyperstability} \tab Exponent on the biomass or numbers that an index follows (1: proportional) \tab  \tab log \tab \code{log_cpue_omega} \tab \code{log_cpue_omega} \cr
+\code{length_comp_theta} \tab Overdispersion (theta) of the length compositions of a fleet \tab  \tab log \tab \code{log_lf_tau} \tab \code{log_lf_tau} \cr
+\code{weight_comp_theta} \tab Overdispersion (theta) of the weight compositions of a fleet \tab  \tab log \tab \code{log_wf_tau} \tab \code{log_wf_tau} \cr
 \code{selectivity} \tab Selectivity of a fleet: one value for each slot of its form \tab  \tab by slot \tab \code{par_sel} \tab \code{par_sel} \cr
-slot \code{l50} \tab Logistic: length at which half are selected \tab length units or yr \tab (value - m) / s \tab \code{par_sel} \tab \code{par_sel} \cr
-slot \code{l95_minus_l50} \tab Logistic: from 50\% to 95\% selected \tab length units or yr \tab log(value / s) \tab \code{par_sel} \tab \code{par_sel} \cr
-slot \code{peak} \tab Double normal: length at the peak, where the plateau begins \tab length units or yr \tab (value - m) / s \tab \code{par_sel} \tab \code{par_sel} \cr
+slot \code{l50} \tab Logistic: length at which half are selected \tab cm or yr \tab (value - m) / s \tab \code{par_sel} \tab \code{par_sel} \cr
+slot \code{l95_minus_l50} \tab Logistic: from 50\% to 95\% selected \tab cm or yr \tab log(value / s) \tab \code{par_sel} \tab \code{par_sel} \cr
+slot \code{peak} \tab Double normal: length at the peak, where the plateau begins \tab cm or yr \tab (value - m) / s \tab \code{par_sel} \tab \code{par_sel} \cr
 slot \code{plateau_fraction} \tab Double normal: width of the plateau, as a share of the room above the peak \tab  \tab logit \tab \code{par_sel} \tab \code{par_sel} \cr
-slot \code{ascending_width} \tab Double normal: width of the ascending side, from half to full selection \tab length units or yr \tab log(value^2 / (s^2 * log(2))) \tab \code{par_sel} \tab \code{par_sel} \cr
-slot \code{descending_width} \tab Double normal: width of the descending side, from full to half selection \tab length units or yr \tab log(value^2 / (s^2 * log(2))) \tab \code{par_sel} \tab \code{par_sel} \cr
+slot \code{ascending_width} \tab Double normal: width of the ascending side, from half to full selection \tab cm or yr \tab log(value^2 / (s^2 * log(2))) \tab \code{par_sel} \tab \code{par_sel} \cr
+slot \code{descending_width} \tab Double normal: width of the descending side, from full to half selection \tab cm or yr \tab log(value^2 / (s^2 * log(2))) \tab \code{par_sel} \tab \code{par_sel} \cr
 slot \code{start} \tab Double normal: selectivity at the first length \tab  \tab logit \tab \code{par_sel} \tab \code{par_sel} \cr
 slot \code{end} \tab Double normal: selectivity at the last length \tab  \tab logit \tab \code{par_sel} \tab \code{par_sel} \cr
-slot \code{ascending_l50} \tab Double Richards: length at which half are selected, ascending side \tab length units or yr \tab (value - m) / s \tab \code{par_sel} \tab \code{par_sel} \cr
-slot \code{ascending_l95_minus_l50} \tab Double Richards: from 50\% to 95\% selected, ascending side \tab length units or yr \tab log(value / s) \tab \code{par_sel} \tab \code{par_sel} \cr
+slot \code{ascending_l50} \tab Double Richards: length at which half are selected, ascending side \tab cm or yr \tab (value - m) / s \tab \code{par_sel} \tab \code{par_sel} \cr
+slot \code{ascending_l95_minus_l50} \tab Double Richards: from 50\% to 95\% selected, ascending side \tab cm or yr \tab log(value / s) \tab \code{par_sel} \tab \code{par_sel} \cr
 slot \code{ascending_shape} \tab Double Richards: shape of the ascending side \tab  \tab log \tab \code{par_sel} \tab \code{par_sel} \cr
-slot \code{descending_offset} \tab Double Richards: from the ascending to the descending 50\% length \tab length units or yr \tab log(value / s) \tab \code{par_sel} \tab \code{par_sel} \cr
-slot \code{descending_l05_minus_l50} \tab Double Richards: from 50\% to 5\% selected, descending side \tab length units or yr \tab log(value / s) \tab \code{par_sel} \tab \code{par_sel} \cr
+slot \code{descending_offset} \tab Double Richards: from the ascending to the descending 50\% length \tab cm or yr \tab log(value / s) \tab \code{par_sel} \tab \code{par_sel} \cr
+slot \code{descending_l05_minus_l50} \tab Double Richards: from 50\% to 5\% selected, descending side \tab cm or yr \tab log(value / s) \tab \code{par_sel} \tab \code{par_sel} \cr
 slot \code{descending_shape} \tab Double Richards: shape of the descending side \tab  \tab log \tab \code{par_sel} \tab \code{par_sel} \cr
 slot \code{a50} \tab Logistic: age at which half are selected \tab yr \tab (value - m) / s \tab \code{par_sel} \tab \code{par_sel} \cr
 slot \code{a95_minus_a50} \tab Logistic: from 50\% to 95\% selected \tab yr \tab log(value / s) \tab \code{par_sel} \tab \code{par_sel} \cr
@@ -94,12 +95,12 @@ slot \code{ascending_a50} \tab Double Richards: age at which half are selected, 
 slot \code{ascending_a95_minus_a50} \tab Double Richards: from 50\% to 95\% selected, ascending side \tab yr \tab log(value / s) \tab \code{par_sel} \tab \code{par_sel} \cr
 slot \code{descending_a05_minus_a50} \tab Double Richards: from 50\% to 5\% selected, descending side \tab yr \tab log(value / s) \tab \code{par_sel} \tab \code{par_sel} \cr
 \code{selectivity_at_age} \tab Fixed selectivity of a fleet at an age \tab  \tab none \tab \code{sel_fa_external} \tab \code{sel_fa_external} \cr
-\code{growth_L1} \tab Mean length at the first reference age \tab length units \tab log \tab \code{log_L1} \tab \code{log_L1} \cr
-\code{growth_L2} \tab Mean length at the second reference age \tab length units \tab log \tab \code{log_L2} \tab \code{log_L2} \cr
-\code{growth_L0} \tab Mean length at age 0, for growth with cessation \tab length units \tab log \tab \code{log_L0} \tab \code{log_L0} \cr
-\code{growth_k} \tab Growth coefficient \tab 1/yr \tab log, per step \tab \code{log_k} \tab \code{log_k} \cr
-\code{growth_k_multiplier} \tab Factor on the growth coefficient at an age \tab  \tab log \tab \code{log_k_mult} \tab \code{log_k_mult} \cr
-\code{growth_rmax} \tab Largest growth rate, for growth with cessation \tab length units/yr \tab log, per step \tab \code{log_rmax} \tab \code{log_rmax} \cr
+\code{growth_L1} \tab Mean length at the first reference age \tab cm \tab log \tab \code{log_L1} \tab \code{log_L1} \cr
+\code{growth_L2} \tab Mean length at the second reference age \tab cm \tab log \tab \code{log_L2} \tab \code{log_L2} \cr
+\code{growth_L0} \tab Mean length at age 0, for growth with cessation \tab cm \tab log \tab \code{log_L0} \tab \code{log_L0} \cr
+\code{growth_k} \tab Growth coefficient K \tab 1/yr \tab log, per step \tab \code{log_k} \tab \code{log_k} \cr
+\code{growth_k_multiplier} \tab Factor on K at an age \tab  \tab log \tab \code{log_k_mult} \tab \code{log_k_mult} \cr
+\code{growth_rmax} \tab Largest growth rate, for growth with cessation \tab cm/yr \tab log, per step \tab \code{log_rmax} \tab \code{log_rmax} \cr
 \code{growth_k_cessation} \tab Steepness of the cessation of growth \tab 1/yr \tab log, per step \tab \code{log_k_gc} \tab \code{log_k_gc} \cr
 \code{growth_t50} \tab Age at the middle of the cessation of growth \tab yr \tab in steps \tab \code{t50_gc} \tab \code{t50_gc} \cr
 \code{growth_age_offset} \tab Offset of age in the growth curve \tab yr \tab in steps \tab \code{growth_age_offset} \tab \code{growth_age_offset} \cr
@@ -108,12 +109,12 @@ slot \code{descending_a05_minus_a50} \tab Double Richards: from 50\% to 5\% sele
 \code{growth_richards_b} \tab Shape of Richards growth \tab  \tab none \tab \code{richards_b} \tab \code{richards_b} \cr
 \code{growth_cv_1} \tab CV of length at the first reference age \tab  \tab log \tab \code{log_CV1} \tab \code{log_CV1} \cr
 \code{growth_cv_2} \tab CV of length at the second reference age \tab  \tab log \tab \code{log_CV2} \tab \code{log_CV2} \cr
-\code{growth_sd_1} \tab Standard deviation of length at the first reference age \tab length units \tab log \tab \code{log_SD1} \tab \code{log_SD1} \cr
-\code{growth_sd_2} \tab Standard deviation of length at the second reference age \tab length units \tab log \tab \code{log_SD2} \tab \code{log_SD2} \cr
+\code{growth_sd_1} \tab Standard deviation of length at the first reference age \tab cm \tab log \tab \code{log_SD1} \tab \code{log_SD1} \cr
+\code{growth_sd_2} \tab Standard deviation of length at the second reference age \tab cm \tab log \tab \code{log_SD2} \tab \code{log_SD2} \cr
 \code{natural_mortality} \tab Natural mortality at an age or length \tab 1/yr \tab per step \tab \code{M} \tab \code{M} \cr
 \code{maturity} \tab Share of mature fish at an age or length \tab  \tab none \tab \code{maturity} \tab \code{maturity} \cr
 \code{fecundity} \tab Spawning output of a mature fish at an age or length \tab  \tab none \tab \code{fecundity} \tab \code{fecundity} \cr
-\code{weight} \tab Weight at an age or length \tab mass units \tab none \tab \code{weight} \tab \code{weight} \cr
+\code{weight} \tab Weight at an age or length \tab kg \tab none \tab \code{weight} \tab \code{weight} \cr
 \code{spawning_potential} \tab Spawning output of a fish at an age or length \tab  \tab none \tab \code{spawning_potential} \tab \code{spawning_potential} \cr
 \code{sex_ratio} \tab Share of the spawning output that counts, such as 0.5 for females only \tab  \tab none \tab \code{sex_ratio} \tab \code{sex_ratio} \cr
 \code{length_weight_a} \tab Factor a of weight = a * length^b \tab  \tab none \tab \code{lw_a} \tab \code{lw_a} \cr
