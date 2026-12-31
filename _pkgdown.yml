@@ -78,6 +78,7 @@ reference:
       - opal_jitter
       - opal_multistart
       - opal_bias_adjust
+      - opal_tune_sigma_r
       - opal_phases
       - opal_compare
       - opal_phase_records

@@ -6,6 +6,9 @@
 # Weights of priors are `prior_lambda` in the parameters table (DESIGN.md
 # section 9).
 
+# The distributions of compositions whose dispersion (theta) is a parameter.
+.opal_dirichlet_distributions <- c("dirichlet", "dirichlet_multinomial")
+
 # The components and, for each, the target kind, the allowed distributions
 # and the default one (CONFIG-SPEC sections 5.10 and 7.1). "catch" is
 # reserved for catch with error (not scheduled).

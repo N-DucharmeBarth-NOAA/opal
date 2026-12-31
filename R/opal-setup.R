@@ -130,8 +130,17 @@ opal_setup <- function(cfg, engine = c("0.2.0", "event_walk")) {
                        .opal_setup_check_growth_values,
                        .opal_setup_check_shares,
                        .opal_setup_check_priors))
-  phase("likelihood", list(.opal_setup_check_likelihood_values,
-                           .opal_setup_check_composition_bins,
+  # Narrow bins are looked at only with sound likelihood options.
+  sound_likelihood <- TRUE
+  phase("likelihood", list(function(cfg, issue) {
+                             .opal_setup_check_likelihood_values(cfg, function(id, text) {
+                               sound_likelihood <<- FALSE
+                               issue(id, text)
+                             })
+                           },
+                           function(cfg, issue) {
+                             .opal_setup_check_composition_bins(cfg, issue, new, sound_likelihood)
+                           },
                            .opal_setup_message_units,
                            function(cfg, issue) .opal_setup_message_composition_n(cfg, samples(cfg)),
                            .opal_setup_message_dispersion_unused))
@@ -510,7 +519,22 @@ print.opal_setup <- function(x, ...) {
   pt <- cfg$parameters
   nm <- .opal_setup_names(cfg)
   key <- c("quantity", "parameter", "version", "target", "group", "index")
-  duplicate <- .opal_check_keys(pt, "parameters", key, issue)
+  # Rows without the fleet or index they need are reported below; two of them would also
+  # count as duplicates of each other.
+  # Only rows of a known parameter and its quantity: of any other, that alone is reported.
+  known <- vapply(seq_len(nrow(pt)), function(i) {
+    pt$quantity[i] %in% unlist(.opal_setup_parameter_spec(pt$parameter[i])$quantity)
+  }, logical(1))
+  untargeted <- is.na(pt$target) & known &
+    (pt$parameter %in% .opal_setup_fleet_parameters | pt$quantity %in% "index_observation")
+  duplicate <- if (any(untargeted)) {
+    out <- logical(nrow(pt))
+    out[!untargeted] <- .opal_check_keys(pt[!untargeted, , drop = FALSE], "parameters", key,
+                                         issue)
+    out
+  } else {
+    .opal_check_keys(pt, "parameters", key, issue)
+  }
   seen <- character()
   sound <- !duplicate & !is.na(pt$index)  # (NA: reported with the row counts)
   once <- function(id, text) {
@@ -522,6 +546,10 @@ print.opal_setup <- function(x, ...) {
   }
   versions <- paste(cfg$versions$quantity, cfg$versions$version, sep = "\r")
   versioned_quantities <- .opal_form_quantities()
+  # Rows with a version their parameter does not have, and rows without the fleet or index
+  # they need: one problem for each parameter, so that a second set of rows is one.
+  with_version <- integer()
+  no_target <- which(untargeted)
   for (i in seq_len(nrow(pt))) {
     spec <- .opal_setup_parameter_spec(pt$parameter[i])
     if (is.null(spec)) {
@@ -546,6 +574,8 @@ print.opal_setup <- function(x, ...) {
           "`parameters` row %s refers to %s version '%s', which does not exist.",
           .opal_row_key(pt, i), q, pt$version[i]))
       }
+    } else if (!is.na(pt$version[i])) {
+      with_version <- c(with_version, i)
     }
     target <- pt$target[i]
     if (!is.na(target)) {
@@ -563,8 +593,39 @@ print.opal_setup <- function(x, ...) {
         .opal_row_key(pt, i), pt$group[i]))
     }
   }
+  sound[c(with_version, no_target)] <- FALSE
+  for (i in with_version[!duplicated(pt$parameter[with_version])]) {
+    of_parameter <- with_version[pt$parameter[with_version] == pt$parameter[i]]
+    n <- length(of_parameter)
+    issue("setup_reference", sprintf(
+      "`parameters` gives %d %s of '%s' a version (first: %s), but it has no versions; `version` must be NA%s. Remove %s if %s a second copy.",
+      n, if (n == 1L) "row" else "rows", pt$parameter[i], .opal_row_key(pt, i),
+      if (any(pt$version[of_parameter] %in% "")) ", not \"\"" else "",
+      if (n == 1L) "the row" else "these rows", if (n == 1L) "it is" else "they are"))
+  }
+  for (i in no_target[!duplicated(pt$parameter[no_target])]) {
+    n <- sum(pt$parameter[no_target] == pt$parameter[i])
+    kind <- .opal_setup_target_kind(pt$parameter[i], pt$quantity[i])
+    issue("setup_reference", sprintf(
+      "`parameters` has %d %s of '%s' without a target (first: %s); it takes one row for each %s, named in `target`.%s",
+      n, if (n == 1L) "row" else "rows", pt$parameter[i], .opal_row_key(pt, i), kind,
+      .opal_setup_remove_theta(pt$parameter[i])))
+  }
   invisible(sound)
 }
+
+# For a theta row without a target: the call that removes it, after which opal_setup() names
+# the fleets that are left without their row.
+.opal_setup_remove_theta <- function(parameter) {
+  if (!parameter %in% c("length_comp_theta", "weight_comp_theta")) return("")
+  sprintf(
+    " Name the fleet, or remove every such row with cfg$parameters <- cfg$parameters[!(cfg$parameters$parameter %%in%% \"%s\" & is.na(cfg$parameters$target)), ] and run opal_setup() again.",
+    parameter)
+}
+
+# The parameters with one row for each fleet, whatever their quantity.
+.opal_setup_fleet_parameters <- c("initial_f", "length_comp_theta", "weight_comp_theta",
+                                  "catch_sd", "initial_catch")
 
 # What a parameter row's `target` names (CONFIG-SPEC section 5.9 keying
 # rule): a fleet (initial F, composition dispersion, catch SD, initial
@@ -572,8 +633,7 @@ print.opal_setup <- function(x, ...) {
 # moved to, R2) or a pool (recruitment deviations, R3); NA when the
 # parameter takes no target.
 .opal_setup_target_kind <- function(parameter, quantity) {
-  if (parameter %in% c("initial_f", "length_comp_theta", "weight_comp_theta", "catch_sd",
-                       "initial_catch")) return("fleet")
+  if (parameter %in% .opal_setup_fleet_parameters) return("fleet")
   if (quantity == "index_observation") return("index")
   if (quantity == "movement") return("area")
   if (quantity == "recruitment_deviation") return("pool")
@@ -905,6 +965,101 @@ print.opal_setup <- function(x, ...) {
     }
   }
   .opal_setup_check_index_terms(cfg, issue)
+  .opal_setup_check_dispersion_rows(cfg, issue)
+}
+
+# A fleet whose compositions the model uses with a Dirichlet or Dirichlet-multinomial needs
+# its theta row: without one the engines hold theta at 1 and estimate nothing (#427). At
+# every weight: data of weight 0 are still simulated, which needs theta (ENGINE-SPEC R52).
+.opal_setup_check_dispersion_rows <- function(cfg, issue) {
+  lik <- cfg$likelihood
+  pt <- cfg$parameters
+  for (type in c("length", "weight")) {
+    component <- paste0(type, "_composition")
+    parameter <- .opal_likelihood_components[[component]]$parameters
+    r <- lik[lik$component == component & lik$use %in% TRUE &
+               lik$distribution %in% .opal_dirichlet_distributions, , drop = FALSE]
+    fleets <- setdiff(r$target, pt$target[pt$parameter == parameter])
+    if (!length(fleets)) next
+    # Only fleets whose compositions the model uses (`use`, samples in the calendar).
+    fleets <- intersect(.opal_setup_composition_fleets(cfg, type), fleets)
+    if (!length(fleets)) next
+    unweighted <- fleets[r$lambda[match(fleets, r$target)] %in% 0]
+    one <- length(fleets) == 1L
+    lines <- function(calls) paste0("\n    ", calls, collapse = "")
+    free <- .opal_setup_theta_free(cfg, fleets, unweighted)
+    issue("setup_dispersion_missing", sprintf(
+      "Likelihood for %s of %s is %s, but `parameters` has no '%s' row for %s, so theta would be held at 1.%s%s Add the %s%s with:%s\nor use the multinomial for every fleet, which removes the theta rows of these compositions:%s",
+      component, .opal_enumerate(fleets, quote = TRUE),
+      paste(.opal_quote(unique(r$distribution[r$target %in% fleets])), collapse = " or "),
+      parameter, if (one) "it" else "them", .opal_setup_source_lacks(cfg, parameter),
+      .opal_setup_unweighted(unweighted), if (one) "row" else "rows", free,
+      lines(.opal_setup_theta_calls(cfg, component, fleets, unweighted)),
+      lines(sprintf("cfg <- weights(cfg, \"%s\", distribution = \"multinomial\")", component))))
+  }
+}
+
+# Under the legacy preset the printed calls estimate theta without a prior.
+.opal_setup_theta_free <- function(cfg, fleets, unweighted) {
+  weighted <- setdiff(fleets, unweighted)
+  if (!.opal_setting(cfg, "preset") %in% "legacy" || !length(weighted)) return("")
+  whose <- if (length(unweighted)) {
+    paste0(if (length(weighted) == 1L) " that" else " those", " of ",
+           .opal_enumerate(weighted, quote = TRUE))
+  } else {
+    ""
+  }
+  sprintf(",%s estimated from 1 without a prior (estimate = FALSE holds it),", whose)
+}
+
+# For fleets of weight 0: why they need theta all the same, and how the row is added.
+.opal_setup_unweighted <- function(fleets) {
+  if (!length(fleets)) return("")
+  words <- if (length(fleets) == 1L) {
+    c("is", "the row is", "It", "the fleet has")
+  } else {
+    c("are", "their rows are", "They", "the fleets have")
+  }
+  sprintf(
+    " %s %s of weight 0: not used in the fit, but simulated data need theta, so %s added fixed. %s can be estimated once %s a weight; use = FALSE leaves the data out altogether.",
+    .opal_enumerate(fleets, quote = TRUE), words[1L], words[2L], words[3L], words[4L])
+}
+
+# For an import: the sentence that names what the 0.2.0 parameter list lacks, or "".
+.opal_setup_source_lacks <- function(cfg, parameter) {
+  source <- c(length_comp_theta = "log_lf_tau", weight_comp_theta = "log_wf_tau")[[parameter]]
+  if (is.null(cfg$legacy) || !is.null(.opal_legacy_recorded_length(cfg$legacy, source))) {
+    return("")
+  }
+  sprintf(" The opal 0.2.0 parameter list it was imported from has no %s.", source)
+}
+
+# The calls that write the missing theta rows of `fleets`: estimated, and fixed for those of
+# weight 0 (`unweighted`). weights() writes the distribution it is given, so there is one
+# call for each distribution; without `target` it is for every row of the component. The
+# default preset adds the row estimated and the legacy preset fixed, so a second call sets
+# the rows that are to be otherwise.
+.opal_setup_theta_calls <- function(cfg, component, fleets, unweighted) {
+  lik <- cfg$likelihood[cfg$likelihood$component == component, , drop = FALSE]
+  target <- function(x) {
+    names <- paste(.opal_quote(x), collapse = ", ")
+    sprintf(", target = %s", if (length(x) > 1L) sprintf("c(%s)", names) else names)
+  }
+  used <- lik[lik$use %in% TRUE, , drop = FALSE]
+  distribution <- used$distribution[match(fleets, used$target)]
+  calls <- vapply(unique(distribution), function(d) {
+    x <- fleets[distribution == d]
+    sprintf("cfg <- weights(cfg, \"%s\"%s, distribution = \"%s\")", component,
+            if (setequal(x, lik$target)) "" else target(x), d)
+  }, character(1))
+  legacy <- .opal_setting(cfg, "preset") %in% "legacy"
+  other <- if (legacy) setdiff(fleets, unweighted) else unweighted
+  if (length(other)) {
+    calls <- c(calls, sprintf("cfg <- parameter_values(cfg, \"%s\"%s, estimate = %s)",
+                              .opal_likelihood_components[[component]]$parameters,
+                              target(other), legacy))
+  }
+  unname(calls)
 }
 
 # The index observation terms: the engine takes `index_extra_sd` and
@@ -1251,6 +1406,9 @@ print.opal_setup <- function(x, ...) {
 # unfished equilibrium, R13). An estimated row still needs a finite start.
 .opal_setup_log_zero_ok <- c("index_extra_sd", "initial_f")
 
+# Parameters on the natural scale that must be above 0: weight is a * length^b.
+.opal_setup_positive <- c("length_weight_a", "length_weight_b")
+
 # init, bounds, transform, estimate and random of every row.
 .opal_setup_check_parameter_values <- function(cfg, issue) {
   pt <- cfg$parameters
@@ -1321,6 +1479,11 @@ print.opal_setup <- function(x, ...) {
     hi <- pt$upper[i]
     if (is.na(x) || !is.finite(x)) {
       problem(sprintf("%s; give a finite init", if (is.na(x)) "missing (init NA)" else "not finite"))
+      next
+    }
+    if (pt$parameter[i] %in% .opal_setup_positive && x <= 0) {
+      problem(sprintf("%s; weight is length_weight_a * length^length_weight_b, so both must be above 0",
+                      format(x)))
       next
     }
     if (!is.na(kind) && pt$group[i] == .opal_default_group && .opal_setup_selectivity_value(
@@ -1880,7 +2043,7 @@ print.opal_setup <- function(x, ...) {
 # Composition bins onto the model grid (#241's rule): setup_bins errors and
 # the setup_bins_rebinned message. Weight samples map through the
 # length-weight rows (version in use) when the configuration has them.
-.opal_setup_check_composition_bins <- function(cfg, issue) {
+.opal_setup_check_composition_bins <- function(cfg, issue, new, sound_likelihood) {
   comps <- cfg$data$compositions
   if (!nrow(comps) || is.null(.opal_setting(cfg, "length_bin_width"))) return(invisible(NULL))
   lw <- .opal_setup_length_weight(cfg)
@@ -1893,8 +2056,73 @@ print.opal_setup <- function(x, ...) {
     local$data$compositions <- comps[comps$type != "weight", , drop = FALSE]
   }
   if (!nrow(local$data$compositions)) return(invisible(NULL))
-  .opal_composition_mapping(local, length_weight = lw, problem = issue)
+  mapping <- .opal_composition_mapping(local, length_weight = lw, problem = issue)
+  # NULL after a problem with the bins.
+  if (!is.null(mapping) && sound_likelihood) {
+    # Which engine pools at `min_size` and `max_size` as opal 0.2.0 did.
+    legacy <- !new || identical(.opal_setting(cfg, "preset"), "legacy")
+    .opal_setup_message_bins_narrow(cfg, mapping, lw, legacy)
+  }
   invisible(NULL)
+}
+
+# setup_bins_narrow: observed bins narrower than the model's bins they overlap (the length
+# grid; for weight compositions, its bins converted to weight). Both engines share the fish
+# predicted in one model bin among them by width. Named: the fleets whose compositions the
+# model fits.
+.opal_setup_message_bins_narrow <- function(cfg, mapping, lw, legacy) {
+  if (!nrow(mapping$bins)) return(invisible(NULL))
+  lik <- cfg$likelihood
+  items <- character()
+  for (type in c("length", "weight")) {
+    used <- lik[lik$component == paste0(type, "_composition") & lik$use %in% TRUE &
+                  !(lik$lambda %in% 0), , drop = FALSE]
+    s <- unique(mapping$samples[mapping$samples$type == type, c("fleet", "mapping")])
+    narrow <- vapply(seq_len(nrow(s)), function(k) {
+      r <- used[used$target == s$fleet[k], , drop = FALSE]
+      nrow(r) > 0L && .opal_setup_bins_are_narrow(
+        cfg, type, mapping$bins[mapping$bins$mapping == s$mapping[k], , drop = FALSE], r[1L, ], lw,
+        legacy)
+    }, logical(1))
+    fleets <- sort(unique(s$fleet[narrow]), method = "radix")
+    if (length(fleets)) {
+      items <- c(items, sprintf("%s compositions of %s", type,
+                                .opal_enumerate(fleets, max = 10L, quote = TRUE)))
+    }
+  }
+  if (!length(items)) return(invisible(NULL))
+  .opal_inform("setup_bins_narrow", sprintf(
+    "Some observed bins of the %s are narrower than the model's bins there (the length grid; for weight, its bins converted to weight). The fish predicted in one model bin are shared among the observed bins by width, so the data cannot resolve the fit within a model bin.",
+    paste(items, collapse = " and the ")))
+}
+
+# Whether one of a fleet's observed `bins`, as the engine fits them (pooled or cut at
+# `min_size` and `max_size`, likelihood row `r`), is narrower than a model bin it covers.
+# A model bin covered by no more than the edge tolerance does not count.
+.opal_setup_bins_are_narrow <- function(cfg, type, bins, r, lw, legacy) {
+  edges <- .opal_grid_edges(cfg)
+  model <- if (type == "length") edges else lw[["a"]] * edges^lw[["b"]]
+  tol <- .opal_setting(cfg, paste0(type, "_edge_tol"), 1e-8 * min(diff(model)))
+  width <- .opal_setting(cfg, "weight_bin_width")
+  own <- if (type == "length") model else if (!is.null(width)) {
+    .opal_setting(cfg, "weight_bin_start") + (0:.opal_setting(cfg, "weight_bin_count")) * width
+  }
+  n <- nrow(bins)
+  kept <- .opal_engine_kept_bins(type, c(bins$bin_lower, bins$bin_upper[n]), own, tol,
+                                 r$min_size, r$max_size, legacy)
+  if (kept$none && r$tails == "truncate") return(FALSE)
+  lower <- bins$bin_lower[kept$first:kept$last]
+  upper <- bins$bin_upper[kept$first:kept$last]
+  if (r$tails == "accumulate") {
+    # The end bins take the fish beyond them, out to the ends of the grid.
+    ends <- range(if (legacy && kept$native) own else model)
+    lower[1L] <- min(bins$bin_lower[1L], ends[1L])
+    upper[length(upper)] <- max(bins$bin_upper[n], ends[2L])
+  }
+  widest <- vapply(seq_along(lower), function(i) {
+    max(0, diff(model)[model[-1L] > lower[i] + tol & model[-length(model)] < upper[i] - tol])
+  }, numeric(1))
+  any(upper - lower < widest * (1 - 1e-8))
 }
 
 # The length-weight relationship of the population's version, c(a = , b = ),
@@ -2124,14 +2352,17 @@ print.opal_setup <- function(x, ...) {
 
 # Phase "inputs" ----------------------------------------------------------------------
 
-# The 0.2.0 engine inputs. prep_lf_data()'s warning about misaligned edges
-# is not passed on when setup has already reported those samples
-# (setup_bins_rebinned): the adapter rebins them by the same rule.
+# The 0.2.0 engine inputs. Two warnings of prep_lf_data() and prep_wf_data() are not passed
+# on. About misaligned edges when setup has reported those samples (setup_bins_rebinned: the
+# adapter rebins them by the same rule). About narrow observed bins always: setup has looked
+# at every sample, and says it for the fleets the model fits (setup_bins_narrow).
 .opal_setup_inputs <- function(cfg, rebinned = FALSE, on_context = NULL) {
+  said <- c("^(LF|WF) scheme [0-9]+ has observed bins narrower than",
+            if (rebinned) "^LF scheme .*misaligned edges")
   withCallingHandlers(
     .opal_adapter(cfg, on_context = on_context),
     warning = function(w) {
-      if (rebinned && grepl("^LF scheme .*misaligned edges", conditionMessage(w))) {
+      if (any(vapply(said, grepl, logical(1), conditionMessage(w)))) {
         invokeRestart("muffleWarning")
       }
     })

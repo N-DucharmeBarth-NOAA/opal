@@ -291,21 +291,12 @@ test_that("setup_bins_rebinned replaces prep_lf_data()'s warning", {
   cfg$data$compositions <- comps
   cfg$data <- suppressMessages(opal_data(cfg$data))
   out <- NULL
-  # prep_lf_data()'s other warning (a bin narrower than the grid's) is not
-  # setup's concern here.
-  narrower <- function(w) if (grepl("narrower than the model grid", conditionMessage(w)))
-    invokeRestart("muffleWarning")
-  withCallingHandlers(
-    expect_no_warning(expect_message(out <- opal_setup(cfg),
-                                     class = "opal_setup_bins_rebinned"),
-                      message = "misaligned"),
-    warning = narrower)
-  expect_true("setup_bins_rebinned" %in% out$messages$id)
-  # prep_lf_data()'s own warning (the narrower bin) is recorded with id NA.
-  engine <- out$messages[is.na(out$messages$id), , drop = FALSE]
-  expect_identical(unique(engine$kind), "warning")
-  expect_identical(unique(engine$phase), "inputs")
-  expect_true(any(grepl("narrower than the model grid", engine$text)))
+  expect_no_warning(expect_message(out <- opal_setup(cfg),
+                                   class = "opal_setup_bins_rebinned"))
+  # The bin made narrower than the grid's is setup's own message too (#427), so neither
+  # warning of prep_lf_data() is left.
+  expect_true(all(c("setup_bins_rebinned", "setup_bins_narrow") %in% out$messages$id))
+  expect_false(anyNA(out$messages$id))
   strict <- cfg
   strict$settings$value[[which(strict$settings$setting == "composition_require_aligned")]] <- TRUE
   expect_setup_error(strict, "setup_bins", "composition_require_aligned is TRUE")
@@ -1702,7 +1693,7 @@ test_that("a model for the 0.2.0 engine needs the term rows of an unused index t
   cfg <- opaka()
   cfg$likelihood$use[cfg$likelihood$component == "index"] <- FALSE
   i <- which(cfg$parameters$parameter == "index_extra_sd")
-  cfg$parameters$target[i[1]] <- NA
+  cfg$parameters <- cfg$parameters[-i[1], ]
   e <- setup_error(cfg)
   expect_identical(nrow(e$problems), 1L)
   expect_identical(e$phase, "counts")
