@@ -116,7 +116,7 @@
   for (i in seq_along(fits)) {
     fit <- fits[[i]]
     if (is.null(fit)) {
-      stop("`", labels[[i]], "` is NULL (a failed opal_multistart() start?).", call. = FALSE)
+      stop("`", labels[[i]], "` is NULL (a failed start of opal_multistart() or scenario of opal_grid()?).", call. = FALSE)
     }
     if (!inherits(fit, "opal_obj")) {
       .opal_refuse_point(fits[[i]])

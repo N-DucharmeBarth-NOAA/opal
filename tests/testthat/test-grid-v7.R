@@ -62,6 +62,15 @@ test_that("what is no configuration is refused before the first fit", {
   point$pinned <- list(at = data.frame(label = "B0", value = 800))
   local_mocked_bindings(validate_opal_obj = function(x, ...) invisible(x))
   expect_error(opal_grid(point, list(a = cfg)), "is a point of a profile", class = "opal_grid_point")
+  # One configuration in place of the list; an unknown argument of the fit.
+  expect_error(opal_grid(x, cfg), "is one configuration", class = "opal_grid_scenarios")
+  expect_error(opal_grid(x, list(a = cfg), fit_args = list(n_pass = 1)), "'n_pass'", fixed = TRUE)
+  # Configurations for 0.2.0's engine.
+  old <- s301_object(cfg, engine = "0.2.0")
+  for (scenarios in list(list(a = cfg), list(base = list(), a = cfg), cfg)) {
+    expect_error(opal_grid(old, scenarios), class = "opal_grid_scenarios")
+  }
+  expect_error(opal_grid(old, list(a = cfg)), "engine = \"event_walk\"", fixed = TRUE)
   # The errors of every grid stay.
   expect_error(opal_grid(x, list(cfg)), "names")
   expect_error(opal_grid(x, list(a = cfg), fit_args = list(check = FALSE)), "cannot override")
@@ -150,6 +159,48 @@ test_that("a checkpoint is one of the same model, settings and outputs", {
     local_mocked_bindings(.opal_engine_signature = function() "another")
     expect_false(reused(cfg))
   })
+  # What is reused has the scenario's rows and the metadata of `x`.
+  labelled <- opal_update(x, metadata = list(label = "new"))
+  again <- grid_quiet(labelled, list(a = origin), dir)
+  expect_true(again$summary$reused)
+  expect_identical(again$models$a$provenance$metadata$label, "new")
+  expect_identical(again$models$a$config$parameters$origin, origin$parameters$origin)
+  expect_silent(validate_opal_obj(again$models$a, results = TRUE))
+  # It is found without building the model.
+  local({
+    local_mocked_bindings(opal_build = function(...) stop("built"), opal_fit = function(...) stop())
+    expect_true(reused(cfg))
+  })
+  # The file of another scenario, also with its key written over, and one that is not valid.
+  low <- s301_quiet(parameter_values(cfg, "steepness", init = 0.6))
+  two <- withr::local_tempdir()
+  files <- lapply(list(cfg, low), function(s) {
+    before <- list.files(two, full.names = TRUE)
+    grid_quiet(x, list(a = s), two)
+    setdiff(list.files(two, full.names = TRUE), before)
+  })
+  refused <- function(saved) {
+    saveRDS(saved, files[[1]])
+    grid_quiet(x, list(a = cfg), two)$summary$error
+  }
+  own <- readRDS(files[[1]])
+  other <- readRDS(files[[2]])
+  text <- refused(other)
+  expect_match(text, "Invalid grid checkpoint '", fixed = TRUE)
+  expect_match(text, basename(files[[1]]), fixed = TRUE)
+  expect_match(text, "resume = FALSE", fixed = TRUE)
+  other$key <- own$key
+  expect_match(refused(other), "Invalid grid checkpoint")
+  # The same model, fitted with other settings.
+  changed <- own
+  changed$key <- "another"
+  expect_match(refused(changed), "Invalid grid checkpoint")
+  changed <- own
+  changed$model$parameters$log_h <- 0
+  changed$payload_id <- .opal_obj_hash(changed$model)
+  expect_match(refused(changed), "Invalid grid checkpoint")
+  expect_match(refused(1), "Invalid grid checkpoint")
+  expect_identical(refused(own), NA_character_)
   # A changed file is an error of its row.
   for (file in list.files(dir, full.names = TRUE)) {
     saved <- readRDS(file)
@@ -173,9 +224,78 @@ test_that("a text of the set-up that scenarios share is given once", {
       suppressMessages(real(cfg, ...))
     }
   }))
+  # With warnings as errors none is held back: each scenario fails, not the first only.
+  strict <- withr::with_options(list(warn = 2), suppressMessages(
+    opal_grid(x, list(a = cfg, b = cfg))))
+  expect_match(strict$summary$error, "a warning", all = TRUE)
   said <- s301_conditions(opal_grid(x, list(a = cfg, b = cfg, c = low)))
+  # Each scenario is named before what it says.
+  names <- which(said$class == "opal_grid_scenario")
+  expect_identical(trimws(said$text[names]),
+                   sprintf("opal_grid(): scenario '%s' (%d of 3)", c("a", "b", "c"), 1:3))
+  expect_identical(names[1], 1L)
   count <- function(text) sum(grepl(text, said$text, fixed = TRUE))
   expect_identical(count("the same"), 1L)
   expect_identical(count("a warning"), 1L)
   expect_identical(count("its own"), 2L)
+})
+
+test_that("a directory that takes no file is refused at once, and a lost file loses no fit", {
+  cfg <- grid_config()
+  x <- s301_object(cfg)
+  old <- s301_object(cfg, engine = "0.2.0")
+  file <- withr::local_tempfile()
+  writeLines("a", file)
+  dir <- withr::local_tempdir()
+  local({
+    local_mocked_bindings(opal_fit = function(...) stop("fitted"))
+    expect_error(opal_grid(x, list(a = cfg), file), class = "opal_grid_directory")
+    expect_error(opal_grid(old, list(a = list()), file), class = "opal_grid_directory")
+  })
+  expect_true(file.exists(file))
+  # The directory goes while the model is fitted.
+  local_mocked_bindings(opal_fit = local({
+    real <- opal_fit
+    function(...) {
+      out <- real(...)
+      unlink(dir, recursive = TRUE)
+      out
+    }
+  }))
+  for (one in list(list(x, cfg), list(old, list()))) {
+    if (!dir.exists(dir)) dir.create(dir)
+    said <- s301_conditions(grid <- opal_grid(one[[1]], list(a = one[[2]]), dir))
+    expect_match(said$text[said$class == "opal_grid_checkpoint"], "scenario 'a' could not be written",
+                 fixed = TRUE)
+    expect_true(grid$summary$passes)
+    expect_s3_class(grid$models$a, "opal_obj")
+  }
+})
+
+test_that("a grid prints its table, and stores no configuration twice", {
+  cfg <- grid_config()
+  bad <- cfg
+  bad$parameters$init[bad$parameters$parameter == "B0"] <- -5
+  grid <- grid_quiet(s301_object(cfg), list(good = cfg, bad = bad))
+  expect_identical(names(grid$settings), c("fit_args", "directory"))
+  text <- withr::with_options(list(width = 200), capture.output(print(grid)))
+  expect_identical(text[1], "<opal_grid> 2 scenarios, 1 passed the fit check")
+  expect_length(text, 4L)
+  one <- capture.output(print(grid_quiet(s301_object(cfg), list(good = cfg))))
+  expect_identical(one[1], "<opal_grid> 1 scenario, 1 passed the fit check")
+  expect_no_match(one, "error")
+  expect_error(do.call(opal_compare, grid$models), "scenario of opal_grid()", fixed = TRUE)
+  # 0.2.0's scenarios are arguments, which the models do not have.
+  old <- grid_quiet(s301_object(cfg, engine = "0.2.0"), list(base = list()))
+  expect_identical(old$settings$scenarios, list(base = list()))
+})
+
+test_that("only the texts named are held back in a fit, and every one in a set-up", {
+  give <- function(said, ...) .opal_say_once(message("a text"), said, ...)
+  said <- new.env()
+  expect_message(give(said), "a text")
+  expect_message(give(said), "a text")
+  said <- new.env()
+  expect_message(give(said, every = TRUE), "a text")
+  expect_no_message(give(said, every = TRUE))
 })

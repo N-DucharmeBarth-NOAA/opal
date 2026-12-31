@@ -325,10 +325,11 @@ plot_opal_profile <- function(x, name = "profile") {
 }
 
 #' Fit a reproducible grid of assessment scenarios
-#' @param x A configured or fitted `opal_obj`.
+#' @param x A configured or fitted `opal_obj`. On the new engine
+#'   (`opal_setup(engine = "event_walk")`) it gives the settings of the fits and
+#'   is no scenario itself.
 #' @param scenarios Named list of argument lists passed to [opal_update()]. For
-#'   an `x` of the new engine (`opal_setup(engine = "event_walk")`) a named list
-#'   of configurations; see Details.
+#'   an `x` of the new engine a named list of configurations; see Details.
 #' @param directory Optional directory for per-scenario portable checkpoints.
 #' @param resume Reuse checkpoints only when target and fitting settings match.
 #' @param fit_args Named arguments passed to [opal_fit()].
@@ -344,24 +345,54 @@ plot_opal_profile <- function(x, name = "profile") {
 #'   configuration, also when [opal_update()] gave `x` others. A message or
 #'   warning of the set-up that several scenarios have is given once. A
 #'   scenario in which nothing is estimated is evaluated, not fitted.
+#'
+#'   With `directory`, a scenario that was fitted before is read and not fitted
+#'   again. On the new engine it is set up again to know that it is the same,
+#'   which takes some seconds for each scenario of a large model.
+#' @examples
+#' \dontrun{
+#' # The new engine: three values of steepness by two weights of the index.
+#' cfg <- x$config
+#' scenarios <- list()
+#' for (h in c(0.65, 0.75, 0.85)) for (w in c(0.5, 1)) {
+#'   one <- parameter_values(cfg, "steepness", init = h, estimate = FALSE)
+#'   one <- weights(one, "index", lambda = w)
+#'   scenarios[[sprintf("h%.2f_w%.1f", h, w)]] <- one
+#' }
+#' grid <- opal_grid(x, scenarios, directory = "grid")
+#' grid
+#' do.call(opal_compare, grid$models)
+#' }
 #' @family assessment sensitivity
 #' @export
 opal_grid <- function(x, scenarios, directory = NULL, resume = TRUE, fit_args = list()) {
   validate_opal_obj(x)
   v7 <- .opal_is_v7(x)
+  .opal_grid_check_form(scenarios, v7)
   .opal_validate_named_list(scenarios, "scenarios")
   .opal_validate_named_list(fit_args, "fit_args")
   if (!length(scenarios) || anyDuplicated(names(scenarios))) stop("Supply distinct named scenarios.")
   if (v7) .opal_grid_check_scenarios(x, scenarios)
   if (length(intersect(names(fit_args), c("data", "x", "check")))) stop("Grid controls cannot override model inputs or checks.")
+  # A scenario without estimates is not fitted, so opal_fit() would not find them there.
+  unknown <- if (v7) setdiff(names(fit_args), names(formals(opal_fit)))
+  if (length(unknown)) {
+    stop("`fit_args` has no arguments of opal_fit(): ", .opal_enumerate(unknown, quote = TRUE), ".",
+         call. = FALSE)
+  }
   .opal_obj_flag(resume, "resume")
-  if (!is.null(directory)) dir.create(directory, recursive = TRUE, showWarnings = FALSE)
+  .opal_grid_check_directory(directory)
   models <- stats::setNames(vector("list", length(scenarios)), names(scenarios))
   rows <- vector("list", length(scenarios))
   said <- new.env()
   for (i in seq_along(scenarios)) {
     label <- names(scenarios)[i]
     reused <- FALSE
+    # What a scenario says follows its name.
+    if (v7) {
+      .opal_inform("grid_scenario", sprintf("opal_grid(): scenario '%s' (%d of %d)", label, i,
+                                            length(scenarios)))
+    }
     attempt <- tryCatch({
       candidate <- if (v7) .opal_grid_object(x, scenarios[[i]], said) else {
         args <- scenarios[[i]]
@@ -369,7 +400,8 @@ opal_grid <- function(x, scenarios, directory = NULL, resume = TRUE, fit_args = 
         if ("x" %in% names(args)) stop("A scenario cannot replace x.")
         do.call(opal_update, c(list(x), args))
       }
-      candidate <- opal_build(candidate)
+      # On the new engine the identity is the same before, so a checkpoint is found without it.
+      if (!v7) candidate <- opal_build(candidate)
       # The phase plan is a fitting setting outside the identity. It enters the
       # key only when set, so checkpoints of unphased scenarios keep their keys.
       key <- list(identity = candidate$identity, control = candidate$control,
@@ -380,21 +412,22 @@ opal_grid <- function(x, scenarios, directory = NULL, resume = TRUE, fit_args = 
       key <- .opal_obj_hash(key)
       path <- if (!is.null(directory)) file.path(directory, paste0(key, ".rds")) else NULL
       if (resume && !is.null(path) && file.exists(path)) {
-        saved <- readRDS(path)
-        if (!identical(saved$key, key) || !.opal_obj_hash_matches(saved$payload_id, saved$model)) stop("Invalid grid checkpoint.")
-        validate_opal_obj(saved$model, results = TRUE)
-        candidate <- saved$model
+        saved <- .opal_grid_read(path, key, candidate)
+        # The rows' origin and the metadata are no part of the key: those of this grid.
+        if (v7) {
+          saved$config <- candidate[["config"]]
+          saved$provenance$metadata <- candidate$provenance$metadata
+        }
+        candidate <- saved
         reused <- TRUE
       } else {
         candidate <- .opal_say_once(if (v7 && !length(candidate$bounds$lower)) {
+          # Nothing to optimise: of `fit_args` only those of the check have a meaning.
           .opal_attach_start(candidate, check_args = fit_args$check_args %||% list())
         } else do.call(opal_fit, c(list(candidate, check = TRUE), fit_args)), said)
         if (!is.null(path)) {
-          saved <- list(key = key, model = candidate, payload_id = .opal_obj_hash(candidate))
-          temporary <- tempfile(tmpdir = directory)
-          on.exit(unlink(temporary), add = TRUE)
-          saveRDS(saved, temporary)
-          if (!file.rename(temporary, path)) stop("Could not write grid checkpoint.")
+          .opal_grid_write(list(key = key, model = candidate,
+                                payload_id = .opal_obj_hash(candidate)), path, label)
         }
       }
       models[[i]] <- candidate
@@ -404,8 +437,84 @@ opal_grid <- function(x, scenarios, directory = NULL, resume = TRUE, fit_args = 
       reused = FALSE, error = conditionMessage(e)))
     rows[[i]] <- attempt
   }
+  # On the new engine each model has its configuration, so the scenarios are not stored again.
   structure(list(models = models, summary = do.call(rbind, rows),
-    settings = list(scenarios = scenarios, fit_args = fit_args, directory = directory)), class = "opal_grid")
+    settings = c(if (!v7) list(scenarios = scenarios),
+                 list(fit_args = fit_args, directory = directory))), class = "opal_grid")
+}
+
+#' @export
+print.opal_grid <- function(x, ...) {
+  s <- x$summary
+  cat("<opal_grid> ", nrow(s), if (nrow(s) == 1L) " scenario, " else " scenarios, ",
+      sum(s$passes), " passed the fit check\n", sep = "")
+  # An error can have several lines.
+  s$error <- substr(gsub("[[:space:]]+", " ", s$error), 1L, 60L)
+  print(if (all(is.na(s$error))) s[names(s) != "error"] else s, row.names = FALSE)
+  invisible(x)
+}
+
+# Checkpoints ------------------------------------------------------------------------------
+
+# Before the first fit: a directory that takes no file would be noticed after it.
+.opal_grid_check_directory <- function(directory) {
+  if (is.null(directory)) return(invisible())
+  dir.create(directory, recursive = TRUE, showWarnings = FALSE)
+  file <- tempfile("check-", tmpdir = directory)
+  on.exit(unlink(file))
+  if (!dir.exists(directory) || !suppressWarnings(file.create(file))) {
+    .opal_abort("grid_directory", sprintf(
+      "opal_grid(): no file can be written in `directory`, '%s'. Give another one.", directory))
+  }
+}
+
+# A fit whose checkpoint cannot be written is kept in the grid.
+.opal_grid_write <- function(saved, path, label) {
+  temporary <- tempfile(tmpdir = dirname(path))
+  on.exit(unlink(temporary), add = TRUE)
+  written <- tryCatch({
+    suppressWarnings(saveRDS(saved, temporary))
+    file.rename(temporary, path)
+  }, error = function(e) FALSE)
+  if (!isTRUE(written)) {
+    .opal_warn("grid_checkpoint", sprintf(paste(
+      "opal_grid(): the checkpoint of scenario '%s' could not be written in '%s'. Its fit is in",
+      "the result, but another run will fit it again."), label, dirname(path)))
+  }
+}
+
+# The model of a checkpoint, which has to be that of `candidate`.
+.opal_grid_read <- function(path, key, candidate) {
+  model <- tryCatch({
+    saved <- readRDS(path)
+    stopifnot(is.list(saved), identical(saved$key, key),
+              .opal_obj_hash_matches(saved$payload_id, saved$model),
+              identical(saved$model$identity$target, candidate$identity$target))
+    validate_opal_obj(saved$model, results = TRUE)
+    saved$model
+  }, error = function(e) NULL)
+  if (is.null(model)) {
+    stop("Invalid grid checkpoint '", path, "'. Delete the file, or use resume = FALSE, which ",
+         "writes it again.", call. = FALSE)
+  }
+  model
+}
+
+# Scenarios -------------------------------------------------------------------------------
+
+# What is given in place of the list, and configurations for 0.2.0's engine.
+.opal_grid_check_form <- function(scenarios, v7) {
+  if (inherits(scenarios, "opal_config")) {
+    .opal_abort("grid_scenarios", paste(
+      "opal_grid(): `scenarios` is one configuration. Give a named list of them, for example",
+      "scenarios = list(base = cfg)."))
+  }
+  if (!v7 && is.list(scenarios) && any(vapply(scenarios, inherits, NA, "opal_config"))) {
+    .opal_abort("grid_scenarios", paste(
+      "opal_grid(): scenarios that are configurations need an `x` of the new engine, made with",
+      "opal_obj(opal_setup(cfg, engine = \"event_walk\")). For this `x`, of the engine of opal",
+      "0.2.0, a scenario is a list of arguments of opal_update()."))
+  }
 }
 
 # The scenarios of a grid on the new engine: a model is changed in its configuration only.
@@ -428,17 +537,9 @@ opal_grid <- function(x, scenarios, directory = NULL, resume = TRUE, fit_args = 
 }
 
 # The object of one of them, with the settings of a fit from `x`. A text of the set-up that an
-# earlier scenario had (in `said$setup`) is not repeated.
+# earlier scenario had is not repeated.
 .opal_grid_object <- function(x, cfg, said) {
-  known <- said$setup
-  repeated <- function(condition) {
-    said$setup <- c(said$setup, conditionMessage(condition))
-    conditionMessage(condition) %in% known
-  }
-  setup <- withCallingHandlers(
-    opal_setup(cfg, engine = .opal_engine_of(x)),
-    message = function(m) if (repeated(m)) invokeRestart("muffleMessage"),
-    warning = function(w) if (repeated(w) && getOption("warn") < 2) invokeRestart("muffleWarning"))
+  setup <- .opal_say_once(opal_setup(cfg, engine = .opal_engine_of(x)), said, every = TRUE)
   opal_obj(setup, control = x$control, makeadfun_args = x$makeadfun_args,
            metadata = x$provenance$metadata)
 }

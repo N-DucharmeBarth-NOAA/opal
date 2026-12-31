@@ -7,11 +7,12 @@
 opal_grid(x, scenarios, directory = NULL, resume = TRUE, fit_args = list())
 }
 \arguments{
-\item{x}{A configured or fitted \code{opal_obj}.}
+\item{x}{A configured or fitted \code{opal_obj}. On the new engine
+(\code{opal_setup(engine = "event_walk")}) it gives the settings of the fits and
+is no scenario itself.}
 
 \item{scenarios}{Named list of argument lists passed to \code{\link[=opal_update]{opal_update()}}. For
-an \code{x} of the new engine (\code{opal_setup(engine = "event_walk")}) a named list
-of configurations; see Details.}
+an \code{x} of the new engine a named list of configurations; see Details.}
 
 \item{directory}{Optional directory for per-scenario portable checkpoints.}
 
@@ -37,6 +38,25 @@ Each is set up with \code{\link[=opal_setup]{opal_setup()}}. Of \code{x} only \c
 configuration, also when \code{\link[=opal_update]{opal_update()}} gave \code{x} others. A message or
 warning of the set-up that several scenarios have is given once. A
 scenario in which nothing is estimated is evaluated, not fitted.
+
+With \code{directory}, a scenario that was fitted before is read and not fitted
+again. On the new engine it is set up again to know that it is the same,
+which takes some seconds for each scenario of a large model.
+}
+\examples{
+\dontrun{
+# The new engine: three values of steepness by two weights of the index.
+cfg <- x$config
+scenarios <- list()
+for (h in c(0.65, 0.75, 0.85)) for (w in c(0.5, 1)) {
+  one <- parameter_values(cfg, "steepness", init = h, estimate = FALSE)
+  one <- weights(one, "index", lambda = w)
+  scenarios[[sprintf("h\%.2f_w\%.1f", h, w)]] <- one
+}
+grid <- opal_grid(x, scenarios, directory = "grid")
+grid
+do.call(opal_compare, grid$models)
+}
 }
 \seealso{
 Other assessment sensitivity:
