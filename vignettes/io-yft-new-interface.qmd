@@ -159,8 +159,9 @@ setup1
 setup1$messages[, c("phase", "kind", "id")]
 ```
 
-The engine warning is about the same bins: SS3's 195-198 cm bin is 3 cm wide,
-narrower than the 5 cm grid, and the rebinning handles it. The first message is
+The `setup_bins_narrow` message is about the same bins: SS3's 195-198 cm bin is 3 cm
+wide, narrower than the 5 cm grid, so the fish predicted in the model bin 195-200 cm are
+shared between it and the plus bin by width. The `setup_bins_rebinned` message is
 the one to read for these data. The fishery compositions use SS3's data bins,
 whose upper edge 198 cm is the one edge that does not fall on the 5 cm grid
 (it ends the bin 195-198 and starts the plus bin 198-205, in the 1114 fishery
