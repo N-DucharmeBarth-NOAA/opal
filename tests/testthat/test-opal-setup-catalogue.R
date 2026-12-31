@@ -60,7 +60,7 @@ setup_catalogue_elsewhere <- c(
   setup_mortality_length_bins = "test-engine-inputs.R",
   setup_dirichlet_empty = "test-engine-objective.R",
   setup_dirichlet_zero = "test-engine-objective.R",
-  setup_outputs = "test-outputs-v7.R",
+  setup_outputs = "test-outputs-v7-fits.R",
   setup_spawning_youngest = "test-engine-walk.R",
   setup_spawning_youngest_only = "test-engine-walk.R")
 

@@ -1,5 +1,5 @@
 # Reported quantities and their standard errors worked out beside the engine (#303), for
-# test-outputs-v7.R. The model is that of helper-spec-301.R: its walk in plain R, s301_walk().
+# test-outputs-v7*.R. The model is that of helper-spec-301.R: its walk in plain R, s301_walk().
 
 # A model with a prior on B0, so that every parameter is informed. `random`: the recruitment
 # deviations are random effects.
@@ -63,3 +63,13 @@ outputs_se <- function(f, par, V, H = NULL) {
 outputs_of <- function(x, table) {
   opal_derived(suppressMessages(opal_update(x, outputs = table)), "outputs")
 }
+
+# Fits are made once.
+outputs_fit <- local({
+  kept <- list()
+  function(random = FALSE) {
+    key <- as.character(random)
+    if (is.null(kept[[key]])) kept[[key]] <<- s301_fit(outputs_config(random))
+    kept[[key]]
+  }
+})
