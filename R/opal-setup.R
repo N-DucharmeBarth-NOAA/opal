@@ -174,8 +174,8 @@ opal_setup <- function(cfg, engine = c("0.2.0", "event_walk")) {
   phase("diagnostics", c(
     list(function(cfg, issue) .opal_setup_check_terminal_mortality(
            engine_inputs, issue, identical(.opal_setting(cfg, "preset"), "legacy")),
-         function(cfg, issue) .opal_setup_check_growth_sd(cfg, engine_inputs, issue),
-         function(cfg, issue) .opal_setup_message_growth_ages(cfg, engine_inputs$options),
+         function(cfg, issue) .opal_setup_check_length_at_age(cfg, engine_inputs, issue),
+         function(cfg, issue) .opal_setup_message_growth_ages(cfg, engine_inputs),
          function(cfg, issue) .opal_setup_message_grid_short(cfg, engine_inputs),
          function(cfg, issue) .opal_setup_message_grid_start(cfg, engine_inputs),
          function(cfg, issue) .opal_setup_message_grid_tails(cfg, engine_inputs),
@@ -1652,37 +1652,53 @@ print.opal_setup <- function(x, ...) {
   }
 }
 
-# The SD of length at age is above 0 at the starting values. With growth variability "cv" the CV
-# runs on in a straight line below the first reference age and beyond the second, and can fall
-# below 0. Models of the legacy preset run with it, as in opal 0.2.0.
-.opal_setup_check_growth_sd <- function(cfg, engine, issue) {
-  options <- engine$options
-  ages <- (options$first_age + seq_len(options$n_age) - 1) * .opal_setting(cfg, "dt")
-  text <- vapply(seq_len(nrow(engine$biology)), function(row) {
-    sd <- .opal_engine_growth_at_start(engine, row)$sd
-    wrong <- which(!(sd > 0))
-    if (!length(wrong)) return(NA_character_)
-    sprintf(
-      "The SD of length at age is not above 0 at the starting values for %s. With growth variability \"cv\" the CV follows a straight line in mean length, also outside the reference ages: form(cfg, \"growth_variability\", form = \"sd\") holds the SD there.",
-      .opal_enumerate(sprintf("age %s years (SD %s)", vapply(ages[wrong], format, "", digits = 6),
-                              vapply(sd[wrong], format, "", digits = 3))))
-  }, "")
-  legacy <- identical(.opal_setting(cfg, "preset"), "legacy")
-  tell <- if (legacy) .opal_warn else issue
-  for (problem in unique(text[!is.na(text)])) tell("setup_growth_sd", problem)
+# Mean length at age and its SD are above 0 at the starting values. The mean comes first, because
+# one below 0 can be the cause of an SD below 0. With growth variability "cv" the CV runs on in a
+# straight line below the first reference age and beyond the second, and can fall below 0. Models
+# of the legacy preset run with both, as in opal 0.2.0.
+.opal_setup_check_length_at_age <- function(cfg, engine, issue) {
+  tell <- if (identical(.opal_setting(cfg, "preset"), "legacy")) .opal_warn else issue
+  ages <- (engine$options$first_age + seq_len(engine$options$n_age) - 1) * .opal_setting(cfg, "dt")
+  classes <- function(k, name, x) {
+    .opal_enumerate(sprintf("age %s years (%s %s)", vapply(ages[k], format, "", digits = 6), name,
+                            vapply(x[k], format, "", digits = 3)))
+  }
+  said <- character()
+  for (row in seq_len(nrow(engine$biology))) {
+    g <- .opal_engine_growth_at_start(engine, row)
+    short <- which(!(g$mean > 0))
+    wrong <- which(!(g$sd > 0))
+    id <- if (length(short)) "setup_growth_length" else "setup_growth_sd"
+    text <- if (length(short)) {
+      sprintf("Mean length at age is not above 0 at the starting values for %s. Give growth values whose curve is above 0 at every age class, for example a larger growth_L1.",
+              classes(short, "mean length", g$mean))
+    } else if (length(wrong)) {
+      sprintf("The SD of length at age is not above 0 at the starting values for %s. With growth variability \"cv\" the CV follows a straight line in mean length, also outside the reference ages: form(cfg, \"growth_variability\", form = \"sd\") holds the SD there.",
+              classes(wrong, "SD", g$sd))
+    }
+    if (length(text) && !(text %in% said)) tell(id, text)
+    said <- c(said, text)
+  }
 }
 
 # The labels and growth of a model start at different ages: an import from opal 0.2.0, which
-# counts the ages of growth from one step whatever `min_age` is.
-.opal_setup_message_growth_ages <- function(cfg, options) {
+# counts the ages of growth from one step whatever `min_age` is. Not once the user has set both
+# reference ages, as the message says to (origin "user").
+.opal_setup_message_growth_ages <- function(cfg, engine) {
+  options <- engine$options
   steps <- options$first_growth_age - options$first_age
-  if (steps == 0) return(invisible(NULL))
+  at <- c(.opal_rows_in_use(cfg, "growth_ref_age_1"), .opal_rows_in_use(cfg, "growth_ref_age_2"))
+  if (steps == 0 || all(cfg$parameters$origin[at] == "user")) return(invisible(NULL))
   dt <- .opal_setting(cfg, "dt")
   years <- function(x) sprintf("%s %s", format(signif(x, 6)), if (x == 1) "year" else "years")
+  now <- cfg$parameters$init[at]
+  value <- function(x) format(x, digits = 15)
   .opal_inform("setup_growth_ages", sprintf(
-    "The first age class has age %s (min_age), but for growth it has age %s, because this model was imported from opal 0.2.0, which counts the ages of growth, and with them the reference ages A1 and A2, from one step. If A1 and A2 were meant as ages that count from min_age, the fish are %s too %s for their age. To correct that: at <- cfg$parameters$parameter %%in%% c(\"growth_ref_age_1\", \"growth_ref_age_2\"); cfg$parameters$init[at] <- cfg$parameters$init[at] %s %s.",
-    years(options$first_age * dt), years(options$first_growth_age * dt), years(abs(steps) * dt),
-    if (steps > 0) "old" else "young", if (steps > 0) "+" else "-", format(abs(steps) * dt)))
+    "The first age class is shown as age %s (min_age) and has a mean length of %s %s, which growth gives to age %s: this model was imported from opal 0.2.0, which counts the ages of growth, and with them the reference ages A1 and A2, from one step. If the fish are too %s for the age shown, A1 and A2 were meant as ages that count from min_age: cfg <- parameter_values(cfg, \"growth_ref_age_1\", init = %s); cfg <- parameter_values(cfg, \"growth_ref_age_2\", init = %s). If the length is right, the same calls with init = %s and init = %s end this message.",
+    years(options$first_age * dt), format(.opal_engine_growth_at_start(engine)$mean[1], digits = 3),
+    .opal_setting(cfg, "length_units"), years(options$first_growth_age * dt),
+    if (steps > 0) "long" else "short", value(now[1] + steps * dt), value(now[2] + steps * dt),
+    value(now[1]), value(now[2])))
 }
 
 # The plus group divides by 1 - exp(-M) at the terminal age (R7), so natural mortality there
@@ -2482,6 +2498,10 @@ print.opal_setup <- function(x, ...) {
   if (is.null(engine$length_bins) || engine$options$length_grid_tails == "accumulate") {
     return(invisible(NULL))
   }
+  # Nothing at length: the start of the bins does not matter.
+  v <- engine$versions
+  if (!any(v$basis %in% "length" | (v$quantity == "selectivity_length" & v$form != "none")) &&
+        !is.na(engine$biology$weight[1L])) return(invisible(NULL))
   on_bins <- .opal_engine_share_on_bins(engine$biology[1L, ], engine)
   start <- min(engine$length_bins$lower)
   k <- which(on_bins$share < 1e-9 & on_bins$length < start)

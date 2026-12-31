@@ -237,6 +237,8 @@ test_that("NA over a value of the user is an error, and the verbs leave the defa
     given <- engine_quiet(parameter_values(fec_config(preset = preset), "fecundity", init = 1:6))
     back <- engine_quiet(parameter_values(given, "fecundity", init = NA))
     expect_identical(fec_rows(back), fec_rows(fec_config(preset = preset)))
+    expect_identical(parameter_values(given, "fecundity", init = rep(NA, 6)), back)
+    expect_error(parameter_values(given, "fecundity", init = NaN), "finite number")
     one <- engine_quiet(parameter_values(given, "fecundity", index = 2L, init = NA))
     expect_equal(fec_new(one), c(1, fec_weight()[2], 3:6), tolerance = 1e-10)
   }

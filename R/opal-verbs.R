@@ -1351,8 +1351,8 @@ parameter_values <- function(cfg, parameter, target = NULL, version = NULL, init
     .opal_verb_value(verb, "...", "at least one of init, lower, upper, estimate or phase")
   }
   # NA restores the default fecundity, which opal_setup() calculates.
-  restore <- identical(parameter, "fecundity") && length(init) == 1L && is.na(init) &&
-    is.null(cfg$legacy)
+  restore <- identical(parameter, "fecundity") && length(init) %in% c(1L, n) &&
+    all(is.na(init)) && !any(is.nan(as.numeric(init))) && is.null(cfg$legacy)
   init <- if (restore) NA_real_ else
     .opal_verb_numeric(verb, init, "init", n, rule = "a finite number")
   lower <- .opal_verb_numeric(verb, lower, "lower", n, finite = FALSE, rule = "a number (-Inf for none)")
