@@ -155,6 +155,7 @@ opal_attach_mcmc <- function(x, mcmc, settings = list(), check = TRUE,
 opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
                       check_args = list(), ...) {
   validate_opal_obj(x, results = TRUE)
+  .opal_check_sampled_weight(x)
   x <- opal_build(x)
   .opal_warn_tempered(x)
   .opal_obj_flag(check, "check")
@@ -169,7 +170,6 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
   fun <- if (is.function(sampler)) sampler else if (identical(sampler, "snuts")) {
     SparseNUTS::sample_snuts
   } else stop("Unknown sampler; supply 'snuts' or a function.", call. = FALSE)
-  .opal_check_sampled_weight(x)
   target <- .opal_sampled_model(x)
   object <- opal_rtmb(x, fresh = TRUE)
   if (!is.null(target$other) || isTRUE(target$standard)) {
