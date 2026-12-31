@@ -31,6 +31,14 @@ A failed or unchecked import does not replace a previously checked, passing
 posterior; inspect \code{x$mcmc_history} for unselected attempts. Parameter-only
 imports lack sampler diagnostics, so a passing MCMC check requires richer
 sampler output. Full joint draws are required for random-effect projections.
+
+The names are those of the engine's vectors, as in \code{x$mcmc$par_names} of a
+sampled object, and the values are on the engine's scale. On an object set up
+with \code{opal_setup(engine = "event_walk")}, draws that opal has stored,
+\code{y$mcmc}, are refused when \code{y} is another model. A matrix or an array has
+only names, so opal cannot see that its draws are of a model with other data
+or priors. The bias adjustments of the model are stored with the draws,
+which are always evaluated with them.
 }
 \seealso{
 Other assessment workflow:

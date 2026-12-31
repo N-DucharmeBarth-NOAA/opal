@@ -448,6 +448,8 @@ opal_grid <- function(x, scenarios, directory = NULL, resume = TRUE, fit_args = 
 #' @param ... Arguments passed to [opal_mcmc()]. Use an explicit seed.
 #' @return The grid with updated models and a `mcmc_passes` summary column.
 #'   Failed fits are skipped, and failed sampling attempts remain in each model.
+#'   A model in which nothing is estimated has no posterior: it is skipped with a
+#'   message, and [opal_grid_draws()] then stops.
 #' @family assessment sensitivity
 #' @export
 opal_grid_mcmc <- function(grid, ...) {

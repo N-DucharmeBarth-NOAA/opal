@@ -54,6 +54,9 @@ require at least two chains, finite R-hat and effective
 sample sizes within the thresholds, known sampler diagnostics, no
 divergences, and no maximum-tree-depth hits. Missing sampler diagnostics
 prevent a passing MCMC check, even if imported parameter draws are usable.
+For a model set up with \code{opal_setup(engine = "event_walk")} the table
+\code{metrics$parameters} also has the \code{label} of each parameter in
+\code{\link[=opal_estimates]{opal_estimates()}}.
 
 \strong{Convergence at bounds.} A parameter is held at a bound when it lies
 within a small tolerance of the bound (\code{1e-6} of the bound range, or

@@ -31,13 +31,19 @@ opal_derived <- function(x, name) {
 #' Evaluates each selected joint draw using its own biological inputs and
 #' reports. Summaries are stored in the portable assessment object.
 #' @param x An `opal_obj` with posterior draws.
-#' @param quantities Numeric report names to summarise.
+#' @param quantities Numeric report names to summarise. By default the spawning
+#'   biomass and both depletions: `"spawning_biomass_y"`, `"static_depletion_y"`
+#'   and `"dynamic_depletion_y"`. For an object set up with
+#'   `opal_setup(engine = "event_walk")` they are names of [opal_report()], by
+#'   default `"spawning_output"` and `"spawning_output_unfished"`.
 #' @param probs Distinct, increasing quantile probabilities between zero and one.
 #' @param draws Optional retained draw indices, in iteration-within-chain order.
 #' @param name Name of the stored result.
 #' @return An updated object. [opal_derived()] returns long-form `parameters`
 #'   and `reports` summaries, report dimensions, draw identifiers, and the
 #'   source MCMC validation status. Element indices follow R's column order.
+#'   With `engine = "event_walk"`, `parameters` also has the `label` of each
+#'   parameter in [opal_estimates()]; its values are on the engine's scale.
 #' @details Summaries never establish posterior acceptance. Non-finite report
 #'   values cause an error, rather than silently discarding draws. Marginal
 #'   posterior samples lacking random effects cannot be used. Use

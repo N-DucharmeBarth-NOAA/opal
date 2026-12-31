@@ -15,6 +15,14 @@
 #' posterior; inspect `x$mcmc_history` for unselected attempts. Parameter-only
 #' imports lack sampler diagnostics, so a passing MCMC check requires richer
 #' sampler output. Full joint draws are required for random-effect projections.
+#'
+#' The names are those of the engine's vectors, as in `x$mcmc$par_names` of a
+#' sampled object, and the values are on the engine's scale. On an object set up
+#' with `opal_setup(engine = "event_walk")`, draws that opal has stored,
+#' `y$mcmc`, are refused when `y` is another model. A matrix or an array has
+#' only names, so opal cannot see that its draws are of a model with other data
+#' or priors. The bias adjustments of the model are stored with the draws,
+#' which are always evaluated with them.
 #' @family assessment workflow
 #' @export
 opal_attach_mcmc <- function(x, mcmc, settings = list(), check = TRUE,
@@ -64,8 +72,11 @@ opal_attach_mcmc <- function(x, mcmc, settings = list(), check = TRUE,
 #' internal optimisation; an MLE is optional. The default stan metric supports
 #' bounds. Random effects are sampled jointly by default, over their full
 #' domain, while fixed effects retain the object's bounds. Change bounds
-#' with [opal_update()]. Use `laplace = TRUE` and `metric = "unit"`
-#' for marginal sampling.
+#' with [opal_update()], or on an object set up with `engine = "event_walk"` in
+#' its configuration, with [parameter_values()]. Use `laplace = TRUE` and
+#' `metric = "unit"` for marginal sampling, which keeps draws of the fixed
+#' effects only: [opal_posterior()] and the biological part of [opal_check()]
+#' need joint draws.
 #' @param x A configured or fitted `opal_obj`.
 #' @param sampler `"snuts"` or a function accepting an `obj` argument and sampler settings.
 #' @param init Initial-value policy or explicit sampler initial values.
@@ -86,6 +97,22 @@ opal_attach_mcmc <- function(x, mcmc, settings = list(), check = TRUE,
 #' The penalty for catch that cannot be taken adds the harvest rates of all
 #' fleets in a time step, also when they catch different ages, so it, and not the
 #' data, can set the lower limit of the posterior of `log_B0` (#351).
+#'
+#' **Starting values and bounds.** With finite bounds the sampler reads the
+#' starting values on another scale, so the chains start away from the fit and
+#' the warm-up has to bring them back (#406). Use a long warm-up.
+#'
+#' **Parallel chains.** With `cores` above 1 each chain runs in an R process of
+#' its own, which loads the installed opal and reads the `.Rprofile` of the
+#' working directory. On an object set up with `engine = "event_walk"` the
+#' error `opal_mcmc_installed_opal` says when the opal that is loaded is not the
+#' installed one, as after `devtools::load_all()`; `cores = 1` works always.
+#' There `laplace = TRUE` also uses TMB's compression of the Hessian of the
+#' random effects in these processes, which saves most of their memory.
+#'
+#' **With `laplace = TRUE`** the metric `"unit"` needs no optimisation. The other
+#' metrics need the covariance of the estimates, so SparseNUTS then optimises
+#' first (`skip_optimization = FALSE`), without the bounds.
 #' @references Sampling uses the SparseNUTS package by Cole Monnahan
 #'   (\url{https://github.com/noaa-afsc/SparseNUTS}).
 #'
@@ -167,6 +194,9 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
                                     v7 = .opal_is_v7(x)))
   }
   warned <- .opal_warn_bias_below_one(x, sampled = TRUE)
+  # SparseNUTS changes settings of TMB.
+  tape_settings <- TMB::config(DLL = "RTMB")
+  on.exit(do.call(TMB::config, c(tape_settings, list(DLL = "RTMB"))), add = TRUE)
   run <- if (is.function(sampler) || !isTRUE(args$laplace)) c(list(obj = object), args) else
     .opal_laplace_run(x, object, args)
   result <- tryCatch(do.call(fun, c(run, list(globals = opal_globals()))), error = identity)

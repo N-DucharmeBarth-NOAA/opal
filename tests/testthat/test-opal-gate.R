@@ -255,7 +255,7 @@ test_that("functions that never work on a new object name what does the same (#3
     reads <- grepl("opal_read()", says(fn), fixed = TRUE)
     expect_identical(reads, !fn %in% c("opal_set_prior_lambda", "opal_as_tmbfit"), info = fn)
   }
-  expect_match(says("opal_as_tmbfit"), "posterior draws", fixed = TRUE)
+  expect_match(says("opal_as_tmbfit"), "opal_as_tmbfit(x$mcmc)", fixed = TRUE)
   # The two verbs that it names do what 0.2.0's function did.
   expect_match(says("opal_set_prior_lambda"), "weights(cfg, \"prior\", lambda = )", fixed = TRUE)
   objective <- function(cfg) s301_quiet(opal_build(s301_object(cfg)))$build$objective
@@ -288,6 +288,9 @@ test_that("the functions that work are not stopped, and every row names an expor
   expect_identical(anyDuplicated(names(.opal_engine_functions)), 0L)
   file <- withr::local_tempfile(fileext = ".rds")
   fit <- s301_quiet(opal_fit(x))
+  sampled <- function(x) s301_quiet(opal_mcmc(x, sampler = mock_opal_sampler, seed = 1))
+  sampled_grid <- function() s301_quiet(opal_grid_mcmc(
+    opal_grid(x, list(a = x$config)), sampler = mock_opal_sampler, seed = 1))
   calls <- list(
     opal_build = function() opal_build(x), opal_rtmb = function() opal_rtmb(x),
     opal_update = function() opal_update(x, metadata = list(label = "a")),
@@ -314,7 +317,13 @@ test_that("the functions that work are not stopped, and every row names an expor
       plot_opal_profile(s301_quiet(opal_profile(fit, "cpue:catchability", 1)))
     },
     opal_jitter = function() opal_jitter(x, 1),
-    opal_multistart = function() s301_quiet(opal_multistart(x, opal_jitter(x, 1, seed = 1))))
+    opal_multistart = function() s301_quiet(opal_multistart(x, opal_jitter(x, 1, seed = 1))),
+    opal_mcmc = function() sampled(fit), opal_attach_mcmc = function() {
+      s301_quiet(opal_attach_mcmc(x, sampled(fit)$mcmc$samples[, 1L, , drop = FALSE], check = FALSE))
+    },
+    opal_posterior = function() opal_posterior(sampled(fit)),
+    opal_grid_mcmc = function() sampled_grid(),
+    opal_grid_draws = function() opal_grid_draws(sampled_grid(), 4))
   expect_setequal(names(calls), setdiff(names(.opal_engine_functions), gate_refused()))
   for (fn in names(calls)) expect_no_error(calls[[fn]]())
 })

@@ -301,7 +301,8 @@ afterwards, also after an error or an interruption; none is left as global
 state. *(proposed, #301)* The function that makes the tape of an object with
 random effects also tapes their Hessian, always compressed (#411): RTMB would tape
 it at the first value, under the setting of that moment. TMB's option cannot switch
-it off. The settings of RTMB's `TapeConfig()` are set and put back by each
+it off. The processes of chains that sample the marginal density tape it again, so
+there each evaluation is made under the setting, which is put back after it. The settings of RTMB's `TapeConfig()` are set and put back by each
 operation that needs one.
 
 **R9.** *(proposed, #296)* Constants that setup or the builder derives from
@@ -1506,7 +1507,8 @@ negative to positive, with b computed again at each value. The slope counts
   deviation blocks come from the engine, so they are what a new engine changes.
 
 *(proposed, #361)* The draws carry the b they were sampled with, as vectors in
-the MCMC record (for 0.2.x draws `bias_adj_y` and `init_bias_adj_a` of the
+the MCMC record (*(proposed, #301)* on this engine `x$mcmc$bias_adjustment`, with
+`recruitment` by settlement event and `initial` by initial age; for 0.2.x draws `bias_adj_y` and `init_bias_adj_a` of the
 stored data). Everything that evaluates a draw (`opal_posterior()`,
 `opal_check()`, MSY, projections, the `get_*()` tables) uses that b, not the
 fit's. Otherwise the draws of a penalised fit with a ramp would be sampled
@@ -1746,6 +1748,11 @@ model. F at a year of age is the unweighted mean over its classes.
 `get_recruitment()` leaves out a model year that is not complete: the
 deviation of the last step settles at the start of the year after the model,
 and one quarter alone would look like a collapse.
+
+*(proposed, #301)* `opal_check(scope = "mcmc")` and `opal_posterior()` evaluate the
+walk of every draw, with its history, on one tape that is made at the first draw:
+the same values but for rounding, and about 15 times as fast as in plain numbers on
+IO yellowfin. A draw that fails a check on the tape is judged in plain numbers.
 
 ### 10.2 ADREPORT
 

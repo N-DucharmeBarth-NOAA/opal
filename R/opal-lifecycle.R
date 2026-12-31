@@ -942,6 +942,9 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 #' sample sizes within the thresholds, known sampler diagnostics, no
 #' divergences, and no maximum-tree-depth hits. Missing sampler diagnostics
 #' prevent a passing MCMC check, even if imported parameter draws are usable.
+#' For a model set up with `opal_setup(engine = "event_walk")` the table
+#' `metrics$parameters` also has the `label` of each parameter in
+#' [opal_estimates()].
 #'
 #' **Convergence at bounds.** A parameter is held at a bound when it lies
 #' within a small tolerance of the bound (`1e-6` of the bound range, or
