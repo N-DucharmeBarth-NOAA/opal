@@ -115,8 +115,9 @@ opal_attach_mcmc <- function(x, mcmc, settings = list(), check = TRUE,
 #' can run on for a while. On an object set up with `engine = "event_walk"` the
 #' error `opal_mcmc_installed_opal` says when the opal that is loaded is not the
 #' installed one, as after `devtools::load_all()`; `cores = 1` works always.
-#' There `laplace = TRUE` also uses TMB's compression of the Hessian of the
-#' random effects in these processes, which saves most of their memory.
+#' There `laplace = TRUE` also saves memory in these processes, as described in
+#' [opal_fit()] ("Memory and time"): with `options(opal.save_memory = FALSE)`
+#' each of them needs the full memory.
 #'
 #' With a bound on one side only a chain can fail to start, above all for a
 #' parameter whose value on the engine's scale is not near 0, such as `log_B0`.
@@ -334,9 +335,11 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
   c(list(obj = object), args)
 }
 
-.opal_compressed <- function(f) {
+# The option of the session goes along: the process of a chain does not have it.
+.opal_compressed <- function(f, save_memory = .opal_save_memory()) {
   force(f)
-  function(...) .opal_with_tape_settings(f(...))
+  force(save_memory)
+  function(...) .opal_with_tape_settings(f(...), save_memory)
 }
 
 # With more than one core each chain runs in an R process of its own, which loads the opal that is

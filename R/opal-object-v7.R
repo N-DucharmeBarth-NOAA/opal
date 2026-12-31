@@ -362,26 +362,60 @@
   inputs <- .opal_engine_inputs_at(x, parameters, map, random)
   # The reported quantities are not on this tape, but on that of RTMB::sdreport().
   model <- .opal_objective_for_reports()
+  save_memory <- .opal_save_memory()
   .opal_with_tape_settings({
     object <- .opal_mark_new_runtime(do.call(.opal_engine_object, c(
       list(inputs = inputs, objective = model$objective, silent = silent),
       x$makeadfun_args)))
+    if (!save_memory) .opal_message_memory(object)
     .opal_runtime_tape_hessian_checked(object)
     model$report()
     object$env$opal_report_outputs <- model$report
     object
-  })
+  }, save_memory)
 }
 
-# Evaluates `code` with TMB's compression of the Hessian of random effects (#411), and puts all
-# settings of TMB back, also after an error or an interruption (R8): RTMB::MakeADFun(silent = TRUE)
-# changes some of them too. Compressed, the tape of a model with many random deviations takes a
-# sixth of the memory, and an eighth of the time to make.
-.opal_with_tape_settings <- function(code) {
+# Evaluates `code` with or without TMB's compression of the Hessian of random effects (#411), and
+# puts all settings of TMB back, also after an error or an interruption (R8):
+# RTMB::MakeADFun(silent = TRUE) changes some of them too. Compressed, the memory of that tape does
+# not grow with the number of random effects, and it is made in less time; a gradient takes 1.5
+# to 3 times as long.
+.opal_with_tape_settings <- function(code, save_memory = .opal_save_memory()) {
+  force(save_memory)
   old <- TMB::config(DLL = "RTMB")
   on.exit(do.call(TMB::config, c(old, list(DLL = "RTMB"))))
-  TMB::config(tmbad.sparse_hessian_compress = 1L, DLL = "RTMB")
+  TMB::config(tmbad.sparse_hessian_compress = as.integer(save_memory), DLL = "RTMB")
   code
+}
+
+# The option `opal.save_memory`: a choice of computing that no object stores.
+.opal_save_memory <- function() {
+  save <- getOption("opal.save_memory", TRUE)
+  if (!is.logical(save) || length(save) != 1L || is.na(save)) {
+    .opal_abort("memory_option", "The option `opal.save_memory` must be TRUE or FALSE.")
+  }
+  save
+}
+
+# The bytes that the Hessian of `n` random effects takes without the compression, for a tape of
+# `operations`: 239 and 282 bytes for each pair of the two were measured on two models (#411).
+.opal_hessian_bytes <- function(operations, n) 250 * operations * n
+
+# Said once in a session for a model, before its Hessian is taped without the compression, when a
+# fit will take more than 8 GB. A fit, which makes the tapes again, held three times the
+# estimate for the Hessian on Opakapaka (4.4 against 1.4 GB).
+.opal_message_memory <- function(object, limit = 8) {
+  n <- length(object$env$random)
+  if (!n) return(invisible(NULL))
+  operations <- nrow(RTMB::GetTape(object)$data.frame())
+  gb <- 3 * .opal_hessian_bytes(operations, n) / 1e9
+  key <- paste(operations, n)
+  if (gb <= limit || key %in% .opal_cache_state$memory_said) return(invisible(NULL))
+  .opal_cache_state$memory_said <- c(.opal_cache_state$memory_said, key)
+  .opal_inform("memory_estimate", sprintf(paste(
+    "The option opal.save_memory is FALSE: with its %d random effects a fit of this model will need",
+    "about %s GB of memory, in each R process that runs one. With options(opal.save_memory = TRUE)",
+    "it needs much less, and its gradients take more time."), n, format(signif(gb, 2))))
 }
 
 # opal_update() -------------------------------------------------------------------------

@@ -304,9 +304,11 @@ bare `nlminb()`; the object of #301 makes its tapes with the same builder.
 **R8.** *(proposed, #296)* Tape settings belong to one build and are restored
 afterwards, also after an error or an interruption; none is left as global
 state. *(proposed, #301)* The function that makes the tape of an object with
-random effects also tapes their Hessian, always compressed (#411): RTMB would tape
+random effects also tapes their Hessian, compressed (#411): RTMB would tape
 it at the first value, under the setting of that moment. TMB's option cannot switch
-it off. The processes of chains that sample the marginal density tape it again, so
+it off; the option `opal.save_memory = FALSE` does (decided 2026-12-31 that there is
+a setting; its name and place are *proposed, #411*). It is a choice of computing: no object, identity or checkpoint
+has it, only the key of a runtime kept in the session. The processes of chains that sample the marginal density tape it again, so
 there each evaluation is made under the setting, which is put back after it. The settings of RTMB's `TapeConfig()` are set and put back by each
 operation that needs one.
 
