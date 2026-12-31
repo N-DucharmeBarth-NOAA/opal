@@ -734,7 +734,8 @@ spawning <- function(cfg, pool = "stock", group = "all", fraction = NULL,
 #'   `composition_dispersion` row (`length_comp_theta` or
 #'   `weight_comp_theta`, `target` the fleet, the row's `group`, `init` 1)
 #'   when it has none, after the last `composition_dispersion` row (or at
-#'   the end of the table); `"multinomial"` removes it.
+#'   the end of the table); `"multinomial"` removes it, and without `target`
+#'   also the rows of fleets that have no likelihood row for the component.
 #'
 #' The row added depends on the preset. Under the default preset it is
 #' estimated with the default prior (lognormal, median 1, SD 2 of the log:
@@ -1115,6 +1116,16 @@ weights.opal_config <- function(object, component, target = NULL, group = "all",
             estimate = .opal_setting(cfg, "preset") == "default")),
           .opal_last_row(p$quantity == "composition_dispersion"))
       }
+    }
+    # For the whole component, the multinomial also removes the theta rows of fleets without
+    # a likelihood row (an import may hold them), which nothing else would map off.
+    if (composition && is.null(target) && identical(distribution, "multinomial")) {
+      p <- cfg$parameters
+      orphan <- p$quantity == "composition_dispersion" &
+        p$parameter == spec$parameters &
+        p$group == group & !is.na(p$target) &
+        !(p$target %in% cfg$likelihood$target[cfg$likelihood$component == component])
+      if (any(orphan)) cfg$parameters <- .opal_replace_rows(p, orphan, p[0, , drop = FALSE])
     }
   }
   cfg

@@ -304,6 +304,9 @@ spec_import <- function(lf, wf = NULL, edit = identity) {
       data$wt_bin_width <- 1
       data$n_wt <- 30L
       data <- spec_wf(wf, data = data)
+      # The weight theta, fixed: without it opal_setup() stops (#427).
+      inputs$parameters$log_wf_tau <- rep(0, data$n_fishery)
+      inputs$map$log_wf_tau <- factor(rep(NA, data$n_fishery))
     }
     data <- edit(data)
     opal_from_legacy(data, list(first_year = 1949, dt = 1), inputs$parameters, inputs$map)

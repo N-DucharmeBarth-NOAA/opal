@@ -516,6 +516,11 @@
                                          .opal_row_key(x, i), column[2]))
     }
   }
+  .opal_check_names_text(list(list(fleets, "data$fleets", "fleet"),
+                              list(indices, "data$indices", "index"),
+                              list(cfg$spawning$pool, "spawning", "pool"),
+                              list(cfg$versions$version, "versions", "version")),
+                         "setup_name_text", problem)
   if (!nrow(cfg$spawning)) {
     problem("setup_reference",
             "`spawning` has no rows; the model needs at least one spawning pool.")
@@ -585,6 +590,30 @@
   for (i in which(bad)) reference("timing", .opal_row_key(tm, i), "step", tm$step[i])
   timing_sound <- timing_sound && !any(bad)
   .opal_check_event_times(cfg$timing, problem)
+  # One row for each time of an observed index or composition and for each step of a
+  # movement; the catch may have several pulses, at different fractions.
+  timing_rows <- function(process, key, rows = cfg$timing) {
+    .opal_check_keys(rows[rows$process %in% process, , drop = FALSE], "timing", key, problem)
+  }
+  # A row of an observation or a catch without a target is no fleet's: it is reported once,
+  # here, and this phase stops before the time it leaves out would be reported as missing.
+  # A movement is one row for each step, whatever its target.
+  for (process in c("index", "composition", "catch")) {
+    lost <- which(cfg$timing$process %in% process & is.na(cfg$timing$target))
+    if (length(lost)) {
+      problem("setup_reference", sprintf(
+        "`timing` has %d %s of %s without a target (first: %s); name the %s in `target`, or remove the %s.",
+        length(lost), if (length(lost) == 1L) "row" else "rows", process,
+        .opal_row_key(cfg$timing, lost[1L]), if (process == "index") "index" else "fleet",
+        if (length(lost) == 1L) "row" else "rows"))
+    }
+  }
+  targeted <- cfg$timing[!is.na(cfg$timing$target), , drop = FALSE]
+  timing_rows(c("index", "composition"), c("process", "target", "year", "month", "season"),
+              targeted)
+  timing_rows("movement", c("process", "step"))
+  timing_rows("catch", c("process", "target", "step", "year", "month", "season", "fraction"),
+              targeted)
   # Each pool needs a row with step NA (every step not listed) or rows for
   # every step.
   if (pools_named && timing_sound) {
@@ -754,30 +783,60 @@
       "Partition group '%s' holds every partition and cannot be redefined.",
       .opal_default_group))
   }
-  # The engine sorts these names by method "radix", which takes only text that
-  # is valid in the session's encoding.
-  for (column in list(list(partitions$partition, "partitions", "partition"),
-                      list(groups$group, "partition_groups", "group"),
-                      list(groups$partition, "partition_groups", "partition"))) {
+  .opal_check_names_text(list(list(partitions$partition, "partitions", "partition"),
+                              list(groups$group, "partition_groups", "group"),
+                              list(groups$partition, "partition_groups", "partition")),
+                         "setup_partition_group", report)
+  sound
+}
+
+# Whether the session reads ASCII only (the "C" locale), judged by l10n_info(): what iconv()
+# returns there differs by platform (on Windows it drops the eighth bit and succeeds).
+.opal_session_ascii_only <- function(info = l10n_info()) {
+  if (info[["UTF-8"]] || info[["Latin-1"]] || info[["MBCS"]]) return(FALSE)
+  if (!is.null(info[["codepage"]])) return(info[["codepage"]] == 0L)
+  (info[["codeset"]] %||% "US-ASCII") %in% c("", "ANSI_X3.4-1968", "US-ASCII", "646")
+}
+
+# The engine sorts names by method "radix", which takes only text that is valid in the
+# session's encoding. `columns`: each a list(values, table, column); a name is reported
+# once, at the first column that holds it.
+.opal_check_names_text <- function(columns, id, problem) {
+  seen <- character()
+  ascii_only <- .opal_session_ascii_only()
+  for (column in columns) {
     x <- column[[1]]
-    bad <- !is.na(x) & Encoding(x) == "unknown" & is.na(iconv(x, "", "UTF-8"))
-    for (value in unique(x[bad])) {
-      report("setup_partition_group", sprintf(
-        "`%s`$%s '%s' is not valid text in this session's encoding; use another name.",
-        column[[2]], column[[3]], iconv(value, "", "UTF-8", sub = "byte")))
+    enc <- Encoding(x)
+    # Unmarked text is in the session's encoding: of a session that reads ASCII only, any
+    # other byte is one it cannot read, whatever validEnc() says.
+    wide <- grepl("[^\\x01-\\x7f]", x, perl = TRUE, useBytes = TRUE)
+    bad <- x[!is.na(x) & (enc == "bytes" | !validEnc(x) | (enc == "unknown" & wide & ascii_only))]
+    for (value in bad[!(bad %in% seen)]) {
+      problem(id, sprintf(
+        "`%s`$%s '%s' is not valid text in this session's encoding; read the file it comes from with its encoding (for example read.csv(fileEncoding = \"Windows-1252\")), or use a UTF-8 session.",
+        column[[2]], column[[3]], .opal_show_bytes(value)))
+      seen <- c(seen, value)
     }
   }
-  sound
+}
+
+# `value` with every byte beyond ASCII as <xx>, whatever the platform's iconv() would do.
+.opal_show_bytes <- function(value) {
+  bytes <- charToRaw(value)
+  paste(ifelse(bytes < as.raw(0x80), rawToChar(bytes, multiple = TRUE),
+               sprintf("<%02x>", as.integer(bytes))), collapse = "")
 }
 
 # The names and other text of a configuration, marked as UTF-8 where they hold
 # letters beyond ASCII. read.csv() leaves such text unmarked, and the engine's
 # sorts (method "radix") refuse it. Text that cannot be read stays as it is, for
-# the check of the names.
+# the check of the names; in a session that reads ASCII only, that is all unmarked
+# text (text marked Latin-1 is converted all the same).
 .opal_mark_utf8 <- function(x) {
   if (is.character(x)) {
     marked <- enc2utf8(x)
     change <- which(Encoding(marked) != Encoding(x))
+    if (.opal_session_ascii_only()) change <- change[Encoding(x[change]) != "unknown"]
     change <- change[validUTF8(marked[change])]
     if (length(change)) x[change] <- marked[change]
   } else if (is.list(x)) {
@@ -889,7 +948,14 @@
     if (values[[month]] != "NA") shown <- c(shown[1:3], values[[month]], shown[4])
     return(sprintf("(%s)", paste(shown, collapse = ", ")))
   }
-  sprintf("(%s)", paste(values[seq_len(min(4L, length(values)))], collapse = ", "))
+  shown <- values[seq_len(min(4L, length(values)))]
+  if (names(x)[1L] == "process") {
+    # Timing rows of one year differ in the month or season.
+    extra <- values[intersect(c("month", "season"), names(x))]
+    extra <- extra[extra != "NA"]
+    shown <- c(shown, sprintf("%s %s", names(extra), extra))
+  }
+  sprintf("(%s)", paste(shown, collapse = ", "))
 }
 
 # The version map resolved --------------------------------------------------------------

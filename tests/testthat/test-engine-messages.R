@@ -29,10 +29,7 @@ message_differences <- function() {
       "bin; setup_truncate_tails says so where that differs from the prediction.")),
     row("setup_dirichlet_empty", "event_walk", "both", paste(
       "New advice on a Dirichlet with empty bins, which 0.2.0's engine never gave (its",
-      "messages stay as they are).")),
-    row("(narrow bins)", "0.2.0", "both", paste(
-      "Samples with bins narrower than the model's, among which the fish predicted in one bin of",
-      "the model are shared by width. The new engine shares them too, but does not say so yet.")))
+      "messages stay as they are).")))
 }
 
 messages_config <- function(..., compositions = identity, preset = "legacy") {
@@ -92,11 +89,9 @@ messages_models <- function() {
                                  }))))
 }
 
-# The messages and warnings of opal_setup(), one row each. The warning of 0.2.0's preparation
-# that has no id gets one here.
+# The messages and warnings of opal_setup(), one row each.
 messages_said <- function(cfg, engine) {
   x <- engine_quiet(opal_setup(cfg, engine = engine))$messages[c("id", "kind", "text")]
-  x$id[is.na(x$id) & grepl("has observed bins narrower than", x$text)] <- "(narrow bins)"
   x[do.call(order, x), ]
 }
 

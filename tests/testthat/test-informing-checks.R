@@ -247,7 +247,7 @@ setup_import <- function(data, map = setup_inputs$map) {
     opal_from_legacy(data, list(first_year = 2001, dt = 1), setup_inputs$parameters, map)))
 }
 
-setup_ids <- c("opal_composition_no_catch", "opal_setup_bias_adjustment",
+setup_ids <- c("opal_composition_no_catch", "opal_setup_bias_adjustment", "opal_setup_bins_narrow",
                "opal_setup_dm_integerization", "opal_setup_truncate_tails")
 
 test_that("opal_setup() reads fleets and steps of an import as the likelihood does", {
@@ -304,6 +304,13 @@ test_that("a fleet with lambda 0 is not named by any check of opal_setup()", {
     expect_identical(named(off, id), "fleet_2", info = id)
     expect_identical(named(again, id), "fleet_2", info = id)
   }
+  narrow <- function(cfg) {
+    text <- conditionMessage(collect(opal_setup(cfg))$found$opal_setup_bins_narrow)
+    sort(unique(regmatches(text, gregexpr("fleet_[0-9]", text))[[1L]]))
+  }
+  expect_identical(narrow(cfg), c("fleet_1", "fleet_2"))
+  expect_identical(narrow(off), "fleet_2")
+  expect_identical(narrow(again), "fleet_2")
   expect_identical(named(cfg, "opal_composition_no_catch"), "fleet_1")
   expect_null(collect(opal_setup(off))$found$opal_composition_no_catch)
 })

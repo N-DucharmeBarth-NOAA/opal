@@ -893,22 +893,25 @@ test_that("the printed calls work on a default configuration", {
   expect_identical(sum(grepl("parameter_values", out$calls)), 0L)
 })
 
-test_that("the printed calls work where theta rows are absent, or absent for some fleets", {
-  for (absent in list(c("f1", "f2"), "f2")) {
-    out <- expect_way_out(no_theta_rows(fixed_theta(scaled_cfg()), absent))
+test_that("the printed calls work where theta is fixed, for all fleets or some", {
+  for (fixed in list(c("f1", "f2"), "f2")) {
+    out <- expect_way_out(fixed_theta(scaled_cfg(), target = fixed))
     expect_match(out$said, "(run both: one alone does not help)", fixed = TRUE)
     expect_no_match(out$said, "before the import", fixed = TRUE)
+    # Without the rows opal_setup() stops (#427).
+    expect_error(setup_quiet(no_theta_rows(scaled_cfg(), fixed)),
+                 class = "opal_setup_dispersion_missing")
   }
   # theta fixed with the rows there and the sizes as counted: the theta call alone.
   cfg <- fixed_theta(dm_cfg(list(list(lose6))))
   said <- dm_messages(opal_setup(cfg))
   expect_length(printed_calls(said), 2L)
   expect_no_match(said, "var_adjust = 1", fixed = TRUE)
-  # Without the row, weights() has to add it first.
+  # Without the row opal_setup() stops (#427); weights() adds it, estimated.
   cfg <- no_theta_rows(cfg, "f1")
-  calls <- printed_calls(dm_messages(opal_setup(cfg)))
-  expect_length(calls, 3L)
-  for (call in calls[1:2]) cfg <- run_call(call, cfg)
+  expect_error(setup_quiet(cfg), class = "opal_setup_dispersion_missing")
+  cfg <- suppressMessages(weights(cfg, "length_composition",
+                                  distribution = "dirichlet_multinomial"))
   x <- opal_obj(setup_quiet(cfg))
   expect_false(anyNA(x$map$log_lf_tau))
   expect_false(is.null(x$parameters$log_lf_tau))
@@ -1038,11 +1041,16 @@ test_that("the printed calls work on a legacy preset, an import unchanged and ed
       expect_identical(length(out$calls), 3L)
     }
   }
-  # theta rows removed, absent for one fleet or shared, on the legacy preset
-  # (weights() then adds them fixed).
+  # theta rows added again, for one fleet or all, or shared, on the legacy preset
+  # (weights() adds them fixed). Without them opal_setup() stops (#427).
   for (type in c("length", "weight")) {
-    expect_way_out(no_theta_rows(unchanged, "fleet_3", type), type)
-    expect_way_out(no_theta_rows(unchanged, unchanged$data$fleets$fleet, type), type)
+    for (targets in list("fleet_3", unchanged$data$fleets$fleet)) {
+      removed <- no_theta_rows(unchanged, targets, type)
+      expect_error(setup_quiet(removed), class = "opal_setup_dispersion_missing")
+      added <- suppressMessages(weights(removed, paste0(type, "_composition"),
+                                        distribution = "dirichlet_multinomial"))
+      expect_way_out(added, type)
+    }
     shared <- unchanged
     rows <- shared$parameters$parameter == paste0(type, "_comp_theta") &
       shared$parameters$target %in% c("fleet_1", "fleet_2")
@@ -1053,14 +1061,21 @@ test_that("the printed calls work on a legacy preset, an import unchanged and ed
   }
 })
 
-test_that("an import without log_wf_tau is told to estimate theta", {
+test_that("an import without log_wf_tau is refused, and told to add and estimate theta", {
   src <- dm_legacy(weight = TRUE)
   src$parameters$log_wf_tau <- NULL
   src$map$log_wf_tau <- NULL
   cfg <- dm_import(src)
   expect_false("weight_comp_theta" %in% cfg$parameters$parameter)
-  out <- expect_way_out(cfg, "weight")
-  expect_match(out$said, "and estimate theta", fixed = TRUE)
+  # Unchanged, such an import did not build; with an edited parameter it ran on 0.2.0 with
+  # theta = 1 (#427).
+  e <- expect_error(setup_quiet(cfg), class = "opal_setup_dispersion_missing")
+  expect_match(conditionMessage(e), "imported from has no log_wf_tau", fixed = TRUE)
+  cfg <- suppressMessages(weights(cfg, "weight_composition",
+                                  distribution = "dirichlet_multinomial"))
+  cfg <- suppressMessages(parameter_values(cfg, "weight_comp_theta",
+                                           target = c("fleet_1", "fleet_3"), estimate = TRUE))
+  expect_way_out(cfg, "weight")
 })
 
 test_that("short or NA removal flags hide no fleet and give no warning", {

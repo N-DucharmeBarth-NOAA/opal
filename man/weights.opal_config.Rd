@@ -102,7 +102,8 @@ parameter (\code{"dirichlet"}, \code{"dirichlet_multinomial"}) adds the fleet's
 \code{composition_dispersion} row (\code{length_comp_theta} or
 \code{weight_comp_theta}, \code{target} the fleet, the row's \code{group}, \code{init} 1)
 when it has none, after the last \code{composition_dispersion} row (or at
-the end of the table); \code{"multinomial"} removes it.
+the end of the table); \code{"multinomial"} removes it, and without \code{target}
+also the rows of fleets that have no likelihood row for the component.
 }
 
 The row added depends on the preset. Under the default preset it is
