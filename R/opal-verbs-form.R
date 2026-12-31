@@ -54,7 +54,8 @@
 #'   * catchability: `"estimated"`: `catchability` at the index's scale
 #'     (the geometric mean of its values, with the setting `catchability_unit =
 #'     "uncentred"` over the unfished vulnerable stock at the starting values;
-#'     bounds 0.001 to 10 times it), estimated;
+#'     bounds 0.001 to 10 times it, with that setting 0.001 to 1000 times it),
+#'     estimated;
 #'     `"analytic"`: no rows;
 #'   * growth and growth variability: the rows every form shares are kept;
 #'     the parameters only the old form uses are removed, and the new form's

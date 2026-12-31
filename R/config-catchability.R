@@ -45,6 +45,12 @@
   paste("per", paste(unique(stock), collapse = " or "))
 }
 
+# The upper bound of a default row, as a multiple of its start; the lower one is 0.001 times it.
+# The start under "uncentred" is that of an unfished stock, so the fitted value is above it by 1
+# over the mean depletion, and by more where the start of B0 is too high: 10 times is too near
+# for a stock that is down to a few percent.
+.opal_catchability_upper <- c(centred = 10, uncentred = 1000)
+
 # The centres ----------------------------------------------------------------------------
 
 # A row for each index and version of catchability with observations, in the order of
@@ -128,7 +134,7 @@
 
 # `cfg` with the catchability of each version in `shift` (names) multiplied by exp(shift): start,
 # bounds and centre of the prior. `start`, by version, are starts that are known already. What is
-# 0.001, 1 or 10 times the start, as in a default row, stays exactly so.
+# 0.001, 1, 10 or 1000 times the start, as in a default row, stays exactly so.
 .opal_shift_catchability <- function(cfg, shift, start = numeric()) {
   p <- cfg$parameters
   k <- which(p$parameter == "catchability" & p$version %in% names(shift))
@@ -139,7 +145,7 @@
   new[known] <- start[p$version[k][known]]
   convert <- function(x) {
     out <- .opal_shorter_number(x * by)
-    for (times in c(0.001, 1, 10)) {
+    for (times in c(0.001, 1, .opal_catchability_upper)) {
       same <- is.finite(x) & abs(x - times * old) <= 1e-12 * abs(x)
       out[same %in% TRUE] <- (times * new)[same %in% TRUE]
     }
@@ -159,6 +165,16 @@
   short <- signif(x, 14)
   same <- is.finite(x) & abs(short - x) <= 4e-15 * abs(x)
   ifelse(same, short, x)
+}
+
+# The default upper bound of the unit of `cfg` in the rows of `versions` that have that of `from`.
+.opal_default_catchability_upper <- function(cfg, versions, from) {
+  p <- cfg$parameters
+  k <- which(p$parameter == "catchability" & p$version %in% versions)
+  k <- k[abs(p$upper[k] / (.opal_catchability_upper[[from]] * p$init[k]) - 1) < 1e-6]
+  p$upper[k] <- .opal_catchability_upper[[.opal_catchability_unit(cfg)]] * p$init[k]
+  cfg$parameters <- p
+  cfg
 }
 
 # setting(cfg, "catchability_unit", unit): the setting and the rows, with a message. A start that
@@ -195,6 +211,7 @@
   start <- vapply(stats::setNames(nm = known), function(v) .opal_index_scale(cfg, v), 1)
   out <- set(.opal_shift_catchability(cfg, stats::setNames(sign * centre, of_version$version),
                                       start))
+  out <- .opal_default_catchability_upper(out, of_version$version[by_rule], from)
   out$parameters$prior_par2[default] <- .opal_default_prior_rule("catchability", out)$sd
   .opal_inform_catchability_unit(q, out, of_version, unit)
   out
@@ -288,15 +305,15 @@
   none <- setdiff(versions, centres$version)
   if (length(none)) {
     .opal_inform("catchability_start_unknown", sprintf(paste(
-      "Catchability of %s starts at 1, with bounds of 0.001 and 10: its level is that of the index",
-      "over the unfished stock at the starting values, %s. When the model is complete, calculate",
+      "Catchability of %s starts at 1, with bounds of 0.001 and 1000: its level is that of the",
+      "index over the unfished stock at the starting values, %s. When the model is complete, calculate",
       "it with %s."),
       .opal_enumerate(none, 10L, quote = TRUE),
       if (is.null(reason)) "and no observation uses it" else
         paste("which cannot be calculated:", sub("[.]?\\s*$", "", reason)),
       .opal_catchability_restart_call(cfg, none)))
   }
-  .opal_shift_catchability(cfg, shift)
+  .opal_default_catchability_upper(.opal_shift_catchability(cfg, shift), versions, "centred")
 }
 
 # The calls that give `versions` their start again.

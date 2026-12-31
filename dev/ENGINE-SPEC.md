@@ -1545,7 +1545,7 @@ A version with no index rows has no prediction, so no centre is formed for it.
 
 **R38. Start.** *(proposed, #302)* Under `"uncentred"` a default start is the
 mean level of its index over the unfished vulnerable quantity, with
-bounds of 0.001 to 10 times that value; where the model cannot be calculated
+bounds of 0.001 to 1000 times that value; where the model cannot be calculated
 it starts at 1 with a message. It is a number in the table that
 `opal_config()` or `form()` writes, not one that setup calculates, because the bounds and the
 prior go with it. The rules, also those of a change of unit, are in CONFIG-SPEC section 5.12.

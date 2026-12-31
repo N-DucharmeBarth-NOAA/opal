@@ -87,7 +87,7 @@ test_that("the start is the level of the index over the unfished stock, in numbe
     q <- cu_rows(cu_restart(cu_unit(cfg)))
     level <- exp(mean(log(cu_value)))
     expect_equal(q$init, level / (seen + 1e-6), tolerance = 1e-12, info = units)
-    expect_equal(c(q$lower, q$upper), c(0.001, 10) * q$init, tolerance = 1e-12)
+    expect_equal(c(q$lower, q$upper), c(0.001, 1000) * q$init, tolerance = 1e-12)
     # The default prior in this unit, SD 5; 1.5 in the other one.
     expect_identical(c(q$prior, q$prior_par2), c("lognormal", "5"))
     expect_equal(q$prior_par1, q$init, tolerance = 1e-12)
@@ -117,6 +117,23 @@ test_that("a start that the catches bring to nothing does not move the default s
   expect_error(setting(late, "catchability_unit", "uncentred"), "leave almost nothing of the stock",
                class = "opal_verb_catchability_unit")
   expect_no_error(cu_unit(cu_restart(late)))
+})
+
+test_that("the default bounds have room for a stock that is down to a few percent", {
+  # An index of q = 0.002 without error, while the stock falls to 1.5% of the unfished one; the
+  # start of B0 is 3 times too high.
+  catch <- c(260, 56, 16, 6, 3)
+  V <- s301_walk(catch = catch)$V
+  expect_lt(min(V) / 280, 0.02)
+  cfg <- s301_config(catch = catch, value = 0.002 * V, sd = rep(0.1, 5),
+                     estimate = c("B0", "catchability"))
+  cfg$parameters$init[cfg$parameters$parameter == "B0"] <- 2000
+  cfg <- cu_restart(cu_unit(cu_restart(cfg)))
+  fit <- s301_fit(cfg)
+  expect_equal(exp(s301_par(fit, "log_B0")), 660, tolerance = 1e-3)
+  expect_equal(exp(s301_par(fit, "log_cpue_q")), 0.002, tolerance = 1e-3)
+  # 10 times the start would not do.
+  expect_gt(0.002 / cu_rows(cfg)$init, 20)
 })
 
 test_that("a value that the user gave is converted at the starting values, exactly", {
@@ -276,7 +293,7 @@ test_that("a model that cannot be calculated gives the reason, and nothing is ch
                     "catchability_start_unknown")
   expect_match(said, "steepness", fixed = TRUE)
   expect_equal(unlist(cu_rows(out)[c("init", "lower", "upper")], use.names = FALSE),
-               c(1, 0.001, 10), tolerance = 1e-14)
+               c(1, 0.001, 1000), tolerance = 1e-14)
   whole <- s301_config()
   whole$settings <- out$settings
   expect_equal(cu_rows(cu_run_advice(said, whole))$init,
@@ -319,6 +336,7 @@ test_that("both presets write \"centred\", in one place, and the default one can
                        biology = engine_biology()))
   # As if the user had changed the setting.
   expect_equal(cfg, cu_unit(now), tolerance = 1e-12)
+  expect_equal(cu_rows(cfg)$upper / cu_rows(cfg)$init, 1000, tolerance = 1e-12)
   expect_match(paste(said$text[said$class == "opal_config_default_derived"], collapse = " "),
                "over the unfished vulnerable stock at the starting values", fixed = TRUE)
   expect_match(said$text[said$class == "opal_config_default_priors"],

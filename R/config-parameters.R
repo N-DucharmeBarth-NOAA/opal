@@ -367,7 +367,7 @@
 #' matches the data's level in any units), with 0.2.0's bounds (0.001 to 10)
 #' scaled by it. With `catchability_unit = "uncentred"` it starts at that level
 #' over the unfished vulnerable stock (biomass for an index in weight, else
-#' numbers) at the starting values, with bounds of 0.001 to 10 times it. Rows
+#' numbers) at the starting values, with bounds of 0.001 to 1000 times it. Rows
 #' set this way have origin `"data"`.
 #'
 #' **Default priors.** Under the default preset, opal 0.2.0's prior types

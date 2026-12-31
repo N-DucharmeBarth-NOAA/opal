@@ -238,7 +238,7 @@
   p <- cfg$parameters
   k <- which(p$parameter == "catchability" & p$version %in% versions & p$origin == "data")
   list(cfg = cfg, derived = if (length(k)) sprintf(
-    "catchability %s (the level of the index over the unfished vulnerable stock at the starting values; bounds 0.001 to 10 times it)",
+    "catchability %s (the level of the index over the unfished vulnerable stock at the starting values; bounds 0.001 to 1000 times it)",
     .opal_enumerate(sprintf("%s %s", p$version[k], format(signif(p$init[k], 4))), max = 10L)) else
       character())
 }
