@@ -124,7 +124,7 @@ opal_setup <- function(cfg, engine = c("0.2.0", "event_walk")) {
                        .opal_setup_check_split_steps,
                        .opal_setup_check_catch_shares,
                        .opal_setup_check_catch_interval,
-                       .opal_setup_check_biology))
+                       function(cfg, issue) .opal_setup_check_biology(cfg, issue, new)))
   phase("values", list(.opal_setup_check_parameter_values,
                        .opal_setup_check_selectivity,
                        .opal_setup_check_growth_values,
@@ -182,6 +182,9 @@ opal_setup <- function(cfg, engine = c("0.2.0", "event_walk")) {
          .opal_setup_message_old_fecundity,
          function(cfg, issue) .opal_setup_message_bias_adjustment(engine_inputs),
          .opal_setup_message_bias_fixed),
+    if (new) list(function(cfg, issue) .opal_engine_spawning_message(engine_inputs),
+                  function(cfg, issue) .opal_setup_message_weight_of_selected(engine_inputs),
+                  function(cfg, issue) .opal_setup_check_prior_random(cfg, engine_inputs, issue)),
     # The new engine's inputs say it, or setup_composition_snapshot under the default preset.
     if (!new) list(function(cfg, issue) .opal_warn_compositions_without_catch(
       inputs$data, as.character(cfg$data$fleets$fleet), cfg$calendar)),
@@ -221,6 +224,44 @@ opal_setup <- function(cfg, engine = c("0.2.0", "event_walk")) {
         "Bounds of '%s' are not used: it is a random effect, and the engine bounds fixed effects only.",
         spec$parameter))
     }
+  }
+}
+
+# A fleet or survey with selectivity at length and values in weight takes the selected fish of
+# each age, but with a weight at age only nothing says how much more a longer one weighs (R58).
+.opal_setup_message_weight_of_selected <- function(inputs) {
+  if (inputs$options$length_within_age != "selected") return(invisible(NULL))
+  uses <- unique(.opal_engine_selectivity_uses(inputs))
+  uses <- uses[uses$in_weight, , drop = FALSE]
+  biology <- inputs$biology
+  at_age <- !is.na(biology$weight) & is.na(biology$length_weight) &
+    !(inputs$versions$basis[biology$weight] %in% "length")
+  uses <- uses[uses$biology %in% biology$biology[at_age], , drop = FALSE]
+  version <- inputs$selectivity$at_length[inputs$selectivity$selectivity %in% uses$selectivity]
+  if (all(is.na(version))) return(invisible(NULL))
+  names <- unique(inputs$versions$name[version[!is.na(version)]])
+  .opal_inform("setup_weight_of_selected", sprintf(paste(
+    "Weight is given at age only, so the fish that the length-based selectivity of %s takes",
+    "from an age class have the mean weight of the class, although their lengths are those of",
+    "the selected fish. With a length-weight relationship as well, longer fish weigh more:",
+    "give biology() both `length_weight` and `weight`."),
+    .opal_enumerate(names, quote = TRUE)))
+}
+
+# A prior on a deviation that is a random effect is a second density for it: the fit would
+# read their product, with a smaller SD than `sigma_r` says, and simulate() could draw from
+# neither. Under the legacy preset the fit is that of 0.2.0, and only simulate() stops.
+.opal_setup_check_prior_random <- function(cfg, inputs, issue) {
+  if (.opal_setting(cfg, "preset") == "legacy") return(invisible(NULL))
+  p <- cfg$parameters
+  counts <- p$random %in% TRUE & p$estimate %in% TRUE & !(p$prior %in% "none") &
+    p$prior_lambda != 0
+  weight <- .opal_scalar_lambda(cfg$likelihood, "prior")
+  for (parameter in if (weight != 0) unique(p$parameter[counts])) {
+    issue("setup_prior_random", sprintf(paste(
+      "'%s' has %d elements that are random effects and have a prior as well: two densities",
+      "for one deviation. Remove the prior: cfg <- priors(cfg, \"%s\", prior = \"none\")."),
+      parameter, sum(counts & p$parameter == parameter), parameter))
   }
 }
 
@@ -1266,12 +1307,16 @@ print.opal_setup <- function(x, ...) {
 .opal_setup_biology_quantities <- c("growth", "growth_variability", "natural_mortality",
                                     "maturity", "fecundity", "length_weight")
 
-.opal_setup_check_biology <- function(cfg, issue) {
+.opal_setup_check_biology <- function(cfg, issue, new = FALSE) {
   have <- unique(cfg$version_map$quantity[is.na(cfg$version_map$target)])
   missing <- setdiff(.opal_setup_biology_quantities, have)
   # A weight version replaces the length-weight relationship (R12), unless
-  # weight compositions need it to map their bins to the length grid.
-  if ("weight" %in% have && !any(cfg$data$compositions$type == "weight")) {
+  # weight compositions need it to map their bins to the length grid. The engine of 0.2.0
+  # prepares also those that are out of use.
+  fleets <- unique(cfg$data$compositions$fleet[cfg$data$compositions$type == "weight"])
+  lik <- cfg$likelihood[cfg$likelihood$component %in% "weight_composition", , drop = FALSE]
+  if (new) fleets <- setdiff(fleets, lik$target[lik$use %in% FALSE])
+  if ("weight" %in% have && !length(fleets)) {
     missing <- setdiff(missing, "length_weight")
   }
   if (length(missing)) {
@@ -1656,6 +1701,17 @@ print.opal_setup <- function(x, ...) {
   for (problem in unique(text)) issue("setup_parameter_value", problem)
 }
 
+# Each `x` as text with 3 digits, or as many as show that it is not the `other` value.
+.opal_format_apart <- function(x, other) {
+  mapply(function(x, other) {
+    digits <- 3L
+    while (digits < 15L && x != other && format(x, digits = digits) == format(other, digits = digits)) {
+      digits <- digits + 1L
+    }
+    format(x, digits = digits)
+  }, x, other)
+}
+
 # The text for a biology row whose M is by length and that has an age class with almost no fish
 # on the length bins, else NULL. M at age is a mean over the bins, and get_pla() adds 1e-12 to
 # the share on them before it divides by it, so such a class gets an M near 0 instead of the M
@@ -1672,12 +1728,10 @@ print.opal_setup <- function(x, ...) {
   k <- which(on_bins$share < 1e-9)
   if (!length(k)) return(NULL)
   accumulate <- engine$options$length_grid_tails == "accumulate"
-  if (accumulate) {
-    # With the same M in every bin it does not matter in which one a fish is counted.
-    at_length <- .opal_engine_quantity_curve(row$natural_mortality, row, on_bins,
-                                             engine$parameters, engine, .opal_once())
-    if (length(unique(at_length)) == 1L) return(NULL)
-  }
+  at_length <- .opal_engine_quantity_curve(row$natural_mortality, row, on_bins,
+                                           engine$parameters, engine, .opal_once())
+  # With the same M in every bin it does not matter in which one a fish is counted.
+  if (accumulate && length(unique(at_length)) == 1L) return(NULL)
   if (!legacy && !accumulate) k <- k[1L]
   bins <- range(engine$length_bins$lower, engine$length_bins$upper)
   classes <- sprintf("age class %d (mean length %s)", k,
@@ -1690,7 +1744,8 @@ print.opal_setup <- function(x, ...) {
   } else if (legacy) {
     sprintf("Natural mortality is given by length, but an age class with almost no fish on the length bins (%s to %s) does not get it: %s. opal 0.2.0 does the same.",
             format(bins[1]), format(bins[2]), .opal_enumerate(paste(
-              classes, "gets", vapply(m[k], format, "", digits = 3))))
+              classes, "gets", .opal_format_apart(m[k], at_length[ifelse(
+                below, 1L, length(at_length))]))))
   } else {
     sprintf("Natural mortality is given by length, but %s has almost no fish on the length bins (%s to %s), so its mortality would come out too low.",
             classes, format(bins[1]), format(bins[2]))

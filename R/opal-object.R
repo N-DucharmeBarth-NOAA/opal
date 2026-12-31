@@ -578,7 +578,8 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
   }
   do.call(RTMB::MakeADFun, c(list(
     func = cmb(opal_model, data), parameters = parameters, map = map,
-    random = random, silent = silent), x$makeadfun_args))
+    # Without random effects NULL: for character() RTMB makes a second tape that nothing uses.
+    random = if (length(random)) random, silent = silent), x$makeadfun_args))
 }
 
 # Builds an object's RTMB runtime, in one of three modes:
@@ -1436,7 +1437,8 @@ opal_report <- function(x) {
 #' @param ... Unused arguments.
 #' @return `summary()` returns a compact list (stage, scientific version,
 #'   number of parameters, objective, `checks`, `mcmc`, `at_bounds`,
-#'   `at_bounds_labelled`, `failed_on`, `attempts`, `metadata` and `phases`).
+#'   `at_bounds_labelled`, `failed_on`, `attempts`, `metadata` and `phases`;
+#'   for the new engine also `forms`, the form of each curve by name).
 #'   `failed_on` names every reason a failed, current fit check has stored (an
 #'   error, the optimiser, the gradient, the Hessian, bounds, the population,
 #'   biology and catch; empty otherwise), which `print()` shows on a line of its
@@ -1476,7 +1478,8 @@ summary.opal_obj <- function(object, ...) {
     # What the current fit check stored (#388); nothing is computed here.
     failed_on = .opal_check_failed_on(object),
     attempts = length(object$mcmc_history), metadata = object$provenance$metadata,
-    phases = .opal_phases_summary(object), held = .opal_held_text(object)),
+    phases = .opal_phases_summary(object), held = .opal_held_text(object),
+    forms = if (.opal_is_v7(object)) .opal_forms_of_v7(object)),
     class = c("summary.opal_obj", "list"))
 }
 
@@ -1488,6 +1491,7 @@ print.summary.opal_obj <- function(x, ...) {
   if (!is.null(x$engine)) {
     cat("Engine: ", x$engine, " (", x$scientific_version, ")\n", sep = "")
   }
+  if (length(x$forms)) cat("Forms:", .opal_forms_text(x$forms), "\n")
   cat("Active parameters:", x$parameters, "\n")
   if (!is.null(x$objective)) cat("Objective:", format(x$objective), "\n")
   if (!is.null(x$held)) cat("Held by a profile:", x$held, "\n")

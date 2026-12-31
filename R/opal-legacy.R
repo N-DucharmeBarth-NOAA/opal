@@ -200,7 +200,39 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     cfg[[table]]$origin[cfg[[table]]$origin == "default"] <- "preset"
   }
   cfg$legacy <- .opal_legacy_record(cfg, data, parameters, map, bounds, random, phases)
+  .opal_legacy_message_creep(cfg)
   cfg
+}
+
+# Catches below 0, a code for "not known" in some sources, have no row in the table `catch`.
+.opal_legacy_message_catch <- function(catch, fleets, steps) {
+  at <- which(catch < 0, arr.ind = TRUE)
+  if (!nrow(at)) return(invisible(NULL))
+  at <- at[order(at[, 3], at[, 1]), , drop = FALSE]
+  where <- sprintf("'%s' in %d, month %d (%s)", fleets[at[, 3]], steps$year[at[, 1]],
+                   steps$month[at[, 1]], vapply(catch[at], format, ""))
+  .opal_inform("legacy_catch_negative", sprintf(paste(
+    "opal_from_legacy(): %d catch %s below 0 %s not imported: %s. opal 0.2.0 takes no catch",
+    "there either. If the catch is not known, put an estimate in `data$catch_obs_ysf` before",
+    "the import."), nrow(at), if (nrow(at) == 1L) "value" else "values",
+    if (nrow(at) == 1L) "is" else "are", .opal_enumerate(where)))
+}
+
+# Creep follows time on the new engine and the order of the rows on that of 0.2.0 (ENGINE-SPEC
+# 3.4), so an index with creep whose rows are out of order is another model there.
+.opal_legacy_message_creep <- function(cfg) {
+  creep <- cfg$parameters[cfg$parameters$parameter == "index_creep", , drop = FALSE]
+  d <- cfg$data$indices
+  mixed <- vapply(creep$target, function(index) {
+    is.unsorted((12 * d$year + d$month)[d$index == index])
+  }, NA)
+  index <- creep$target[mixed & (creep$estimate | creep$init != 0)]
+  if (!length(index)) return(invisible(NULL))
+  .opal_inform("legacy_creep_order", sprintf(paste(
+    "opal_from_legacy(): the rows of %s are not in order of time. The engine of opal 0.2.0",
+    "lets `index_creep` grow from row to row, and the new engine from time to time, so the two",
+    "engines give different results. If creep should follow time, sort `data$cpue_data` by `ts`",
+    "before the import."), .opal_enumerate(index, quote = TRUE)))
 }
 
 # The calendar: a table with one row per 0.2.0 step, or the list form.
@@ -286,6 +318,7 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   catch <- data.frame(fleet = fleets[pos[, 3]], year = steps$year[pos[, 1]],
                       month = steps$month[pos[, 1]], value = c3[pos],
                       units = units[pos[, 3]], stringsAsFactors = FALSE)
+  .opal_legacy_message_catch(c3, fleets, steps)
 
   # Indices: at the step of ts, the row's month when it lies in that step.
   cpue <- as.data.frame(data$cpue_data)

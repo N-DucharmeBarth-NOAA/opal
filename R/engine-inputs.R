@@ -665,8 +665,7 @@
   sum(output[1L, ]) / sum(output)
 }
 
-# opal_setup() calls this when the new engine is the default (#301, part D): until then its
-# models run by default on the engine of 0.2.0, where the youngest class counts.
+# Said by opal_setup() for a model of this engine; in that of 0.2.0 the youngest class counts.
 .opal_engine_spawning_message <- function(inputs) {
   share <- .opal_engine_youngest_spawning(inputs)
   if (share > 0.001) {

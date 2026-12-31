@@ -86,10 +86,26 @@
 .opal_rules_of_v7 <- function(fit) {
   inputs <- fit[["engine_inputs"]]
   rules <- c(names(.opal_rules_v6), "growth_plus_group")
-  v <- inputs$versions
+  c(unlist(inputs$options[rules]), .opal_forms_of_v7(fit))
+}
+
+# The form of each growth and selectivity curve, by name.
+.opal_forms_of_v7 <- function(x) {
+  v <- x[["engine_inputs"]]$versions
   form <- v[v$quantity %in% c("growth", "growth_variability", "selectivity_length",
                               "selectivity_age") & v$form != "none", ]
-  c(unlist(inputs$options[rules]), stats::setNames(form$form, .opal_form_label(form)))
+  stats::setNames(form$form, .opal_form_label(form))
+}
+
+# The forms as one line: "growth von_bertalanffy; selectivity length logistic ('a' and 'b')".
+.opal_forms_text <- function(forms) {
+  parts <- strsplit(names(forms), " of ", fixed = TRUE)
+  form <- paste(vapply(parts, `[`, "", 1L), forms)
+  who <- vapply(parts, function(x) paste(x[-1L], collapse = " of "), "")
+  who <- vapply(split(who, factor(form, unique(form))), function(x) {
+    if (all(nzchar(x))) sprintf(" (%s)", .opal_enumerate(x)) else ""
+  }, "")
+  paste0(names(who), who, collapse = "; ")
 }
 
 # "growth" for the only version of a quantity, else "growth of 'female'"; that of a fleet or
