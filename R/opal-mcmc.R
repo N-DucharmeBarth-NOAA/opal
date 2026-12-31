@@ -5,6 +5,8 @@
 #' @param check Run posterior diagnostics.
 #' @param check_args Arguments passed to [opal_check()].
 #' @return An updated `opal_obj`. Previous selected draws are retained in history.
+#'   Stored analyses of the fit, such as a profile, stay; those of the previous
+#'   draws, such as [opal_posterior()], do not.
 #' @description
 #' Validate and store posterior draws for the object's current configuration.
 #' Parameter names must identify the active model layout. Matrices contain
@@ -48,7 +50,8 @@ opal_attach_mcmc <- function(x, mcmc, settings = list(), check = TRUE,
   old <- x
   x$mcmc <- candidate
   x$validation$mcmc <- NULL
-  x$derived <- list()
+  # What was made from the fit stays: outputs, profiles. What was made from other draws goes.
+  x$derived <- Filter(function(record) identical(record$scope, "fit"), x$derived)
   if (check) x <- .opal_run_check(x, "mcmc", check_args)
   # Never replace a checked, passing posterior with a failed or unchecked run.
   old_passed <- !is.null(old$mcmc) && isTRUE(old$validation$mcmc$passes) &&
@@ -240,7 +243,8 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
     if (!is.numeric(value) || length(value) != 1L || !is.finite(value) ||
         value != round(value) || value < least[[name]] || value > .Machine$integer.max) {
       .opal_abort("mcmc_argument", sprintf(
-        "opal_mcmc(): `%s` must be one whole number from %d up.", name, least[[name]]))
+        "opal_mcmc(): `%s` must be one whole number from %d to %d.", name, least[[name]],
+        .Machine$integer.max))
     }
     args[[name]] <- as.integer(value)
   }
@@ -279,15 +283,17 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
       "opal_update(x, bounds = )")
 }
 
-# When the processes of parallel chains ran and SparseNUTS then stopped. Its text asks for an
-# argument that opal_mcmc() does not have.
+# When the processes of parallel chains ran and SparseNUTS then stopped. Its usual text only asks for
+# an argument that opal_mcmc() does not have, so that one is left out.
 .opal_warn_chains_failed <- function(error, advice = "") {
+  said <- conditionMessage(error)
   .opal_warn("mcmc_chains_failed", sprintf(paste(
     "MCMC failed; previous results retained. A chain, which runs in an R process of its own, did",
     "not start or ended early, so the draws of all chains of this run are lost. Known causes: too",
     "little memory for that many processes, a `.Rprofile` in the working directory (%s) that",
-    "stops, and a sampler setting that Stan refuses. Try again with cores = 1, or fewer cores.",
-    "(SparseNUTS: %s)%s"), getwd(), conditionMessage(error), advice))
+    "stops, and a sampler setting that Stan refuses. Try again with cores = 1, or fewer cores.%s%s"),
+    getwd(), if (grepl("Failed to run parallel chains", said, fixed = TRUE)) "" else
+      paste0(" (SparseNUTS: ", said, ")"), advice))
 }
 
 # What SparseNUTS::sample_snuts() gets to sample the marginal density of `x`, whose runtime is

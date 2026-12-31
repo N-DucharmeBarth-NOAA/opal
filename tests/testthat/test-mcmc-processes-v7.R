@@ -48,6 +48,7 @@ test_that("a chain process that fails is named as the cause (#301)", {
     x, seed = 1, chains = 2, cores = 2, num_warmup = 5, num_samples = 5)), "mcmc_chains_failed")
   expect_length(said, 1L)
   expect_match(said, "cores = 1", fixed = TRUE)
+  expect_no_match(said, "globals", fixed = TRUE)
   expect_null(y$mcmc)
   expect_identical(y$mcmc_history[[1L]]$status, "error")
 })

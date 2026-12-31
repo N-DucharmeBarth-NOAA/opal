@@ -120,9 +120,24 @@ opal_posterior <- function(x,
 # have for a fit (.opal_output_table(), R44) with the summary of the draws in place of the value and
 # its standard error.
 .opal_posterior_v7 <- function(x, quantities, probs, draws, name) {
-  cfg <- x[["config"]]
-  cfg$outputs <- .opal_posterior_rows(cfg$outputs, quantities)
+  rows <- .opal_posterior_rows(x[["config"]]$outputs, quantities)
   context <- .opal_posterior_context(x, draws)
+  outputs <- .opal_draw_outputs(x, context, rows)
+  parameters <- .opal_posterior_parameters(context$values, probs)
+  parameters$label <- .opal_draw_labels(x, parameters$parameter)
+  result <- list(parameters = parameters,
+                 reports = cbind(outputs$keys, .opal_posterior_summary(outputs$values, probs)),
+                 draws = context$ids, probs = probs, validation = summary(x)$checks$mcmc)
+  .opal_store_derived(x, name, result, "mcmc",
+                      list(quantities = quantities, probs = probs, draws = draws))
+}
+
+# The values of `rows`, of a table `outputs`, for the draws of `context`: `keys` says what each value
+# is, with the columns of the outputs of a fit, and `values` has a row for each draw and a column for
+# each row of `keys`.
+.opal_draw_outputs <- function(x, context, rows) {
+  cfg <- x[["config"]]
+  cfg$outputs <- rows
   inputs <- context$inputs
   inputs$outputs <- .opal_engine_outputs(cfg, inputs)
   table <- .opal_output_table(cfg, inputs, context$walk(context$values[1L, ]))
@@ -137,14 +152,7 @@ opal_posterior <- function(x,
     }
     values[i, ] <- value
   }
-  parameters <- .opal_posterior_parameters(context$values, probs)
-  parameters$label <- .opal_draw_labels(x, parameters$parameter)
-  keys <- table[setdiff(names(table), c("value", "se"))]
-  result <- list(parameters = parameters,
-                 reports = cbind(keys, .opal_posterior_summary(values, probs)),
-                 draws = context$ids, probs = probs, validation = summary(x)$checks$mcmc)
-  .opal_store_derived(x, name, result, "mcmc",
-                      list(quantities = quantities, probs = probs, draws = draws))
+  list(keys = table[setdiff(names(table), c("value", "se"))], values = values)
 }
 
 # The rows of the table `outputs` with one of `quantities`, or by default those that a fit reports.

@@ -19,6 +19,8 @@ opal_attach_mcmc(x, mcmc, settings = list(), check = TRUE, check_args = list())
 }
 \value{
 An updated \code{opal_obj}. Previous selected draws are retained in history.
+Stored analyses of the fit, such as a profile, stay; those of the previous
+draws, such as \code{\link[=opal_posterior]{opal_posterior()}}, do not.
 }
 \description{
 Validate and store posterior draws for the object's current configuration.
