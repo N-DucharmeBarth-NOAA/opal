@@ -55,7 +55,8 @@ cu_two <- function(one_q = FALSE, value = cu_value, units = "numbers") {
   d$indices$units <- units
   data <- s301_quiet(opal_data(catch = d$catch, indices = d$indices, fleets = d$fleets))
   bio <- biology(
-    natural_mortality = -log(c(0.8, 0.5, 0.6)), growth = c(L1 = 20, L2 = 80, k = 0.3, A1 = 1, A2 = 3),
+    natural_mortality = -log(c(0.8, 0.5, 0.6)),
+    growth = c(L1 = 20, L2 = 80, k = 0.3, A1 = 1, A2 = 3),
     growth_cv = 0.1, maturity = 1, fecundity = c(0, 2, 5), weight = c(1, 3, 4),
     length_weight = c(a = 1e-5, b = 3), steepness = 0.75, sigma_r = 0.6, n_age = 3)
   new <- s301_quiet(opal_config(data, dt = 1, catch_method = "harvest_rate", biology = bio))
@@ -332,7 +333,8 @@ test_that("setup says what the unit is, and 0.2.0's engine refuses \"uncentred\"
   out <- cu_unit(cfg)
   expect_length(s301_said(opal_setup(cfg, engine = "event_walk"), "setup_catchability_unit"), 0L)
   expect_match(s301_said(s <- opal_setup(out, engine = "event_walk"), "setup_catchability_unit"),
-               "(catchability_unit = \"uncentred\"; the default preset has \"centred\")", fixed = TRUE)
+               "(catchability_unit = \"uncentred\"; the default preset has \"centred\")",
+               fixed = TRUE)
   expect_identical(s$engine_inputs$options$catchability_unit, "uncentred")
   expect_message(suppressWarnings(opal_setup(out, engine = "event_walk")),
                  "Catchability is the index over the vulnerable stock",

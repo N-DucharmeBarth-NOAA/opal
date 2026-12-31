@@ -142,8 +142,8 @@
 # setting(cfg, "catchability_unit", unit): the setting and the rows, with a message. A start that
 # opal_config() or form() has written becomes that of the new unit, by its rule there
 # (.opal_uncentred_start()); one that a user or a fit gave is converted at the starting values,
-# so the predictions there stay as they are. A default prior gets the SD of a default prior in the new
-# unit.
+# so the predictions there stay as they are. A default prior gets the SD of a default prior in the
+# new unit.
 .opal_change_catchability_unit <- function(cfg, unit) {
   cfg <- .opal_migrate_config(cfg, inform = FALSE)
   from <- .opal_catchability_unit(cfg)
@@ -189,9 +189,9 @@
   k <- which(left < 0.01)
   if (!length(k)) return(invisible())
   .opal_abort("verb_catchability_unit", sprintf(paste(
-    "setting(): catchability is converted at the starting values of the model, and there the catches",
-    "leave almost nothing of the stock that %s stands for (%s of the unfished one). Give a higher",
-    "start of B0 first, with parameter_values(cfg, \"B0\", init = )."),
+    "setting(): catchability is converted at the starting values of the model, and there the",
+    "catches leave almost nothing of the stock that %s stands for (%s of the unfished one). Give a",
+    "higher start of B0 first, with parameter_values(cfg, \"B0\", init = )."),
     .opal_enumerate(centres$version[k], 10L, quote = TRUE), format(signif(min(left[k]), 2))))
 }
 
@@ -223,8 +223,8 @@
                                     signif(before$init[k], 4)), 10L)),
     "Bounds and the centres of priors are converted with it.",
     if (length(several)) sprintf(paste(
-      "%s stands for several series, each with a mean of its own, so the model changes: \"centred\"",
-      "lets their levels differ, \"uncentred\" does not."),
+      "%s stands for several series, each with a mean of its own, so the model changes:",
+      "\"centred\" lets their levels differ, \"uncentred\" does not."),
       .opal_enumerate(several, 10L, quote = TRUE)),
     if (length(left)) sprintf("Not converted, because no observation uses it: %s.",
                               .opal_enumerate(left, 10L, quote = TRUE))), collapse = " "))
@@ -262,7 +262,8 @@
   if (length(none)) {
     .opal_inform("catchability_start_unknown", sprintf(paste(
       "Catchability of %s starts at 1, with bounds of 0.001 and 10: its level is that of the index",
-      "over the unfished stock at the starting values, %s. When the model is complete, calculate it with %s."),
+      "over the unfished stock at the starting values, %s. When the model is complete, calculate",
+      "it with %s."),
       .opal_enumerate(none, 10L, quote = TRUE),
       if (is.null(reason)) "and no observation uses it" else
         paste("which cannot be calculated:", sub("[.]?\\s*$", "", reason)),
@@ -275,7 +276,8 @@
 .opal_catchability_restart_call <- function(cfg, versions) {
   vm <- cfg$version_map
   index <- unique(vm$target[vm$quantity == "catchability" & vm$version %in% versions])
-  paste(sprintf("cfg <- form(cfg, \"catchability\", \"%s\", \"estimated\")", index), collapse = "; ")
+  paste(sprintf("cfg <- form(cfg, \"catchability\", \"%s\", \"estimated\")", index),
+        collapse = "; ")
 }
 
 # opal_setup() -----------------------------------------------------------------------------
