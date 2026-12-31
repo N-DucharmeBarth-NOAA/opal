@@ -197,7 +197,7 @@
   estimated <- which(if (is.null(inputs$map[[name]])) rep(TRUE, n) else !is.na(inputs$map[[name]]))
   at <- match(.opal_deviation_element(inputs$map[[name]], n), p$position)
   weight <- inputs$options$lambda_prior
-  if (!nrow(p) || weight == 0 || anyNA(at[estimated]) || anyDuplicated(p$position) ||
+  if (!NROW(p) || weight == 0 || anyNA(at[estimated]) || anyDuplicated(p$position) ||
         !all(p$distribution == "normal") || !all(p$position %in% at)) {
     return(NULL)
   }
