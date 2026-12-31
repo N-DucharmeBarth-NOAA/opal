@@ -294,6 +294,9 @@ benchmark_walk_operation <- function(model, operation) {
   object <- benchmark_walk_object(model)
   tape <- function() suppressMessages(suppressWarnings(opal::opal_rtmb(object, fresh = TRUE)))
   obj <- if (operation %in% c("fn", "gr", "fit")) tape()
+  # The first value, as an optimiser asks for it: random effects then start from the best
+  # ones so far, not at each call from the beginning, which takes three times as long.
+  if (!is.null(obj)) obj$fn(obj$par)
   fit <- NULL
   next_par <- if (!is.null(obj)) benchmark_next_par(obj$par)
   run <- switch(operation,

@@ -49,6 +49,9 @@ test_that("the case with random effects has them, and optimises them at each cal
   expect_gt(length(obj$env$random), 50L)
   expect_false("rdev_est" %in% names(obj$par))
   expect_true(is.finite(fn()))
+  # The case has asked for a first value, so its calls start from the best random effects.
+  expect_true(is.finite(attr(benchmark_operation("opaka_random_walk_gr"),
+                             "benchmark_state")()$obj$env$value.best))
 })
 
 test_that("fits of the new engine keep to its bounds and count their calls", {
