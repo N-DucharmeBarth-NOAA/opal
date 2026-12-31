@@ -16,7 +16,8 @@ opal_update(
   priors,
   metadata,
   lambdas,
-  phases
+  phases,
+  outputs
 )
 }
 \arguments{
@@ -32,6 +33,9 @@ opal_update(
 
 \item{phases}{Optional replacement for the phased-estimation setting, as
 in \code{\link[=opal_obj]{opal_obj()}}; \code{NULL} removes it.}
+
+\item{outputs}{For an object of the new engine: another table of reported
+quantities in place of \code{x$config$outputs}. See the section on them.}
 }
 \value{
 An updated \code{opal_obj}; the input object is not modified.
@@ -68,11 +72,53 @@ model stays the same, while \code{parameter_values(init = )} under the default
 preset also moves the default prior of the parameter. \code{control}, \code{phases},
 \code{makeadfun_args} and \code{metadata} work as above.
 }
+\section{Reported quantities}{
+
+The table \code{outputs} of a configuration says which quantities get a standard
+error. With the new engine it can be changed before and after a fit:
+\code{opal_update(fit, outputs = )} keeps the fit, its check and the posterior
+draws, optimises nothing, and stores the values and standard errors at the
+estimates. \code{opal_derived(fit, "outputs")} gives them as a table, one row
+for each quantity, time and partition.
+
+A row is reported when \code{adreport} is \code{TRUE}. The quantities are
+\code{"spawning_biomass"}, \code{"dynamic_unfished_spawning_biomass"},
+\code{"static_depletion"} and \code{"dynamic_depletion"} (reported by default),
+\code{"recruitment"}, \code{"numbers"} (over the ages from \code{age_lower} to \code{age_upper}, in
+years; \code{NA} is no limit) and \code{"vulnerable_biomass"}, what the index named in
+\code{target} sees at the time of each of its observations, in the unit of the
+index. \code{by_partition = TRUE} gives the values of each partition.
+
+\code{\link[=opal_fit]{opal_fit()}} and \code{\link[=opal_attach_fit]{opal_attach_fit()}} calculate the values after their check
+when the table is not the default one. For the default rows, which would make every fit take
+longer, use \code{opal_update(fit, outputs = fit$config$outputs)}.
+
+The standard errors are those of the delta method (\code{\link[RTMB:sdreport]{RTMB::sdreport()}}). They are
+\code{NA}, with a message that says why, where \code{\link[=opal_estimates]{opal_estimates()}} gives none: when
+the Hessian is not positive definite, a parameter is at a bound, or the fit
+stopped short of its optimum. They are also \code{NA} for a value that is 0 or that no
+estimate changes. A fit whose stored objective the model no longer gives is
+an error of class \code{opal_update_outputs_objective}.
+}
+
 \examples{
 inputs <- opaka_quickstart_inputs()
 assessment <- opal_obj(inputs$data, inputs$parameters, inputs$map)
 labelled <- opal_update(assessment, metadata = list(label = "Baseline"))
 summary(labelled)
+\donttest{
+# Numbers at ages 2 to 5 with standard errors, after a fit on the new engine.
+cfg <- opal_from_legacy(inputs$data, list(first_year = 1949, dt = 1),
+                        inputs$parameters, inputs$map)
+fit <- opal_fit(opal_obj(opal_setup(cfg, engine = "event_walk")), newton_steps = 5)
+outputs <- fit$config$outputs
+row <- outputs$quantity == "numbers"
+outputs$adreport[row] <- TRUE
+outputs$age_lower[row] <- 2
+outputs$age_upper[row] <- 5
+fit <- opal_update(fit, outputs = outputs)
+tail(opal_derived(fit, "outputs"))
+}
 }
 \seealso{
 Other assessment workflow:

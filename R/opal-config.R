@@ -168,7 +168,8 @@
 #' fleet, index or pool at every step (`cfg$version_map`; an index uses the
 #' selectivity of its fleet); and the four quantities opal 0.2.0 reports with
 #' standard errors (`cfg$outputs`; its `target`, `age_lower` and `age_upper`
-#' are `NA`, the population at all ages). Blocks, seasons, mirrors and
+#' are `NA`, the population at all ages; [opal_update()] says what else the new
+#' engine reports). Blocks, seasons, mirrors and
 #' partition-specific versions are rows of `cfg$version_map`. Each row of
 #' these tables and of `cfg$timing` says who wrote it in `origin`
 #' (`"default"`, `"preset"`, `"data"` or `"user"`).

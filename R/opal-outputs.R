@@ -46,7 +46,8 @@
         "needs an index as its `target`"
       } else if (vulnerable && row$target %in% cfg$data$indices$index &&
                  !(row$target %in% inputs$index_records$index)) {
-        "names an index that the model does not use: it has no observation in the model years, or its likelihood row has use = FALSE"
+        paste("names an index that the model does not use: it has no observation in the model",
+              "years, or its likelihood row has use = FALSE")
       })
     for (text in wrong) {
       issue("setup_outputs", sprintf("`outputs` row %s %s.", .opal_row_key(out, i), text))
@@ -116,7 +117,7 @@
     if (length(r$held)) paste("held at a bound:", of(r$held)),
     if (length(r$outside)) paste("outside the bounds:", of(r$outside)),
     if (r$positive && !length(r$held) && !length(r$outside)) {
-      if (is.na(r$distance)) "the distance from the optimum cannot be told" else {
+      if (is.na(r$distance)) "the Hessian at the estimates is numerically singular" else {
         sprintf("the fit stopped about %s standard errors short of its optimum (largest: %s)",
                 format(signif(r$distance, 2)), of(r$farthest))
       }
@@ -124,7 +125,7 @@
   bounds <- length(r$held) || length(r$outside)
   list(why = paste(why, collapse = "; "), advice = if (bounds) paste(
     "Fix such a parameter, or change its bounds, with parameter_values(), run opal_setup() and",
-    "opal_obj() again and fit the new object.") else if (!r$positive) {
+    "opal_obj() again and fit the new object.") else if (!r$positive || is.na(r$distance)) {
       "Check the fit with opal_check()."
     } else if (length(x$random)) "Continue the fit with opal_fit(x, n_passes = 5)." else
       "Continue the fit with opal_fit(x, newton_steps = 5).")
@@ -187,8 +188,12 @@
                "Check the fit with opal_check()."))
   }
   .opal_inform_many_outputs(x[["config"]], table, proc.time()[["elapsed"]] - started)
-  known <- !is.finite(se) | table$estimate == 0 | se <= 1e-12 * abs(table$estimate)
-  replace(se, known, NA_real_)
+  .opal_output_valid_se(se, table$estimate)
+}
+
+.opal_output_valid_se <- function(se, estimate) {
+  valid <- is.finite(se) & is.finite(estimate) & estimate != 0 & se > 1e-12 * abs(estimate)
+  replace(se, !valid, NA_real_)
 }
 
 .opal_inform_many_outputs <- function(cfg, table, seconds) {

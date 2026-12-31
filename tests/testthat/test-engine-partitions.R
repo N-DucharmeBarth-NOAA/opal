@@ -1081,10 +1081,9 @@ test_that("the builder names what a configuration asks for and the tables do not
   expect_identical(not_run(edit("versions", "form", "analytic",
                                 cfg$versions$quantity == "catchability")),
                    "the catchability form \"analytic\"")
-  outputs <- "outputs other than the default"
-  expect_identical(not_run(edit("outputs", "by_partition", TRUE)), outputs)
-  expect_identical(not_run(edit("outputs", "adreport", FALSE)), outputs)
-  expect_identical(not_run(add("outputs", quantity = "numbers")), outputs)
+  # Every row of `outputs` that opal_setup() accepts runs (#303), and the inputs do not know it.
+  expect_identical(.opal_engine_inputs(edit("outputs", "by_partition", TRUE)),
+                   .opal_engine_inputs(cfg))
   # The list goes with the inputs, and the engine stops on it.
   e <- .opal_engine_inputs(edit("spawning", "group", "female"))
   expect_error(.opal_engine(e$parameters, e), shares, fixed = TRUE)
