@@ -67,7 +67,12 @@ the fit are others.
 \strong{Units.} A fit that was made from a configuration with another unit of
 length, mass or numbers is an error (\code{opal_init_from_units}): its values
 are not converted. Give the values of \code{cfg} in the units of the fit and
-set these with \code{\link[=setting]{setting()}}.
+set these with \code{\link[=setting]{setting()}}. Catchability is converted where the setting
+\code{catchability_unit} of the fit is another than that of \code{cfg}: at the estimates of
+the fit, with a message (\code{opal_init_from_catchability}). A bare list, or a
+fit without a configuration, cannot be converted: with
+\code{catchability_unit = "uncentred"} in \code{cfg} it is an error of that class, which
+gives the calls to use.
 
 \strong{By position.} The values of a bare list, and of a fit without a
 configuration, are placed by their position. So are those of a fit of

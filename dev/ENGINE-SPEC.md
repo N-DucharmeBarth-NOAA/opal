@@ -89,7 +89,6 @@ is agreed), and are corrected by the pull requests that implement the rules:
 
 | CONFIG-SPEC | Sentence | Now |
 |---|---|---|
-| 5.2, 5.12a | `config_format` is 2; stage 4 migrates | R40, R41 *(proposed, #302)* |
 | 3.4 | columns of `compositions` | R54: `constant_added` *(proposed, #363)* |
 | 5.3, 5.4, 5.13 | catch timing written by `opal_config()` stays when the catch method changes; `origin` is informational (for these rows setup reads it) | R12 *(proposed, #298)* |
 | 5.9 | `share` "only for elements within one version" (corrected with this document) | R16 |
@@ -1544,10 +1543,12 @@ stored q, its bounds and its prior:
 
 A version with no index rows has no prediction, so no centre is formed for it.
 
-**R38. Start.** *(proposed, #302)* Under `"uncentred"` an estimated q starts
-at the mean level of its index over the unfished vulnerable quantity, with
-bounds of 0.001 to 10 times that value; without B0 or per-recruit quantities
-it starts at 1 with a message. The formula is in CONFIG-SPEC section 5.12.
+**R38. Start.** *(proposed, #302)* Under `"uncentred"` a default start is the
+mean level of its index over the unfished vulnerable quantity, with
+bounds of 0.001 to 10 times that value; where the model cannot be calculated
+it starts at 1 with a message. It is a number in the table that
+`opal_config()` or `form()` writes, not one that setup calculates, because the bounds and the
+prior go with it. The rules, also those of a change of unit, are in CONFIG-SPEC section 5.12.
 
 **The default prior on the uncentred q** (#302). By decision (2026-12-22) it
 is lognormal, centred on the start, with SD 5 instead of 1.5: still a proper
@@ -1558,7 +1559,8 @@ IO yellowfin. #302 tests SD 5 on real models with several indices before it is
 final. The legacy preset is unchanged.
 
 **R39.** *(proposed, #302)* `opal_catchability()` returns the same columns
-under both settings. `setup_catchability_centred` is issued only under
+under both settings and for both engines: the centre is formed as in R37, also under
+`"uncentred"`. `setup_catchability_centred` is issued only under
 `"centred"` and says how to switch.
 
 ## 9. Settings, migration, seasons and `min_age`
@@ -1567,19 +1569,18 @@ under both settings. `setup_catchability_centred` is issued only under
 
 | Setting | Values | Default preset | Legacy preset | Issue |
 |---|---|---|---|---|
-| `catchability_unit` | `"centred"`, `"uncentred"` | `"uncentred"` | `"centred"` | #302 |
+| `catchability_unit` | `"centred"`, `"uncentred"` (section 8) | `"uncentred"`, once the new engine is the default one; `"centred"` until then | `"centred"` | #302 |
 | `length_grid_tails` | `"renormalise"`: each age's length distribution is truncated to the grid and rescaled; `"accumulate"`: fish beyond the grid go in the end bins, as SS3 | `"accumulate"`, once the new engine is the default one (#301, part D); `"renormalise"` until then | `"renormalise"` | #304 |
 
-Setup reports a value that is not the preset's, for example: "Catchability of
-'llcpue' is relative to the mean of its predictions (`catchability_unit =
-"centred"`)."; for `length_grid_tails` see `setup_length_grid_tails` in
+Setup reports a value that is not the preset's: `setup_catchability_unit` and `setup_length_grid_tails` in
 CONFIG-SPEC section 9.4. The cap adds no setting. `f_cap` and
 `catch_penalty_cv` stay reserved for `"continuous"` (stage 10).
 
 **`length_grid_tails`** (#304). Decided on 2026-12-30: the default preset uses
 `"accumulate"`, the legacy preset `"renormalise"`. The value of the default preset
 changes together with the default engine, because the 0.2.0 engine cannot run
-`"accumulate"`; it is one word, in `.opal_preset_length_grid_tails`. A written
+`"accumulate"`; it is one word, in `.opal_preset_length_grid_tails`. So is that of
+`catchability_unit`, in `.opal_preset_catchability_unit`. A written
 configuration has its value and keeps it. The rest of this section is *(proposed)*.
 `P_a` is the normal distribution of length at age `a`, and `b[1] ... b[n + 1]` are the
 edges of the `n` length bins.
@@ -1628,18 +1629,17 @@ taken (selectivity in natural units, #337); the issues that say "format 1 to
 rejected (`setup_config_format`).
 
 **R41.** *(proposed, #302)* `opal_setup()` migrates a format 2 configuration,
-with a message. Migration keeps what a setting can keep:
+with a message (`setup_config_migrated`). Migration changes no model:
 
 | Format 2 configuration | Result |
 |---|---|
-| legacy preset | `"centred"`; q unchanged |
-| default preset, every catchability row estimated and used by one index | `"uncentred"`; `log q = log_cpue_q - centre` at the start values, bounds and prior shifted with it |
-| default preset, some q fixed or used by several indices | `"centred"`, q unchanged; the message says that switching changes the model |
+| any preset, `catchability_unit` absent | `"centred"`, what its catchability means; q, bounds and priors unchanged. The message says how to switch |
 | any, `length_grid_tails` absent | `"renormalise"`, the rule it was written under. An object of the new engine saved before the setting existed has to be set up again (`engine_inputs_changed`) |
 
 For one estimated q per index the two units give the same likelihood, and
 the same fit when q has no prior and no active bound. With a prior the
-objective differs by the movement of the centre, and the message says so.
+objective differs by the movement of the centre, so a conversion of the default
+preset, which has one, would move its results: the user makes it, with `setting()`.
 
 The changes of R49 that have no setting apply to a migrated configuration too,
 and under the default preset cannot be undone (contract v7; users who need the
@@ -1913,7 +1913,7 @@ one NEWS section. Each follows the protocol of `.github/CONTRIBUTING.md`.
 | `tails = "truncate"` with fish outside the size range (#380) | dropped in data and prediction; n is that of the fish inside | observed ones pooled, predicted ones dropped: no change, with a warning (`setup_truncate_tails`) | #298 (records), #300 |
 | Creep of an imported index with rows out of time order | order of time | order of time: **changes**, with a message on import | #298 (records), #301 |
 | Selectivity at length | keeps its curve within an age: lengths and weight of the catch, indices in weight (R58) | mean over the age: no change | #417 |
-| Catchability | uncentred | centred: no change | #302 |
+| Catchability | uncentred, from the change of the default engine on (9.1) | centred: no change | #302 |
 | Length-grid tails (2026-12-30) | accumulated, from the change of the default engine on (9.1) | renormalised: no change | #304 |
 | Compositions in a step without catch | snapshot (R18) | uniform expectation: no change, with a warning (`composition_no_catch`) | #298 (records and accumulators), #300 (likelihood) |
 | Simulated data and residuals | R7, R54, R56 | the same: **changes** simulated data and residuals, no fit | #312, #363 |
@@ -1973,7 +1973,7 @@ from the exceptions of CONFIG-SPEC section 8.5.
 | #299 engine core | Equal to the reference; a quarterly model with `dt = 1/4`; two seasons with pulses at 0 and 0.5; two identical partitions equal one; a test-only `"continuous"` removal that owns its interval, unfished numbers included; a Laplace value that does not depend on earlier evaluations (#232); tape and time no worse than 0.2.0 beyond the cap's allowance (R28); a model with no length grid (3.3) equal to the same model with one; the readability check (R51); `initial_f` gives the same initial numbers with one pulse and with two under the default preset (R23); the numeric pass gives the values on the tape (R25); the engine calls the function that a form's registry entry names and holds no list of forms, and new process functions (growth, stock-recruit, natural mortality) have one documented set of arguments per quantity (#384); a rule for the starting values of growth and catchability forms |
 | #300 likelihoods | Golden Opakapaka test; the help warns against a large `add_to_comp` (R54); the Dirichlet-multinomial on unrounded data equals SS3's formula on the same inputs, and `RTMBdist::ddirmult()` on whole counts, with a gradient check; rounded against unrounded data repeated on a real model, with estimates and theta (R56); objective = sum of terms; each distribution alone; optimised forms equal to plain (R30); one function in its three branches (R7): simulation and residuals for each distribution, the Dirichlet included, and for a model with random effects (R52); timing on the bundled models against a separate density over all samples; several samples per fleet and step; samples of one component with different `distribution`, `n_cap`, `add_to_comp` and `tails`; an all-zero prediction gives a finite objective and gradient (R32); the prior of a shared value counts once under the default preset and once per element under the legacy preset (R57); `simulate()` works for a model with random recruitment and initial-age deviations (4.2); R options change neither the objective nor simulated data (R4); setup stops and names both rows when one label has two priors (R57); a Dirichlet-multinomial whose theta runs to its bound gives the message (R56); two samples in one step import (section 1); compositions simulated with 5, 15 and 30% of the fish outside the range recover B0 and selectivity at 50% under both `tails` settings, within the error of the study in #380, and with none outside `"truncate"` is unchanged; the prior of a value that a user's verb shares counts once under the legacy preset too (R57); residuals by the exact range of every count of small samples, without `method = "cdf"`; weights of 0, 0.25 and 4 in simulated data and residuals (section 6); a sample or fleet that is left out does not move the simulated data of the others (#403); the converter notes on `add_to_comp` (R54) |
 | #301 object workflow | the contract is `opal_model_contract_v7` (R2); `opal_estimates()` and `opal_data_weights()` need no `cfg` (R5); R6; `RTMB::TapeConfig()` is the same after a compressed build, also one that fails (R8); fits, phases, MCMC, profiles, save and read equal the 0.2.0 object's; no configuration reaches the adapter; `opal_read(rebuild = TRUE)` names the real cause when the inner optimisation failed; `setup$names` and the active selectivity versions come from the new tables, so models with no length grid keep their labels; the warning `setup_truncate_tails` is given for the legacy preset only; the message on import for creep out of time order; the engine stops on what it does not run (R59); `opal_setup()` calls `.opal_engine_spawning_message()`, whose message and error would be wrong while its models run on 0.2.0's engine (R23); fits name their forms (#384) |
-| #302 catchability | R37-R41; the same objective at the start before and after migration, and the same fit with the prior on q removed; the prior with SD 5 on real models with several indices: B0 with and without it (R38) |
+| #302 catchability | R37-R41; the same objective before and after migration; the same one at the start before and after a change of unit of values that are not default starts, and the same fit with the prior on q removed; default starts within a factor of 3 of the fitted q on the bundled models; the prior with SD 5 on real models with several indices: B0 with and without it (R38) |
 | #303 outputs | Default `sdreport()` as 0.2.0; every accepted row kind; a row added after a fit; `recruitment` with ages or a `target`, and `vulnerable_biomass` of a fleet, are rejected (R45) |
 | #304 tails | Legacy unchanged; `"accumulate"` equals SS3's printed matrix in its 6 digits, with ADMB's approximation of the normal curve (error up to 7.5e-8) by a second calculation, and to 1e-6 as it is |
 | #307 reference harness | Reproduces 0.2.1 bit for bit against the current engine before it is removed; covers R50 |

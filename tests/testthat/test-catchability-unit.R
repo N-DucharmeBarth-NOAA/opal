@@ -1,0 +1,550 @@
+# The setting `catchability_unit` (#302, R/config-catchability.R): what the rows of catchability
+# are in each unit, the starts, the conversion, configurations of format 2, and what the other
+# functions make of it. The numbers by hand come from the model in plain R of helper-spec-301.R:
+# unfished numbers 100, 80 and 100, together 280, and with the weights 1, 3 and 4 a biomass of 740.
+# The engine adds 1e-6 to what an index sees.
+
+cu_value <- c(1.3, 1.1, 0.9, 0.8, 1)
+cu_rows <- function(cfg) {
+  p <- cfg$parameters[cfg$parameters$parameter == "catchability", , drop = FALSE]
+  row.names(p) <- NULL
+  p
+}
+cu_unit <- function(cfg, unit = "uncentred") s301_quiet(setting(cfg, "catchability_unit", unit))
+# With the start of opal_config(): form() gives its rows to the user, opal_config()'s are "data".
+cu_data_start <- function(cfg) {
+  cfg <- cu_restart(cfg)
+  cfg$parameters$origin[cfg$parameters$parameter == "catchability"] <- "data"
+  cfg
+}
+cu_restart <- function(cfg, index = "cpue") {
+  s301_quiet(form(cfg, "catchability", index, "estimated"))
+}
+# The unit edited in the table, without the rows.
+cu_edited <- function(cfg, unit = "uncentred") {
+  cfg$settings$value[cfg$settings$setting == "catchability_unit"] <- list(unit)
+  cfg
+}
+cu_format_2 <- function(cfg) {
+  cfg$settings$value[cfg$settings$setting == "config_format"] <- list(2L)
+  cfg$settings <- cfg$settings[cfg$settings$setting != "catchability_unit", ]
+  row.names(cfg$settings) <- NULL
+  cfg
+}
+cu_runtime <- function(cfg) opal_rtmb(s301_quiet(opal_build(s301_object(cfg))))
+cu_start_objective <- function(cfg) {
+  r <- cu_runtime(cfg)
+  as.numeric(r$fn(r$par))
+}
+# Runs the R code of a message that begins with `cfg <-`, with `cfg` and `fit`.
+cu_run_advice <- function(text, cfg, fit = NULL) {
+  code <- regmatches(text, gregexpr("cfg <- [a-z_]+\\((?:[^()]|\\([^()]*\\))*\\)", text,
+                                    perl = TRUE))[[1L]]
+  expect_gt(length(code), 0L)
+  env <- list2env(list(cfg = cfg, fit = fit), parent = asNamespace("opal"))
+  s301_quiet(for (line in code) eval(parse(text = line), env))
+  env$cfg
+}
+# Two surveys of the stock of s301_config(), "early" and "late", that see it in years 1 to 3 and 4
+# to 5, each with a q of its own, or with `one_q` with that of "early".
+cu_two <- function(one_q = FALSE, value = cu_value, units = "numbers") {
+  cfg <- s301_config()
+  d <- cfg$data
+  d$indices$index <- rep(c("early", "late"), c(3, 2))
+  d$indices$value <- value
+  d$indices$units <- units
+  data <- s301_quiet(opal_data(catch = d$catch, indices = d$indices, fleets = d$fleets))
+  bio <- biology(
+    natural_mortality = -log(c(0.8, 0.5, 0.6)), growth = c(L1 = 20, L2 = 80, k = 0.3, A1 = 1, A2 = 3),
+    growth_cv = 0.1, maturity = 1, fecundity = c(0, 2, 5), weight = c(1, 3, 4),
+    length_weight = c(a = 1e-5, b = 3), steepness = 0.75, sigma_r = 0.6, n_age = 3)
+  new <- s301_quiet(opal_config(data, dt = 1, catch_method = "harvest_rate", biology = bio))
+  new <- s301_quiet(form(new, "selectivity_age", form = "logistic"))
+  other <- new$parameters$parameter %in% c("catchability", "index_creep", "index_extra_sd",
+                                           "index_hyperstability")
+  old <- cfg$parameters$parameter %in% new$parameters$parameter[other]
+  new$parameters <- rbind(new$parameters[other, ], cfg$parameters[!old, ])
+  row.names(new$parameters) <- NULL
+  new$parameters$prior <- "none"
+  new$parameters$prior_par1 <- new$parameters$prior_par2 <- NA_real_
+  new <- weights(new, "recruitment", lambda = 0)
+  if (one_q) {
+    k <- new$version_map$quantity == "catchability" & new$version_map$target %in% "late"
+    new$version_map$version[k] <- "early"
+    new$versions <- new$versions[!(new$versions$quantity == "catchability" &
+                                     new$versions$version == "late"), ]
+    new$parameters <- new$parameters[!(new$parameters$parameter == "catchability" &
+                                         new$parameters$version %in% "late"), ]
+    new <- cu_restart(new, "early")
+    new$parameters$prior[new$parameters$parameter == "catchability"] <- "none"
+    new$parameters$prior_par1[new$parameters$parameter == "catchability"] <- NA_real_
+    new$parameters$prior_par2[new$parameters$parameter == "catchability"] <- NA_real_
+  }
+  new
+}
+
+# Starts and conversion ------------------------------------------------------------------------
+
+test_that("the start is the level of the index over the unfished stock, in numbers or weight", {
+  for (units in c("numbers", "weight")) {
+    seen <- if (units == "weight") 740 else 280
+    cfg <- s301_config(index_units = units, units = "numbers")
+    q <- cu_rows(cu_restart(cu_unit(cfg)))
+    level <- exp(mean(log(cu_value)))
+    expect_equal(q$init, level / (seen + 1e-6), tolerance = 1e-12, info = units)
+    expect_equal(c(q$lower, q$upper), c(0.001, 10) * q$init, tolerance = 1e-12)
+    # The default prior in this unit, SD 5; 1.5 in the other one.
+    expect_identical(c(q$prior, q$prior_par2), c("lognormal", "5"))
+    expect_equal(q$prior_par1, q$init, tolerance = 1e-12)
+    # From the default start of the other unit it is the same, and back.
+    centred <- cu_data_start(cfg)
+    expect_equal(cu_rows(centred)$init, level, tolerance = 1e-14)
+    there <- cu_unit(centred)
+    expect_equal(cu_rows(there)$init, q$init, tolerance = 1e-12)
+    expect_identical(cu_rows(there)$prior_par2, 5)
+    expect_equal(cu_unit(there, "centred"), centred, tolerance = 1e-12)
+  }
+})
+
+test_that("a start that the catches bring to nothing does not move the default start", {
+  # B0 of 150 for catches of up to 80 fish of 64 (280 * 150 / 660): nothing is left.
+  cfg <- s301_config()
+  cfg$parameters$init[cfg$parameters$parameter == "B0"] <- 150
+  q <- cu_rows(cu_restart(cu_unit(cu_restart(s301_config()))))
+  low <- cu_restart(cu_edited(cfg))
+  expect_equal(cu_rows(low)$init, exp(mean(log(cu_value))) / (280 * 150 / 660 + 1e-6),
+               tolerance = 1e-10)
+  expect_equal(cu_rows(low)$init / q$init, 660 / 150, tolerance = 1e-6)
+  # A value of the user cannot be converted there, where an index sees the last years only.
+  late <- s301_config(index_years = 4:5, value = cu_value[4:5], sd = c(0.1, 0.4))
+  expect_no_error(cu_unit(late))
+  late$parameters$init[late$parameters$parameter == "B0"] <- 150
+  expect_error(setting(late, "catchability_unit", "uncentred"), "leave almost nothing of the stock",
+               class = "opal_verb_catchability_unit")
+  expect_no_error(cu_unit(cu_data_start(late)))
+})
+
+test_that("a value that the user gave is converted at the starting values, exactly", {
+  cfg <- s301_config()
+  cfg <- s301_lognormal(cfg, "catchability", 2, 0.7)
+  seen <- mean(s301_walk()$V + 1e-6)
+  said <- s301_said(out <- setting(cfg, "catchability_unit", "uncentred"),
+                    "verb_catchability_unit")
+  expect_match(said, sprintf("cpue %s (was 1)", signif(1 / seen, 4)), fixed = TRUE)
+  q <- cu_rows(out)
+  expect_equal(c(q$init, q$lower, q$upper, q$prior_par1), c(1, 1e-4, 1e4, 2) / seen,
+               tolerance = 1e-10)
+  # The SD of a prior that is not the default one stays.
+  expect_identical(q$prior_par2, 0.7)
+  expect_identical(setting(out, "catchability_unit"), "uncentred")
+  # Nothing else changes, and the way back gives the same table.
+  other <- out$parameters$parameter != "catchability"
+  expect_identical(out$parameters[other, ], cfg$parameters[other, ])
+  expect_equal(cu_unit(out, "centred"), cfg, tolerance = 1e-14)
+  expect_identical(cu_unit(cfg, "centred"), cfg)
+  expect_equal(cu_start_objective(out), cu_start_objective(cfg), tolerance = 1e-12)
+})
+
+test_that("bounds without a limit stay without one", {
+  cfg <- s301_quiet(parameter_values(s301_config(), "catchability", lower = 0, upper = Inf))
+  q <- cu_rows(cu_unit(cfg))
+  expect_identical(c(q$lower, q$upper), c(0, Inf))
+})
+
+test_that("both units give the same fit without a prior, and the prior is on what it says", {
+  cfg <- s301_config(estimate = c("B0", "catchability"))
+  centred <- s301_fit(cfg)
+  uncentred <- s301_fit(cu_unit(cfg))
+  expect_equal(uncentred$fit$opt$objective, centred$fit$opt$objective, tolerance = 1e-10)
+  expect_equal(s301_par(uncentred, "log_B0"), s301_par(centred, "log_B0"), tolerance = 1e-6)
+  seen <- s301_walk(s301_par(centred, "log_B0"))$V + 1e-6
+  expect_equal(s301_par(uncentred, "log_cpue_q"),
+               s301_par(centred, "log_cpue_q") - log(mean(seen)), tolerance = 1e-6)
+  # The likelihood of the index by hand, with the prior on q over the stock itself.
+  prior <- s301_lognormal(cu_unit(s301_config()), "catchability", 0.01, 0.5)
+  seen <- s301_walk()$V + 1e-6
+  q <- cu_rows(prior)$init
+  expect_equal(cu_start_objective(prior),
+               s301_normal(log(cu_value), log(q) + log(seen), c(0.1, 0.2, 0.2, 0.1, 0.4)) +
+                 s301_normal(log(q), log(0.01), 0.5), tolerance = 1e-10)
+})
+
+test_that("creep and hyperstability are part of what the index sees", {
+  cfg <- s301_config()
+  set <- function(cfg, parameter, value) {
+    cfg$parameters$init[cfg$parameters$parameter == parameter] <- value
+    cfg
+  }
+  cfg <- set(set(cfg, "index_creep", 0.1), "index_hyperstability", 1.4)
+  creep <- 1 + 0.1 * 0:4
+  out <- cu_unit(cfg)
+  expect_equal(1 / cu_rows(out)$init, mean(creep * (s301_walk()$V + 1e-6)^1.4), tolerance = 1e-10)
+  expect_equal(cu_start_objective(out), cu_start_objective(cfg), tolerance = 1e-12)
+  expect_equal(1 / cu_rows(cu_restart(out))$init * exp(mean(log(cu_value))),
+               mean(creep * (280 + 1e-6)^1.4), tolerance = 1e-10)
+})
+
+test_that("the start has no deviations and no initial fishing in it", {
+  cfg <- s301_config()
+  k <- cfg$parameters$parameter == "recruitment_deviation"
+  cfg$parameters$init[k] <- c(0.5, -0.4, 0.9, 0, 0.3)
+  cfg$parameters$init[cfg$parameters$parameter == "recruitment_bias_adjustment"] <- 1
+  cfg <- s301_quiet(initial_state(cfg, initial_f = c(a = 0.4), deviations = c(0.3, -0.2, 0.4)))
+  expect_equal(cu_rows(cu_restart(cu_unit(cfg)))$init, exp(mean(log(cu_value))) / (280 + 1e-6),
+               tolerance = 1e-10)
+})
+
+test_that("every version of catchability has its own conversion", {
+  cfg <- s301_quiet(vary(s301_config(), "catchability", "cpue", by_blocks(2004)))
+  V <- s301_walk()$V + 1e-6
+  q <- cu_rows(cu_unit(cfg))
+  expect_identical(nrow(q), 2L)
+  expect_equal(1 / q$init, c(mean(V[1:3]), mean(V[4:5])), tolerance = 1e-10)
+  expect_equal(cu_start_objective(cu_unit(cfg)), cu_start_objective(cfg), tolerance = 1e-12)
+  # Tied by a `share` label they are one value, from all rows, and the model is another.
+  cfg$parameters$share[cfg$parameters$parameter == "catchability"] <- "one"
+  said <- s301_said(tied <- setting(cfg, "catchability_unit", "uncentred"),
+                    "verb_catchability_unit")
+  expect_match(said, "stands for several series", fixed = TRUE)
+  centre <- (3 * log(mean(V[1:3])) + 2 * log(mean(V[4:5]))) / 5
+  expect_equal(cu_rows(tied)$init, rep(exp(-centre), 2), tolerance = 1e-10)
+})
+
+test_that("one q of two indices is one value from all their rows, and the message says so", {
+  V <- s301_walk()$V + 1e-6
+  own <- cu_two()
+  q <- cu_rows(cu_unit(own))
+  expect_identical(q$version, c("early", "late"))
+  expect_equal(q$init, c(exp(mean(log(cu_value[1:3]))), exp(mean(log(cu_value[4:5])))) /
+                 (280 + 1e-6), tolerance = 1e-10)
+  cfg <- s301_quiet(parameter_values(cu_two(one_q = TRUE), "catchability", init = 1))
+  said <- s301_said(out <- setting(cfg, "catchability_unit", "uncentred"),
+                    "verb_catchability_unit")
+  expect_match(said, "'early' stands for several series", fixed = TRUE)
+  centre <- (3 * log(mean(V[1:3])) + 2 * log(mean(V[4:5]))) / 5
+  expect_equal(cu_rows(out)$init, exp(-centre), tolerance = 1e-10)
+  expect_length(s301_said(setting(own, "catchability_unit", "uncentred"),
+                          "verb_catchability_unit"), 1L)
+  expect_no_match(s301_said(setting(own, "catchability_unit", "uncentred"),
+                            "verb_catchability_unit"), "several series")
+})
+
+test_that("a fixed value is not converted, and the advice works", {
+  cfg <- s301_config(estimate = character())
+  error <- tryCatch(setting(cfg, "catchability_unit", "uncentred"), error = identity)
+  expect_s3_class(error, "opal_verb_catchability_fixed")
+  out <- cu_run_advice(conditionMessage(error), cfg)
+  expect_identical(setting(out, "catchability_unit"), "uncentred")
+  expect_true(cu_rows(out)$estimate)
+  # Also from "uncentred".
+  expect_error(setting(cu_edited(cfg), "catchability_unit", "centred"),
+               class = "opal_verb_catchability_fixed")
+})
+
+test_that("an index that the likelihood leaves out is converted too, one without a value is not", {
+  cfg <- cu_two()
+  off <- s301_quiet(weights(cfg, "index", "late", use = FALSE))
+  expect_equal(cu_rows(cu_unit(off)), cu_rows(cu_unit(cfg)), tolerance = 1e-14)
+  expect_identical(cu_unit(off)$likelihood, off$likelihood)
+  # A block without observations.
+  blocks <- s301_quiet(vary(s301_config(index_years = 1:3, value = cu_value[1:3],
+                                        sd = c(0.1, 0.2, 0.2)),
+                            "catchability", "cpue", by_blocks(2004)))
+  empty <- cu_rows(blocks)$version[2]
+  said <- s301_said(out <- setting(blocks, "catchability_unit", "uncentred"),
+                    "verb_catchability_unit")
+  expect_match(said, sprintf("Not converted, because no observation uses it: '%s'", empty),
+               fixed = TRUE)
+  expect_identical(cu_rows(out)$init[2], cu_rows(blocks)$init[2])
+})
+
+test_that("a model that cannot be calculated gives the reason, and nothing is changed", {
+  cfg <- s301_config()
+  cfg$parameters <- cfg$parameters[cfg$parameters$parameter != "steepness", ]
+  expect_error(setting(cfg, "catchability_unit", "uncentred"), "steepness",
+               class = "opal_verb_catchability_unit")
+  # form() goes on with 1, and says how to get the start later.
+  said <- s301_said(out <- form(cu_edited(cfg), "catchability", "cpue", "estimated"),
+                    "catchability_start_unknown")
+  expect_match(said, "steepness", fixed = TRUE)
+  expect_equal(unlist(cu_rows(out)[c("init", "lower", "upper")], use.names = FALSE),
+               c(1, 0.001, 10), tolerance = 1e-14)
+  whole <- s301_config()
+  whole$settings <- out$settings
+  expect_equal(cu_rows(cu_run_advice(said, whole))$init,
+               exp(mean(log(cu_value))) / (280 + 1e-6), tolerance = 1e-10)
+  # The setting takes one of two values.
+  expect_error(setting(s301_config(), "catchability_unit", "scaled"), class = "opal_setup_setting")
+  expect_error(setting(s301_config(), "catchability_unit", "uncentred", target = "cpue"))
+})
+
+test_that("a default prior follows a new start with the SD of its unit", {
+  cfg <- cu_restart(cu_unit(s301_config()))
+  out <- s301_quiet(parameter_values(cfg, "catchability", init = 0.002))
+  expect_identical(unlist(cu_rows(out)[c("prior_par1", "prior_par2")], use.names = FALSE),
+                   c(0.002, 5))
+  # One with the SD of the other unit is a user's.
+  own <- s301_quiet(priors(cfg, "catchability", prior = "lognormal", par1 = "init", par2 = 1.5))
+  out <- s301_quiet(parameter_values(own, "catchability", init = 0.002))
+  expect_identical(cu_rows(out)$prior_par1, cu_rows(own)$prior_par1)
+})
+
+# Presets --------------------------------------------------------------------------------------
+
+test_that("both presets write \"centred\", in one place, and the default one can change", {
+  data <- s301_config()$data
+  config <- function(...) s301_quiet(opal_config(engine_data(), dt = 1,
+                                                 catch_method = "harvest_rate", ...))
+  for (preset in c("default", "legacy")) {
+    cfg <- config(biology = engine_biology(), preset = preset)
+    expect_identical(setting(cfg, "catchability_unit"), "centred", info = preset)
+    expect_equal(cu_rows(cfg)$init, exp(mean(log(seq(1.2, 0.8, length.out = 5)))),
+                 tolerance = 1e-14)
+    expect_false("catchability_unit" %in% summary(cfg)$settings$setting)
+    expect_true("catchability_unit" %in% summary(cu_unit(cfg))$settings$setting)
+  }
+  now <- config(biology = engine_biology())
+  local_mocked_bindings(.opal_preset_catchability_unit = c(default = "uncentred",
+                                                           legacy = "centred"))
+  said <- s301_conditions(
+    cfg <- opal_config(engine_data(), dt = 1, catch_method = "harvest_rate",
+                       biology = engine_biology()))
+  # As if the user had changed the setting.
+  expect_equal(cfg, cu_unit(now), tolerance = 1e-12)
+  expect_match(paste(said$text[said$class == "opal_config_default_derived"], collapse = " "),
+               "over the unfished vulnerable stock at the starting values", fixed = TRUE)
+  expect_match(said$text[said$class == "opal_config_default_priors"],
+               "catchability lognormal SD 5", fixed = TRUE)
+  expect_identical(setting(config(biology = engine_biology(), preset = "legacy"),
+                           "catchability_unit"), "centred")
+  # Without biology there is no stock to calculate.
+  said <- s301_said(cfg <- opal_config(engine_data(), dt = 1, catch_method = "harvest_rate"),
+                    "catchability_start_unknown")
+  expect_length(said, 1L)
+  expect_equal(cu_rows(cfg)$init, 1, tolerance = 1e-14)
+  expect_identical(cu_rows(cfg)$prior_par2, 5)
+})
+
+# opal_setup() ---------------------------------------------------------------------------------
+
+test_that("setup says what the unit is, and 0.2.0's engine refuses \"uncentred\"", {
+  cfg <- s301_config()
+  out <- cu_unit(cfg)
+  expect_length(s301_said(opal_setup(cfg, engine = "event_walk"), "setup_catchability_unit"), 0L)
+  expect_match(s301_said(s <- opal_setup(out, engine = "event_walk"), "setup_catchability_unit"),
+               "(catchability_unit = \"uncentred\"; the default preset has \"centred\")", fixed = TRUE)
+  expect_identical(s$engine_inputs$options$catchability_unit, "uncentred")
+  expect_message(suppressWarnings(opal_setup(out, engine = "event_walk")),
+                 "Catchability is the index over the vulnerable stock",
+                 class = "opal_setup_catchability_unit")
+  expect_match(s301_said(old <- opal_setup(out), "setup_new_engine_only"),
+               "the setting catchability_unit = \"uncentred\"", fixed = TRUE)
+  expect_null(old$inputs)
+  expect_error(s301_quiet(opal_obj(old)), "catchability_unit", class = "opal_condition")
+  # An unknown unit does not run.
+  inputs <- s$engine_inputs
+  for (unit in list(NULL, "other")) {
+    inputs$options["catchability_unit"] <- list(unit)
+    expect_error(.opal_index_expected(rep(1, 5), inputs$parameters, inputs),
+                 "catchability_unit is missing or unknown", fixed = TRUE)
+  }
+})
+
+test_that("a fixed or shared value under \"centred\" gives advice that works", {
+  cfg <- s301_config(estimate = character())
+  said <- s301_said(opal_setup(cfg), "setup_catchability_centred")
+  expect_match(said, "fixed: 'cpue'", fixed = TRUE)
+  expect_identical(setting(cu_run_advice(said, cfg), "catchability_unit"), "uncentred")
+  shared <- cu_two(one_q = TRUE)
+  said <- s301_said(opal_setup(shared), "setup_catchability_centred")
+  expect_match(said, "shared by several indices: 'early'", fixed = TRUE)
+  out <- cu_run_advice(said, shared)
+  expect_length(s301_said(opal_setup(out, engine = "event_walk"), "setup_catchability_centred"), 0L)
+})
+
+test_that("setup says when a start or its bounds are far from the level of the index", {
+  id <- "setup_catchability_start"
+  said <- function(cfg) s301_said(opal_setup(cfg, engine = "event_walk"), id)
+  B0 <- function(cfg, value) {
+    cfg$parameters$init[cfg$parameters$parameter == "B0"] <- value
+    cfg
+  }
+  cfg <- cu_restart(cu_unit(s301_config()))
+  expect_length(said(cfg), 0L)
+  expect_length(said(B0(cfg, 660 * 5)), 0L)
+  text <- said(B0(cfg, 660 * 20))
+  expect_message(suppressWarnings(opal_setup(B0(cfg, 660 * 20), engine = "event_walk")),
+                 "far from the level of the index", class = "opal_setup_catchability_start")
+  expect_match(text, "cpue starts at", fixed = TRUE)
+  again <- cu_run_advice(text, B0(cfg, 660 * 20))
+  expect_equal(cu_rows(again)$init, cu_rows(cfg)$init / 20, tolerance = 1e-6)
+  expect_length(said(again), 0L)
+  # The unit edited in the table only: a value of 1, where 1 / 280 is the level.
+  expect_length(said(cu_edited(s301_config())), 1L)
+  # Bounds that leave the level out, on either side, with a start that is near it.
+  q <- cu_rows(cfg)$init
+  expect_length(said(s301_quiet(parameter_values(cfg, "catchability", init = q / 5, lower = q / 9,
+                                                 upper = q / 4))), 1L)
+  expect_length(said(s301_quiet(parameter_values(cfg, "catchability", init = q * 6, lower = q * 5,
+                                                 upper = q * 9))), 1L)
+  # Not for a stock that the catches have brought low, nor for a fixed value or the other unit.
+  low <- s301_config(catch = c(150, 90, 60, 45, 40), value = c(1.3, 0.7, 0.4, 0.2, 0.1))
+  expect_length(said(cu_unit(low)), 0L)
+  fixed <- cu_edited(s301_config(estimate = character()))
+  expect_length(said(fixed), 0L)
+  expect_length(said(B0(s301_config(), 660 * 20)), 0L)
+})
+
+# Format 2 -------------------------------------------------------------------------------------
+
+test_that("a configuration of format 2 is the same model, with a message", {
+  for (preset in c("default", "legacy")) {
+    cfg <- s301_config(preset = preset)
+    old <- cu_format_2(cfg)
+    for (engine in c("0.2.0", "event_walk")) {
+      said <- s301_said(s <- opal_setup(old, engine = engine), "setup_config_migrated")
+      expect_match(said, "its model does not change", fixed = TRUE)
+      expect_identical(s$messages$id[1L], "setup_config_migrated")
+      new <- s301_setup(cfg, engine)
+      expect_identical(s$config, cfg)
+      expect_identical(s[["engine_inputs"]], new[["engine_inputs"]])
+      expect_identical(s[["inputs"]], new[["inputs"]])
+      expect_length(s301_said(opal_setup(cfg, engine = engine), "setup_config_migrated"), 0L)
+    }
+    expect_identical(setting(cu_run_advice(said, old), "catchability_unit"), "uncentred")
+  }
+  expect_message(suppressWarnings(opal_setup(cu_format_2(s301_config()))), "in format 2",
+                 class = "opal_setup_config_migrated")
+  # Also when the preset has the other unit: the q of the table is what it was.
+  local_mocked_bindings(.opal_preset_catchability_unit = c(default = "uncentred",
+                                                           legacy = "centred"))
+  cfg <- s301_quiet(opal_setup(cu_format_2(s301_config()), engine = "event_walk"))$config
+  expect_identical(setting(cfg, "catchability_unit"), "centred")
+})
+
+test_that("the change of unit makes a configuration of format 2 one of format 3", {
+  cfg <- s301_config()
+  expect_identical(cu_unit(cu_format_2(cfg)), cu_unit(cfg))
+  # Format 1 and formats of a later opal are refused as before.
+  for (format in c(1L, 4L)) {
+    bad <- cu_format_2(cfg)
+    bad$settings$value[bad$settings$setting == "config_format"] <- list(format)
+    expect_error(s301_quiet(opal_setup(bad)), class = "opal_setup_config_format")
+  }
+})
+
+test_that("a fit that was stored with format 2 works, also beside the new configuration", {
+  cfg <- s301_config()
+  fit <- s301_attach(cfg)
+  # As an opal that knew format 2 only stored it.
+  old <- local({
+    local_mocked_bindings(.opal_config_format = 2L, .opal_migrate_config = function(cfg, ...) cfg)
+    s301_attach(cu_format_2(cfg))
+  })
+  expect_null(setting(old$config, "catchability_unit"))
+  expect_identical(old$fit$opt$objective, fit$fit$opt$objective)
+  expect_equal(opal_catchability(old), opal_catchability(fit), tolerance = 1e-14)
+  expect_no_error(s301_quiet(opal_estimates(old, cfg = cfg, sdreport = FALSE)))
+  expect_error(s301_quiet(opal_estimates(old, cfg = cu_unit(cfg), sdreport = FALSE)),
+               class = "opal_config_mismatch")
+})
+
+# opal_catchability() ----------------------------------------------------------------------------
+
+test_that("opal_catchability() is the same in both units, by hand", {
+  cfg <- s301_config()
+  seen <- s301_walk()$V + 1e-6
+  by_hand <- data.frame(index = 1L, fishery = 2L, rows = 5L, log_q_centred = 0.3,
+                        centre = log(mean(seen)), q = exp(0.3) / mean(seen), index_name = "cpue",
+                        fishery_name = "srv")
+  centred <- s301_attach(cfg, 0.3)
+  uncentred <- s301_attach(cu_unit(cfg), 0.3)
+  expect_equal(opal_catchability(centred), by_hand, tolerance = 1e-10)
+  expect_equal(opal_catchability(uncentred), by_hand, tolerance = 1e-10)
+  # As the engine of 0.2.0 has it.
+  expect_equal(opal_catchability(s301_quiet(opal_fit(s301_object(cfg, engine = "0.2.0")))),
+               opal_catchability(s301_fit(cfg)), tolerance = 1e-5)
+})
+
+test_that("opal_catchability() has a row for each index and version, in their order", {
+  fit <- s301_attach(cu_unit(cu_two()))
+  q <- opal_catchability(fit)
+  expect_identical(q$index_name, c("early", "late"))
+  expect_identical(q$rows, 3:2)
+  expect_equal(q$q, cu_rows(fit$config)$init, tolerance = 1e-12)
+  # One q, two means.
+  one <- opal_catchability(s301_attach(cu_unit(cu_two(one_q = TRUE))))
+  expect_equal(one$q[1], one$q[2], tolerance = 1e-12)
+  V <- s301_walk()$V + 1e-6
+  expect_equal(one$centre, log(c(mean(V[1:3]), mean(V[4:5]))), tolerance = 1e-10)
+  blocks <- s301_quiet(vary(s301_config(), "catchability", "cpue", by_blocks(2004)))
+  expect_identical(opal_catchability(s301_attach(blocks))$index_name,
+                   sprintf("cpue (%s)", cu_rows(blocks)$version))
+  none <- s301_attach(cu_unit(cfg <- s301_quiet(weights(s301_config(estimate = "B0"), "index",
+                                                        use = FALSE)), "centred"))
+  expect_error(opal_catchability(none), class = "opal_catchability_no_index")
+})
+
+# Other functions ------------------------------------------------------------------------------
+
+test_that("init_from() converts catchability at the estimates of the fit", {
+  cfg <- s301_config(estimate = c("B0", "catchability"))
+  other <- cu_unit(cfg)
+  fits <- list(centred = s301_fit(cfg), uncentred = s301_fit(other),
+               old = s301_quiet(opal_fit(s301_object(cfg, engine = "0.2.0"))))
+  for (name in names(fits)) {
+    fit <- fits[[name]]
+    target <- if (name == "uncentred") cfg else other
+    said <- s301_said(start <- init_from(target, fit), "init_from_catchability")
+    expect_length(said, 1L)
+    q <- opal_catchability(fit)
+    expect_equal(cu_rows(start)$init, if (name == "uncentred") exp(q$log_q_centred) else q$q,
+                 tolerance = 1e-12, info = name)
+    # The start is the fit.
+    expect_equal(cu_start_objective(start), fit$fit$opt$objective, tolerance = 1e-8, info = name)
+    same <- if (name == "uncentred") other else cfg
+    expect_length(s301_said(init_from(same, fit), "init_from_catchability"), 0L)
+  }
+})
+
+test_that("init_from() refuses a parameter list for \"uncentred\", with advice that works", {
+  cfg <- s301_config()
+  old <- s301_quiet(opal_fit(s301_object(cfg, engine = "0.2.0")))
+  list_of <- old$fit$parameters
+  error <- tryCatch(s301_quiet(init_from(cu_unit(cfg), list_of)), error = identity)
+  expect_s3_class(error, "opal_init_from_catchability")
+  out <- cu_run_advice(conditionMessage(error), cu_unit(cfg), list_of)
+  expect_equal(cu_start_objective(out), old$fit$opt$objective, tolerance = 1e-6)
+  # Without catchability in it, there is nothing to convert.
+  expect_no_error(s301_quiet(init_from(cu_unit(cfg), list_of["log_B0"])))
+})
+
+test_that("a version without observations in the fit keeps the value of the configuration", {
+  years <- s301_config(index_years = 1:3, value = cu_value[1:3], sd = c(0.1, 0.2, 0.2))
+  blocks <- s301_quiet(vary(years, "catchability", "cpue", by_blocks(2004)))
+  target <- cu_unit(blocks)
+  said <- s301_said(start <- init_from(target, s301_attach(blocks, 0.2)), "init_from_no_values")
+  expect_match(said, cu_rows(blocks)$version[2], fixed = TRUE)
+  expect_identical(cu_rows(start)$init[2], cu_rows(target)$init[2])
+  expect_false(cu_rows(start)$init[1] == cu_rows(target)$init[1])
+})
+
+test_that("opal_estimates() and opal_compare() know the unit", {
+  cfg <- s301_config(estimate = c("B0", "catchability"))
+  fits <- list(a = s301_fit(cfg), b = s301_fit(cu_unit(cfg)))
+  unit <- function(fit) {
+    e <- s301_quiet(opal_estimates(fit, sdreport = FALSE))
+    e$unit[e$parameter == "catchability"]
+  }
+  expect_identical(unit(fits$a), NA_character_)
+  expect_identical(unit(fits$b), "per 1000s")
+  weight <- cu_unit(s301_config(index_units = "weight"))
+  expect_identical(unit(s301_attach(weight)), "per t")
+  said <- s301_said(out <- opal_compare(a = fits$a, b = fits$b, parameters = TRUE),
+                    "compare_estimates")
+  expect_match(said, "cpue:catchability (per 1000s, no unit)", fixed = TRUE)
+  expect_equal(out$max_abs_par_diff[2], 0, tolerance = 1e-5)
+  expect_output(print(out), "catchability unit: centred (a); uncentred (b)", fixed = TRUE)
+  # Alone, the unit changes nothing in the objective.
+  expect_lt(abs(diff(out$objective)), 1e-8)
+})

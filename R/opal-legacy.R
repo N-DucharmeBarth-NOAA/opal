@@ -2098,7 +2098,12 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 #'   **Units.** A fit that was made from a configuration with another unit of
 #'   length, mass or numbers is an error (`opal_init_from_units`): its values
 #'   are not converted. Give the values of `cfg` in the units of the fit and
-#'   set these with [setting()].
+#'   set these with [setting()]. Catchability is converted where the setting
+#'   `catchability_unit` of the fit is another than that of `cfg`: at the estimates of
+#'   the fit, with a message (`opal_init_from_catchability`). A bare list, or a
+#'   fit without a configuration, cannot be converted: with
+#'   `catchability_unit = "uncentred"` in `cfg` it is an error of that class, which
+#'   gives the calls to use.
 #'
 #'   **By position.** The values of a bare list, and of a fit without a
 #'   configuration, are placed by their position. So are those of a fit of

@@ -105,27 +105,28 @@
 
 # The choices that are not values: each is a named form, never the preset (R4).
 .opal_engine_options <- function(cfg) {
-  setting <- function(name, default = NULL) .opal_setting(cfg, name) %||% default
+  # Not called `setting`: that is a verb, and the signature of the engine would take in its code.
+  set_to <- function(name, default = NULL) .opal_setting(cfg, name) %||% default
   weight <- function(component) .opal_scalar_lambda(cfg$likelihood, component)
-  list(n_age = as.integer(setting("n_age")),
-       first_age = .opal_whole_steps(setting("min_age") / setting("dt")),
+  list(n_age = as.integer(set_to("n_age")),
+       first_age = .opal_whole_steps(set_to("min_age") / set_to("dt")),
        # opal 0.2.0 counts the ages of growth from 1, whatever `min_age` is (#360).
        first_growth_age = 1,
-       growth_plus_group = setting("growth_plus_group", "none"),
-       initial_state = setting("initial_state", "equilibrium"),
+       growth_plus_group = set_to("growth_plus_group", "none"),
+       initial_state = set_to("initial_state", "equilibrium"),
        initial_f_pulses = 1L,
-       catch_method = setting("catch_method"),
+       catch_method = set_to("catch_method"),
        # The age classes with spawning output (R23): fish do not spawn in the step in which
        # they recruit, or, as in opal 0.2.0, the youngest class counts in B0 only.
-       spawning_classes = if (identical(setting("preset"), "legacy")) "all" else
+       spawning_classes = if (identical(set_to("preset"), "legacy")) "all" else
          "from_second",
        # What the penalty on catch that cannot be taken reads (R29): the largest harvest
        # rate at age, or, as opal 0.2.0, the sum of the fleets' rates.
-       penalty_reads = if (identical(setting("preset"), "legacy")) "sum_of_rates" else
+       penalty_reads = if (identical(set_to("preset"), "legacy")) "sum_of_rates" else
          "largest_rate",
        # The fish that a fleet with selectivity at length takes of an age (R58): with the
        # lengths and weight of the selected ones, or, as in opal 0.2.0, of all fish of the age.
-       length_within_age = if (identical(setting("preset"), "legacy")) "average" else
+       length_within_age = if (identical(set_to("preset"), "legacy")) "average" else
          "selected",
        # Fish beyond the length bins (#304): the lengths of each age are cut at the bins and
        # rescaled, or the fish count in the first and last bin.
@@ -136,7 +137,7 @@
        catch_penalty_eps = 0.001,
        # What `log_cpue_q` is relative to (R37).
        catchability_unit = .opal_catchability_unit(cfg),
-       prior_mapped_only = isTRUE(setting("prior_mapped_only")),
+       prior_mapped_only = isTRUE(set_to("prior_mapped_only")),
        lambda_recruitment = weight("recruitment"),
        lambda_initial_recruitment = weight("initial_recruitment"),
        lambda_prior = weight("prior"),

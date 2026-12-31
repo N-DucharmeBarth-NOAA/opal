@@ -172,6 +172,22 @@ unless growth or the length-weight relationship was changed since.
 When the new engine becomes the default one, the default preset will change to
 \code{"accumulate"}; the legacy preset keeps \code{"renormalise"}.
 
+\strong{The unit of catchability.} The setting \code{catchability_unit} says what the
+\code{catchability} rows of \code{cfg$parameters} are, with their bounds and priors.
+\code{"centred"}, the value of both presets, is relative to the mean of the
+predictions of the index, as in opal 0.2.0. \code{"uncentred"} is the usual
+catchability: the prediction is that value times the vulnerable stock, in
+biomass (\code{mass_units} x \code{count_units}) for an index in weight, else in
+numbers (\code{count_units}); it needs the new engine
+(\code{opal_setup(cfg, engine = "event_walk")}). With one estimated value for
+each index, both give the same fit but for the prior on it. They
+are different models when a value is fixed, or used by several indices: only
+\code{"uncentred"} then says something about the size of the stock. Change it with
+\code{setting(cfg, "catchability_unit", "uncentred")}, which converts the
+rows; an edit of \code{cfg$settings} does not. When the new engine becomes the
+default one, the default preset will change to \code{"uncentred"}; the legacy
+preset, and every configuration already written, keeps \code{"centred"}.
+
 \strong{Defaults from the data.} Each fleet's selectivity starts from its
 compositions (the mode and the lengths where the pooled composition is
 half the mode), each index's catchability from its scale (geometric

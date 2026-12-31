@@ -1422,6 +1422,21 @@ parameter_values <- function(cfg, parameter, target = NULL, version = NULL, init
 #' calculated again by the new rule, unless growth or the length-weight
 #' relationship was changed since. One that you gave or edited stays.
 #'
+#' **The unit of catchability.** `setting(cfg, "catchability_unit", )` also
+#' converts the `catchability` rows of `parameters` (`init`, bounds and the
+#' centre of a prior), and a message gives the new values. A start that opal
+#' calculated becomes that of the new unit (see [opal_config_parameters]); a
+#' value that you or a fit gave is converted at the starting values of the
+#' model, so that the predictions there stay the same. A default prior gets the
+#' SD of a default prior in the new unit. So the model has to be complete: change the
+#' unit after the biology, B0 and selectivity. When B0 or another start is
+#' changed later, the start of catchability stays: `form(cfg, "catchability",
+#' index, "estimated")` calculates it again, and [opal_setup()] says when it
+#' is far off (`opal_setup_catchability_start`). A fixed value is not converted
+#' (`opal_verb_catchability_fixed`): the size of the stock at the starting
+#' values would decide it. One value for several indices is converted at the mean
+#' of theirs, and the model changes.
+#'
 #' The calendar, age and grid settings (`dt`, `first_year`, `last_year`,
 #' `year_start_month`, `min_age`, `n_age`, the `length_bin_*` and
 #' `weight_bin_*` settings) and `preset` are fixed once they are set:

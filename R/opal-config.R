@@ -228,6 +228,22 @@
 #' When the new engine becomes the default one, the default preset will change to
 #' `"accumulate"`; the legacy preset keeps `"renormalise"`.
 #'
+#' **The unit of catchability.** The setting `catchability_unit` says what the
+#' `catchability` rows of `cfg$parameters` are, with their bounds and priors.
+#' `"centred"`, the value of both presets, is relative to the mean of the
+#' predictions of the index, as in opal 0.2.0. `"uncentred"` is the usual
+#' catchability: the prediction is that value times the vulnerable stock, in
+#' biomass (`mass_units` x `count_units`) for an index in weight, else in
+#' numbers (`count_units`); it needs the new engine
+#' (`opal_setup(cfg, engine = "event_walk")`). With one estimated value for
+#' each index, both give the same fit but for the prior on it. They
+#' are different models when a value is fixed, or used by several indices: only
+#' `"uncentred"` then says something about the size of the stock. Change it with
+#' `setting(cfg, "catchability_unit", "uncentred")`, which converts the
+#' rows; an edit of `cfg$settings` does not. When the new engine becomes the
+#' default one, the default preset will change to `"uncentred"`; the legacy
+#' preset, and every configuration already written, keeps `"centred"`.
+#'
 #' **Defaults from the data.** Each fleet's selectivity starts from its
 #' compositions (the mode and the lengths where the pooled composition is
 #' half the mode), each index's catchability from its scale (geometric

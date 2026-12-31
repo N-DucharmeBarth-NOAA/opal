@@ -35,7 +35,9 @@
 #' estimate, so it estimates a median rather than a mean, and no bias
 #' correction is applied. A deviation is reported as
 #' the deviation itself (log scale), before bias adjustment, not as
-#' recruitment. `catchability` is the centred q (see [opal_catchability()]).
+#' recruitment. `catchability` is in the unit of the setting `catchability_unit`:
+#' the centred q (no `unit`), or the uncentred one, the index per unit of the
+#' vulnerable stock (`unit` "per t" or "per 1000s"; see [opal_catchability()]).
 #' An estimated width the grid cannot inform is reported once, by
 #' [opal_setup()] (message `setup_selectivity_implausible_width`); this
 #' function does not repeat it.
