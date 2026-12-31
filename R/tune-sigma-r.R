@@ -889,7 +889,7 @@
 #' configuration `cfg` of `fit`:
 #'
 #' ```
-#' cfg <- init_from(cfg, tuned)
+#' cfg <- init_from(cfg, tuned, fixed = "replace")
 #' cfg <- parameter_values(cfg, "sigma_r", estimate = FALSE)
 #' cfg <- parameter_values(cfg, "recruitment_bias_adjustment",
 #'                         init = tuned$data$bias_adj_y)

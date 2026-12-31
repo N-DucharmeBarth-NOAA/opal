@@ -8,8 +8,9 @@
 # position (init_from(), R/opal-legacy.R), which gives the same rows.
 
 # `cfg` with the values of `fit`, an opal_obj with names, as `init`. `named` and `to`: the
-# elements of the fit (.opal_init_elements()) and the rows of `cfg` for them.
-.opal_init_by_name <- function(cfg, fit, named, to) {
+# elements of the fit (.opal_init_elements()) and the rows of `cfg` for them. `fixed`: what happens
+# to the rows that `cfg` holds fixed, see init_from().
+.opal_init_by_name <- function(cfg, fit, named, to, fixed = "keep") {
   before <- cfg
   from <- .opal_years_for(cfg, .opal_named_values(named), named$dt)
   at <- match(.opal_element_key(to), .opal_element_key(from))
@@ -24,9 +25,13 @@
   cfg$parameters$init[row[changed]] <- new[changed]
   cfg$parameters$origin[row[changed]] <- "user"
 
-  .opal_init_inform_clamped(from[at[k], , drop = FALSE])
   .opal_init_inform_held(fit)
-  .opal_init_inform_fixed(before, cfg, to)
+  .opal_init_inform_fixed(before, cfg, fixed, to)
+  if (fixed == "keep") {
+    cfg <- .opal_init_keep_fixed(before, cfg)
+    k <- k[to$estimate[k]]
+  }
+  .opal_init_inform_clamped(from[at[k], , drop = FALSE])
   .opal_init_inform_lost(cfg, fit, from[setdiff(seq_len(nrow(from)), at), , drop = FALSE])
   unnamed <- .opal_init_inform_unnamed(named$elements)
   .opal_init_inform_kept(to$label[is.na(at) & to$estimate & !(to$parameter %in% unnamed)])
@@ -261,21 +266,38 @@
   vapply(block, function(name) .opal_legacy_spec(name)$parameter, "")
 }
 
-# The fixed values of `before` that a fit has replaced in `after`. The bias adjustments, which
+# Which rows of the parameters `p` hold a value that is fixed. The bias adjustments are not a
+# choice of the user but go with their deviations.
+.opal_init_fixed <- function(p) {
+  !(p$estimate %in% TRUE) & !(p$parameter %in% .opal_engine_in_tables)
+}
+
+# `after`, the configuration `before` with the values of a fit, with the fixed ones of `before`.
+.opal_init_keep_fixed <- function(before, after) {
+  k <- .opal_init_fixed(before$parameters)
+  after$parameters[k, c("init", "origin")] <- before$parameters[k, c("init", "origin")]
+  after
+}
+
+# The fixed values of `before` that differ from those of the fit, which `after` has. `fixed`: what
+# init_from() does with them. The bias adjustments, which
 # go with their deviations, have a message of their own. `to`: .opal_init_rows(before).
-.opal_init_inform_fixed <- function(before, after, to = .opal_init_rows(before)) {
+.opal_init_inform_fixed <- function(before, after, fixed, to = .opal_init_rows(before)) {
   old <- before$parameters$init
   new <- after$parameters$init
-  fixed <- !before$parameters$estimate & !(before$parameters$parameter %in% .opal_engine_in_tables)
-  row <- which(fixed & abs(new - old) > 1e-8 * pmax(abs(old), abs(new)))
+  row <- which(.opal_init_fixed(before$parameters) &
+                 abs(new - old) > 1e-8 * pmax(abs(old), abs(new)))
   if (!length(row)) return(invisible())
   label <- to$label[match(row, to$row)]
-  .opal_inform("init_from_fixed", sprintf(paste(
-    "init_from(): the values of the fit replace fixed values of `cfg`: %s. To keep those of `cfg`:",
-    "start <- init_from(cfg, fit); k <- !cfg$parameters$estimate;",
-    "start$parameters$init[k] <- cfg$parameters$init[k]"),
-    .opal_enumerate(sprintf("%s (%s, was %s)", label, signif(new[row], 6), signif(old[row], 6)),
-                    10L)))
+  values <- .opal_enumerate(sprintf("%s (%s in `cfg`, %s in the fit)", label,
+                                    signif(old[row], 6), signif(new[row], 6)), 10L)
+  .opal_inform("init_from_fixed", if (fixed == "keep") {
+    sprintf(paste("init_from(): `cfg` keeps its fixed values where the fit has others: %s. To take",
+                  "those of the fit: init_from(cfg, fit, fixed = \"replace\")."), values)
+  } else {
+    sprintf(paste("init_from(): the values of the fit replace fixed values of `cfg`: %s. To keep",
+                  "those of `cfg`: init_from(cfg, fit, fixed = \"keep\")."), values)
+  })
 }
 
 .opal_init_inform_kept <- function(labels) {

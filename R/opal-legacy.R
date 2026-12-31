@@ -2048,16 +2048,32 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 #' `init_from()` writes the estimates of a fitted model into the `init`
 #' column of a configuration's parameters table, so a model can be refitted
 #' from them or changed and refitted (for example, after adding a version of
-#' catchability). Values that the fit held fixed are taken too: where they
-#' replace a fixed value of `cfg` (a steepness, say), a message
-#' (`opal_init_from_fixed`) names them and gives the call that sets them back.
+#' catchability). Values that `cfg` holds fixed, a steepness say, stay as they are
+#' unless you ask for those of the fit: see `fixed`.
 #'
 #' @param cfg An [opal_config()] object.
 #' @param fit The fitted model: an [opal_obj()] with a fit (its fitted
 #'   parameter list, `fit$parameters`, is used), or a 0.2.0 parameter list on
 #'   the engine scale (as `obj$env$parList()` returns it). The bare list of a
 #'   fit with `engine = "event_walk"` is an error: give the fit.
-#' @details Call `init_from()` before changing the structure the fit was
+#' @param fixed What happens to the parameters that `cfg` holds fixed
+#'   (`estimate` `FALSE`): `"keep"` (the default) leaves their values, `"replace"`
+#'   takes those of the fit. See Details.
+#' @details **Fixed values: `"keep"` or `"replace"`.** Every parameter that `cfg`
+#'   estimates starts from the value of the fit. For those that it holds fixed there
+#'   are two purposes:
+#'   * `fixed = "keep"`: start my model from that fit. Use it for a sensitivity run:
+#'     `cfg` is the base model with another steepness, natural mortality or
+#'     `sigma_r`, and only its estimates should start from the base fit.
+#'   * `fixed = "replace"`: land on the fitted model. Use it when `cfg` has to give the
+#'     stock of the fit, for example before you change its structure, or to keep the
+#'     `sigma_r` that [opal_tune_sigma_r()] has found.
+#'
+#'   Either way a message (`opal_init_from_fixed`) names the fixed values that differ,
+#'   with both numbers, and the other option. A fixed deviation that keeps its value
+#'   keeps its bias adjustment too. The examples show both.
+#'
+#'   **When to call it.** Before changing the structure the fit was
 #'   made with (for example, before adding catchability or selectivity
 #'   versions with [vary()]): a version added afterwards
 #'   copies the values of the version it comes from. One that `cfg` already has
@@ -2111,7 +2127,7 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 #'   the bias adjustment and on sizes are about these.
 #'
 #'   **Bias adjustment.** A fixed deviation and its adjustment belong together.
-#'   From a fitted object, every fixed deviation that is not 0 after the call,
+#'   With `fixed = "replace"` and a fitted object, every fixed deviation that is not 0 after the call,
 #'   or changed in it, takes the fit's adjustment (`bias_adj_y` or
 #'   `init_bias_adj_a`; without them, 1 for recruitment and 0 for initial
 #'   ages), whatever `cfg` had; one that was 0 and stays 0 keeps its own, so a
@@ -2162,10 +2178,26 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 #'                         inputs$parameters, inputs$map)
 #' start <- inputs$parameters
 #' start$log_B0 <- 9.5
-#' cfg <- init_from(cfg, start)
-#' cfg$parameters[cfg$parameters$parameter == "B0", c("parameter", "init")]
+#' init_from(cfg, start)$parameters[1, c("parameter", "init")]
+#' \donttest{
+#' # A base model with steepness fixed at 0.8, and a sensitivity with 0.7.
+#' steepness <- function(cfg) cfg$parameters$init[cfg$parameters$parameter == "steepness"]
+#' base <- parameter_values(cfg, "steepness", init = 0.8, estimate = FALSE)
+#' fit <- opal_fit(opal_obj(opal_setup(base)))
+#' low <- parameter_values(base, "steepness", init = 0.7)
+#'
+#' # Start the sensitivity from the base fit: it keeps its own steepness.
+#' steepness(init_from(low, fit))
+#'
+#' # Land on the fitted model instead: its steepness replaces that of `low`.
+#' steepness(init_from(low, fit, fixed = "replace"))
+#' }
 #' @export
-init_from <- function(cfg, fit) {
+init_from <- function(cfg, fit, fixed = c("keep", "replace")) {
+  if (missing(fixed)) fixed <- "keep"
+  if (!is.character(fixed) || length(fixed) != 1L || !fixed %in% c("keep", "replace")) {
+    .opal_abort("fn_option", "init_from(): `fixed` must be \"keep\" or \"replace\".")
+  }
   if (!inherits(cfg, "opal_config")) {
     .opal_abort("legacy_argument", "init_from(): `cfg` must be an opal_config object.")
   }
@@ -2192,7 +2224,7 @@ init_from <- function(cfg, fit) {
     .opal_init_check_units(cfg, fit)
     to <- .opal_init_rows(cfg)
   }
-  if (.opal_is_v7(fit)) return(.opal_init_by_name(cfg, fit, named, to))
+  if (.opal_is_v7(fit)) return(.opal_init_by_name(cfg, fit, named, to, fixed))
   ctx <- tryCatch(.opal_adapter_context(cfg), error = identity)
   pt <- cfg$parameters
   key <- function(quantity, parameter, version, target, index) {
@@ -2213,7 +2245,7 @@ init_from <- function(cfg, fit) {
          !.opal_init_same_rows(named$elements, to, function(name, n) {
            if (n == .opal_legacy_size(name, ctx)) place(name, n)$row
          }))) {
-    return(.opal_init_by_name(cfg, fit, named, to))
+    return(.opal_init_by_name(cfg, fit, named, to, fixed))
   }
   if (inherits(ctx, "error")) stop(ctx)
   if (anyNA(names(values)) || any(!nzchar(names(values))) || anyDuplicated(names(values))) {
@@ -2253,7 +2285,9 @@ init_from <- function(cfg, fit) {
       out <- value[keep]
       if (any(ok)) {
         out[ok] <- .opal_sel_to_natural(out[ok], sc$kind[ok], sc$mu[ok], sc$s[ok], clamp = TRUE)
-        beyond <- .opal_sel_beyond(value[keep][ok], sc$kind[ok])
+        # Of a fixed row only where it takes the value.
+        beyond <- .opal_sel_beyond(value[keep][ok], sc$kind[ok]) &
+          (fixed == "replace" | pt$estimate[i[keep]][ok] %in% TRUE)
         if (any(beyond)) {
           .opal_inform("config_selectivity_clamped", sprintf(
             "%d selectivity %s of %s %s beyond the range %s natural unit can express and %s set to its limit.",
@@ -2272,7 +2306,9 @@ init_from <- function(cfg, fit) {
     pt$init[i[keep]] <- new
     if (changed) pt$origin[rows] <- "user"
     if (name %in% c("rdev_y", "init_rdev_a")) {
-      bias <- .opal_init_deviation_bias(pt, cfg$parameters, i[keep], which(keep), fit_data)
+      # A fixed deviation that keeps its value keeps its adjustment.
+      taken <- keep & (fixed == "replace" | pt$estimate[i] %in% TRUE)
+      bias <- .opal_init_deviation_bias(pt, cfg$parameters, i[taken], which(taken), fit_data)
       pt <- bias$table
       if (!is.null(bias$lost)) lost <- c(lost, list(bias$lost))
       deviation <- if (name == "rdev_y") "recruitment_deviation" else "initial_deviation"
@@ -2288,7 +2324,8 @@ init_from <- function(cfg, fit) {
   before <- cfg
   # After the edit: the printed calls keep what is now in the rows.
   cfg$parameters <- pt
-  .opal_init_inform_fixed(before, cfg)
+  .opal_init_inform_fixed(before, cfg, fixed)
+  if (fixed == "keep") cfg <- .opal_init_keep_fixed(before, cfg)
   if (length(lost)) .opal_init_message(cfg, lost, fit_data)
   cfg
 }

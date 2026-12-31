@@ -981,22 +981,65 @@ test_that("two steps in a year have start values of their own, and ages theirs",
   expect_identical(which(to$parameters$init != cfg$parameters$init), k[3])
 })
 
-test_that("fixed values of `cfg` that the fit replaces are named, on both engines", {
+test_that("fixed values of `cfg` stay, or are replaced on request, on both engines (#373)", {
   cfg <- s301_config()
   fit_cfg <- s301_quiet(parameter_values(cfg, "steepness", init = 0.8))
   cfg <- s301_quiet(parameter_values(cfg, "steepness", init = 0.6))
   for (engine in c("event_walk", "0.2.0")) {
     fit <- names_attach(fit_cfg, engine)
-    said <- s301_conditions(to <- init_from(cfg, fit))
-    expect_equal(to$parameters$init[to$parameters$parameter == "steepness"], 0.8)
+    steepness <- function(cfg) cfg$parameters$init[cfg$parameters$parameter == "steepness"]
+    said <- s301_conditions(kept <- init_from(cfg, fit))
+    expect_equal(steepness(kept), 0.6)
+    # Nothing else differs, and no row says that the user changed it.
+    expect_identical(kept$parameters, cfg$parameters)
     expect_identical(said$class, "opal_init_from_fixed", info = engine)
-    expect_match(said$text, "of `cfg`: steepness (0.8, was 0.6).", fixed = TRUE)
-    # The call sets them back.
-    call <- sub("^.*To keep those of `cfg`: ", "", said$text)
-    here <- environment()
-    s301_quiet(eval(parse(text = call), here))
-    expect_equal(start$parameters$init, cfg$parameters$init)
+    expect_match(said$text, "keeps its fixed values where the fit has others: steepness (0.6 in `cfg`, 0.8 in the fit)",
+                 fixed = TRUE)
+    # The call of each message gives the other.
+    other <- function(text) {
+      call <- regmatches(text, regexpr("init_from\\(cfg, fit, fixed = \"[a-z]+\"\\)", text))
+      s301_quiet(eval(parse(text = call), list(cfg = cfg, fit = fit)))
+    }
+    replaced <- other(said$text)
+    expect_equal(steepness(replaced), 0.8)
+    said <- s301_conditions(init_from(cfg, fit, fixed = "replace"))
+    expect_identical(said$class, "opal_init_from_fixed", info = engine)
+    expect_match(said$text, "replace fixed values of `cfg`: steepness (0.6 in `cfg`, 0.8 in the fit)",
+                 fixed = TRUE)
+    expect_identical(other(said$text)$parameters, kept$parameters)
     expect_identical(nrow(s301_conditions(init_from(fit_cfg, fit))), 0L, info = engine)
+  }
+  # A parameter list of 0.2.0.
+  values <- names_attach(fit_cfg, "0.2.0")$fit$parameters
+  expect_equal(steepness(s301_quiet(init_from(cfg, values))), 0.6)
+  expect_equal(steepness(s301_quiet(init_from(cfg, values, fixed = "replace"))), 0.8)
+  for (wrong in list("both", c("keep", "replace"), NA, TRUE)) {
+    expect_error(init_from(cfg, values, fixed = wrong), "must be \"keep\" or \"replace\"",
+                 class = "opal_fn_option")
+  }
+})
+
+test_that("a fixed deviation keeps its value and its bias adjustment, or takes both (#373)", {
+  free <- s301_config(estimate = c("catchability", "recruitment_deviation"), rec_lambda = 1,
+                      preset = "legacy")
+  free <- s301_quiet(parameter_values(free, "recruitment_bias_adjustment", init = 0.5))
+  free <- s301_quiet(parameter_values(free, "recruitment_deviation", init = 1:5 / 10))
+  cfg <- s301_quiet(parameter_values(free, "recruitment_deviation", index = 2, init = -0.3,
+                                     estimate = FALSE))
+  cfg <- s301_quiet(parameter_values(cfg, "recruitment_bias_adjustment", init = 0.9))
+  at <- function(cfg, parameter) cfg$parameters$init[cfg$parameters$parameter == parameter]
+  for (engine in c("event_walk", "0.2.0")) {
+    fit <- names_attach(free, engine)
+    keep <- s301_quiet(init_from(cfg, fit))
+    expect_equal(at(keep, "recruitment_deviation"), c(0.1, -0.3, 0.3, 0.4, 0.5), info = engine)
+    replace <- s301_quiet(init_from(cfg, fit, fixed = "replace"))
+    expect_equal(at(replace, "recruitment_deviation"), 1:5 / 10, info = engine)
+    # Estimated ones take that of a fit of the new engine only.
+    others <- if (engine == "event_walk") 0.5 else 0.9
+    expect_equal(at(keep, "recruitment_bias_adjustment"), replace(rep(others, 5), 2, 0.9),
+                 info = engine)
+    expect_equal(at(replace, "recruitment_bias_adjustment"), replace(rep(others, 5), 2, 0.5),
+                 info = engine)
   }
 })
 
