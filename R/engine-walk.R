@@ -25,13 +25,13 @@
 # `penalty` (the total, with `initial_penalty`), the numbers after the last step
 # (`numbers_end`, `numbers_unfished_end`), the curves, and the stock-recruit values.
 # `keep_outputs = TRUE` adds `records`, what the rows of the table `outputs` need beside these
-# (R/engine-outputs.R): never on the tape of the objective (R45).
+# (R/engine-outputs.R), which are in `inputs$outputs` but for the tape of the objective (R45).
 # `keep_history = TRUE` is the numeric pass, which adds numbers at age by step, recruits, and
 # per removal the catch at age, the harvest rate and the catch not taken, and maturity to
 # `biology`.
 .opal_engine <- function(parameters, inputs, keep_history = FALSE,
                          removal = .opal_removal_method(inputs$options$catch_method),
-                         keep_outputs = keep_history) {
+                         keep_outputs = keep_history || length(inputs$outputs) > 0L) {
   .opal_engine_check(inputs)
   curves <- .opal_engine_curves(parameters, inputs, with_maturity = keep_history)
   initial <- .opal_initial_state(parameters, inputs, curves)

@@ -184,9 +184,8 @@
   comp_obs <- inputs$comp_obs
   comp_obs <- OBS(comp_obs)
   if (is.null(walk)) {
-    reports <- length(inputs$outputs) > 0L
-    walk <- .opal_engine(parameters, inputs, keep_outputs = reports)
-    if (reports) .opal_adreport_outputs(walk, inputs)
+    walk <- .opal_engine(parameters, inputs)
+    .opal_adreport_outputs(walk, inputs)
   }
   .opal_sum_terms(walk, index_obs, comp_obs, parameters, inputs,
                   list(recruitment = recruitment, initial_recruitment = initial, prior = prior))
