@@ -65,8 +65,11 @@ See "Choosing a composition likelihood".}
 this engine the predicted side adds it to the predicted catch in the
 model's number unit (\code{count_units}) before normalising, not to proportions,
 so its effect depends on that unit; the correction is planned for stage 1b
-(#352). The new engine (\code{opal_setup(cfg, engine = "event_walk")}) adds it
-to proportions on both sides.}
+(#352). On the new engine (\code{opal_setup(cfg, engine = "event_walk")}),
+under the default preset, it is added to proportions: observed and
+predicted for the multinomial and the Dirichlet, only predicted for the
+Dirichlet-multinomial, which reads a trace of fish in an empty bin as
+evidence. Stock Synthesis adds it to the data of that one as well.}
 
 \item{min_size, max_size}{Compositions: lower edges of the first and last
 model bins kept (\code{NA}: the grid's ends).}
