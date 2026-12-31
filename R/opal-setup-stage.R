@@ -289,7 +289,8 @@
                function(column) all(is.na(out[[column]])), logical(1)))
 }
 
-# Outputs other than the default rows (stage 1b; reservation R8).
+# Outputs other than the default rows, on 0.2.0's engine. The new one has
+# .opal_stage_check_new_outputs().
 .opal_stage_check_outputs <- function(cfg, issue) {
   if (!.opal_outputs_are_default(cfg$outputs)) {
     .opal_stage_issue(issue, "stage_outputs", "Outputs other than the default rows", "1b",
@@ -321,5 +322,4 @@
   .opal_stage_check_deviations,
   .opal_stage_check_initial_state,
   .opal_stage_check_partitions,
-  .opal_stage_check_outputs,
   .opal_stage_check_likelihood)

@@ -36,8 +36,6 @@
   # NA is the only area: a fleet in one that the stock is not in, or in one of several.
   areas <- unique(cfg$partitions$area)
   fleet_areas <- setdiff(cfg$data$fleets$area, NA)
-  # The order of its rows says nothing.
-  outputs <- cfg$outputs[order(match(cfg$outputs$quantity, .opal_structure_options$outputs)), ]
   found <- c(
     "movement" = any(tm$process == "movement") || any(vm$quantity == "movement"),
     "spawning before the end of the step" = any(tm$fraction[tm$process == "spawning"] != 1),
@@ -62,9 +60,7 @@
       any(cfg$parameters$parameter %in% .opal_deviation_parameters()),
     "random effects of a version" = any(versions$effect == "random"),
     "the likelihood of an initial catch" = any(lik$component == "initial_catch"),
-    "likelihood rows of a partition group" = any(other_group(lik)),
-    # Until #303.
-    "outputs other than the default" = !.opal_outputs_are_default(outputs))
+    "likelihood rows of a partition group" = any(other_group(lik)))
   c(names(found)[found %in% TRUE],
     if (length(quantities)) paste("the quantity", .opal_enumerate(quantities, quote = TRUE)),
     later_form,

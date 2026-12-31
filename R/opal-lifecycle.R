@@ -45,7 +45,7 @@
 #' summary(labelled)
 #' @export
 opal_update <- function(x, data, parameters, map, random, bounds, control,
-                        makeadfun_args, priors, metadata, lambdas, phases) {
+                        makeadfun_args, priors, metadata, lambdas, phases, outputs) {
   validate_opal_obj(x)
   old <- x
   supplied <- as.list(match.call())[-1L]
@@ -53,6 +53,7 @@ opal_update <- function(x, data, parameters, map, random, bounds, control,
   # After this no part of the model of a v7 object can change but `makeadfun_args`, and what
   # is said of `data` below compares NULL with NULL.
   if (.opal_is_v7(x)) .opal_update_check_v7(names(supplied))
+  if (!missing(outputs) && !.opal_is_v7(x)) .opal_update_refuse_outputs()
   configuration <- c("data", "parameters", "map", "random", "bounds", "makeadfun_args")
   for (name in intersect(names(supplied), configuration)) {
     value <- get(name, inherits = FALSE)
@@ -118,6 +119,7 @@ opal_update <- function(x, data, parameters, map, random, bounds, control,
     x$derived <- list()
     x$validation <- list()
   }
+  if (!missing(outputs)) x <- .opal_update_outputs(x, outputs)
   .opal_obj_portable(unclass(x), "opal_obj")
   .opal_obj_seal(x)
 }
@@ -159,8 +161,9 @@ opal_update <- function(x, data, parameters, map, random, bounds, control,
 #' @export
 opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
                             diagnostics = list()) {
-  .opal_attach_fit(x, opt, check = check, check_args = check_args,
-                   diagnostics = diagnostics)
+  x <- .opal_attach_fit(x, opt, check = check, check_args = check_args,
+                        diagnostics = diagnostics)
+  if (check) .opal_outputs_after_fit(x) else x
 }
 
 # `random_start`: the random-effect values (length of the runtime's random
@@ -336,6 +339,7 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
                           run$passes, polished$newton, check, check_args,
                           start = start, elapsed = elapsed,
                           phases = phased$records), warned)
+  if (check) x <- .opal_outputs_after_fit(x)
   .opal_optimise_report_end(x, check, proc.time()[["elapsed"]] - started, verbose)
   x
 }
@@ -1045,6 +1049,8 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
       if (any(active)) hessian_error <- NULL
       positive <- if (!any(active)) positive_full else if (all(active)) TRUE else
         hessian_positive(as.matrix(hessian)[!active, !active, drop = FALSE])
+      # Kept once for every function that needs the covariance of the estimates.
+      if (.opal_is_v7(x)) x$fit$hessian <- .opal_hessian_record(x, hessian, gradient, positive)
       object$env$last.par.best <- x$fit$last_par_best
       estimability <- tryCatch(check_estimability(object, hessian), error = identity)
       x$fit$estimability <- .opal_compact_estimability(estimability,

@@ -603,7 +603,8 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL, max_distance = 0.01
 .opal_estimates_sdreport <- function(fit) {
   par <- fit$fit$opt$par
   .opal_at_fit(fit, function(obj) {
-    hessian <- if (length(par)) {
+    # That of opal_check() where the fit has kept it.
+    hessian <- if (!is.null(fit$fit$hessian)) fit$fit$hessian$hessian else if (length(par)) {
       tryCatch(as.matrix(.opal_fit_hessian(obj, par)), error = function(e) {
         class(e) <- c("opal_no_hessian", class(e))
         stop(e)

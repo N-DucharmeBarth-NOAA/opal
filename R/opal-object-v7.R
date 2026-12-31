@@ -34,9 +34,8 @@
     metadata = metadata,
     configuration = list(setup = c(.opal_plot_tables(cfg), .opal_b0_start(cfg)),
                          # Not in the identity: a new table of outputs makes no result
-                         # stale. Nothing compares it before opal_update(outputs = ) (#303).
-                         outputs_id = .opal_obj_hash(
-                           .opal_one_form(.opal_plain_tables(cfg$outputs)))))
+                         # stale.
+                         outputs_id = .opal_outputs_id(cfg)))
 }
 
 # `x`, the record that an import keeps of 0.2.0's inputs, without what cannot be saved: the
@@ -274,8 +273,11 @@
 # The constants that depend on the map (`priors`, the bias adjustments, the deviation map) stay
 # those of the object: a phase or a profile fixes elements in its map, and the priors of these
 # still count (R9).
+# What the table `outputs` asks for is not in the stored inputs either: it changes no model (R5).
 .opal_engine_inputs_at <- function(x, parameters, map, random) {
-  c(x[["engine_inputs"]], list(parameters = parameters, map = map, random = random))
+  c(x[["engine_inputs"]],
+    list(parameters = parameters, map = map, random = random,
+         outputs = .opal_engine_outputs(x[["config"]], x[["engine_inputs"]])))
 }
 
 # The same with the object's own starting values, map and random set.

@@ -24,21 +24,27 @@
 # age, before selectivity for a fleet with a curve in `selectivity_at_length`: R58),
 # `penalty` (the total, with `initial_penalty`), the numbers after the last step
 # (`numbers_end`, `numbers_unfished_end`), the curves, and the stock-recruit values.
+# `keep_outputs = TRUE` adds `records`, what the rows of the table `outputs` need beside these
+# (R/engine-outputs.R): on the tape only when a row asks for it (R45).
 # `keep_history = TRUE` is the numeric pass, which adds numbers at age by step, recruits, and
 # per removal the catch at age, the harvest rate and the catch not taken, and maturity to
 # `biology`.
 .opal_engine <- function(parameters, inputs, keep_history = FALSE,
-                         removal = .opal_removal_method(inputs$options$catch_method)) {
+                         removal = .opal_removal_method(inputs$options$catch_method),
+                         keep_outputs = keep_history) {
   .opal_engine_check(inputs)
   curves <- .opal_engine_curves(parameters, inputs, with_maturity = keep_history)
   initial <- .opal_initial_state(parameters, inputs, curves)
   walk <- .opal_walk(initial$state, inputs$events, inputs, curves, initial$stock_recruit,
-                     .opal_recruitment_multiplier(parameters, inputs), removal, keep_history)
+                     .opal_recruitment_multiplier(parameters, inputs), removal, keep_history,
+                     keep_outputs)
   end <- walk$state
   walk$state <- NULL
   walk$penalty <- walk$penalty + initial$penalty
   c(walk, list(initial_penalty = initial$penalty, numbers_end = end$numbers,
-               numbers_unfished_end = end$numbers_unfished), curves,
+               numbers_unfished_end = end$numbers_unfished,
+               # By partition, without fishing and deviations.
+               unfished_equilibrium = initial$unfished_spawning), curves,
     # B0, alpha and beta only when the form returns them (R15).
     initial$stock_recruit[intersect(c("B0", "R0", "alpha", "beta"),
                                     names(initial$stock_recruit))],
@@ -130,6 +136,7 @@
   }
   list(state = list(numbers = N, numbers_unfished = N0, spawning_output = list(),
                     spawning_output_unfished = list()),
+       unfished_spawning = R0 * colSums(unfished * spawning_potential),
        stock_recruit = stock_recruit, penalty = pulse_survival$penalty + recruits$penalty)
 }
 
@@ -189,7 +196,7 @@
 # that the model has and `events` do not reach is NA.
 .opal_walk <- function(state, events, inputs, curves, stock_recruit, recruitment_multiplier,
                        removal = .opal_removal_method(inputs$options$catch_method),
-                       keep_history = FALSE) {
+                       keep_history = FALSE, keep_outputs = keep_history) {
   "c" <- ADoverload("c")
   n_partition <- nrow(inputs$partitions)
   index <- inputs$index_records
@@ -218,12 +225,16 @@
   kept <- list(numbers = list(), numbers_unfished = list(), taken = list(),
                recruits = rep(NA_real_, nrow(settlement)),
                recruits_unfished = rep(NA_real_, nrow(settlement)))
+  # What the outputs need: the numbers as above, and by record or row a value per partition.
+  records <- list(numbers = list(), spawning_output = list(), spawning_output_unfished = list(),
+                  vulnerable = list(), recruits = list())
 
   for (e in seq_len(nrow(events))) {
     if (keep_history && starts[e]) {
       kept$numbers <- c(kept$numbers, list(N))
       kept$numbers_unfished <- c(kept$numbers_unfished, list(N0))
     }
+    if (keep_outputs && starts[e]) records$numbers <- c(records$numbers, list(N))
     ref <- events$ref[e]
     b <- events$biology[e]
     biology <- if (!is.na(b)) curves$biology[[b]]
@@ -231,11 +242,18 @@
       spawning = {
         SB[[ref]] <- sum(N * biology$spawning_potential)
         SB0[[ref]] <- sum(N0 * biology$spawning_potential)
+        if (keep_outputs) {
+          records$spawning_output[[ref]] <- colSums(N * biology$spawning_potential)
+          records$spawning_output_unfished[[ref]] <- colSums(N0 * biology$spawning_potential)
+        }
       },
       index = {
         at_age <- if (index$in_weight[ref]) curves$selected_weight else curves$selectivity
         # As in 0.2.0, 1e-6 keeps the logarithm finite.
         vulnerable[[ref]] <- sum(N * at_age[[b]][[index$selectivity[ref]]]) + 1e-6
+        if (keep_outputs) {
+          records$vulnerable[[ref]] <- colSums(N * at_age[[b]][[index$selectivity[ref]]])
+        }
       },
       snapshot = {
         s <- accumulators$selectivity[ref]
@@ -277,6 +295,7 @@
         R_unfished <- stock_recruit$recruits(SB0[[k]]) * recruitment_multiplier[i]
         N <- .opal_walk_settlement(N, share[[i]] * R)
         N0 <- .opal_walk_settlement(N0, share[[i]] * R_unfished)
+        if (keep_outputs) records$recruits[[i]] <- share[[i]] * R
         if (keep_history) {
           kept$recruits[i] <- R
           kept$recruits_unfished[i] <- R_unfished
@@ -302,6 +321,10 @@
          compositions = compositions, penalty = penalty,
          state = list(numbers = N, numbers_unfished = N0, spawning_output = SB,
                       spawning_output_unfished = SB0)),
+    if (keep_outputs) {
+      records$numbers <- c(records$numbers, list(N))
+      list(records = records)
+    },
     if (keep_history) {
       kept$numbers <- c(kept$numbers, list(N))
       kept$numbers_unfished <- c(kept$numbers_unfished, list(N0))
