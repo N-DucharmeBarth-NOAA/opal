@@ -107,16 +107,21 @@ millionth of a catch is missing.
 of the Hessian of the random effects. Leave that on for fits: a fit of the
 Opakapaka example with 75 random deviations took about as long either way on
 most machines tried, because the model is built several times, and needs
-4.4 GB instead of 0.8 without it. Long chains with \code{laplace = TRUE} can gain: one of 150 iterations
-took 58 minutes instead of 72, with 3.2 GB instead of 0.7.
-\code{options(opal.save_memory = FALSE)} switches it off for what the session
-builds from then on; no object stores it. Results agree to rounding.
+4.4 GB instead of 0.8 without it. A long chain with \code{laplace = TRUE}, which
+samples the fixed effects only (see \code{\link[=opal_mcmc]{opal_mcmc()}}), can gain: one chain of
+150 iterations on that model took 58 minutes instead of 72, with 3.2 GB
+instead of 0.7. \code{options(opal.save_memory = FALSE)} switches it off for what
+the session builds from then on; no object stores it. Results agree to
+rounding.
 
-Without it a fit takes about 750 bytes for each operation of the model and
-random effect, and several starts, profiles and grids more, since the
-session keeps up to four built models (\code{\link[=opal_clear_cache]{opal_clear_cache()}}). A message of
-class \code{opal_memory_estimate} gives the estimate for your model when it is
-above 4 GB. Each R process needs its own.
+Without it a fit takes about 750 bytes times the number of operations of
+the model times the number of random effects. The Opakapaka example has
+about 75,000 operations and the Indian Ocean yellowfin model 870,000.
+Several starts, profiles and grids take more, since the session keeps up to
+four built models (\code{\link[=opal_clear_cache]{opal_clear_cache()}}). A message of class
+\code{opal_memory_estimate} gives the estimate for your model when it is above
+4 GB, once in a session, and again for a model that needs clearly more. Each
+R process needs its own.
 
 The engine of opal 0.2.0 does not save memory by itself. There, run
 \code{TMB::config(tmbad.sparse_hessian_compress = 1, DLL = "RTMB")} before the

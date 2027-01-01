@@ -363,7 +363,7 @@
   # The reported quantities are not on this tape, but on that of RTMB::sdreport().
   model <- .opal_objective_for_reports()
   # A model without random effects has no such Hessian, whatever the option says.
-  save_memory <- !length(random) || .opal_save_memory()
+  save_memory <- !.opal_any_random(random, map) || .opal_save_memory()
   .opal_with_tape_settings({
     object <- .opal_mark_new_runtime(do.call(.opal_engine_object, c(
       list(inputs = inputs, objective = model$objective, silent = silent),
@@ -398,21 +398,30 @@
   save
 }
 
+# Evaluates `code` with the saving of memory on, whatever the option says: for a runtime whose
+# Hessian is not used, or hardly.
+.opal_saving_memory <- function(code) {
+  old <- options(opal.save_memory = TRUE)
+  on.exit(options(old))
+  code
+}
+
 # The bytes that the Hessian of `n` random effects takes without the compression, for a tape of
 # `operations`: 239 and 282 bytes for each pair of the two were measured on two models (#411).
 .opal_hessian_bytes <- function(operations, n) 250 * operations * n
 
-# Said once in a session for a model, before its Hessian is taped without the compression, when a
-# fit will take more than 4 GB. A fit, which makes the tapes again, held three times the
+# Said before the Hessian of a model is taped without the compression, when a fit will take more
+# than 4 GB: once in a session, and again only when a model needs over a tenth more than was said,
+# so that a grid or a profile does not repeat it for each member. A fit, which makes the tapes again, held three times the
 # estimate for the Hessian on Opakapaka (4.4 against 1.4 GB).
 .opal_message_memory <- function(object, limit = 4) {
   n <- length(object$env$random)
+  if (!n) return(invisible(NULL))
   operations <- nrow(RTMB::GetTape(object)$data.frame())
   gb <- 3 * .opal_hessian_bytes(operations, n) / 1e9
-  key <- paste(operations, n)
-  if (gb <= limit || key %in% .opal_cache_state$memory_said) return(invisible(NULL))
-  .opal_cache_state$memory_said <- c(.opal_cache_state$memory_said, key)
+  if (gb <= limit || gb <= 1.1 * .opal_cache_state$memory_said) return(invisible(NULL))
   kept <- .opal_cache_limit()
+  .opal_cache_state$memory_said <- gb
   .opal_inform("memory_estimate", sprintf(paste(
     "The option opal.save_memory is FALSE: with its %d random effects a fit of this model will need",
     "about %s GB of memory, and several starts, profiles and grids more%s. Each R process needs its",

@@ -45,19 +45,32 @@ test_that("the option decides the compression while the Hessian is taped, whatev
   expect_identical(TMB::config(DLL = "RTMB"), before)
 })
 
-test_that("every way to a runtime follows the option: fit, starts, reading, phases (#411)", {
+test_that("every way to a runtime follows the option: fit, phases, starts, profile, reading (#411)", {
   x <- memory_model()
+  phased <- x$config
+  first <- phased$parameters$parameter == "catchability"
+  phased$parameters$phase[first] <- 1L
+  phased$parameters$phase[phased$parameters$estimate & !first] <- 2L
+  phased <- s301_object(phased)
+  expect_length(phased$phases, 2L)
   file <- withr::local_tempfile(fileext = ".rds")
   for (save in c(TRUE, FALSE)) {
     withr::local_options(opal.save_memory = save)
     opal_clear_cache()
-    expect_true(all(taped_with(fit <- s301_fit(x, newton_steps = 0L)) == save))
-    expect_true(all(taped_with(s301_quiet(opal_multistart(fit, opal_jitter(fit, n = 2, seed = 1)))) == save))
+    # `code` tapes at least one Hessian, and each as the option says.
+    follows <- function(code, info) {
+      seen <- taped_with(s301_quiet(code))
+      expect_gt(length(seen), 0L)
+      expect_true(all(seen == save), info = paste(info, save))
+    }
+    follows(fit <- s301_fit(x, newton_steps = 0L), "fit")
+    follows(s301_fit(phased, newton_steps = 0L), "phases")
+    follows(opal_multistart(fit, opal_jitter(fit, n = 2, seed = 1)), "starts")
+    follows(opal_profile(fit, "B0", c(600, 800)), "profile")
+    follows(opal_check(fit), "check")
     s301_quiet(opal_save(fit, file, overwrite = TRUE))
     opal_clear_cache()
-    seen <- taped_with(s301_quiet(opal_read(file, rebuild = TRUE)))
-    expect_gt(length(seen), 0L)
-    expect_true(all(seen == save))
+    follows(opal_read(file, rebuild = TRUE), "reading")
   }
 })
 
@@ -108,22 +121,52 @@ test_that("the checkpoints of a grid are the same with and without it", {
   fit <- s301_fit(memory_model(), newton_steps = 0L)
   folder <- withr::local_tempdir()
   grid <- function() s301_quiet(opal_grid(fit, list(a = cfg), directory = folder))
-  grid()
+  first <- grid()
+  expect_false(first$summary$reused)
   files <- list.files(folder)
   expect_gt(length(files), 0L)
   withr::local_options(opal.save_memory = FALSE)
   opal_clear_cache()
-  expect_length(taped_with(grid()), 0L)
+  expect_length(taped_with(again <- grid()), 0L)
+  expect_true(again$summary$reused)
+  expect_true(is.na(again$summary$error))
   expect_identical(list.files(folder), files)
 })
 
 test_that("chains get the value of the session that starts them", {
-  f <- withr::with_options(list(opal.save_memory = FALSE), .opal_compressed(compression))
+  f <- withr::with_options(list(opal.save_memory = FALSE), .opal_in_tape_settings(compression))
   expect_identical(as.numeric(f()), 0)
   withr::local_options(opal.save_memory = FALSE)
-  g <- withr::with_options(list(opal.save_memory = TRUE), .opal_compressed(compression))
+  g <- withr::with_options(list(opal.save_memory = TRUE), .opal_in_tape_settings(compression))
   expect_identical(as.numeric(g()), 1)
+  # What the sampler gets, as another process finds it: the tapes are gone, and the first value
+  # makes them again under the settings of opal.
+  withr::local_options(opal.save_memory = TRUE)
+  x <- memory_model()
+  other <- compression()
+  withr::defer(TMB::config(tmbad.sparse_hessian_compress = other, DLL = "RTMB"))
+  for (save in c(TRUE, FALSE)) {
+    withr::local_options(opal.save_memory = save)
+    object <- opal_rtmb(x, fresh = TRUE)
+    run <- .opal_laplace_run(x, object, list(laplace = TRUE, metric = "unit",
+                                             skip_optimization = TRUE))
+    sent <- unserialize(serialize(run$obj, NULL))
+    TMB::config(tmbad.sparse_hessian_compress = as.integer(!save), DLL = "RTMB")
+    withr::local_options(opal.save_memory = !save)
+    seen <- numeric()
+    hessian <- getFromNamespace("sparseHessianFun", "TMB")
+    with_mocked_bindings({
+      value <- sent$fn(object$par)
+    }, sparseHessianFun = function(...) {
+      seen <<- c(seen, compression())
+      hessian(...)
+    }, .package = "TMB")
+    expect_equal(as.numeric(value), as.numeric(object$fn(object$par)), tolerance = 1e-8)
+    expect_gt(length(seen), 0L)
+    expect_true(all(seen == save))
+  }
   # In a process of its own, which does not have the option of this session.
+  withr::local_options(opal.save_memory = FALSE)
   skip_if_not_installed("callr")
   installed <- tryCatch(.opal_check_installed(2), error = function(e) FALSE)
   skip_if(identical(installed, FALSE), "The loaded opal is not the installed one.")
@@ -133,15 +176,15 @@ test_that("chains get the value of the session that starts them", {
   }, list(f), libpath = .libPaths())
   now <- function() TMB::config(DLL = "RTMB")$tmbad.sparse_hessian_compress
   environment(now) <- globalenv()
-  expect_equal(inside(.opal_compressed(now)), c(option = 1, compress = 0))
-  expect_equal(inside(withr::with_options(list(opal.save_memory = TRUE), .opal_compressed(now))),
+  expect_equal(inside(.opal_in_tape_settings(now)), c(option = 1, compress = 0))
+  expect_equal(inside(withr::with_options(list(opal.save_memory = TRUE), .opal_in_tape_settings(now))),
                c(option = 1, compress = 1))
 })
 
 test_that("the memory that a fit needs is said when it is large", {
   said_before <- .opal_cache_state$memory_said
   withr::defer(.opal_cache_state$memory_said <- said_before)
-  .opal_cache_state$memory_said <- character()
+  .opal_cache_state$memory_said <- 0
   x <- memory_model()
   obj <- opal_rtmb(x, fresh = TRUE)
   # 5 deviations of a small model: far below 4 GB.
@@ -157,11 +200,21 @@ test_that("the memory that a fit needs is said when it is large", {
     format(signif(gb, 2))), fixed = TRUE)
   expect_match(conditionMessage(said), "more, since the session keeps up to 3 built models. Each",
                fixed = TRUE)
-  # Once for a model.
+  # Once in a session, and again for a model that needs over a tenth more than was said.
   expect_no_message(.opal_message_memory(obj, limit = 0))
+  expect_equal(.opal_cache_state$memory_said, gb)
+  .opal_cache_state$memory_said <- gb / 1.09
+  expect_no_message(.opal_message_memory(obj, limit = 0))
+  .opal_cache_state$memory_said <- gb / 1.11
+  expect_message(.opal_message_memory(obj, limit = 0), class = "opal_memory_estimate")
+  # A wrong limit of the cache is an error, after which the message still comes.
+  .opal_cache_state$memory_said <- 0
+  withr::with_options(list(opal.runtime_cache_size = -1),
+                      expect_error(.opal_message_memory(obj, limit = 0), "runtime_cache_size"))
+  expect_message(.opal_message_memory(obj, limit = 0), class = "opal_memory_estimate")
   text <- function(kept) {
     withr::local_options(opal.runtime_cache_size = kept)
-    .opal_cache_state$memory_said <- character()
+    .opal_cache_state$memory_said <- 0
     conditionMessage(expect_message(.opal_message_memory(obj, limit = 0)))
   }
   expect_match(text(0), "profiles and grids more. Each R process", fixed = TRUE)
@@ -172,25 +225,103 @@ test_that("the memory that a fit needs is said when it is large", {
                tolerance = 0.01)
   # Asked for before the Hessian is taped, and only without the compression.
   order <- character()
+  checked <- .opal_runtime_tape_hessian_checked
   local_mocked_bindings(
     .opal_message_memory = function(object, limit) order <<- c(order, "message"),
-    .opal_runtime_tape_hessian_checked = function(object) order <<- c(order, "tape"))
-  try(opal_rtmb(x, fresh = TRUE), silent = TRUE)
-  expect_false("message" %in% order)
+    .opal_runtime_tape_hessian_checked = function(object) {
+      order <<- c(order, "tape")
+      checked(object)
+    })
+  expect_no_error(opal_rtmb(x, fresh = TRUE))
+  expect_identical(unique(order), "tape")
   order <- character()
   withr::local_options(opal.save_memory = FALSE)
-  try(opal_rtmb(x, fresh = TRUE), silent = TRUE)
+  expect_no_error(opal_rtmb(x, fresh = TRUE))
   expect_identical(order[1:2], c("message", "tape"))
   # Nothing to say of a model without random effects.
   order <- character()
-  try(opal_rtmb(s301_object(s301_config()), fresh = TRUE), silent = TRUE)
-  expect_false("message" %in% order)
+  expect_no_error(opal_rtmb(s301_object(s301_config()), fresh = TRUE))
+  expect_identical(unique(order), "tape")
+})
+
+test_that("a block of random effects that are all fixed is a model without them", {
+  cfg <- s301_random(s301_config(estimate = c("B0", "catchability"), preset = "legacy"))
+  x <- s301_object(cfg)
+  expect_identical(x$random, "rdev_est")
+  expect_false(.opal_obj_has_random(x))
+  id <- .opal_obj_runtime_id(x)
+  withr::local_options(opal.save_memory = FALSE)
+  expect_identical(.opal_obj_runtime_id(x), id)
+  obj <- opal_rtmb(x, fresh = TRUE)
+  expect_no_message(.opal_message_memory(obj, limit = -1))
+  withr::local_options(opal.save_memory = NA)
+  expect_no_error(opal_rtmb(x, fresh = TRUE))
+  expect_identical(.opal_obj_runtime_id(x), id)
+})
+
+test_that("sampling tapes no Hessian without the compression that it does not use", {
+  # As advised: a fit that saves memory, then the option.
+  fit <- s301_fit(memory_model(), newton_steps = 0L)
+  withr::local_options(opal.save_memory = FALSE)
+  sampled <- function(...) {
+    opal_clear_cache()
+    given <- NULL
+    seen <- taped_with(s301_quiet(opal_mcmc(fit, sampler = function(...) {
+      given <<- list(...)
+      stop("captured")
+    }, seed = 1, ...)))
+    list(seen = seen, obj = given$obj)
+  }
+  # The joint density has no such Hessian.
+  joint <- sampled()
+  expect_true(all(joint$seen == 1))
+  expect_length(joint$obj$env$random, 0L)
+  # Of the marginal one there is one without the compression: the one that is sampled, also by a
+  # sampler of the user, whose processes get the setting.
+  marginal <- sampled(laplace = TRUE, metric = "unit")
+  expect_identical(sum(marginal$seen == 0), 1L)
+  expect_gt(length(marginal$obj$env$random), 0L)
+  withr::local_options(opal.save_memory = TRUE)
+  expect_identical(environment(marginal$obj$fn)$save_memory, FALSE)
+  # Draws that are attached need none.
+  withr::local_options(opal.save_memory = FALSE)
+  draws <- mcmc_draws(fit)
+  opal_clear_cache()
+  seen <- taped_with(mcmc_attach(fit, draws))
+  expect_gt(length(seen), 0L)
+  expect_true(all(seen == 1))
+  expect_identical(getOption("opal.save_memory"), FALSE)
+})
+
+test_that("a wrong value of the option does not fail the check of a good fit", {
+  fit <- s301_fit(memory_model())
+  expect_true(fit$validation$fit$passes)
+  withr::local_options(opal.save_memory = 0)
+  expect_error(opal_check(fit, "fit"), class = "opal_memory_option")
+})
+
+test_that("chains that fail without the saving of memory say so", {
+  fit <- s301_fit(memory_model(), newton_steps = 0L)
+  local_mocked_bindings(.opal_check_installed = function(cores) invisible(),
+                        .opal_check_parallel_packages = function(cores) invisible())
+  failed <- function(save, laplace = TRUE) {
+    withr::local_options(opal.save_memory = save)
+    local_mocked_bindings(sample_snuts = function(...) {
+      message("Starting MCMC sampling")
+      stop("Failed to run parallel chains")
+    }, .package = "SparseNUTS")
+    s301_said(opal_mcmc(fit, laplace = laplace, metric = if (laplace) "unit" else "stan",
+                        seed = 1, chains = 2, cores = 2), "mcmc_chains_failed")
+  }
+  expect_match(failed(FALSE), "opal.save_memory is FALSE: with TRUE each process", fixed = TRUE)
+  expect_no_match(failed(TRUE), "save_memory")
+  expect_no_match(failed(FALSE, laplace = FALSE), "save_memory")
 })
 
 test_that("a fit and its starts say the need of memory once", {
   said_before <- .opal_cache_state$memory_said
   withr::defer(.opal_cache_state$memory_said <- said_before)
-  .opal_cache_state$memory_said <- character()
+  .opal_cache_state$memory_said <- 0
   withr::local_options(opal.save_memory = FALSE)
   message_memory <- .opal_message_memory
   asked <- 0L
@@ -232,6 +363,10 @@ test_that("an engine that runs out of memory says what saves it, unless that is 
   TMB::config(tmbad.sparse_hessian_compress = 0, DLL = "RTMB")
   text <- failure(old)
   expect_match(text, "engine = \"event_walk\"", fixed = TRUE)
+  expect_match(text, "opal_from_legacy() makes it from a data list", fixed = TRUE)
+  expect_no_match(text, "save_memory")
+  withr::with_options(list(opal.save_memory = FALSE), expect_match(
+    failure(old), "Set options(opal.save_memory = TRUE) for it.", fixed = TRUE))
   # The call in the message, as printed, is what makes the difference.
   eval(parse(text = grep("^  TMB::config", strsplit(text, "\n")[[1L]], value = TRUE)))
   expect_equal(compression(), 1)

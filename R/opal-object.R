@@ -176,7 +176,7 @@
 .opal_obj_runtime_id <- function(x) {
   v7 <- .opal_is_v7(x)
   .opal_obj_hash(c(x$identity, if (v7) list(outputs = .opal_outputs_id(x[["config"]])),
-                   if (v7 && length(x$random)) list(save_memory = .opal_save_memory())))
+                   if (v7 && .opal_obj_has_random(x)) list(save_memory = .opal_save_memory())))
 }
 
 .opal_obj_stage <- function(x) {
@@ -1081,7 +1081,9 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
   paste0(
     "\nMost of the memory can be saved. Run this before the build, and again in each new R session:\n",
     "  TMB::config(tmbad.sparse_hessian_compress = 1, DLL = \"RTMB\")\n",
-    "Or set the model up with opal_setup(cfg, engine = \"event_walk\"), whose engine saves it by itself.")
+    "Or use the new engine, which saves it by default: opal_setup(cfg, engine = \"event_walk\"), with ",
+    "`cfg` the configuration of the model (opal_from_legacy() makes it from a data list).",
+    if (isFALSE(getOption("opal.save_memory"))) " Set options(opal.save_memory = TRUE) for it.")
 }
 
 # Tapes a random-effect runtime's Hessian without evaluating anything (a
@@ -1391,10 +1393,11 @@ opal_rtmb <- function(x, fresh = FALSE) {
 # Whether `x` has random effects that are estimated: a random block whose map
 # fixes every element gives a fixed-effect runtime (TMB drops it from
 # `random`), which keeps the fixed-effect start check.
-.opal_obj_has_random <- function(x) {
-  any(vapply(x$random, function(name) {
-    is.null(x$map[[name]]) || any(!is.na(x$map[[name]]))
-  }, logical(1)))
+.opal_obj_has_random <- function(x) .opal_any_random(x$random, x$map)
+
+# Whether `map` leaves an element of the blocks `random` to be estimated.
+.opal_any_random <- function(random, map) {
+  any(vapply(random, function(name) is.null(map[[name]]) || any(!is.na(map[[name]])), logical(1)))
 }
 
 #' Report a configured or fitted Opal model
