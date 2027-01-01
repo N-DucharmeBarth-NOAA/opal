@@ -311,11 +311,23 @@
 #'   Res. 257: 106487. \doi{10.1016/j.fishres.2022.106487}
 #' @family assessment diagnostics
 #' @export
-opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa") {
-  .opal_gate("opal_osa", list(x))
+opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa", fleets = NULL, years = NULL,
+                     max_hours = 24, progress = TRUE) {
   validate_opal_obj(x)
-  if (is.null(x$fit$opt)) stop("OSA diagnostics require a fitted model.", call. = FALSE)
   if (length(conf) != 1 || !is.finite(conf) || conf <= 0 || conf >= 1) stop("`conf` must be between zero and one.")
+  if (!is.numeric(max_hours) || length(max_hours) != 1L || is.na(max_hours) || max_hours <= 0) {
+    .opal_abort("osa_argument", "opal_osa(): `max_hours` must be one number above 0, or Inf.")
+  }
+  if (.opal_is_v7(x)) {
+    .opal_refuse_point(x)
+    return(.opal_osa_v7(x, seed, conf, name, fleets, years, max_hours, progress))
+  }
+  if (!is.null(fleets) || !is.null(years)) {
+    .opal_abort("osa_argument", paste(
+      "opal_osa(): `fleets` and `years` are only for models set up with",
+      "engine = \"event_walk\"."))
+  }
+  if (is.null(x$fit$opt)) stop("OSA diagnostics require a fitted model.", call. = FALSE)
   .opal_osa_warn_lambdas(x)
   result <- .opal_with_seed(seed, .opal_residual_result(x, conf))
   .opal_store_derived(x, name, result, "fit", list(seed = seed, conf = conf))
@@ -696,14 +708,14 @@ opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa") {
 #' @family assessment diagnostics
 #' @export
 plot_osa_sdnr <- function(x, name = "osa") {
-  .opal_gate("plot_osa_sdnr", list(x))
   result <- opal_derived(x, name)
   df <- result$summary
   df$dataset <- factor(df$dataset, levels = rev(unique(df$dataset)))
   ggplot2::ggplot(df, ggplot2::aes(x = .data$sdnr, y = .data$dataset)) +
     ggplot2::geom_vline(xintercept = 1, linetype = "dashed", colour = "grey45") +
-    ggplot2::geom_segment(ggplot2::aes(x = .data$lower, xend = .data$upper, yend = .data$dataset)) +
-    ggplot2::geom_point(size = 2.5) +
+    ggplot2::geom_segment(ggplot2::aes(x = .data$lower, xend = .data$upper, yend = .data$dataset),
+                          na.rm = TRUE) +
+    ggplot2::geom_point(size = 2.5, na.rm = TRUE) +
     ggplot2::labs(x = "SDNR of OSA residuals", y = "Dataset",
       caption = paste0(round(100 * result$conf), "% approximate intervals; reference SDNR = 1")) +
     .opal_theme()
@@ -718,7 +730,6 @@ plot_osa_sdnr <- function(x, name = "osa") {
 #' @family assessment diagnostics
 #' @export
 plot_osa_residuals <- function(x, name = "osa", type = c("time", "qq")) {
-  .opal_gate("plot_osa_residuals", list(x))
   type <- match.arg(type)
   df <- opal_derived(x, name)$residuals
   df <- df[is.finite(df$residual), ]
@@ -727,16 +738,23 @@ plot_osa_residuals <- function(x, name = "osa", type = c("time", "qq")) {
       ggplot2::stat_qq() + ggplot2::stat_qq_line() +
       ggplot2::labs(x = "Standard normal quantile", y = "OSA residual")
   } else {
-    # A configured model's residuals carry calendar time; others the model year.
-    calendar <- "time" %in% names(df)
-    p <- ggplot2::ggplot(df, ggplot2::aes(x = .data[[if (calendar) "time" else "year"]],
+    # A configured model's residuals carry calendar time (`t` on the new engine); others the
+    # model year.
+    time <- intersect(c("t", "time"), names(df))
+    calendar <- length(time) > 0L
+    p <- ggplot2::ggplot(df, ggplot2::aes(x = .data[[if (calendar) time[1L] else "year"]],
                                           y = .data$residual)) +
-      ggplot2::geom_hline(yintercept = 0, colour = "grey60") + ggplot2::geom_point() +
+      ggplot2::geom_hline(yintercept = 0, colour = "grey60") +
+      # Thousands of composition bins would be one black band.
+      (if (nrow(df) > 2000L) ggplot2::geom_point(size = 0.5, alpha = 0.3) else
+        ggplot2::geom_point()) +
       ggplot2::labs(x = if (calendar) "Year" else "Model year", y = "OSA residual")
   }
   # Panels in index, then fleet order rather than alphabetical.
   named <- .opal_diagnostic_names(x)
-  if (!is.null(named)) {
+  if (.opal_is_v7(x)) {
+    p$data$dataset <- factor(df$dataset, levels = unique(df$dataset))
+  } else if (!is.null(named)) {
     order <- c(paste("CPUE", unique(named$index)), paste("LF", named$fleet_labels),
                paste("WF", named$fleet_labels))
     if (all(df$dataset %in% order)) p$data$dataset <- factor(df$dataset, levels = order)

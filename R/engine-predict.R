@@ -19,6 +19,7 @@
   integral = "could not be calculated: an extreme outlier, or a failure of the integration",
   steps = "could not be calculated: it depends on the steps of the calculation",
   mode = "could not be calculated: the random effects given the observations before were not found",
+  catchability = "informs catchability: the first value of a catchability without a prior",
   empty = "expected share almost zero: residual cannot be calculated")
 
 .opal_reason_outlier <- function(above) {
@@ -50,6 +51,7 @@
 # replaced by that.
 .opal_predict <- function(object, name, subset, conditional = NULL, walk = TRUE, ...) {
   n <- length(subset)
+  on.exit(.opal_clock_tick(object$env$opal_clock, name, subset))
   blank <- function(reason) {
     data.frame(below = rep(NaN, n), at = NaN, above = NaN, reason = reason, short = FALSE,
                past = 0)
@@ -58,7 +60,7 @@
   # RTMB prints the failure of one observation and goes on, but stops when all have failed. Its
   # own residuals, which are not used, can be NaN in the tails.
   old <- options(show.error.messages = FALSE)
-  on.exit(options(old))
+  on.exit(options(old), add = TRUE)
   ask <- function(...) {
     withCallingHandlers(
       tryCatch(RTMB::oneStepPredict(object, observation.name = name,
@@ -136,7 +138,9 @@
 # Whether TMB prints a failed walk as .opal_read_walks() expects: once per session, with three
 # observations of a model that fails above the first, not at all, and at the last.
 .opal_walks_readable <- function() {
-  if (is.null(.opal_walks$readable)) .opal_walks$readable <- .opal_try_walks()
+  if (is.null(.opal_walks$readable)) {
+    .opal_walks$readable <- .opal_with_tape_settings(.opal_try_walks())
+  }
   .opal_walks$readable
 }
 .opal_walks <- new.env(parent = emptyenv())
@@ -170,11 +174,13 @@
 
 # One call for the `cells`, in ascending order, that have none of `others` between them: RTMB
 # has either all or none of the observations that are not asked for in all residuals of a call.
-# Neighbours of another `group` also get their own call.
-.opal_predict_runs <- function(cells, others, ask, group = rep(1, length(cells))) {
+# Neighbours of another `group` also get their own call, and so do parts of a long run that
+# `part` gives different numbers (.opal_clock_parts()), so that progress can be shown.
+.opal_predict_runs <- function(cells, others, ask, group = rep(1, length(cells)),
+                               part = rep(1, length(cells))) {
   stopifnot(!is.unsorted(cells, strictly = TRUE))
   runs <- findInterval(cells, sort(others))
-  new <- c(TRUE, diff(runs) != 0 | diff(group) != 0)
+  new <- c(TRUE, diff(runs) != 0 | diff(group) != 0 | diff(part) != 0)
   out <- do.call(rbind, lapply(split(cells, cumsum(new)[seq_along(cells)]),
                                function(k) ask(k, seq_len(k[1L] - 1L))))
   row.names(out) <- NULL
@@ -209,7 +215,8 @@
 #
 # The model is that of oneStepPredict(): the observations have the class that RTMB's OBS() gives
 # them there, with the indicators as the parameters.
-.opal_given_before <- function(inputs, objective, parameters, observed, data, expected) {
+.opal_given_before <- function(inputs, objective, parameters, observed, data, expected,
+                               clock = NULL) {
   r <- data$records
   table <- data$table
   bins <- r$obs_end - r$obs_start + 1L
@@ -239,6 +246,7 @@
   for (i in k) {
     # TMB gives no finite value if the inner optimisation fails.
     value <- object$fn(as.numeric(seq_len(n) < table$cell[i]))
+    .opal_clock_add(clock, 1)
     if (!is.finite(value)) next
     at <- expected(object$env$parList(par = object$env$last.par)[names(parameters)])
     p[[j[i]]][, table$bin[i]] <- at$p[[j[i]]]
@@ -349,7 +357,7 @@
     .opal_predict(object, "comp_obs", subset, conditional, discrete = TRUE, seed = 1L,
                   range = c(0, largest + 1), adaptive = FALSE, ytol = ytol, maxit = largest + 1)
   }
-  out <- .opal_predict_runs(cells, others, ask(ytol))
+  out <- .opal_predict_runs(cells, others, ask(ytol), part = .opal_clock_parts(object, "comp_obs", cells))
   above <- function(ytol) which(pmax(out$below, out$above) > ytol)
   for (k in above(ytol)) {
     out[k, ] <- ask(.opal_reach)(cells[k], seq_len(cells[k] - 1L))
@@ -376,7 +384,7 @@
                   range = c(-Inf, Inf), splineApprox = FALSE, seed = NULL)
   }
   size <- function(q) .opal_tail_residual(as.matrix(q[c("below", "at", "above")]), 0.5)
-  out <- .opal_predict_runs(cells, others, ask)
+  out <- .opal_predict_runs(cells, others, ask, part = .opal_clock_parts(object, "comp_obs", cells))
   out$reason[out$reason != ""] <- .opal_reason$integral
   z <- size(out)
   again <- which(out$reason == "" & !((abs(z) <= 1) %in% TRUE))
@@ -399,7 +407,8 @@
 .opal_index_shift <- 100
 
 # The residuals of the values `cells` of `index_obs`, with a `reason` for a blank one. `sd`
-# holds the SD of each value given the random effects.
+# holds the SD of each value given the random effects. `given` are values that come before all
+# others, wherever they are in the series (.opal_informs_catchability()); they are in `others`.
 #
 # RTMB evaluates the model at points up and down from the observation until the objective has
 # changed by `ytol`, and integrates a spline through them. Its result can be finite and wrong in
@@ -433,14 +442,14 @@
 # distribution function, a step where the index error is small next to the random effects: 0.7
 # for an exact residual of 0.5 (0.2.4).
 .opal_index_points <- 10000
-.opal_predict_index <- function(object, cells, others, sd) {
+.opal_predict_index <- function(object, cells, others, sd, given = integer()) {
   .opal_warn_unreadable()
   observed <- object$env$obs$index_obs
   object$env$obs$index_obs <- observed + .opal_index_shift
   on.exit(object$env$obs$index_obs <- observed)
   lengths <- c(10, 30, 45, 70, 100, 150, 225, 340, 500, .opal_reach)
   predict <- function(k, conditional, step, ytol = lengths[1L]) {
-    q <- .opal_predict(object, "index_obs", k, conditional, discrete = FALSE, seed = NULL,
+    q <- .opal_predict(object, "index_obs", k, sort(union(given, conditional)), discrete = FALSE, seed = NULL,
                        adaptive = FALSE, h = step, ytol = ytol, maxit = .opal_index_points)
     z <- .opal_tail_residual(as.matrix(q[1:3]), 0.5)
     q$reason[q$reason == "" & q$short] <- .opal_reason$integral
@@ -483,7 +492,7 @@
   walk <- function(step) {
     q <- .opal_predict_runs(cells, others, function(k, conditional) {
       predict(k, conditional, step[match(k[1L], cells)])
-    }, group)
+    }, group, .opal_clock_parts(object, "index_obs", cells))
     cbind(q, i = 1L, step = step)
   }
   coarse <- walk(step)

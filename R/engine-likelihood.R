@@ -641,7 +641,7 @@
 # and inputs, as for .opal_engine_object(), that marks `comp_obs`. The random effects in
 # `parameters`, if the model has any, are only where the inner optimisations start.
 .opal_engine_composition_residuals <- function(inputs, objective, parameters,
-                                               fleets = NULL, years = NULL) {
+                                               fleets = NULL, years = NULL, clock = NULL) {
   data <- .opal_residual_data(inputs$composition_records, inputs$comp_obs, fleets, years)
   inputs$composition_records <- data$records
   inputs$comp_obs <- data$comp_obs
@@ -655,9 +655,14 @@
     return(.opal_composition_residuals(data, e$p, e$theta))
   }
   inputs$composition_records$logit <- .opal_logits(data$records, data$comp_obs)
-  object <- .opal_observe_logits(.opal_engine_object(inputs, objective, parameters, silent = TRUE),
-                                 inputs$composition_records)
-  e <- .opal_given_before(inputs, objective, parameters, object$env$obs$comp_obs, data, expected)
-  .opal_composition_residuals(data, e$p, e$theta,
-                              .opal_predict_compositions(object, data, e$p, e$theta))
+  .opal_with_tape_settings({
+    object <- .opal_observe_logits(
+      .opal_engine_object(inputs, objective, parameters, silent = TRUE),
+      inputs$composition_records)
+    object$env$opal_clock <- clock
+    e <- .opal_given_before(inputs, objective, parameters, object$env$obs$comp_obs, data,
+                            expected, clock)
+    .opal_composition_residuals(data, e$p, e$theta,
+                                .opal_predict_compositions(object, data, e$p, e$theta))
+  })
 }
