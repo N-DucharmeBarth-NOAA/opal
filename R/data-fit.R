@@ -101,7 +101,7 @@ get_index_fit <- function(x) {
     fn, "(): `x` must be an object of the new engine, made with ",
     "opal_obj(opal_setup(cfg, engine = \"event_walk\")).", if (inherits(x, "opal_obj")) paste0(
       " This one is of the engine of opal 0.2.0: opal_report(x) has its expected values, and ",
-      "plot_composition(x) and plot_cpue(x) draw them.")))
+      "plot_composition(x), plot_mean_size(x) and plot_cpue(x) draw them.")))
 }
 
 # The tables of an object that has been checked; `pass` is its numeric pass.
