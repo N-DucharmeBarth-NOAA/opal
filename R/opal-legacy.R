@@ -909,14 +909,6 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
                          cfg$timing[cfg$timing$process == "catch", , drop = FALSE]), row_names)
 }
 
-# Each source cpue_data row's index name and step, in source order.
-.opal_legacy_cpue_keys <- function(data, cfg) {
-  cpue <- data$cpue_data
-  if (!is.data.frame(cpue) || !nrow(cpue)) return(character())
-  idx <- if ("index" %in% names(cpue)) as.integer(cpue$index) else rep(1L, nrow(cpue))
-  paste(.opal_legacy_index_names(max(c(idx, 1L)))[idx], as.integer(cpue$ts), sep = "\r")
-}
-
 # The index rows and what places them in cpue_data.
 # Only the columns that place a row (series, fleet, time): an edited value
 # or SD stays on its row.
@@ -960,7 +952,6 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
                    cpue = if (is.data.frame(cpue))
                      as.list(cpue)[intersect(c("year", "month", "metric"), names(cpue))],
                    cpue_hash = .opal_legacy_hash_cpue(cfg),
-                   cpue_keys = .opal_legacy_cpue_keys(data, cfg),
                    index_order = unique(c(.opal_legacy_index_names(
                      max(c(data$n_index, length(parameters$log_cpue_q), 1L))),
                      unique(cfg$data$indices$index)))),
