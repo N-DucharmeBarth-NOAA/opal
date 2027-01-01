@@ -70,7 +70,7 @@ cfg <- opal_from_legacy(inputs$data, list(first_year = 1949, dt = 1),
                         inputs$parameters, inputs$map)
 x <- opal_obj(opal_setup(cfg, engine = "event_walk"))
 \donttest{
-x <- opal_fit(x)
+x <- opal_fit(x, newton_steps = 5)
 head(get_index_fit(x))
 
 # The mean length of each sample, observed and expected.
