@@ -36,7 +36,7 @@
 #'   * `fits` has the conditional fits.
 #'
 #'   Terms include their weights (lambdas). `xtabs()` puts them side by side (see the
-#'   examples), and [plot_opal_profile()] draws them.
+#'   examples of [opal_derived()]), and [plot_opal_profile()] draws them.
 #' @details This profiles the complete penalised objective, including priors
 #'   and process penalties; it is a likelihood profile only when those terms
 #'   are absent. Fixed effects can be profiled in a Laplace model, but random
@@ -292,9 +292,10 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
   if (names == "readable") return(result)
   result$table$value <- internal$values
   # By place, because two internal values can have the same natural one.
-  for (terms in intersect(c("components", "fleets"), names(result))) {
+  for (terms in c("components", "fleets")) if (!is.null(result[[terms]])) {
     result[[terms]]$value <- internal$values[.opal_profile_point(result$table, result[[terms]])]
   }
+  if (!is.null(result$fleets)) result$fleets <- .opal_internal_targets(result$fleets)
   result$unit <- NA_character_
   shown <- c("parameter", "element", "mapped_elements", "labels")
   result[shown] <- internal[shown]

@@ -61,7 +61,12 @@ test_that("the parts of each component add up to it, and are those of other func
   # By internal name the same terms, at the values on that scale.
   internal <- opal_derived(x, "profile", names = "internal")
   expect_equal(internal$fleets$value, log(r$fleets$value), tolerance = 1e-12)
-  expect_identical(internal$fleets[-1], r$fleets[-1])
+  expect_identical(internal$fleets[c("component", "objective")], r$fleets[c("component", "objective")])
+  # A name and its number belong together, also in the priors.
+  prior <- r$fleets$component == "prior"
+  expect_identical(internal$fleets$target[!prior], r$fleets$target[!prior])
+  expect_identical(r$fleets$target[prior][1:2], c("B0", "catchability"))
+  expect_identical(internal$fleets$target[prior][1:2], c("log_B0", "log_cpue_q"))
 })
 
 test_that("the weights of data and priors are in the parts", {
@@ -81,6 +86,14 @@ test_that("the weights of data and priors are in the parts", {
   # One that counts for nothing has no row.
   none <- .opal_profile_terms(s301_attach(weights(cfg, "prior", lambda = 0)))
   expect_false("prior" %in% none$fleets$component)
+  for (component in c("index", "length_composition")) {
+    off <- .opal_profile_terms(s301_attach(weights(cfg, component, lambda = 0)))
+    expect_false(component %in% off$fleets$component)
+    expect_true(setdiff(c("index", "length_composition"), component) %in% off$fleets$component)
+  }
+  # Of two indices, the one with a weight.
+  off <- .opal_profile_terms(s301_attach(weights(cfg, "index", target = "cpue", lambda = 0)))
+  expect_identical(off$fleets$target[off$fleets$component == "index"], "survey")
   one <- cfg
   one$parameters$prior_lambda[k] <- 0
   expect_false("B0" %in% .opal_profile_terms(s301_attach(one))$fleets$target)
@@ -109,7 +122,8 @@ test_that("a plot by component has the change from the lowest value of each line
   # A line that changes and is left out is named; one that does not change is not.
   some <- plot_opal_profile(x, type = "components", min_fraction = 0.5)
   largest <- tapply(d$objective, d$line, function(y) max(y) - min(y))
-  expect_setequal(unique(some$data$line), names(largest)[largest >= 0.5 * max(largest)])
+  largest <- largest[names(largest) != "Total"]
+  expect_setequal(unique(some$data$line), c("Total", names(largest)[largest >= 0.5 * max(largest)]))
   caption <- gsub("\n", " ", some$labels$caption)
   for (word in .opal_component_words) {
     expect_identical(grepl(word, caption, fixed = TRUE),
@@ -167,7 +181,7 @@ test_that("fleets have their labels, and one label of two fleets stays two lines
     result <- list(table = data.frame(value = 1:2, error = NA))
     fleets <- data.frame(value = rep(1:2, each = 3), component = "length_composition",
                          target = c("a", "b", "c"), objective = c(1, 2, 3, 2, 4, 8))
-    .opal_fleet_lines(result, fleets, "length_composition", labels, internal = FALSE)
+    .opal_fleet_lines(result, fleets, "length_composition", labels)
   }
   out <- lines(c(a = "Longline", b = "Troll", c = "Net"))
   expect_setequal(out$line, c("Sum", "Longline", "Troll", "Net"))
@@ -176,54 +190,91 @@ test_that("fleets have their labels, and one label of two fleets stays two lines
   out <- lines(c(a = "Sum", b = "Troll", c = "Net"))
   expect_setequal(out$line, c("Sum", "Sum (a)", "Troll", "Net"))
   expect_identical(out$objective[out$line == "Sum"], c(6, 14))
-  x <- plots_profile()
-  setup <- x$configuration$setup
-  n <- length(setup$fleets)
-  x$configuration$setup$fleet_labels <- rep("Same", n)
-  expect_identical(.opal_profile_fleet_labels(x),
-                   stats::setNames(sprintf("Same (%s)", setup$fleets), setup$fleets))
-  x$configuration$setup$fleet_labels <- c(NA, paste("Fleet", seq_len(n)[-1]))
-  expect_identical(unname(.opal_profile_fleet_labels(x)),
-                   c(setup$fleets[1], paste("Fleet", seq_len(n)[-1])))
+  cfg <- plots_profile()$config
+  ids <- cfg$data$fleets$fleet
+  cfg$data$fleets$label <- rep("Same", length(ids))
+  expect_identical(.opal_profile_fleet_labels(s301_object(cfg)),
+                   stats::setNames(sprintf("Same (%s)", ids), ids))
+  cfg$data$fleets$label <- paste("Fleet", seq_along(ids))
+  expect_identical(unname(.opal_profile_fleet_labels(s301_object(cfg))),
+                   paste("Fleet", seq_along(ids)))
 })
 
 test_that("lines have the order of the fleets, and each can be told from the others", {
   labels <- c(a = "First", b = "Second", c = "Third")
   expect_identical(.opal_ordered_lines(c("cpue", "Third", "First", "B0"), labels),
                    c("cpue", "First", "Third", "B0"))
-  for (n in c(1, 3, 6, 7, 12, 22, 30)) {
+  for (n in c(1:6, 7:50)) {
     lines <- paste("line", seq_len(n))
     looks <- .opal_line_looks(lines)
     expect_identical(anyDuplicated(looks$colour), 0L)
     expect_false(4 %in% looks$shape)
     if (n <= 6) next
-    # Two lines with colours that are next to each other in the sequence, or next but one.
     at <- match(looks$colour, .opal_label_colours(lines))
-    close <- which(abs(outer(at, at, "-")) %in% 1:2, arr.ind = FALSE)
+    expect_identical(sort(at), seq_len(n))
+    # Lines that follow each other have distant colours.
+    expect_gt(min(abs(diff(at))), 1)
+    # Three places or less apart in the sequence: another type, and another point for a plot
+    # without lines.
+    close <- which(abs(outer(at, at, "-")) %in% 1:3)
     pair <- arrayInd(close, c(n, n))
-    same <- looks$type[pair[, 1]] == looks$type[pair[, 2]] &
-      looks$shape[pair[, 1]] == looks$shape[pair[, 2]]
-    expect_false(any(same), info = paste(n, "lines"))
+    expect_false(any(looks$type[pair[, 1]] == looks$type[pair[, 2]]), info = paste(n, "lines"))
+    expect_false(any(looks$shape[pair[, 1]] == looks$shape[pair[, 2]]), info = paste(n, "lines"))
   }
+  expect_identical(anyDuplicated(.opal_line_looks(1:6)[c("type", "shape")]), 0L)
 })
 
-test_that("the fraction is that of the panel, and a panel of small parts keeps its sum", {
-  lines <- data.frame(panel = rep(c("A", "B"), c(9, 4)),
-                      line = c(rep(c("Sum", "a", "b"), each = 3), rep(c("c", "d"), each = 2)),
-                      point = c(rep(1:3, 3), 1, 2, 1, 2),
-                      objective = c(0, 100, 200, 0, 50, 100, 0, 50, 100, 0, 1, 0, 0.005),
-                      sum = rep(c(TRUE, FALSE), c(3, 10)))
-  kept <- function(fraction) unique(.opal_profile_changes(lines, fraction)$lines$line)
-  # `c` is small beside panel A and the largest of panel B.
-  expect_identical(kept(0.01), c("Sum", "a", "b", "c"))
-  expect_identical(.opal_profile_changes(lines, 0.01)$left_out$line, "d")
-  expect_identical(kept(0.6), c("Sum", "c"))
-  expect_identical(.opal_profile_changes(lines, 0.6)$left_out$line, c("a", "b", "d"))
-  expect_identical(nrow(.opal_profile_changes(lines, 0)$left_out), 0L)
+test_that("a plot has the fleets in the order of the configuration", {
+  # The first fleet is left out of the length compositions, and is in the next panel.
+  x <- plots_profile()
+  result <- x$derived$profile$result
+  value <- result$table$value
+  part <- function(component, target, change) {
+    data.frame(value = value, component = component, target = target, objective = change * 0:2)
+  }
+  fleets <- x$config$data$fleets$fleet[1:2]
+  one <- rbind(part("length_composition", fleets[1], 0.001), part("length_composition", fleets[2], 1),
+               part("weight_composition", fleets[1], 1), part("weight_composition", fleets[2], 1))
+  result$fleets <- one[order(match(one$value, value)), ]
+  y <- .opal_store_derived(x, "profile", result, "fit", list())
+  p <- plot_opal_profile(y, type = "fleets")
+  expect_identical(unique(p$data$line[!p$data$sum]), fleets[2:1])
+  expect_identical(p$scales$get_scales("colour")$limits, c("Sum", fleets))
+  expect_match(gsub("\n", " ", p$labels$caption), sprintf("%s (length compositions)", fleets[1]),
+               fixed = TRUE)
+})
+
+test_that("the fraction is that of the largest single line of the panel", {
+  lines <- data.frame(panel = rep(c("A", "B"), c(12, 6)),
+                      line = c(rep(c("Sum", "a", "b", "fixed"), each = 3), rep(c("Sum", "c", "d"), each = 2)),
+                      point = c(rep(1:3, 4), rep(1:2, 3)),
+                      objective = c(0, 100, 200, 0, 50, 100, 0, 50, 100, 7, 7, 7, 0, 1.005, 0, 1, 0, 0.005),
+                      sum = rep(c(TRUE, FALSE, TRUE, FALSE), c(3, 9, 2, 4)))
+  kept <- function(fraction) {
+    d <- .opal_profile_changes(lines, fraction)$lines
+    unique(paste(d$panel, d$line))
+  }
+  left <- function(fraction) .opal_profile_changes(lines, fraction)$left_out$line
+  # `c` is small beside panel A and the largest of panel B; `fixed` goes without a word.
+  expect_identical(kept(0.01), c("A Sum", "A a", "A b", "B Sum", "B c"))
+  expect_identical(left(0.01), "d")
+  # Two equal halves of a sum: each is the largest line.
+  expect_identical(kept(0.9), kept(0.01))
+  expect_identical(left(0), character())
+  # A sum beside its only line that changes says nothing more.
+  lines$objective[lines$line == "d"] <- 3
+  expect_identical(kept(0), c("A Sum", "A a", "A b", "B c"))
   # Fleets that cancel each other keep their flat sum; a panel without any change goes.
   lines$objective[1:9] <- c(10, 10, 10, 0, 5, 10, 10, 5, 0)
-  lines$objective[10:13] <- 3
-  expect_identical(kept(0.01), c("Sum", "a", "b"))
+  lines$objective[13:18] <- 3
+  expect_identical(kept(0.01), c("A Sum", "A a", "A b"))
+  # Nothing changes at all: the sums.
+  lines$objective <- 3
+  expect_identical(kept(0.01), c("A Sum", "B Sum"))
+  # By component the total stays beside one line.
+  one <- data.frame(panel = "", line = rep(c("Total", "Priors"), each = 2), point = 1:2,
+                    objective = c(5, 6, 1, 2), sum = rep(c(TRUE, FALSE), each = 2))
+  expect_identical(unique(.opal_profile_changes(one, 0.01)$lines$line), c("Total", "Priors"))
 })
 
 test_that("one fitted value is drawn as points, in each plot and without messages of ggplot2", {
@@ -246,21 +297,91 @@ test_that("one fitted value is drawn as points, in each plot and without message
       expect_silent(ggplot2::ggsave(file, p, width = 5, height = 4, dpi = 50))
       if (type == "total") next
       expect_true(all(p$data$change[!is.na(p$data$change)] == 0))
-      expect_match(p$labels$caption, "Nothing changes between the values", fixed = TRUE)
+      expect_match(p$labels$caption, "Only one value was fitted", fixed = TRUE)
+      # No component that the model does not have.
+      expect_false("Weight compositions" %in% p$data$line)
     }
   }
 })
 
-test_that("the vertical line is at the estimate of what was profiled", {
+test_that("the vertical line is at the estimate of what was profiled, on the scale of the names", {
   x <- plots_profile()
   estimates <- names_estimates(x)
-  label <- "recruitment_deviation[2003]"
+  # The second of its vector, and on the log scale there.
+  label <- "survey:catchability"
   at <- estimates$estimate[estimates$label == label]
-  y <- s301_quiet(opal_profile(x, label, at + c(-0.1, 0.1), name = "deviation"))
-  line <- function(...) plot_opal_profile(y, "deviation", type = "components", ...)$layers[[1]]$data$xintercept
-  expect_equal(line(), at, tolerance = 1e-12)
-  expect_equal(line(names = "internal"), at, tolerance = 1e-12)
-  expect_gt(abs(at - estimates$estimate[estimates$label == "recruitment_deviation[2002]"]), 1e-6)
+  y <- s301_quiet(opal_profile(x, label, at * c(0.9, 1.1), name = "q"))
+  line <- function(...) {
+    layers <- plot_opal_profile(y, "q", ...)$layers
+    Filter(function(l) inherits(l$geom, "GeomVline"), layers)[[1]]$data$xintercept
+  }
+  for (type in c("total", "components", "fleets")) {
+    expect_equal(line(type = type), at, tolerance = 1e-12)
+    expect_equal(line(type = type, names = "internal"), x$fit$parameters$log_cpue_q[[2]],
+                 tolerance = 1e-12)
+  }
+  expect_gt(abs(diff(x$fit$parameters$log_cpue_q)), 0.1)
+  expect_gt(abs(at - log(at)), 0.1)
+})
+
+test_that("numbers of the axis are readable, small and large", {
+  expect_identical(.opal_axis_numbers(c(NA, 1e6, 2500000)), c(NA, "1,000,000", "2,500,000"))
+  expect_identical(.opal_axis_numbers(c(1.1e-8, 1.2e-8)), c("1.1e-08", "1.2e-08"))
+  expect_identical(.opal_axis_numbers(c(-0.5, 0, 0.5)), c("-0.5", "0.0", "0.5"))
+  expect_identical(.opal_axis_numbers(c(900, 1000)), c("900", "1,000"))
+  # The plot has them.
+  labels <- plot_opal_profile(plots_profile(), type = "components")$scales$get_scales("x")$labels
+  expect_identical(labels(c(1.1e-8, 1.2e-8)), c("1.1e-08", "1.2e-08"))
+})
+
+test_that("a table that a profile does not have stays away, by either name", {
+  # No index, composition or prior that counts.
+  cfg <- s301_config(estimate = c("B0", "recruitment_deviation"), rec_lambda = 1)
+  cfg <- weights(cfg, "index", lambda = 0)
+  fit <- s301_attach(cfg)
+  result <- list(table = data.frame(value = c(600, 700), objective = c(1, 2), delta = c(0, 1),
+                                    max_gradient = 0, max_gradient_kkt = 0, passes = TRUE,
+                                    error = NA_character_),
+                 components = data.frame(value = c(600, 700), component = "recruitment",
+                                         objective = c(1, 2)),
+                 fits = list(.opal_point_store(fit), .opal_point_store(fit)), parameter = "B0",
+                 reference_objective = 1, fleets = NULL, labels = "B0", unit = NA_character_,
+                 names = "internal", internal = list(parameter = "log_B0", element = 1L,
+                                                     mapped_elements = 1L, labels = "log_B0",
+                                                     values = log(c(600, 700))))
+  expect_null(.opal_profile_terms(fit)$fleets)
+  stored <- function(result) .opal_store_derived(fit, "profile", result, "fit", list())
+  for (names in c("internal", "readable")) {
+    expect_null(opal_derived(stored(result), "profile", names = names)$fleets)
+    # Also one that was stored before there was such a table.
+    for (y in list(stored(result), stored(result[names(result) != "fleets"]))) {
+      expect_match(plots_error(plot_opal_profile(y, names = names, type = "fleets")),
+                   "nothing to show by fleet", fixed = TRUE)
+    }
+  }
+  result$table[c("objective", "delta")] <- NA_real_
+  result$table$error <- "no fit"
+  result["components"] <- list(NULL)
+  none <- opal_derived(stored(result), "profile", names = "internal")
+  expect_null(none$components)
+  expect_null(none$fleets)
+  # Arguments are checked also when there is nothing to draw.
+  expect_match(plots_error(plot_opal_profile(stored(result), type = "fleets", component = "x")),
+               "one or more of", fixed = TRUE)
+})
+
+test_that("where no point passed the checks, the legend has crosses, without a warning", {
+  x <- plots_profile()
+  result <- x$derived$profile$result
+  result$table$passes <- FALSE
+  y <- .opal_store_derived(x, "profile", result, "fit", list())
+  file <- withr::local_tempfile(fileext = ".png")
+  for (type in c("components", "fleets")) for (line in c(TRUE, FALSE)) {
+    p <- plot_opal_profile(y, type = type, line = line)
+    expect_silent(ggplot2::ggsave(file, p, width = 5, height = 4, dpi = 50))
+    scale <- p$scales$get_scales("shape")
+    expect_identical(unique(unname(scale$palette(length(scale$limits)))), 4)
+  }
 })
 
 test_that("a value that was not fitted is a gap, and a failed check a cross", {
@@ -321,12 +442,14 @@ test_that("lines join the points in each plot, or not", {
   result$table$passes <- c(TRUE, FALSE, FALSE, TRUE)
   y <- .opal_store_derived(x, "profile", result, "fit", list())
   p <- plot_opal_profile(y)
-  drawn <- ggplot2::layer_data(p, 2L)
+  drawn <- ggplot2::layer_data(p, 3L)
   expect_equal(drawn$x, 1:4)
   expect_equal(drawn$y, c(2, NA, 1, 3))
   expect_identical(length(unique(drawn$group)), 1L)
   expect_error(plot_opal_profile(x, line = NA), "TRUE or FALSE", class = "opal_profile_plot")
   expect_match(plot_opal_profile(x, type = "fleets")$labels$caption, "its own axis")
+  expect_no_match(plot_opal_profile(x, type = "fleets", component = "index")$labels$caption,
+                  "its own axis")
   expect_no_match(plot_opal_profile(x, type = "components")$labels$caption, "its own axis")
 })
 
@@ -365,6 +488,6 @@ test_that("0.2.0's engine has the plot by component, and wrong arguments are sai
                  fixed = TRUE)
   }
   expect_match(plots_error(.opal_profile_panels("weight_composition", data.frame(component = "index"))),
-               "no term of \"weight_composition\". It has \"index\"", fixed = TRUE)
+               "no term of \"weight_composition\" that counts. It has \"index\"", fixed = TRUE)
   expect_match(plots_error(.opal_profile_panels(NULL, NULL)), "nothing to show by fleet", fixed = TRUE)
 })

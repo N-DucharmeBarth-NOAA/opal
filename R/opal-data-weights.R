@@ -170,7 +170,8 @@ opal_data_weights <- function(fit, cfg = NULL) {
     data.frame(target = .opal_index_label(i$index, inputs$versions$name[i$catchability],
                                           i$index %in% used$index[duplicated(used$index)]),
                nll = .opal_index_terms(inputs$index_obs, pass$vulnerable, parameters, inputs),
-               sd_log = .opal_index_expected(pass$vulnerable, parameters, inputs)$sd)
+               sd_log = .opal_index_expected(pass$vulnerable, parameters, inputs)$sd,
+               lambda = i$lambda)
   }
   # As the configuration lists its series and fleets; the versions of a series by time.
   index <- index[order(match(i$index, unique(cfg$data$indices$index))), ]
@@ -180,7 +181,7 @@ opal_data_weights <- function(fit, cfg = NULL) {
     data.frame(component = r$component, target = r$fleet,
                nll = .opal_composition_terms(inputs$comp_obs, pass, parameters, inputs), n = r$n,
                distribution = r$distribution, dispersion = r$dispersion,
-               theta = vapply(theta, function(x) x %||% NA_real_, 1))
+               theta = vapply(theta, function(x) x %||% NA_real_, 1), lambda = r$lambda)
   }
   compositions <- compositions[order(r$component, match(r$fleet, cfg$data$fleets$fleet)), ]
   list(terms = as.list(pass$objective_terms), index = index, compositions = compositions)

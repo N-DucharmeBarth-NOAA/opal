@@ -12,25 +12,27 @@
 # prior, which add up to their component.
 .opal_profile_terms <- function(point) {
   weighed <- .opal_weigh_v7(point)
-  priors <- .opal_prior_terms(point$fit$parameters, .opal_object_inputs(point))
-  of <- function(d, component = d$component) {
+  sums <- function(d, component) {
     if (!NROW(d)) return(NULL)
+    component <- rep_len(component, nrow(d))
     id <- .opal_key(component, d$target)
-    sums <- rowsum(d$nll, id, reorder = FALSE)
-    first <- match(rownames(sums), id)
-    data.frame(component = rep_len(component, nrow(d))[first], target = as.character(d$target[first]),
-               objective = sums[, 1L], row.names = NULL)
+    first <- !duplicated(id)
+    data.frame(component = component[first], target = as.character(d$target[first]),
+               objective = rowsum(d$nll, id, reorder = FALSE)[, 1L], row.names = NULL)
   }
+  # What has no weight is no part of the objective.
+  index <- .opal_counted(weighed$index)
+  compositions <- .opal_counted(weighed$compositions)
+  priors <- .opal_prior_terms(point$fit$parameters, .opal_object_inputs(point))
   list(terms = unlist(weighed$terms),
-       fleets = rbind(of(weighed$index, rep("index", NROW(weighed$index))),
-                      of(weighed$compositions), of(priors, rep("prior", NROW(priors)))))
+       fleets = rbind(sums(index, "index"), sums(compositions, compositions$component),
+                      sums(priors, "prior")))
 }
 
 # The weighted term of each prior that counts, with its parameter as `target`.
 .opal_prior_terms <- function(parameters, inputs) {
-  p <- inputs$priors[inputs$priors$use, , drop = FALSE]
-  p <- p[p$lambda != 0 & rep(inputs$options$lambda_prior != 0, nrow(p)), , drop = FALSE]
-  if (!nrow(p)) return(NULL)
+  p <- .opal_counted(inputs$priors[inputs$priors$use, , drop = FALSE])
+  if (!nrow(p) || inputs$options$lambda_prior == 0) return(NULL)
   nll <- vapply(seq_len(nrow(p)), function(i) {
     x <- parameters[[p$parameter[i]]][p$position[i]]
     -inputs$options$lambda_prior * p$lambda[i] *
@@ -67,9 +69,19 @@
       "0.2.0, use type = \"components\"."))
   }
   if ("fleets" %in% names(result)) return(result$fleets)
-  do.call(rbind, lapply(which(is.na(result$table$error)), function(i) {
-    data.frame(value = result$table$value[i], .opal_profile_terms(result$fits[[i]])$fleets)
+  fleets <- do.call(rbind, lapply(which(is.na(result$table$error)), function(i) {
+    by <- .opal_profile_terms(result$fits[[i]])$fleets
+    if (!is.null(by)) data.frame(value = result$table$value[i], by)
   }))
+  if (is.null(result$element)) fleets else .opal_internal_targets(fleets)
+}
+
+# The terms by fleet with the vectors of the engine in place of the parameters of the priors.
+.opal_internal_targets <- function(fleets) {
+  k <- which(fleets$component == "prior")
+  vector <- .opal_vector_name(.opal_engine_name(fleets$target[k]))
+  fleets$target[k] <- ifelse(is.na(vector), fleets$target[k], vector)
+  fleets
 }
 
 # The place in the table of a profile of the point that each row of `d` is of, where `d` has the terms
@@ -94,8 +106,10 @@
   }
   total <- result$table$objective[fitted]
   rest <- total - vapply(split(d$objective, factor(point, fitted)), sum, 1)
+  # A component that is 0 everywhere is one that the model does not have, or has no weight.
+  there <- stats::ave(abs(d$objective), name, FUN = max) > 0
   rbind(line("Total", fitted, total, sum = TRUE),
-        line(unname(.opal_component_words[name]), point, d$objective),
+        line(unname(.opal_component_words[name])[there], point[there], d$objective[there]),
         if (any(abs(rest) > 1e-6 * pmax(1, abs(total)))) {
           line("Integration of random effects", fitted, unname(rest))
         })
@@ -103,16 +117,11 @@
 
 # The lines by fleet, a panel for each of the components `component`, with the sum of those that have
 # several lines. `labels`: the labels of the fleets, by fleet.
-.opal_fleet_lines <- function(result, fleets, component, labels, internal) {
+.opal_fleet_lines <- function(result, fleets, component, labels) {
   d <- data.frame(fleets, point = .opal_profile_point(result$table, fleets))
   d <- d[d$component %in% component, , drop = FALSE]
   d$line <- ifelse(grepl("composition", d$component) & d$target %in% names(labels),
                    labels[d$target], d$target)
-  if (internal) {
-    k <- d$component == "prior"
-    vector <- .opal_vector_name(.opal_engine_name(d$target[k]))
-    d$line[k] <- ifelse(is.na(vector), d$target[k], vector)
-  }
   # That is the name of the thick line.
   k <- d$line == "Sum"
   d$line[k] <- sprintf("Sum (%s)", d$target[k])
@@ -128,31 +137,32 @@
   }))
 }
 
-# The fleets' labels by fleet; a label of several fleets with the fleet.
+# The fleets' labels by fleet.
 .opal_profile_fleet_labels <- function(x) {
-  meta <- .opal_plot_meta(x)
-  label <- as.character(meta$fleet_labels %||% meta$fleets)
-  label[is.na(label)] <- meta$fleets[is.na(label)]
-  several <- label %in% label[duplicated(label)]
-  label[several] <- sprintf("%s (%s)", label[several], meta$fleets[several])
-  stats::setNames(label, meta$fleets)
+  setup <- x$configuration$setup
+  stats::setNames(as.character(setup$fleet_labels %||% setup$fleets), setup$fleets)
 }
 
-# Each line as the change from its lowest value. Lines other than sums whose largest change is below
-# `min_fraction` of the largest one in their panel are left out, and those of them that change at all
-# are in `left_out` (panel and name). What does not change says nothing of the parameter: a
-# component that the model does not have, the prior of a fixed parameter. `flat`: nothing changes,
-# as with one value only; then all lines stay.
+# Each line as the change from its lowest value. What does not change says nothing of the parameter, for
+# example the prior of a fixed one, and is left out; so are single lines whose largest change is below
+# `min_fraction` of that of the largest single line in their panel, which are in `left_out` (panel
+# and name). A sum stays while several lines of its panel change. With one value nothing can be
+# seen to change, so all lines stay; with several that do not change, the sums.
 .opal_profile_changes <- function(lines, min_fraction) {
   id <- .opal_key(lines$panel, lines$line)
   lines$change <- lines$objective - stats::ave(lines$objective, id, FUN = min)
+  if (length(unique(lines$point)) == 1L) return(list(lines = lines, left_out = lines[0L, ]))
   largest <- stats::ave(lines$change, id, FUN = max)
-  of_panel <- stats::ave(lines$change, lines$panel, FUN = max)
-  none <- 1e-8
-  if (all(largest <= none)) return(list(lines = lines, left_out = lines[0L, ], flat = TRUE))
-  small <- !lines$sum & largest < min_fraction * of_panel
-  list(lines = lines[!small & largest > none | lines$sum & of_panel > none, , drop = FALSE],
-       left_out = lines[small & largest > none & !duplicated(id), c("panel", "line")], flat = FALSE)
+  single <- !lines$sum
+  changes <- single & largest > 1e-8
+  of_panel <- stats::ave(largest * single, lines$panel, FUN = max)
+  small <- changes & largest < min_fraction * of_panel
+  several <- stats::ave(changes & !duplicated(id), lines$panel, FUN = sum) > 1
+  # The total is another number than any component.
+  keep <- changes & !small | lines$sum & (several | !nzchar(lines$panel))
+  if (!any(changes)) keep <- lines$sum | !(lines$panel %in% lines$panel[lines$sum])
+  list(lines = lines[keep, , drop = FALSE],
+       left_out = lines[small & !duplicated(id), c("panel", "line")])
 }
 
 # The estimate of the fit `x` for what its profile `result` holds, on the scale of its values.
@@ -168,21 +178,27 @@
 
 # The plot -------------------------------------------------------------------------------
 
-.opal_plot_profile_lines <- function(x, result, lines, min_fraction, line) {
+.opal_estimate_line <- function(x, result) {
+  ggplot2::geom_vline(xintercept = .opal_profile_at_fit(x, result), linetype = "dashed",
+                      colour = "grey50")
+}
+
+.opal_plot_profile_lines <- function(x, result, lines, min_fraction, line, labels = NULL) {
   changes <- .opal_profile_changes(lines, min_fraction)
   d <- changes$lines
   # A value that was not fitted is a gap in each line.
   gaps <- which(!is.na(result$table$error))
-  each <- d[!duplicated(.opal_key(d$panel, d$line)), , drop = FALSE]
-  each[c("objective", "change")] <- NA_real_
-  for (i in gaps) {
-    each$point <- rep(i, nrow(each))
+  if (length(gaps)) {
+    each <- d[!duplicated(.opal_key(d$panel, d$line)), , drop = FALSE]
+    each[c("objective", "change")] <- NA_real_
+    each <- each[rep(seq_len(nrow(each)), length(gaps)), , drop = FALSE]
+    each$point <- rep(gaps, each = nrow(each) / length(gaps))
     d <- rbind(d, each)
   }
   d$value <- result$table$value[d$point]
   d$passes <- result$table$passes[d$point]
   d$panel <- factor(d$panel, unique(d$panel))
-  thin <- .opal_ordered_lines(unique(d$line[!d$sum]), .opal_profile_fleet_labels(x))
+  thin <- .opal_ordered_lines(unique(d$line[!d$sum]), labels)
   thick <- unique(d$line[d$sum])
   shown <- c(thick, thin)
   looks <- .opal_line_looks(thin)
@@ -191,33 +207,38 @@
   }
   fitted <- is.finite(d$change)
   failed <- fitted & !d$passes
+  passed <- fitted & d$passes
+  # Where no point passed, the legend has crosses too.
+  shape <- if (any(passed)) both(16, looks$shape) else both(4, rep(4, length(thin)))
+  n_fitted <- length(unique(d$point[fitted]))
   layer <- function(rows, width) {
     ggplot2::geom_line(data = d[rows, ], linewidth = width, na.rm = TRUE)
   }
-  panels <- any(nzchar(lines$panel))
+  panels <- length(unique(d$panel)) > 1L
   caption <- c("Vertical line: the estimate of the fit.",
                if (panels) "Each panel has its own axis.",
                if (any(failed)) "Crosses: points that did not pass the checks.",
-               if (changes$flat) "Nothing changes between the values that were fitted.",
+               if (n_fitted == 1L) "Only one value was fitted." else if (max(d$change[fitted]) <= 1e-8) {
+                 "Nothing changes between the values that were fitted."
+               },
                .opal_left_out_text(changes$left_out, min_fraction))
   # A line needs two points.
-  line <- line && length(unique(d$point[fitted])) > 1L
+  line <- line && n_fitted > 1L
   plot <- ggplot2::ggplot(d, ggplot2::aes(x = .data$value, y = .data$change, colour = .data$line,
                                           linetype = .data$line, shape = .data$line)) +
-    ggplot2::geom_vline(xintercept = .opal_profile_at_fit(x, result), linetype = "dashed",
-                        colour = "grey50") +
+    .opal_estimate_line(x, result) +
     (if (line) list(layer(d$sum, 1.3), layer(!d$sum, 0.6))) +
-    ggplot2::geom_point(data = d[fitted & d$passes, ], size = 2) +
+    ggplot2::geom_point(data = d[if (any(passed)) passed else failed, ], size = 2) +
     ggplot2::geom_point(data = d[failed, ], size = 2, shape = 4, show.legend = FALSE) +
-    ggplot2::scale_colour_manual(values = both("black", looks$colour), breaks = shown) +
-    ggplot2::scale_linetype_manual(values = both("solid", looks$type), breaks = shown) +
-    ggplot2::scale_shape_manual(values = both(16, looks$shape), breaks = shown) +
-    ggplot2::scale_x_continuous(breaks = scales::breaks_extended(4), labels = scales::label_comma(),
+    ggplot2::scale_colour_manual(values = both("black", looks$colour), breaks = shown, limits = shown) +
+    ggplot2::scale_linetype_manual(values = both("solid", looks$type), breaks = shown, limits = shown) +
+    ggplot2::scale_shape_manual(values = shape, breaks = shown, limits = shown) +
+    ggplot2::scale_x_continuous(breaks = scales::breaks_extended(4), labels = .opal_axis_numbers,
                                 guide = ggplot2::guide_axis(check.overlap = TRUE)) +
     ggplot2::labs(x = .opal_profile_axis(result), y = "Change in negative log-likelihood",
                   colour = NULL, linetype = NULL, shape = NULL, caption = paste(strwrap(caption, 100), collapse = "\n")) +
     .opal_theme()
-  if (panels) {
+  if (any(nzchar(lines$panel))) {
     # Room for the long numbers at the ends of two axes side by side.
     plot <- plot + ggplot2::facet_wrap(~panel, scales = "free_y") +
       ggplot2::theme(panel.spacing.x = ggplot2::unit(2, "lines"))
@@ -232,20 +253,27 @@
   lines
 }
 
-# The colour, line type and point of each of `lines`. Many lines take their colours from a sequence,
-# neighbours distant ones; those with colours that are close to each other differ in the type or the
-# point. So do more than three lines, because two of the first colours are blue.
+# The colour, line type and point of each of `lines`. Many lines take their colours from a sequence, of
+# which neighbours get distant ones (steps of the golden ratio). Type and point go by the place in the
+# sequence, so two lines with close colours always differ in both; they come back together 20
+# places on. More than three lines differ in them too, because two of the first colours are blue.
 .opal_line_looks <- function(lines) {
-  colour <- unname(.opal_label_colours(lines))
   n <- length(lines)
-  if (n > length(.opal_discrete_colours)) {
-    colour <- colour[order((seq_len(n) - 1L) %% 4L, seq_len(n))]
-  }
-  several <- n > 3L
-  # Four types and five points: the same pair comes back after 20 lines.
-  data.frame(colour = colour,
-             type = rep_len(if (several) c("solid", "42", "12", "4212") else "solid", n),
-             shape = rep_len(if (several) c(16, 17, 15, 18, 6) else 16, n))
+  at <- seq_len(n)
+  if (n > length(.opal_discrete_colours)) at <- rank((at * (sqrt(5) - 1) / 2) %% 1)
+  types <- if (n > 3L) c("solid", "42", "12", "4212") else "solid"
+  points <- if (n > 3L) c(16, 17, 15, 18, 6) else 16
+  data.frame(colour = unname(.opal_label_colours(lines))[at],
+             type = types[(at - 1L) %% length(types) + 1L],
+             shape = points[(at - 1L) %% length(points) + 1L])
+}
+
+# Numbers of an axis: with commas where they are large, else as ggplot2 writes them.
+.opal_axis_numbers <- function(x) {
+  if (max(abs(x), na.rm = TRUE) >= 1000) return(scales::label_comma()(x))
+  out <- rep(NA_character_, length(x))
+  out[!is.na(x)] <- format(x[!is.na(x)], trim = TRUE)
+  out
 }
 
 # The lines that a plot leaves out, for its caption.
@@ -256,13 +284,23 @@
   by_panel <- any(nzchar(left_out$panel))
   sprintf("Left out, with less than %s%% of the largest change%s: %s.", format(100 * min_fraction),
           if (by_panel) " in their panel" else "",
-          paste0(if (by_panel) paste0(tolower(names(text)), " of "), text, collapse = "; "))
+          paste0(text, if (by_panel) sprintf(" (%s)", tolower(names(text))), collapse = "; "))
 }
 
 # The name and unit of what a profile holds.
 .opal_profile_axis <- function(result) {
   if (is.null(result$labels)) return(paste0(result$parameter, "[", result$element, "]"))
   paste0(result$labels[1L], if (!is.na(result$unit)) sprintf(" (%s)", result$unit))
+}
+
+# Stops when `component` is no name of a component with parts.
+.opal_check_component <- function(component) {
+  if (is.null(component)) return(invisible())
+  if (!is.character(component) || !length(component) || !all(component %in% .opal_fleet_components)) {
+    .opal_abort("profile_plot", sprintf(
+      "plot_opal_profile(): `component` must be one or more of %s.",
+      .opal_enumerate(sprintf("\"%s\"", .opal_fleet_components))))
+  }
 }
 
 # The components that `component` asks for of those in `fleets`, by name.
@@ -273,19 +311,13 @@
       "plot_opal_profile(): this model has no index, composition or prior that counts, so there is",
       "nothing to show by fleet. Use type = \"components\"."))
   }
-  if (is.null(component)) return(has)
-  if (!is.character(component) || !length(component) || !all(component %in% .opal_fleet_components)) {
-    .opal_abort("profile_plot", sprintf(
-      "plot_opal_profile(): `component` must be one or more of %s.",
-      .opal_enumerate(sprintf("\"%s\"", .opal_fleet_components))))
-  }
   missing <- setdiff(component, has)
   if (length(missing)) {
     .opal_abort("profile_plot", sprintf(
-      "plot_opal_profile(): this model has no term of %s. It has %s.",
+      "plot_opal_profile(): this model has no term of %s that counts. It has %s.",
       .opal_enumerate(sprintf("\"%s\"", missing)), .opal_enumerate(sprintf("\"%s\"", has))))
   }
-  component
+  component %||% has
 }
 
 #' Plot an objective profile
@@ -311,7 +343,7 @@
 #'   of the initial ages and the penalty have no parts, so they have no panel.
 #'
 #' The points are joined by straight lines, which say nothing of the objective between them;
-#' `line = FALSE` leaves them out. A value that could not be fitted is a gap in the lines, and a
+#' `line = FALSE` leaves them out. A dashed vertical line is at the estimate of the fit. A value that could not be fitted is a gap in the lines, and a
 #' point that did not pass the checks of [opal_profile()] a cross.
 #'
 #' Plots of this kind are known from Stock Synthesis assessments: the idea is that of
@@ -328,8 +360,8 @@
 #' @param component For `type = "fleets"`, the panels: one or more of `"index"`,
 #'   `"length_composition"`, `"weight_composition"` and `"prior"`. By default all that
 #'   the model has.
-#' @param min_fraction Lines that change by less than this fraction of the largest change in their
-#'   panel are left out, and the caption names them. 0 keeps all that change. What does not change
+#' @param min_fraction Lines that change by less than this fraction of the largest change of a
+#'   single line in their panel (not of the sum) are left out, and the caption names them. 0 keeps all that change. What does not change
 #'   at all, such as the prior of a fixed parameter, is left out without a word.
 #' @param line Whether lines join the points.
 #' @return A ggplot. Failed conditional fits are shown as crosses when their
@@ -367,22 +399,25 @@ plot_opal_profile <- function(x, name = "profile", names = NULL,
   if (!isTRUE(line) && !isFALSE(line)) {
     .opal_abort("profile_plot", "plot_opal_profile(): `line` must be TRUE or FALSE.")
   }
+  .opal_check_component(component)
   nothing <- all(is.na(result$table$objective))
   if (type == "fleets") fleets <- .opal_profile_fleets(x, result)
   if (type != "total" && !nothing) {
+    labels <- if (type == "fleets") .opal_profile_fleet_labels(x)
     lines <- if (type == "components") .opal_component_lines(result) else {
-      .opal_fleet_lines(result, fleets, .opal_profile_panels(component, fleets),
-                        .opal_profile_fleet_labels(x), internal = !is.null(result$element))
+      .opal_fleet_lines(result, fleets, .opal_profile_panels(component, fleets), labels)
     }
-    return(.opal_plot_profile_lines(x, result, lines, min_fraction, line))
+    return(.opal_plot_profile_lines(x, result, lines, min_fraction, line, labels))
   }
   ggplot2::ggplot(result$table, ggplot2::aes(x = .data$value, y = .data$delta)) +
     ggplot2::geom_hline(yintercept = 0, colour = "grey60") +
+    (if (!nothing) .opal_estimate_line(x, result)) +
     (if (line && sum(!is.na(result$table$objective)) > 1L) ggplot2::geom_line(linewidth = 0.6, na.rm = TRUE)) +
     ggplot2::geom_point(ggplot2::aes(shape = .data$passes), size = 2.5, na.rm = TRUE) +
     ggplot2::scale_shape_manual(values = c(`FALSE` = 4, `TRUE` = 16)) +
     ggplot2::labs(x = .opal_profile_axis(result),
       y = "Change in penalised objective", shape = "Checks pass",
-      subtitle = if (!is.null(result$labels) && nothing) "No value could be fitted.") +
+      subtitle = if (!is.null(result$labels) && nothing) "No value could be fitted.",
+      caption = if (!nothing) "Vertical line: the estimate of the fit.") +
     .opal_theme()
 }

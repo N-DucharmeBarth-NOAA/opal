@@ -57,7 +57,7 @@ their component;
 }
 
 Terms include their weights (lambdas). \code{xtabs()} puts them side by side (see the
-examples), and \code{\link[=plot_opal_profile]{plot_opal_profile()}} draws them.
+examples of \code{\link[=opal_derived]{opal_derived()}}), and \code{\link[=plot_opal_profile]{plot_opal_profile()}} draws them.
 }
 \description{
 Fixes a scalar parameter or a mapped parameter group at each supplied value,

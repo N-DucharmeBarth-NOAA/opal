@@ -29,8 +29,8 @@ needs a fit of the new engine (\code{opal_setup(engine = "event_walk")}).}
 \code{"length_composition"}, \code{"weight_composition"} and \code{"prior"}. By default all that
 the model has.}
 
-\item{min_fraction}{Lines that change by less than this fraction of the largest change in their
-panel are left out, and the caption names them. 0 keeps all that change. What does not change
+\item{min_fraction}{Lines that change by less than this fraction of the largest change of a
+single line in their panel (not of the sum) are left out, and the caption names them. 0 keeps all that change. What does not change
 at all, such as the prior of a fixed parameter, is left out without a word.}
 
 \item{line}{Whether lines join the points.}
@@ -62,7 +62,7 @@ of the initial ages and the penalty have no parts, so they have no panel.
 }
 
 The points are joined by straight lines, which say nothing of the objective between them;
-\code{line = FALSE} leaves them out. A value that could not be fitted is a gap in the lines, and a
+\code{line = FALSE} leaves them out. A dashed vertical line is at the estimate of the fit. A value that could not be fitted is a gap in the lines, and a
 point that did not pass the checks of \code{\link[=opal_profile]{opal_profile()}} a cross.
 
 Plots of this kind are known from Stock Synthesis assessments: the idea is that of
