@@ -172,6 +172,22 @@ test_that("a model with partitions has rows for each, and sums over all", {
   expect_identical(unique(.opal_table_ssb(pass, e$parameters, e, cfg, "step")$partition), "all")
 })
 
+test_that("a curve at length of each partition", {
+  parts_register()
+  by <- utils::modifyList(parts_by, list(a = c("female", "male")))
+  cfg <- parts_config(by = by)
+  e <- parts_inputs(cfg, parts_values(by = by))
+  pass <- .opal_engine(e$parameters, e, keep_history = TRUE)
+  s <- .opal_table_selectivity(pass, e$parameters, e, cfg, "step")
+  s <- s[s$fleet == "a" & !is.na(s$length), ]
+  values <- parts_values(by = by)$a
+  for (p in 1:4) {
+    k <- s$partition == e$partitions$name[p]
+    expect_equal(s$value[k], 1 / (1 + exp(-(s$length[k] - values$at[p]) / values$width[p])))
+  }
+  expect_gt(max(abs(s$value[1:9] - s$value[s$partition == e$partitions$name[3]])), 0.05)
+})
+
 test_that("selectivity at length, and a row where a curve changes only", {
   x <- engine_quiet(opal_obj(opal_setup(engine_config(), engine = "event_walk")))
   s <- get_selectivity(x)
