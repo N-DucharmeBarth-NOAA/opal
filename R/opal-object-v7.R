@@ -402,18 +402,26 @@
 # `operations`: 239 and 282 bytes for each pair of the two were measured on two models (#411).
 .opal_hessian_bytes <- function(operations, n) 250 * operations * n
 
-# Said before the Hessian of a model is taped without the compression, when a fit will take more
-# than 4 GB. A fit, which makes the tapes again, held three times the estimate for the Hessian
-# on Opakapaka (4.4 against 1.4 GB).
+# Said once in a session for a model, before its Hessian is taped without the compression, when a
+# fit will take more than 4 GB. A fit, which makes the tapes again, held three times the
+# estimate for the Hessian on Opakapaka (4.4 against 1.4 GB).
 .opal_message_memory <- function(object, limit = 4) {
   n <- length(object$env$random)
-  gb <- 3 * .opal_hessian_bytes(nrow(RTMB::GetTape(object)$data.frame()), n) / 1e9
-  if (gb <= limit) return(invisible(NULL))
+  operations <- nrow(RTMB::GetTape(object)$data.frame())
+  gb <- 3 * .opal_hessian_bytes(operations, n) / 1e9
+  key <- paste(operations, n)
+  if (gb <= limit || key %in% .opal_cache_state$memory_said) return(invisible(NULL))
+  .opal_cache_state$memory_said <- c(.opal_cache_state$memory_said, key)
+  kept <- .opal_cache_limit()
   .opal_inform("memory_estimate", sprintf(paste(
     "The option opal.save_memory is FALSE: with its %d random effects a fit of this model will need",
-    "about %s GB of memory, and several starts, profiles and grids more, since the session keeps up",
-    "to %s built models. Each R process needs its own. options(opal.save_memory = TRUE) saves most",
-    "of it."), n, format(signif(gb, 2)), format(.opal_cache_limit())))
+    "about %s GB of memory, and several starts, profiles and grids more%s. Each R process needs its",
+    "own. options(opal.save_memory = TRUE) saves most of it."), n, format(signif(gb, 2)),
+    if (kept == 0) "" else paste(", since the session keeps", if (is.infinite(kept)) {
+      "every built model"
+    } else {
+      paste("up to", kept, if (kept == 1) "built model" else "built models")
+    })))
 }
 
 # opal_update() -------------------------------------------------------------------------

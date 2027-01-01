@@ -105,9 +105,9 @@ millionth of a catch is missing.
 \strong{Memory with random effects.} For a model set up with
 \code{opal_setup(engine = "event_walk")} opal saves memory by TMB's compression
 of the Hessian of the random effects. Leave that on for fits: a fit of the
-Opakapaka example with 75 random deviations takes about as long either way,
-because the model is built several times, and needs 4.4 GB instead of 0.8
-without it. Long chains with \code{laplace = TRUE} can gain: one of 150 iterations
+Opakapaka example with 75 random deviations took about as long either way on
+most machines tried, because the model is built several times, and needs
+4.4 GB instead of 0.8 without it. Long chains with \code{laplace = TRUE} can gain: one of 150 iterations
 took 58 minutes instead of 72, with 3.2 GB instead of 0.7.
 \code{options(opal.save_memory = FALSE)} switches it off for what the session
 builds from then on; no object stores it. Results agree to rounding.

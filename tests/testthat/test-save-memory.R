@@ -139,6 +139,9 @@ test_that("chains get the value of the session that starts them", {
 })
 
 test_that("the memory that a fit needs is said when it is large", {
+  said_before <- .opal_cache_state$memory_said
+  withr::defer(.opal_cache_state$memory_said <- said_before)
+  .opal_cache_state$memory_said <- character()
   x <- memory_model()
   obj <- opal_rtmb(x, fresh = TRUE)
   # 5 deviations of a small model: far below 4 GB.
@@ -152,7 +155,18 @@ test_that("the memory that a fit needs is said when it is large", {
   expect_match(conditionMessage(said), sprintf(
     "with its 5 random effects a fit of this model will need about %s GB of memory",
     format(signif(gb, 2))), fixed = TRUE)
-  expect_match(conditionMessage(said), "keeps up to 3 built models", fixed = TRUE)
+  expect_match(conditionMessage(said), "more, since the session keeps up to 3 built models. Each",
+               fixed = TRUE)
+  # Once for a model.
+  expect_no_message(.opal_message_memory(obj, limit = 0))
+  text <- function(kept) {
+    withr::local_options(opal.runtime_cache_size = kept)
+    .opal_cache_state$memory_said <- character()
+    conditionMessage(expect_message(.opal_message_memory(obj, limit = 0)))
+  }
+  expect_match(text(0), "profiles and grids more. Each R process", fixed = TRUE)
+  expect_match(text(Inf), "the session keeps every built model. Each", fixed = TRUE)
+  expect_match(text(1), "keeps up to 1 built model. Each", fixed = TRUE)
   # Indian Ocean yellowfin with 256 deviations, Opakapaka with 75.
   expect_equal(.opal_hessian_bytes(c(872146, 74295), c(256, 75)) / 1e9, c(55.8, 1.39),
                tolerance = 0.01)
@@ -171,6 +185,26 @@ test_that("the memory that a fit needs is said when it is large", {
   order <- character()
   try(opal_rtmb(s301_object(s301_config()), fresh = TRUE), silent = TRUE)
   expect_false("message" %in% order)
+})
+
+test_that("a fit and its starts say the need of memory once", {
+  said_before <- .opal_cache_state$memory_said
+  withr::defer(.opal_cache_state$memory_said <- said_before)
+  .opal_cache_state$memory_said <- character()
+  withr::local_options(opal.save_memory = FALSE)
+  message_memory <- .opal_message_memory
+  asked <- 0L
+  local_mocked_bindings(.opal_message_memory = function(object, limit) {
+    asked <<- asked + 1L
+    message_memory(object, limit = 0)
+  })
+  opal_clear_cache()
+  given <- s301_said({
+    fit <- opal_fit(memory_model())
+    opal_multistart(fit, opal_jitter(fit, n = 2, seed = 1))
+  }, "memory_estimate")
+  expect_gt(asked, 3L)
+  expect_length(given, 1L)
 })
 
 test_that("another value of the option is an error, also from the cache", {
