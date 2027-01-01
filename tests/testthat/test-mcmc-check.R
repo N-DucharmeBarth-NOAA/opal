@@ -68,6 +68,31 @@ test_that("a quantity outside the limits fails the check and is named", {
   }
 })
 
+test_that("a parameter outside the limits fails the check when the quantities are within them", {
+  x <- s301_object(mcmc_config())
+  m <- mock_opal_sampler(s301_quiet(opal_rtmb(x)), num_samples = 200L)
+  # One chain elsewhere, in a parameter that the population does not depend on.
+  m$samples[, 2, "log_cpue_q"] <- m$samples[, 2, "log_cpue_q"] + 1
+  said <- s301_conditions(y <- opal_attach_mcmc(x, m, check_args = list(min_ess = 100)))$text
+  expect_true(.opal_chains_within(y$validation$mcmc$metrics$quantities, 1.01, 100))
+  expect_identical(summary(y)$checks$mcmc, "failed")
+  expect_match(grep("check failed", said, value = TRUE), "('cpue:catchability'), above 1.01",
+               fixed = TRUE)
+})
+
+test_that("the quantities of a model with seasons are named by year and step", {
+  x <- s301_object(engine_config(dt = 0.5))
+  inputs <- x[["engine_inputs"]]
+  reader <- .opal_quantity_reader(x, inputs)
+  pass <- .opal_numeric_pass(x$parameters, inputs)
+  keys <- reader$keys(pass)
+  expect_length(reader$values(pass), nrow(keys))
+  years <- range(inputs$steps$year)
+  by_hand <- sprintf("[%d, step %d]", rep(seq(years[1], years[2]), each = 2L), 1:2)
+  expect_identical(keys$label[keys$quantity == "static_depletion"],
+                   paste0("static_depletion", c(by_hand, sprintf("[%d, step 1]", years[2] + 1L))))
+})
+
 test_that("only a quantity that is the same in every draw is left out", {
   set.seed(1)
   mixed <- stats::rnorm(400)
@@ -151,6 +176,9 @@ test_that("summary() shows how well the chains sampled, and no value of a quanti
   unchecked <- s301_quiet(opal_attach_mcmc(start, x$mcmc, check = FALSE))
   expect_null(summary(unchecked)$mcmc$diagnostics)
   expect_no_match(utils::capture.output(print(unchecked)), "R-hat")
+  expect_false(is.null(.opal_mcmc_summary(x)))
+  x$validation$mcmc$identity$posterior <- "another"
+  expect_null(.opal_mcmc_summary(x))
 })
 
 test_that("checks without the quantities say so", {
