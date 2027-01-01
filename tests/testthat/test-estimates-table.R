@@ -60,6 +60,17 @@ test_that("with fixed = TRUE every element of the parameters is in the table onc
   expect_true(all(c("log_h", "par_sel (place 2)") %in% e$label[e$status == "fixed"]))
 })
 
+test_that("fixed elements with one label are numbered, an estimate keeps its label", {
+  # A catchability for each season gives the engine of 0.2.0 several creeps of one index.
+  cfg <- spec348_quiet(vary(spec348_config(), "catchability", "2", by_seasons()))
+  e <- opal_estimates(table_fit(cfg), sdreport = FALSE, fixed = TRUE)
+  expect_identical(anyDuplicated(e$label), 0L)
+  creep <- e$label[e$parameter %in% "index_creep" & e$target == "2"]
+  expect_match(creep, "index_creep \\([1-9]\\)$")
+  plain <- opal_estimates(table_fit(cfg), sdreport = FALSE)
+  expect_identical(plain$label, e$label[e$status != "fixed"])
+})
+
 test_that("start, bounds and gradient are the engine's, in the units of the table", {
   old <- suppressWarnings(opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
                                                 package = "opal")))

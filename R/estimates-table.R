@@ -76,6 +76,10 @@
     place = f$place)
   out <- rbind(table, more[names(table)])
   out <- out[order(match(out$internal, unique(e$block)), out$place), , drop = FALSE]
+  # An estimate keeps its label; fixed elements with the same one get their number in the table.
+  number <- stats::ave(seq_len(nrow(out)), out$label, FUN = seq_along)
+  again <- out$status == "fixed" & out$label %in% out$label[duplicated(out$label)]
+  out$label[again] <- sprintf("%s (%d)", out$label[again], number[again])
   row.names(out) <- NULL
   out
 }

@@ -46,7 +46,8 @@ leaves them out. The fit to the data itself is best seen in plots: \code{\link[=
 
 \strong{Parameters that need attention} are those at a bound, with a gradient above the tolerance of
 \code{\link[=opal_check]{opal_check()}}, without a standard error although others have one, and those that are very
-uncertain: a standard error above half the estimate for a parameter that can only be positive.
+uncertain: a standard error above the estimate itself, for a parameter that can only be positive and is no
+share between 0 and 1.
 For a fit with a configuration, so are estimated selectivity curves that leave the grid of
 lengths or ages, with the text of \code{\link[=opal_setup]{opal_setup()}}.
 Deviations are looked at too, also when they are not in the table.

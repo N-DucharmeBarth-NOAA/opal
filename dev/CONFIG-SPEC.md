@@ -1955,7 +1955,7 @@ changing the fit object's identity or its engine side (#337, #342, #348).
   engine's scale, from the `sdreport`, else from what the fit keeps, else `NA`; `gradient_ok` is
   `TRUE` within the tolerance of `opal_check()` or when held at a bound. `internal` and `place` are
   as in `opal_parameter_names()`. With `fixed = TRUE` every element of the parameter list is in the
-  table once, as a row or in `shared` of one. Without a configuration a fixed element is
+  table once, as a row or in `shared` of one; fixed elements with the same label get a number. Without a configuration a fixed element is
   `<vector> (place <n>)`, because `<vector>[<n>]` is the n-th estimate. `deviations = FALSE`
   leaves out the recruitment and initial deviations, whether penalised or random effects, and
   `random = FALSE` the random effects. The value has the class `opal_estimates`: printing shows the
@@ -1965,8 +1965,8 @@ changing the fit object's identity or its engine side (#337, #342, #348).
 * **`opal_fit_summary(x, se = TRUE, fixed = FALSE, deviations = FALSE, random = TRUE)`** *(name
   and order proposed, #398)* prints one page on a fit and returns its parts: `model`; `convergence`,
   from the stored `opal_check()`; `attention`, the estimates at a bound, with a large gradient,
-  without a standard error although others have one, or with one above half of a value that can
-  only be positive, and the estimated selectivity curves that leave the grid, by the rules of
+  without a standard error although others have one, or with one above the estimate itself where
+  that can only be positive and is no share between 0 and 1, and the estimated selectivity curves that leave the grid, by the rules of
   `opal_setup()`; `objective` (`opal_data_weights()`, or the terms with random effects);
   `parameters` (`opal_estimates()`); `notes`, the messages on standard errors; and last `stock`, so
   that the judgement of a fit comes before the size of the stock. It optimises nothing.

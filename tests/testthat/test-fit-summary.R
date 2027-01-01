@@ -54,11 +54,17 @@ test_that("the options choose the rows of the table, not what is looked at", {
   e$se[e$status == "estimated"] <- 0.1
   e$se_method[e$label == "B0"] <- "delta"
   e$se[k] <- NA
-  e$se[e$label == "B0"] <- e$estimate[e$label == "B0"]
+  e$se[e$label == "B0"] <- 1.1 * e$estimate[e$label == "B0"]
   a <- .opal_summary_attention(x, e)
   expect_setequal(a$label, c("recruitment_deviation[2003]", "B0"))
   expect_match(a$why[a$label == "B0"], "very uncertain")
   expect_match(a$why[a$label != "B0"], "no standard error")
+  e$se[e$label == "B0"] <- 0.9 * e$estimate[e$label == "B0"]
+  expect_identical(.opal_summary_attention(x, e)$label, "recruitment_deviation[2003]")
+  # A share near 0 has a large relative error and says nothing by it.
+  e$se[e$label == "B0"] <- 1.1 * e$estimate[e$label == "B0"]
+  e$upper[e$label == "B0"] <- 1
+  expect_identical(.opal_summary_attention(x, e)$label, "recruitment_deviation[2003]")
 })
 
 test_that("a deviation left out of the table is still looked at", {
@@ -111,6 +117,15 @@ test_that("the page is printed with the stock last, for both engines and with ra
   expect_identical(s$model$random, 5L)
   expect_output(print(s), "marginal objective")
   expect_output(print(s), "Left out: 5 deviations")
+})
+
+test_that("fleets and indices have their names on the engine of 0.2.0 too", {
+  x <- s301_attach(s301_object(s301_config(estimate = "B0"), engine = "0.2.0"))
+  o <- opal_fit_summary(x, se = FALSE)$objective
+  expect_identical(o$target[o$component == "index"], "cpue")
+  cfg <- spec348_config()
+  o <- opal_fit_summary(spec348_attach(spec348_obj(cfg)), se = FALSE)$objective
+  expect_identical(o$target[o$component == "length_composition"], spec348_fleets)
 })
 
 test_that("missing standard errors are explained on the page, and bad input is refused", {

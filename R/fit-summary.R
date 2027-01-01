@@ -13,7 +13,8 @@
 #'
 #' **Parameters that need attention** are those at a bound, with a gradient above the tolerance of
 #' [opal_check()], without a standard error although others have one, and those that are very
-#' uncertain: a standard error above half the estimate for a parameter that can only be positive.
+#' uncertain: a standard error above the estimate itself, for a parameter that can only be positive and is no
+#' share between 0 and 1.
 #' For a fit with a configuration, so are estimated selectivity curves that leave the grid of
 #' lengths or ages, with the text of [opal_setup()].
 #' Deviations are looked at too, also when they are not in the table.
@@ -102,13 +103,13 @@ opal_fit_summary <- function(x, se = TRUE, fixed = FALSE, deviations = FALSE, ra
   known <- est & !is.na(table$se)
   # Some have a standard error and this one not.
   none <- est & is.na(table$se) & any(known)
-  # Only values that cannot be 0 or less have a relative error.
-  positive <- est & table$se_method %in% "delta" & table$lower %in% 0 | (est & table$lower > 0) %in% TRUE
-  wide <- known & positive & table$se > 0.5 * abs(table$estimate)
+  # Only values that cannot be 0 or less have a relative error; that of a share near 0 says nothing.
+  positive <- (table$lower >= 0 & table$upper > 1) %in% TRUE
+  wide <- known & positive & table$se > abs(table$estimate)
   more <- data.frame(label = c(table$label[none], table$label[wide]),
                      why = c(rep("no standard error", sum(none)), sprintf(
-                       "very uncertain: %s, standard error %s", format(signif(table$estimate[wide], 3),
-                         trim = TRUE), format(signif(table$se[wide], 3), trim = TRUE))))
+                       "very uncertain: %s, standard error %s", formatC(table$estimate[wide], digits = 3L),
+                       formatC(table$se[wide], digits = 3L))))
   out <- rbind(out, more[!more$label %in% out$label, , drop = FALSE], .opal_summary_off_grid(x))
   row.names(out) <- NULL
   out
@@ -139,7 +140,18 @@ opal_fit_summary <- function(x, se = TRUE, fixed = FALSE, deviations = FALSE, ra
 }
 
 .opal_summary_objective <- function(x) {
-  if (!.opal_obj_has_random(x)) return(opal_data_weights(x))
+  if (!.opal_obj_has_random(x)) {
+    out <- opal_data_weights(x)
+    # On the engine of 0.2.0 the fleets and indices have numbers; the fit may know their names.
+    names <- if (!.opal_is_v7(x)) .opal_diagnostic_names(x)
+    for (what in c("fleet", "index")) {
+      k <- grep(sprintf("^%s_[0-9]+$", what), out$target)
+      if (is.null(names) || !length(k)) next
+      number <- as.integer(sub("^.*_", "", out$target[k]))
+      out$target[k] <- names[[c(fleet = "fleet_labels", index = "index")[[what]]]][number]
+    }
+    return(out)
+  }
   # The marginal objective is not a sum of terms; these are at the modes.
   if (.opal_is_v7(x)) opal_report(x)$objective_terms
 }
