@@ -189,10 +189,19 @@ for the prior; a value that is fixed or shared by several indices ties
 them at the unfished stock (with the selectivity and weight of the first
 observation of each index that is used). It needs the new engine
 (\code{opal_setup(cfg, engine = "event_walk")}). With one estimated value for
-each index, both give the same fit but for the prior on it and for bounds
-that are reached. They
-are different models when a value is fixed, or used by several indices: only
-\code{"uncentred"} then says something about the size of the stock. So change it when
+each index, both give the same penalised fit but for the prior on it and for bounds
+that are reached. They are different models
+\itemize{
+\item with random effects (\code{random} in \code{cfg$parameters}, as random recruitment
+deviations), because the mean of the predictions depends on the effects that
+are integrated out, so B0 and the other estimates differ. In simulations of a small model
+\code{"centred"} had the smaller errors of B0. MCMC without a prior on
+catchability gives the same posterior in both;
+\item when a value is fixed, or used by several indices: only
+\code{"uncentred"} then says something about the size of the stock.
+}
+
+So change it when
 catchability is known, when indices share it or when a prior on it is meant.
 \code{cfg <- setting(cfg, "catchability_unit", "uncentred")} converts the
 rows; an edit of \code{cfg$settings} does not. When the new engine becomes the

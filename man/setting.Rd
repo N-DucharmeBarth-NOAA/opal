@@ -37,12 +37,13 @@ relationship was changed since. One that you gave or edited stays.
 \strong{The unit of catchability.} \code{setting(cfg, "catchability_unit", )} also
 converts the \code{catchability} rows of \code{parameters} (\code{init}, bounds and the
 centre of a prior), and a message gives the new values. A start that opal
-calculated becomes that of the new unit (see \link{opal_config_parameters}),
-unless B0 or another start was changed since; it, and a
-value that you or a fit gave, is converted at the starting values of the
-model, so that the predictions there stay the same. Default bounds and a
+calculated becomes that of the new unit (see \link{opal_config_parameters}). A
+value that you or a fit gave is converted at the starting values of the
+model, so that the predictions there stay the same; so is an \code{"uncentred"} start
+that opal calculated before B0, the biology or selectivity was changed. Default bounds and a
 default prior become those of the new unit, also when the start has moved since.
-After \code{\link[=init_from]{init_from()}} the centre of a default prior stays where it was, in either unit. So the model has to be complete: change the
+After \code{\link[=init_from]{init_from()}} the centre of a default prior stays where it was, in
+either unit. So the model has to be complete: change the
 unit after the biology, B0 and selectivity. When B0 or another start is
 changed later, the start of catchability, its bounds and the centre of its
 prior stay where they were: \code{form(cfg, "catchability", index, "estimated")} calculates them again, without a \code{share} label or a prior of yours.

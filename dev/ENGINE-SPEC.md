@@ -1546,7 +1546,8 @@ A version with no index rows has no prediction, so no centre is formed for it.
 **Hyperstability under `"uncentred"`** (decided on 2026-12-31). It is relative to the unfished stock:
 `log pred = log q + log(V0) + omega log(V / V0)`. `V0` is one number for each index, what it
 would see of the unfished equilibrium at the start of step 1 (no deviations), with the biology,
-selectivity and weight of its first record. So q is the index per unit of the stock when the stock is unfished,
+selectivity and weight of its first record. It is at the start of the step also for an index that
+is observed within it: one constant does not change the estimates. So q is the index per unit of the stock when the stock is unfished,
 its default start, bounds and prior mean the same for every omega, and nothing depends on the unit
 of numbers. With `V^omega` alone, q takes up `V^(omega - 1)`: the prior and the bounds then pulled an estimated omega
 (0.4 became 0.465 in a stock of 280,000 fish).
@@ -1659,7 +1660,13 @@ with a message (`setup_config_migrated`). Migration changes no model:
 | any, `length_grid_tails` absent | `"renormalise"`, the rule it was written under. An object of the new engine saved before the setting existed has to be set up again (`engine_inputs_changed`) |
 
 For one estimated q per index the two units give the same likelihood, and
-the same fit when q has no prior and no active bound. With a prior the
+the same penalised fit when q has no prior and no active bound. **With random effects
+they are different models**: the centre is a mean of predictions that depend on the
+effects `u`, and the marginal likelihood integrates over `u` with one of the two q held. In the joint density
+of stock, `u` and log q they are one (a shift of log q, Jacobian 1), so MCMC
+with a flat prior on log q gives one posterior, and so does a fit that integrates q too. In simulations
+of a small model the centred unit had the smaller errors of B0, nearly those of q
+integrated. With a prior the
 objective differs by the movement of the centre, so a conversion of the default
 preset, which has one, would move its results: the user makes it, with `setting()`.
 
