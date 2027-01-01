@@ -12,7 +12,8 @@
 #' **The upper panel** has the estimated deviations with 95% intervals and a straight line fitted to them by
 #' least squares. Points are pale where the data say little about a deviation: its standard error is
 #' above 0.8 times the standard deviation that the model gives to deviations. These are left out of
-#' the line and its test. Without valid standard errors no deviation is left out.
+#' the line and its test. Without valid standard errors (see [opal_estimates()]) no deviation is left
+#' out, also not those at the end that no data reach, and the caption says so.
 #'
 #' **The lower panel** has the spawning output that the same fit gives without any fishing, relative to
 #' B0. Without deviations it would stay at 1. It shows what the deviations do to the stock, for
@@ -22,8 +23,9 @@
 #' **The test** is the t-test of the slope. In simulations of 30 years in which recruitment had no
 #' trend it gave p below 0.1 in 12.5% of the data sets. It found a catchability that grows by 3% a year in
 #' 48% and one that grows by 6% in 91% of them. The test takes the deviations as independent: where
-#' recruitment is correlated from year to year it finds a trend more often than it should. The
-#' first-order autocorrelation is given for this reason.
+#' recruitment is correlated from year to year it finds a trend too often. In 30 correlated values
+#' without a trend it gives p below 0.1 in 10, 17, 28 and 40% of cases at a first-order autocorrelation
+#' of 0, 0.2, 0.4 and 0.6. Judge p beside the autocorrelation, which is given for this reason.
 #'
 #' **This is no verdict on a model.** The limit of 0.1 is that of the paper, which calls it arbitrary, and
 #' [opal_check()] does not use it. A real change in the productivity of the stock looks the same.
@@ -81,7 +83,7 @@ plot_recruitment_trend <- function(x, source = "fit", labels = NULL) {
   one <- length(parts) == 1L
   text <- vapply(parts, function(p) .opal_trend_text(p$trend), "")
   above <- "Recruitment deviations"
-  below <- "Unfished spawning output\nwith these deviations / B0"
+  below <- "Unfished / B0"
   # A model of a list has its numbers in its strip, a single one below the title of the plot.
   strip <- paste0(labels, "\n", text)
   bind <- function(name, panel) do.call(rbind, lapply(seq_along(parts), function(j) {
@@ -109,9 +111,15 @@ plot_recruitment_trend <- function(x, source = "fit", labels = NULL) {
     p <- p + geom_line(data = lines, aes(y = .data$y, colour = .data$found), linewidth = 1) +
       scale_colour_manual(values = c(`TRUE` = .opal_colours[["coral"]], `FALSE` = grey), guide = "none")
   }
-  caption <- paste0("Points: ", if (source == "fit") "estimates" else "means of the draws",
-                    " with 95% intervals;\npale: the data say little, not in the line.\n",
-                    "Line: linear trend, in red where p is below 0.1")
+  # A model without valid standard errors: no intervals, and every deviation counts.
+  no_se <- vapply(parts, function(p) all(is.na(p$deviations$se)), TRUE)
+  caption <- paste0(
+    "Points: ", if (source == "fit") "estimates" else "means of the draws",
+    if (!all(no_se)) " with 95% intervals;\npale: the data say little, not in the line",
+    if (any(no_se)) paste0(".\n", if (!all(no_se)) "Without intervals: ",
+                           "no valid standard errors, so\nall deviations are in the line"),
+    ".\nLine: linear trend, in red where p is below 0.1",
+    if (source == "mcmc") "\n(the test of the means, without their intervals)")
   if (one) {
     d <- bind("unfished", below)
     if (!all(is.na(d$low))) {
@@ -203,11 +211,12 @@ get_recruitment_trend <- function(x, source = "fit") {
     slope <- sum(t * k$estimate) / sum(t^2)
     residual <- k$estimate - mean(k$estimate) - slope * t
     se <- sqrt(sum(residual^2) / (n - 2) / sum(t^2))
-    p <- 2 * stats::pt(-abs(slope / se), n - 2)
+    # Deviations that are all equal have no trend.
+    p <- if (diff(range(k$estimate)) < 1e-12) 1 else 2 * stats::pt(-abs(slope / se), n - 2)
     # Of neighbours only: a deviation that is left out has none.
     z <- k$estimate - mean(k$estimate)
     neighbour <- which(diff(match(k$label, d$label)) == 1L)
-    correlation <- sum(z[neighbour] * z[neighbour + 1L]) / sum(z^2)
+    if (p < 1) correlation <- sum(z[neighbour] * z[neighbour + 1L]) / sum(z^2)
   }
   data.frame(slope = 10 * slope, se = 10 * se, p = p, autocorrelation = correlation,
              sd = if (n > 1L) stats::sd(k$estimate) else NA_real_, sigma_r = sigma_r,
@@ -227,7 +236,8 @@ get_recruitment_trend <- function(x, source = "fit") {
   value <- ratio(d)
   if (source == "fit") {
     out$value <- value
-    out$low <- out$high <- NA_real_
+    out$low <- NA_real_
+    out$high <- NA_real_
   } else {
     q <- vapply(split(value, factor(out$step, unique(out$step))), stats::quantile, numeric(3L),
                 probs = c(0.5, 0.025, 0.975), names = FALSE)

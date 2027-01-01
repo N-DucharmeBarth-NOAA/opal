@@ -105,6 +105,44 @@ test_that("random deviations, and the draws of a chain", {
   expect_no_error(ggplot2::ggplot_build(plot_recruitment_trend(m, source = "mcmc")))
 })
 
+test_that("sigma_r is that of the fit", {
+  cfg <- s301_free(mcmc_config(), "sigma_r")
+  x <- s301_attach(cfg, shift = 0.2)
+  expect_false(isTRUE(all.equal(x$fit$parameters$log_sigma_r, x$parameters$log_sigma_r)))
+  r <- s301_quiet(get_recruitment_trend(x))
+  expect_equal(r$trend$sigma_r, exp(x$fit$parameters$log_sigma_r))
+  # Away from the optimum there are no standard errors: the plot says that all deviations count.
+  expect_true(all(is.na(r$deviations$se)) && all(r$deviations$informed))
+  p <- s301_quiet(plot_recruitment_trend(x))
+  expect_match(p$labels$caption, "no valid standard errors, so\nall deviations are in the line")
+  expect_no_match(p$labels$caption, "pale")
+})
+
+test_that("the line is red below 0.1, points without information are pale", {
+  part <- function(p) {
+    list(trend = data.frame(slope = 1, p = p),
+         deviations = data.frame(t = 1:3, estimate = 1:3, informed = TRUE))
+  }
+  expect_identical(.opal_trend_line(part(0.07))$found, c(TRUE, TRUE))
+  expect_identical(.opal_trend_line(part(0.12))$found, c(FALSE, FALSE))
+  skip_on_cran()
+  x <- trend_fit()
+  d <- get_recruitment_trend(x)$deviations
+  drawn <- ggplot2::ggplot_build(plot_recruitment_trend(x))$data[[3]]
+  expect_equal(drawn$alpha, ifelse(d$informed, 1, 0.3))
+  expect_true(any(drawn$alpha < 1))
+})
+
+test_that("deviations that are all equal have no trend", {
+  d <- data.frame(label = letters[1:5], t = 1:5, estimate = 0.1, informed = TRUE)
+  trend <- .opal_trend_test(d, 0.6)
+  expect_identical(trend$p, 1)
+  expect_equal(trend$slope, 0)
+  expect_true(is.na(trend$autocorrelation))
+  expect_match(.opal_trend_text(trend), "p = 1.000")
+  expect_false(.opal_trend_line(list(trend = trend, deviations = d))$found[1])
+})
+
 test_that("several recruitments a year have a point each, at their time", {
   cfg <- engine_config(engine_biology(n_age = 12, growth = c(L1 = 45, L2 = 100, k = 0.3, A1 = 1, A2 = 5)),
                        engine_data(years = 2001:2002, month = 2L), dt = 0.25)

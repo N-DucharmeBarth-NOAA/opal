@@ -42,7 +42,8 @@ residuals of the fit do not show this, because the fit is good: the deviations m
 \strong{The upper panel} has the estimated deviations with 95\% intervals and a straight line fitted to them by
 least squares. Points are pale where the data say little about a deviation: its standard error is
 above 0.8 times the standard deviation that the model gives to deviations. These are left out of
-the line and its test. Without valid standard errors no deviation is left out.
+the line and its test. Without valid standard errors (see \code{\link[=opal_estimates]{opal_estimates()}}) no deviation is left
+out, also not those at the end that no data reach, and the caption says so.
 
 \strong{The lower panel} has the spawning output that the same fit gives without any fishing, relative to
 B0. Without deviations it would stay at 1. It shows what the deviations do to the stock, for
@@ -52,8 +53,9 @@ draws only: a fit stores no standard error of this ratio.
 \strong{The test} is the t-test of the slope. In simulations of 30 years in which recruitment had no
 trend it gave p below 0.1 in 12.5\% of the data sets. It found a catchability that grows by 3\% a year in
 48\% and one that grows by 6\% in 91\% of them. The test takes the deviations as independent: where
-recruitment is correlated from year to year it finds a trend more often than it should. The
-first-order autocorrelation is given for this reason.
+recruitment is correlated from year to year it finds a trend too often. In 30 correlated values
+without a trend it gives p below 0.1 in 10, 17, 28 and 40\% of cases at a first-order autocorrelation
+of 0, 0.2, 0.4 and 0.6. Judge p beside the autocorrelation, which is given for this reason.
 
 \strong{This is no verdict on a model.} The limit of 0.1 is that of the paper, which calls it arbitrary, and
 \code{\link[=opal_check]{opal_check()}} does not use it. A real change in the productivity of the stock looks the same.
