@@ -65,3 +65,57 @@ test_that("the chains tape the objective without the reported quantities (#303)"
   # opal's own runtime has them for its standard errors.
   expect_error(s301_quiet(opal_rtmb(s301_object(mcmc_config()), fresh = TRUE))$retape(), "outputs")
 })
+
+test_that("the packages that parallel chains need are asked for before sampling (#301)", {
+  local_mocked_bindings(.opal_has_package = function(name) name != "future", .package = "opal")
+  for (engine in c("event_walk", "0.2.0")) {
+    x <- s301_object(mcmc_config(), engine = engine)
+    # The default call: four chains on four cores.
+    error <- expect_error(s301_quiet(opal_mcmc(x, seed = 1)), class = "opal_mcmc_parallel_packages")
+    expect_match(conditionMessage(error), "need the package 'future', not installed here",
+                 fixed = TRUE)
+    expect_match(conditionMessage(error), "install.packages(\"future\")", fixed = TRUE)
+    # The ways without them.
+    y <- mcmc_quiet(x, seed = 1, chains = 1, num_warmup = 5, num_samples = 5, check = FALSE)
+    expect_false(is.null(y$mcmc))
+    expect_length(mcmc_given(x)$obj$par, 7L)
+  }
+  local_mocked_bindings(.opal_has_package = function(name) FALSE, .package = "opal")
+  expect_error(.opal_check_parallel_packages(2L), "packages 'callr' and 'future'")
+  expect_silent(.opal_check_parallel_packages(1L))
+  # opal asks for them where it is installed or checked.
+  suggested <- utils::packageDescription("opal")[c("Imports", "Suggests")]
+  for (name in c("callr", "future")) expect_match(paste(suggested, collapse = ","), name)
+})
+
+test_that("a failed process says what went wrong in it (#301)", {
+  installed <- tryCatch(.opal_check_installed(2), error = function(e) FALSE)
+  skip_if(identical(installed, FALSE), "The loaded opal is not the installed one.")
+  x <- s301_object(mcmc_config())
+  session <- Sys.getpid()
+  real <- SparseNUTS::sample_snuts
+  failing <- function(change) {
+    local_mocked_bindings(sample_snuts = function(obj, ...) {
+      # `change` acts in the processes only, below what opal gives to the sampler.
+      inner <- environment(obj$fn)
+      before <- inner$f
+      inner$f <- change(before)
+      real(obj, ...)
+    }, .package = "SparseNUTS")
+    s301_said(utils::capture.output(y <- opal_mcmc(
+      x, seed = 1, chains = 2, cores = 2, num_warmup = 5, num_samples = 5)), "mcmc_chains_failed")
+  }
+  error <- failing(function(f) function(...) {
+    if (Sys.getpid() != session) stop("no such \n function")
+    f(...)
+  })
+  expect_match(error, "are lost. It said: no such function. Known causes", fixed = TRUE)
+  infinite <- failing(function(f) function(...) if (Sys.getpid() != session) NaN else f(...))
+  expect_match(infinite, "It said: the density or its gradient is not finite at the start.",
+               fixed = TRUE)
+  # Nothing is said of a run that works, in the session or in a process.
+  file <- withr::local_tempfile()
+  f <- .opal_write_first_failure(function(x) x, file)
+  f(NaN)
+  expect_false(file.exists(file))
+})

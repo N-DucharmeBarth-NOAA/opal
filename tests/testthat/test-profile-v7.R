@@ -215,6 +215,11 @@ test_that("a profile takes the names and units of opal_estimates(), and says so 
   # The results have the value that is held, and one bound is one point.
   expect_equal(.opal_profile_estimate(odd, "B0", c(350.12, 800))$values, c(350.123456, 800),
                tolerance = 1e-12)
+  # A bound that is printed rounded inwards: the printed value is allowed, and held as it is.
+  odd$bounds$lower[["log_B0"]] <- log(350.126)
+  expect_identical(.opal_profile_estimate(odd, "B0", 350.13)$values, 350.13)
+  expect_identical(taken(350.13), log(350.13))
+  odd$bounds$lower[["log_B0"]] <- log(350.123456)
   expect_error(taken(c(350.12, 350.123456)), "are the same bound, 350.12",
                class = "opal_profile_values")
   # A bound that is printed as it is has no value beside it.
