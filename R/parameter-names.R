@@ -219,6 +219,11 @@
     return(paste0("no fixed effect is estimated in this ", if (is.null(held)) "fit" else
       "point of a profile", ", so nothing in it has a profile."))
   }
+  if (!any(estimated)) return("nothing that this function takes is estimated in this model.")
+  rows <- e$parameter %in% name | e$quantity %in% name
+  if (any(rows & !is.na(e$position)) && !any(rows & estimated)) {
+    return(sprintf("the estimates of '%s' are random effects, which have no profile.", name))
+  }
   # The parameter is right and its year, age or number is not.
   own <- e$label[estimated & sub("\\[.*$", "", e$label) %in% sub("\\[.*$", "", name)]
   if (grepl("[", name, fixed = TRUE) && length(own) > 1L) {
@@ -228,7 +233,8 @@
   known <- estimated & !duplicated(paste(e$block, e$position))
   known <- if (profile) e$label[known] else unique(.opal_parameter_words(e)[known])
   like <- e$label[estimated & startsWith(e$label, name) & nzchar(name)]
-  every <- c(if (!profile) c(.opal_parameter_words(e), e$parameter), e$label)
+  every <- c(if (!profile) c(.opal_parameter_words(e), e$parameter)[rep(estimated, 2L)],
+             e$label[estimated])
   paste(c(
     sprintf("no estimate has the name '%s'. %s %s.", name,
             if (length(like)) "These begin with it:" else "There are",

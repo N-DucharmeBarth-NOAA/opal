@@ -477,12 +477,23 @@ test_that("a fixed element beside random ones is fixed, and no hint leads to a r
   expect_match(profile("rdev_est", 0, element = 1, names = "internal"), "not estimated in this fit")
   expect_match(profile("rdev_y[1]", 0), "not estimated in this fit")
   expect_match(profile("rdev_y[2]", 0), "random effects, which have no profile")
+  expect_match(profile("recruitment_deviation", 0),
+               "the estimates of 'recruitment_deviation' are random effects, which have no profile",
+               fixed = TRUE)
+  # A model in which only random effects are estimated has no starting value.
+  cfg <- s301_random(s301_config(estimate = "recruitment_deviation", rec_lambda = 1))
+  expect_match(names_said(opal_jitter(s301_object(cfg), 1, parameters = "B1")),
+               "nothing that this function takes is estimated", fixed = TRUE)
   text <- jitter(parameters = "rdev_est")
   expect_match(text, "random effects, which are not starting values", fixed = TRUE)
   expect_no_match(text, "For internal names")
   for (name in c("foo", "recruitment_dev", deviation(1990))) {
     expect_match(jitter(parameters = name), "There are 'B0' and 'catchability'.", fixed = TRUE)
     expect_no_match(profile(name, 0), "There are[^.]*recruitment|begin with it|go from")
+    # The nearest name is one that is taken too.
+    for (text in c(jitter(parameters = name), profile(name, 0))) {
+      expect_match(text, "The nearest name is '(B0|catchability|cpue:catchability)'")
+    }
   }
   expect_match(names_said(do.call(opal_phases, c(list(x), stats::setNames(list(2), deviation(1990))))),
                "go from 'recruitment_deviation[2002]' to 'recruitment_deviation[2005]'", fixed = TRUE)
