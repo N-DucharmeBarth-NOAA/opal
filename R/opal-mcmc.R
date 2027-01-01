@@ -171,6 +171,7 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
   snuts <- !is.function(sampler)
   if (snuts) {
     args <- .opal_snuts_counts(args)
+    .opal_check_snuts_limits(args$control)
     # One chain, say, needs no process of its own.
     if (!"cores" %in% names(supplied)) args$cores <- min(args$cores, args$chains)
     if (.opal_is_v7(x)) .opal_check_installed(args$cores)
@@ -293,6 +294,21 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
   # As in SparseNUTS.
   args$cores <- args$cores %||% args$chains %||% 4L
   args
+}
+
+# Stops for a setting that Stan would refuse. In parallel chains its reason can be lost: when the
+# processes of all chains end at the same moment, StanEstimators does not read what they wrote.
+.opal_check_snuts_limits <- function(control) {
+  check <- function(name, valid, what) {
+    value <- control[[name]]
+    if (is.null(value) ||
+        (is.numeric(value) && length(value) == 1L && is.finite(value) && valid(value))) {
+      return(invisible())
+    }
+    .opal_abort("mcmc_argument", sprintf("opal_mcmc(): `%s` must be %s.", name, what))
+  }
+  check("adapt_delta", function(v) v > 0 && v < 1, "one number between 0 and 1")
+  check("max_treedepth", function(v) v >= 1 && v == round(v), "one whole number from 1")
 }
 
 # Stops before sampling when SparseNUTS would refuse the metric.
