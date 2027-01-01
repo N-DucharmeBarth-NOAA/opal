@@ -4,14 +4,20 @@
 \alias{opal_phases}
 \title{Build a phased-estimation setting from parameter names}
 \usage{
-opal_phases(x, ...)
+opal_phases(x, ..., names = c("readable", "internal"))
 }
 \arguments{
 \item{x}{An \code{opal_obj} whose parameters and map are resolved (run
 \code{\link[=opal_build]{opal_build()}} first if they are not).}
 
 \item{...}{Named phase numbers, one whole number of at least 1 per
-parameter, e.g. \verb{par_sel = 2, rdev_y = 3}.}
+parameter, e.g. \verb{par_sel = 2, rdev_y = 3}. On an object of the new engine
+(\code{opal_setup(engine = "event_walk")}) by readable name, e.g.
+\code{recruitment_deviation = 2}; see Details.}
+
+\item{names}{For an object of the new engine: \code{"readable"}, the default, or
+\code{"internal"} names in \code{...}. \code{\link[=opal_parameter_names]{opal_parameter_names()}} has both. An object of
+the engine of opal 0.2.0 has internal names only.}
 }
 \value{
 The cumulative \code{phases} list (see \code{\link[=opal_obj]{opal_obj()}}), checked against
@@ -31,8 +37,23 @@ the last phase with it: in an earlier phase they would be estimated from
 the deviations held at their starting values and whatever else uses them,
 not from the variability of the random effects (see \code{\link[=opal_fit]{opal_fit()}}).
 
-On an object of the new engine (\code{opal_setup(engine = "event_walk")}) the
-recruitment deviations are \code{rdev_est}, not \code{rdev_y}.
+\strong{Readable names} (new engine) are the words of \code{\link[=parameter_values]{parameter_values()}}, whose
+argument \code{phase} sets phases in the configuration: a parameter for all its
+estimates (\code{selectivity = 2}), a quantity where a parameter belongs to several
+(\code{selectivity_length = 2}), or the label of one estimate in \code{\link[=opal_estimates]{opal_estimates()}}
+(\code{"longline:l50" = 2}). A label of a shared estimate means all that share it.
+With \code{names = "internal"} a name is that of a whole vector of the engine
+(\verb{par_sel = 2, rdev_est = 3}). The list that is returned and stored has the
+internal names in both cases, because it has a value for each element of a vector;
+it prints with readable names when these were given, and so do the phases in
+\code{summary()} of an object. The progress of \code{\link[=opal_fit]{opal_fit()}} (\code{verbose = 1}) and
+\code{\link[=opal_phase_records]{opal_phase_records()}} have the internal names.
+
+A name cannot be given to one estimate beside that of its parameter with another
+phase. For all of a parameter in one phase and a part of it in another, give the
+phases in the configuration, where a later call of \code{\link[=parameter_values]{parameter_values()}} counts; see
+the last example.
+
 For phases that hold part of a parameter, or hold a parameter again in a
 later phase, give \code{phases} in its explicit form (see \code{\link[=opal_obj]{opal_obj()}}).
 }
@@ -42,6 +63,19 @@ assessment <- opal_build(opal_obj(inputs$data, inputs$parameters, inputs$map))
 phases <- opal_phases(assessment, par_sel = 2, rdev_y = 2)
 assessment <- opal_update(assessment, phases = phases)
 summary(assessment)
+\donttest{
+# The new engine takes readable names.
+cfg <- opal_from_legacy(inputs$data, list(first_year = 1, dt = 1), inputs$parameters,
+                        inputs$map)
+assessment <- opal_obj(opal_setup(cfg, engine = "event_walk"))
+phases <- opal_phases(assessment, selectivity = 2, recruitment_deviation = 2)
+summary(opal_update(assessment, phases = phases))
+# All recruitment deviations in phase 2, but that of model year 3 in phase 3.
+cfg <- parameter_values(cfg, "recruitment_deviation", phase = 2)
+cfg <- parameter_values(cfg, "recruitment_deviation", years = 3, phase = 3)
+assessment <- opal_obj(opal_setup(cfg, engine = "event_walk"))
+summary(assessment)
+}
 }
 \seealso{
 \code{\link[=opal_fit]{opal_fit()}} for how phases are fitted and recorded.
@@ -65,6 +99,7 @@ Other assessment workflow:
 \code{\link[=opal_multistart]{opal_multistart()}},
 \code{\link[=opal_obj]{opal_obj()}},
 \code{\link[=opal_par_index]{opal_par_index()}},
+\code{\link[=opal_parameter_names]{opal_parameter_names()}},
 \code{\link[=opal_phase_records]{opal_phase_records()}},
 \code{\link[=opal_posterior]{opal_posterior()}},
 \code{\link[=opal_project]{opal_project()}},
