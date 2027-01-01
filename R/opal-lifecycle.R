@@ -374,7 +374,10 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   phased <- NULL
   last_par <- start$par
   if (length(sets) > 1L) {
-    early <- .opal_phase_model(x, object, start$par)
+    # From a start that is given, what it does not name (the random effects) starts at the values of
+    # the object, as without phases, not at those of an earlier fit. The 0.2.0 engine keeps those.
+    from <- if (start$supplied && .opal_is_v7(x)) .opal_obj_unfitted(x) else x
+    early <- .opal_phase_model(from, object, start$par)
     phased <- .opal_optimise_phases(early$x, early$object, sets, early$par, effective_control,
                                     n_passes, verbose)
     last_par <- .opal_phase_last_start(x, object, phased$par)

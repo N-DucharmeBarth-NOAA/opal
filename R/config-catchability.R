@@ -433,8 +433,10 @@
         !is.list(cfg$settings$value)) return(cfg)
   if (!("catchability_unit" %in% cfg$settings$setting)) {
     cfg$settings <- .opal_place_setting(cfg$settings, "catchability_unit", "centred")
-    # Which does nothing in this unit.
-    cfg$settings <- .opal_place_setting(cfg$settings, "average_catchability", "auto")
+    if (!("average_catchability" %in% cfg$settings$setting)) {
+      # Which does nothing in this unit.
+      cfg$settings <- .opal_place_setting(cfg$settings, "average_catchability", "auto")
+    }
   }
   cfg$settings <- .opal_place_setting(cfg$settings, "config_format", .opal_config_format)
   if (inform) {

@@ -192,6 +192,33 @@
   sets
 }
 
+# `phases`, in either form, for a `map` that now fixes more elements: NA there, and without a phase
+# that they leave with nothing new. Parameters that a phase does not name are free in it.
+.opal_phases_of_map <- function(phases, parameters, map) {
+  if (is.null(phases)) return(NULL)
+  free <- names(parameters)[!vapply(names(parameters), function(name) {
+    !is.null(map[[name]]) && all(is.na(map[[name]]))
+  }, NA)]
+  fix <- function(p) {
+    for (name in intersect(names(p), names(map))) p[[name]][is.na(map[[name]])] <- NA
+    p
+  }
+  if (.opal_phases_form(phases) == "explicit") {
+    phases <- lapply(phases, fix)
+    frees <- vapply(phases, function(p) {
+      any(unlist(p), na.rm = TRUE) || length(setdiff(free, names(p))) > 0L
+    }, NA)
+    phases <- phases[frees]
+    k <- seq_along(phases)[-1L]
+    return(phases[c(TRUE, !mapply(identical, phases[k], phases[k - 1L]))])
+  }
+  phases <- fix(phases)
+  used <- sort(unique(c(if (length(setdiff(free, names(phases)))) 1L, unlist(phases))))
+  phases <- lapply(phases, match, used)
+  late <- vapply(phases, function(p) any(p > 1L, na.rm = TRUE), NA)
+  if (any(late)) phases[late]
+}
+
 # Validation for validate_opal_obj(): the form always, the rest once the
 # parameters and the map are resolved.
 .opal_obj_phases <- function(phases, parameters, map, random) {

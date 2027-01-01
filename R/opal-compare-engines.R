@@ -91,7 +91,9 @@
   v <- inputs$versions
   form <- v[v$quantity %in% c("growth", "growth_variability", "selectivity_length",
                               "selectivity_age") & v$form != "none", ]
-  c(unlist(inputs$options[rules]), stats::setNames(form$form, .opal_form_label(form)))
+  averages <- if (length(inputs$averaged)) "yes" else "no"
+  c(unlist(inputs$options[rules]), average_catchability = averages,
+    stats::setNames(form$form, .opal_form_label(form)))
 }
 
 # "growth" for the only version of a quantity, else "growth of 'female'"; that of a fleet or
@@ -113,7 +115,7 @@
   }
   growth <- .opal_form_codes("growth")
   growth <- growth[match(d$growth_model %||% "vonB", growth)]
-  c(.opal_rules_v6,
+  c(.opal_rules_v6, average_catchability = "no",
     growth_plus_group = if (isTRUE(d$growth_plus_group_adjust)) "ss3_approximation" else "none",
     growth = names(growth), `growth variability` = d$growth_sd_model %||% "cv", forms)
 }

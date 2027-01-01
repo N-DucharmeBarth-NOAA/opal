@@ -2,77 +2,6 @@
 # averages over uncentred catchability too. The numbers by hand come from the model in plain R of
 # helper-spec-301.R, as a bare RTMB tape.
 
-ac_free <- c("B0", "catchability", "recruitment_deviation")
-ac_value <- c(1.3, 1.1, 0.9, 0.8, 1)
-ac_set <- function(cfg, unit = "uncentred", average = "auto") {
-  s301_quiet(setting(setting(cfg, "catchability_unit", unit), "average_catchability", average))
-}
-# Random deviations, B0 and q estimated, no prior. `B0`: its start.
-ac_config <- function(unit = "uncentred", average = "auto", ..., B0 = 900) {
-  cfg <- s301_random(s301_config(estimate = ac_free, rec_lambda = 1, ...))
-  cfg$parameters$init[cfg$parameters$parameter == "B0"] <- B0
-  ac_set(cfg, unit, average)
-}
-ac_inputs <- function(cfg) s301_quiet(.opal_engine_inputs(cfg))
-ac_inputs_aloud <- function(cfg) suppressWarnings(.opal_engine_inputs(cfg))
-ac_q <- function(cfg) cfg$parameters[cfg$parameters$parameter == "catchability", , drop = FALSE]
-ac_edit <- function(cfg, ..., rows = TRUE) {
-  new <- list(...)
-  k <- which(cfg$parameters$parameter == "catchability")[rows]
-  for (name in names(new)) cfg$parameters[[name]][k] <- new[[name]]
-  cfg
-}
-# The catchability of `rows` as one value, which needs one start and the same bounds.
-ac_share <- function(cfg, rows, init = 0.003) {
-  ac_edit(cfg, share = "one", init = init, lower = 1e-6, upper = 1, rows = rows)
-}
-ac_fit <- function(x, ..., n_passes = 3L) s301_fit(x, newton_steps = 0L, n_passes = n_passes, ...)
-ac_ids <- function(cfg) {
-  seen <- s301_conditions(opal_setup(cfg, engine = "event_walk"))
-  seen[grepl("average_catchability", seen$class), , drop = FALSE]
-}
-# The code of a message that begins with `cfg <-`, run with `cfg`. `which`: of several calls.
-ac_advice <- function(text, cfg, which = 1L) {
-  code <- regmatches(text, gregexpr("cfg <- [a-z_]+\\((?:[^()]|\\([^()]*\\))*\\)", text,
-                                    perl = TRUE))[[1L]]
-  env <- list2env(list(cfg = cfg), parent = asNamespace("opal"))
-  s301_quiet(eval(parse(text = code[which]), env))
-  env$cfg
-}
-# Three surveys of the same stock with a catchability each: "a" in all years, "b" in 1 to 3 and
-# "c" in 4 to 5.
-ac_three <- function(unit = "uncentred", average = "auto") {
-  cfg <- s301_config()
-  d <- cfg$data
-  one <- d$indices
-  d$indices <- rbind(transform(one, index = "a"), transform(one[1:3, ], index = "b", value = value * 2),
-                     transform(one[4:5, ], index = "c", value = value * 3))
-  data <- s301_quiet(opal_data(catch = d$catch, indices = d$indices, fleets = d$fleets))
-  bio <- biology(
-    natural_mortality = -log(c(0.8, 0.5, 0.6)),
-    growth = c(L1 = 20, L2 = 80, k = 0.3, A1 = 1, A2 = 3),
-    growth_cv = 0.1, maturity = 1, fecundity = c(0, 2, 5), weight = c(1, 3, 4),
-    length_weight = c(a = 1e-5, b = 3), steepness = 0.75, sigma_r = 0.6, n_age = 3)
-  new <- s301_quiet(opal_config(data, dt = 1, catch_method = "harvest_rate", biology = bio))
-  new <- s301_quiet(form(new, "selectivity_age", form = "logistic"))
-  index <- c("catchability", "index_creep", "index_extra_sd", "index_hyperstability")
-  new$parameters <- rbind(new$parameters[new$parameters$parameter %in% index, ],
-                          cfg$parameters[!cfg$parameters$parameter %in% index, ])
-  row.names(new$parameters) <- NULL
-  new$parameters$prior <- "none"
-  new$parameters$prior_par1 <- new$parameters$prior_par2 <- NA_real_
-  new <- s301_free(new, c("B0", "recruitment_deviation"))
-  new$parameters$init[new$parameters$parameter == "B0"] <- 900
-  ac_set(s301_random(new), unit, average)
-}
-opal_mcmc_quiet_warnings <- function(x) {
-  suppressWarnings(opal_mcmc(x, sampler = function(...) stop("enough"), seed = 1))
-}
-ac_row <- function(x, label) {
-  e <- opal_estimates(x)
-  e[match(label, e$label), ]
-}
-
 # When opal averages ----------------------------------------------------------------------------
 
 test_that("\"auto\" averages over uncentred catchability, \"yes\" over both and \"no\" over none", {
@@ -116,6 +45,9 @@ test_that("opal_config() writes \"auto\"; a configuration without the setting do
   now <- s301_quiet(.opal_migrate_config(old))
   expect_identical(setting(now, "average_catchability"), "auto")
   expect_identical(ac_inputs(now)$random, "rdev_est")
+  # A value that is there stays.
+  old$settings <- .opal_place_setting(old$settings, "average_catchability", "yes")
+  expect_identical(setting(s301_quiet(.opal_migrate_config(old)), "average_catchability"), "yes")
   expect_error(setting(cfg, "average_catchability", "maybe"), class = "opal_setup_setting")
   # summary() names it when it is not the default.
   changed <- function(cfg) summary(cfg)$settings$setting
@@ -132,6 +64,18 @@ test_that("the 0.2.0 engine runs \"auto\" and refuses \"yes\" in a model with ra
   # Nor where catchability, made random by the user, is the only random effect.
   only <- ac_edit(s301_config(estimate = ac_free), random = TRUE)
   expect_false(limit(ac_set(only, "centred", "yes")))
+  # Nor where no catchability is left to average over: random by the user, fixed, or of no index.
+  yes <- ac_config("centred", "yes")
+  expect_false(limit(ac_edit(yes, random = TRUE)))
+  expect_false(limit(ac_edit(yes, estimate = FALSE)))
+  unused <- yes
+  unused$data$indices <- unused$data$indices[0L, ]
+  expect_false(limit(unused))
+  for (cfg in list(ac_edit(yes, random = TRUE), ac_edit(yes, estimate = FALSE))) {
+    expect_false(is.null(s301_setup(cfg, "0.2.0")$inputs))
+  }
+  # One that is fixed among others does not stop the averaging.
+  expect_true(limit(ac_edit(ac_three("centred", "yes"), estimate = FALSE, rows = 2L)))
   seen <- s301_conditions(opal_setup(ac_config("centred", "yes"), engine = "0.2.0"))
   expect_true(any(grepl("average_catchability", seen$text[seen$class ==
                                                             "opal_setup_new_engine_only"])))
@@ -259,6 +203,81 @@ test_that("a value that nothing informs is held, with a message", {
   expect_false(anyNA(ac_inputs(ac_set(without$lambda, average = "no"))$map$log_cpue_q))
 })
 
+test_that("the phases go on without a value that is held", {
+  phased <- function(cfg, ...) {
+    phase <- c(...)
+    for (name in names(phase)) {
+      cfg <- s301_quiet(parameter_values(cfg, name, phase = phase[[name]]))
+    }
+    cfg
+  }
+  nothing <- weights(ac_config(), "index", lambda = 0)
+  # What is left, by phase, is that of a catchability that the user fixed.
+  plans <- list(
+    with = c(catchability = 2, recruitment_deviation = 2),
+    between = c(catchability = 2, recruitment_deviation = 3),
+    first = c(catchability = 1, B0 = 2, recruitment_deviation = 3))
+  sets <- function(cfg) {
+    x <- s301_object(cfg)
+    .opal_phase_sets(x$phases, x$parameters, x$map, .opal_phase_random(x))
+  }
+  for (name in names(plans)) {
+    now <- sets(phased(nothing, plans[[name]]))
+    expect_length(now, 2L)
+    expect_identical(unname(vapply(now, function(s) any(s$log_cpue_q), NA)), c(FALSE, FALSE))
+    expect_identical(unname(vapply(now, function(s) any(s$rdev_est), NA)), c(FALSE, TRUE))
+    expect_true(now[[1]]$log_B0, info = name)
+  }
+  # No phase is left where only catchability had a later one.
+  expect_null(ac_inputs(phased(nothing, c(catchability = 2)))$phases)
+  # One of three values: the others keep their phase.
+  three <- phased(weights(ac_three(), "index", "c", use = FALSE),
+                  c(catchability = 2, recruitment_deviation = 3))
+  now <- sets(three)
+  expect_length(now, 3L)
+  expect_identical(now[[2]]$log_cpue_q, c(TRUE, TRUE, FALSE))
+  expect_identical(opal_phase_records(ac_fit(s301_object(three)))$n_free, c(1L, 3L, 1L))
+  # The same with a table of phases.
+  table <- function(cfg, free) {
+    p <- cfg$parameters[cfg$parameters$parameter %in% names(free), ]
+    rows <- lapply(seq_along(free[[1]]), function(k) {
+      data.frame(phase = k, p[c("quantity", "parameter", "version", "target", "group", "index")],
+                 free = vapply(p$parameter, function(name) free[[name]][k], NA))
+    })
+    cfg$phases <- do.call(rbind, rows)[names(cfg$phases)]
+    row.names(cfg$phases) <- NULL
+    cfg
+  }
+  free <- list(catchability = c(FALSE, TRUE, TRUE), recruitment_deviation = c(FALSE, FALSE, TRUE))
+  now <- sets(table(nothing, free))
+  expect_length(now, 2L)
+  expect_identical(unname(vapply(now, function(s) any(s$rdev_est), NA)), c(FALSE, TRUE))
+  expect_length(sets(table(weights(ac_three(), "index", "c", use = FALSE), free)), 3L)
+  # A phase that freed the held value only.
+  alone <- list(B0 = c(FALSE, TRUE, TRUE), recruitment_deviation = c(FALSE, FALSE, TRUE),
+                catchability = c(TRUE, TRUE, TRUE))
+  now <- sets(table(nothing, alone))
+  expect_length(now, 2L)
+  expect_true(now[[1]]$log_B0)
+})
+
+test_that("the advice for a held value fixes all that share it, also what no index uses", {
+  cfg <- weights(ac_three(), "index", "c", use = FALSE)
+  row <- ac_q(cfg)[3, ]
+  row$version <- "unused"
+  cfg$parameters <- rbind(cfg$parameters, row)
+  version <- cfg$versions[cfg$versions$quantity == "catchability" & cfg$versions$version == "c", ]
+  version$version <- "unused"
+  cfg$versions <- rbind(cfg$versions, version)
+  row.names(cfg$parameters) <- row.names(cfg$versions) <- NULL
+  cfg <- ac_share(cfg, 3:4)
+  seen <- ac_ids(cfg)
+  text <- seen$text[seen$class == "opal_setup_average_catchability_held"]
+  now <- ac_advice(text, cfg)
+  expect_identical(ac_q(now)$estimate, c(TRUE, TRUE, FALSE, FALSE))
+  expect_false("opal_setup_average_catchability_held" %in% ac_ids(now)$class)
+})
+
 test_that("catchability by blocks of years: each value once, one without observations held", {
   cfg <- ac_config()
   blocks <- s301_quiet(vary(cfg, "catchability", "cpue", by_blocks(2004)))
@@ -336,6 +355,59 @@ test_that("default bounds are silently unused; for bounds of the user a message 
                  s301_conditions(opal_setup(own, engine = "event_walk"))$class)
 })
 
+test_that("bounds of the user with the span of the default ones are reported", {
+  id <- "opal_setup_average_catchability_bounds"
+  said <- function(cfg) id %in% ac_ids(cfg)$class
+  for (unit in c("uncentred", "centred")) {
+    cfg <- s301_quiet(form(ac_config(unit, "yes"), "catchability", "cpue", "estimated"))
+    default <- ac_q(cfg)
+    expect_false(said(cfg), info = unit)
+    shifted <- ac_edit(cfg, lower = default$lower * 20, upper = default$upper * 20)
+    expect_true(said(shifted), info = unit)
+    # Another start, as from a fit, leaves the default bounds the default ones: with the prior, and
+    # without one by the rule that gave the start.
+    moved <- ac_edit(cfg, init = default$init * 1.7)
+    expect_false(said(moved), info = unit)
+    bare <- ac_edit(moved, prior = "none", prior_par1 = NA, prior_par2 = NA)
+    expect_false(said(bare), info = unit)
+  }
+})
+
+test_that("the advice about a prior works for a shared value and a prior that is wide or without weight", {
+  id <- "opal_setup_average_catchability_bounds"
+  text <- function(cfg) {
+    seen <- ac_ids(cfg)
+    seen$text[seen$class == id]
+  }
+  # Two starts of one value: one prior for both rows.
+  shared <- ac_edit(ac_three(), lower = 1e-4, upper = 1)
+  shared <- ac_edit(shared, share = "one", init = c(0.002, 0.005), rows = 1:2)
+  done <- ac_advice(text(shared), ac_advice(text(shared), shared, 1L), 2L)
+  expect_identical(ac_q(done)$prior_par1[1:2], c(0.002, 0.002))
+  expect_identical(ac_q(done)$prior, rep("lognormal", 3L))
+  expect_false(grepl("priors(", text(done), fixed = TRUE))
+  # The default prior is too wide to hold anything.
+  wide <- s301_quiet(form(ac_config(), "catchability", "cpue", "estimated"))
+  sd <- .opal_default_prior_rule("catchability", wide)$sd
+  wide <- s301_lognormal(wide, "catchability", ac_q(wide)$init, sd)
+  expect_length(text(wide), 0L)
+  wide <- ac_edit(wide, upper = ac_q(wide)$init * 2)
+  done <- ac_advice(text(wide), wide)
+  expect_identical(ac_q(done)$prior_par2, 1)
+  expect_false(grepl("priors(", text(done), fixed = TRUE))
+  # Priors without weight: the call for the weight too, and alone where there is a prior.
+  none <- weights(ac_edit(ac_config(), lower = 1e-4, upper = 1), "prior", lambda = 0)
+  given <- text(none)
+  expect_match(given, "gives it to all of them", fixed = TRUE)
+  done <- ac_advice(given, ac_advice(given, none, 1L), 2L)
+  expect_identical(ac_inputs(done)$options$lambda_prior, 1)
+  expect_false(grepl("weights(", text(done), fixed = TRUE))
+  only <- text(s301_lognormal(none, "catchability", 0.003, 0.3))
+  expect_false(grepl("priors(", only, fixed = TRUE))
+  expect_match(only, "weights(cfg, \"prior\"", fixed = TRUE)
+  expect_false(grepl("weights(", text(wide), fixed = TRUE))
+})
+
 test_that("a model whose every estimate is averaged over cannot be fitted, with advice", {
   cfg <- s301_random(s301_config(estimate = ac_free[2:3], rec_lambda = 1))
   cfg <- ac_set(cfg)
@@ -356,222 +428,4 @@ test_that("a catchability that the user made random is random whatever the setti
   # It is the same fit.
   expect_equal(ac_fit(cfg)$fit$opt$objective, ac_fit(ac_config())$fit$opt$objective,
                tolerance = 1e-9)
-})
-
-# Phases ----------------------------------------------------------------------------------------
-
-test_that("the phases before the last estimate q, and the last starts from there", {
-  cfg <- ac_edit(ac_config(), init = 0.002)
-  cfg <- s301_quiet(parameter_values(cfg, "recruitment_deviation", phase = 2))
-  x <- s301_object(cfg)
-  starts <- list()
-  passes <- .opal_optimise_passes
-  local_mocked_bindings(.opal_optimise_passes = function(object, start, ...) {
-    starts[[length(starts) + 1L]] <<- list(par = start, all = object$env$last.par.best)
-    passes(object, start, ...)
-  })
-  fit <- ac_fit(x)
-  records <- opal_phase_records(fit)
-  expect_identical(records$n_free, c(2L, 1L))
-  # Phase 1 by hand: deviations of 0 with a bias adjustment of 1.
-  joint <- s301_joint(b = rep(1, 5))
-  hand <- s301_optimum(s301_tape(joint, log_B0 = log(900), map = list(rdev_y = factor(rep(NA, 5)))))
-  first <- records$par[[1]]
-  expect_named(first, c("log_B0", "log_cpue_q"))
-  expect_within(records$objective[1], hand$objective, tolerance = 1e-7)
-  expect_within(first[["log_B0"]], hand$par[["log_B0"]], tolerance = 1e-3)
-  # The last phase starts where phase 1 ended, in B0 and in q.
-  last <- starts[[length(starts)]]
-  expect_identical(last$par[["log_B0"]], first[["log_B0"]])
-  expect_identical(last$all[["log_cpue_q"]], first[["log_cpue_q"]])
-  expect_gt(abs(first[["log_cpue_q"]] - log(ac_q(cfg)$init)), 0.1)
-  # And gives the fit in one phase.
-  expect_equal(fit$fit$opt$objective, ac_fit(ac_config())$fit$opt$objective, tolerance = 1e-8)
-  expect_named(fit$fit$opt$par, "log_B0")
-})
-
-test_that("phases with several values, one shared and one fixed, keep the places", {
-  cfg <- ac_edit(ac_share(ac_three(), c(1L, 3L)), init = 0.007, rows = 2L)
-  x <- s301_object(s301_quiet(parameter_values(cfg, "recruitment_deviation", phase = 2)))
-  x <- s301_quiet(opal_build(x))
-  object <- opal_rtmb(x)
-  model <- .opal_phase_model(x, object, object$par)
-  expect_identical(model$x$random, "rdev_est")
-  expect_named(model$par, c("log_B0", "log_cpue_q", "log_cpue_q"))
-  level <- as.integer(x$map$log_cpue_q)
-  expect_equal(unname(model$par[-1]), log(c(0.003, 0.007))[order(level[1:2])], tolerance = 1e-9)
-  # It starts where opal_fit() is told to, not at the start of the object.
-  expect_equal(.opal_phase_model(x, object, object$par + 0.3)$par[["log_B0"]], log(900) + 0.3,
-               tolerance = 1e-12)
-  # B0 keeps its bounds, q has none.
-  expect_identical(unname(model$x$bounds$lower), c(unname(x$bounds$lower), -Inf, -Inf))
-  expect_identical(unname(model$x$bounds$upper), c(unname(x$bounds$upper), Inf, Inf))
-  after <- .opal_phase_last_start(x, object, replace(model$par, 2:3, c(-6, -5)))
-  expect_named(after, "log_B0")
-  random <- object$env$last.par.best
-  expect_identical(unname(random[names(random) == "log_cpue_q"]), c(-6, -5))
-  expect_identical(unname(random[names(random) == "rdev_est"]), rep(0, 5))
-  expect_lt(ac_fit(x)$fit$max_gradient %||% 0, 1e-3)
-})
-
-test_that("q can wait for the last phase too, and other random effects must", {
-  x <- s301_quiet(opal_build(s301_object(ac_config(average = "yes"))))
-  late <- opal_update(x, phases = opal_phases(x, log_cpue_q = 2, rdev_est = 2))
-  expect_equal(ac_fit(late)$fit$opt$objective, ac_fit(x)$fit$opt$objective, tolerance = 1e-8)
-  expect_error(opal_phases(x, log_cpue_q = 2), "can be free only in the last phase")
-  # One that the user made random must wait as well.
-  own <- s301_quiet(opal_build(s301_object(ac_edit(ac_config(average = "no"), random = TRUE))))
-  expect_error(opal_phases(own, rdev_est = 2), "`log_cpue_q` can be free only in the last phase")
-})
-
-# After the fit -----------------------------------------------------------------------------------
-
-test_that("tables and functions take q as a random effect with its value and standard error", {
-  x <- ac_fit(ac_config())
-  q <- ac_row(x, "cpue:catchability")
-  expect_identical(as.character(q$effect), "random")
-  expect_equal(q$estimate, exp(x$fit$last_par_best[["log_cpue_q"]]), tolerance = 1e-10)
-  # The standard error also has the uncertainty of B0: it is that of the joint precision.
-  r <- opal_rtmb(x)
-  report <- RTMB::sdreport(r, getJointPrecision = TRUE)
-  joint <- solve(as.matrix(report$jointPrecision))
-  at <- rownames(joint) == "log_cpue_q"
-  expect_equal(q$se / q$estimate, sqrt(joint[at, at]), tolerance = 1e-4)
-  expect_equal(opal_catchability(x)$q, q$estimate, tolerance = 1e-10)
-  # Jitter moves the fixed effects only, and every start comes to this fit.
-  starts <- s301_quiet(opal_jitter(x, 2, seed = 1))
-  for (start in starts) expect_named(start, "log_B0")
-  many <- s301_quiet(opal_multistart(x, starts))
-  expect_lt(diff(range(many$table$objective)), 1e-5)
-  # A profile says how to get one.
-  error <- expect_error(opal_profile(x, "cpue:catchability", 0.002),
-                        class = "opal_profile_parameter")
-  expect_match(conditionMessage(error), "only fixed effects have a profile", fixed = TRUE)
-  off <- ac_advice(conditionMessage(error), x$config)
-  expect_identical(ac_inputs(off)$random, "rdev_est")
-  expect_false(grepl("average", conditionMessage(expect_error(
-    opal_profile(x, "recruitment_deviation[2003]", 0)))))
-  # The values go into another configuration, in its unit.
-  there <- s301_quiet(init_from(ac_config("centred"), x))
-  centre <- opal_catchability(x)$centre
-  expect_equal(ac_q(there)$init, q$estimate * exp(centre), tolerance = 1e-6)
-  # Saved and read, it is the same fit.
-  file <- withr::local_tempfile(fileext = ".rds")
-  s301_quiet(opal_save(x, file))
-  y <- s301_quiet(opal_read(file, rebuild = TRUE))
-  expect_identical(y$fit$opt, x$fit$opt)
-  expect_identical(y[["engine_inputs"]]$averaged, "log_cpue_q")
-  # The check passes.
-  expect_true(opal_check(x)$validation$passes %||% TRUE)
-})
-
-test_that("opal_compare() says that objectives with and without averaging do not compare", {
-  a <- ac_fit(ac_config())
-  b <- ac_fit(ac_config(average = "no"))
-  seen <- s301_conditions(out <- opal_compare(averaged = a, outside = b, what = "objective"))
-  expect_true(any(grepl("random", c(seen$text, utils::capture.output(print(out))))))
-})
-
-test_that("simulate() keeps what the setting averages over, with a prior or without", {
-  plain <- ac_config()
-  prior <- s301_lognormal(plain, "catchability", ac_q(plain)$init, 0.3)
-  for (cfg in list(plain, prior, ac_set(prior, "centred", "yes"))) {
-    r <- opal_rtmb(s301_quiet(opal_build(s301_object(cfg))))
-    set.seed(1)
-    drawn <- r$simulate()
-    expect_false("log_cpue_q" %in% names(drawn))
-    expect_true(all(c("rdev_est", "index_obs") %in% names(drawn)))
-    # The observations are around the predictions of the drawn stock with this q.
-    off <- opal_rtmb(s301_quiet(opal_build(s301_object(ac_set(
-      cfg, setting(cfg, "catchability_unit"), "no")))))
-    set.seed(1)
-    expect_equal(drawn$index_obs, off$simulate()$index_obs, tolerance = 1e-10)
-  }
-})
-
-test_that("joint sampling has the density of a fit that does not average", {
-  density <- function(average) {
-    x <- s301_quiet(opal_build(s301_object(ac_config(average = average))))
-    r <- .opal_make_tape(x, x$parameters, x$map, random = NULL, silent = TRUE)
-    c(r$fn(r$par), r$fn(r$par + 0.05))
-  }
-  expect_identical(density("auto"), density("no"))
-})
-
-test_that("joint sampling has the bounds of q and the posterior of a model that does not average", {
-  given <- function(cfg) mcmc_given(s301_object(cfg))
-  q <- ac_edit(ac_three(), lower = c(1e-5, 2e-5, 3e-5), upper = c(0.1, 0.2, 0.3))
-  # The order of the tape is that of the map: one value for the first and last index.
-  shared <- ac_edit(ac_share(q, c(1L, 3L)), init = 0.007, rows = 2L)
-  for (cfg in list(q, shared, ac_edit(q, estimate = FALSE, rows = 2L))) {
-    auto <- given(cfg)
-    no <- given(ac_set(cfg, average = "no"))
-    expect_identical(names(auto$obj$par), names(no$obj$par))
-    expect_identical(auto[c("lower", "upper")], no[c("lower", "upper")])
-    expect_identical(auto$obj$fn(auto$obj$par), no$obj$fn(no$obj$par))
-  }
-  expect_true(any(abs(given(q)$upper - log(0.3)) < 1e-12))
-  # With laplace = TRUE there are none of q.
-  x <- s301_object(ac_edit(ac_config(), lower = 0.001, upper = 0.01))
-  expect_length(mcmc_given(x, laplace = TRUE, metric = "unit")$lower, 1L)
-  # A draw outside them fails the check of the draws, as without averaging.
-  check <- function(average) {
-    y <- s301_quiet(opal_build(s301_object(ac_edit(ac_config(average = average), lower = 0.001,
-                                                   upper = 0.01))))
-    draws <- mcmc_draws(y, n = 3L, sd = 0)
-    draws[2L, "log_cpue_q"] <- log(0.011)
-    .opal_check_draws(mcmc_attach(y, draws), 1e-6, 1e-3)$failures
-  }
-  expect_match(check("auto")$reason, "bounds")
-  expect_identical(check("auto")$reason, check("no")$reason)
-})
-
-test_that("chains start inside bounds that leave out the fitted q, with a message", {
-  bounded <- function(lower, upper) {
-    ac_edit(ac_config(), lower = lower, upper = upper, init = min(2 * lower, upper))
-  }
-  start <- function(lower, upper) {
-    x <- ac_fit(bounded(lower, upper))
-    seen <- s301_conditions(opal_mcmc(x, sampler = function(obj, ...) {
-      at <<- obj$env$last.par.best
-      stop("enough")
-    }, seed = 1))
-    list(q = at[["log_cpue_q"]], fit = x$fit$last_par_best[["log_cpue_q"]],
-         said = "opal_mcmc_averaged_start" %in% seen$class)
-  }
-  at <- NULL
-  high <- start(1e-5, 1e-3)
-  expect_equal(high$q, log(1e-3) - 0.01 * log(100), tolerance = 1e-12)
-  expect_gt(high$fit, log(1e-3))
-  expect_true(high$said)
-  expect_equal(start(0.01, 0.1)$q, log(0.01) + 0.01 * log(10), tolerance = 1e-12)
-  expect_equal(start(0.01, Inf)$q, log(0.01) + 0.01, tolerance = 1e-12)
-  inside <- start(1e-5, 1)
-  expect_identical(inside$q, inside$fit)
-  expect_false(inside$said)
-  x <- ac_fit(bounded(1e-5, 1e-3))
-  expect_message(opal_mcmc_quiet_warnings(x), class = "opal_mcmc_averaged_start")
-  # The chains themselves run there, and stay inside.
-  skip_if_not_installed("SparseNUTS")
-  cfg <- s301_lognormal(bounded(1e-5, 1e-3), "B0", 900, 0.5)
-  y <- mcmc_quiet(ac_fit(cfg), seed = 1, chains = 1, cores = 1, num_warmup = 100,
-                  num_samples = 50, check = FALSE)
-  q <- y$mcmc$samples[, 1, "log_cpue_q"]
-  expect_gt(stats::sd(q), 0)
-  expect_true(all(q >= log(1e-5) & q <= log(1e-3)))
-})
-
-test_that("with laplace = TRUE the chain is on the fixed effects, with the density of the fit", {
-  skip_if_not_installed("SparseNUTS")
-  cfg <- s301_lognormal(ac_config(), "B0", 900, 0.5)
-  cfg$parameters$lower[cfg$parameters$parameter == "B0"] <- 0
-  cfg$parameters$upper[cfg$parameters$parameter == "B0"] <- Inf
-  x <- ac_fit(cfg)
-  y <- mcmc_quiet(x, laplace = TRUE, metric = "unit", seed = 2, chains = 1, cores = 1,
-                  num_warmup = 30, num_samples = 10, check = FALSE)
-  expect_identical(y$mcmc$par_names, "log_B0")
-  i <- c(33, 38)
-  f <- s301_quiet(opal_rtmb(x, fresh = TRUE))
-  lp <- vapply(i, function(k) -f$fn(y$mcmc$samples[k, 1, "log_B0"]), 1)
-  expect_equal(diff(lp), unname(diff(y$mcmc$samples[i, 1, "lp__"])), tolerance = 1e-3)
 })

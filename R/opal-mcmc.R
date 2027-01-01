@@ -78,7 +78,7 @@ opal_attach_mcmc <- function(x, mcmc, settings = list(), check = TRUE,
 #' domain, while fixed effects retain the object's bounds. So does catchability in a
 #' model that averages over it in the fit (the setting `average_catchability` of
 #' [opal_config()]): joint sampling does not average, and its posterior is the same
-#' whatever the setting. If the fitted catchability is outside its bounds, the
+#' whatever the setting. If the fitted catchability is on or outside its bounds, the
 #' chains start just inside, with a message. With `laplace = TRUE` such a model averages
 #' over catchability as the fit does, without bounds. Change bounds
 #' with [opal_update()], or on an object set up with `engine = "event_walk"` in
@@ -194,7 +194,9 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
   if (random && !isTRUE(args$laplace)) {
     # Sampling the joint density requires a full parameter vector and bounds.
     parameters <- object$env$parList(par = object$env$last.par.best)
-    if (is.character(init)) parameters <- .opal_start_in_bounds(x, parameters)
+    # Chains with another `init` do not start here.
+    at_fit <- identical(init, "auto") || identical(init, "last.par.best")
+    if (at_fit) parameters <- .opal_start_in_bounds(x, parameters)
     own <- .opal_joint_bounds(x)
     object <- .opal_make_tape(x, parameters, x$map, random = NULL, silent = TRUE)
     bounds <- list(lower = stats::setNames(rep(-Inf, length(object$par)), names(object$par)),

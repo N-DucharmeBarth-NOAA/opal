@@ -1623,11 +1623,13 @@ set of the inputs:
 * Given `theta` and `u`, log q is normal with a flat or a lognormal prior, so its part of the Laplace
   approximation is exact.
 * A q without information has an infinite integral: setup holds it at its start. A weight of 0 on an index
-  counts as no information.
+  counts as no information. The phases are made without it.
 * The integral has no bounds, so the fit and `opal_mcmc(laplace = TRUE)` have none on q. Joint sampling does not
   average: it has those of q (`averaged_bounds` in the inputs), and its posterior does not depend on the setting.
 * The phases before the last have q as a fixed effect, without bounds, and the random effects held at
   their start, as in any phased fit. The inner optimisation of the last phase starts from their q.
+  A phased refit from a start that is given holds the random effects at the values of the object, not at those of
+  the earlier fit, as a refit without phases does.
 * `simulate()` does not draw it: that it is averaged over says that its value is unknown, not that it
   varies. A q that the table makes random is drawn like any random effect (#361).
 * Where nothing is left outside the integral `opal_fit()` stops (`fit_nothing_estimated`) and names `"no"`.
