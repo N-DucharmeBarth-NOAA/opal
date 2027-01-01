@@ -50,6 +50,12 @@ test_that("a phased refit from a given start begins as the first fit from it doe
   }
   many <- s301_quiet(opal_multistart(fit, list(a = start)))
   expect_equal(many$table$objective, fit$fit$opt$objective, tolerance = 1e-6)
+  # The engine of 0.2.0 still holds the deviations at those of the fit.
+  old <- s301_quiet(opal_obj(opal_setup(ac_set(cfg, "centred"), engine = "0.2.0")))
+  fit <- ac_fit(old)
+  start <- s301_quiet(opal_rtmb(opal_build(old)))$par
+  objective <- function(x) opal_phase_records(ac_fit(x, start = start))$objective[1]
+  expect_gt(abs(objective(fit) - objective(old)), 0.01)
 })
 
 test_that("phases with several values, one shared and one fixed, keep the places", {
