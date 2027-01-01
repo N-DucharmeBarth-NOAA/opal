@@ -421,6 +421,8 @@
   # An error when the engine does not run the model, or when no class can replace the stock.
   .opal_engine_check(inputs)
   .opal_engine_youngest_spawning(inputs)
+  # NULL without random effects: for names RTMB makes a second tape, also when all are fixed.
+  random <- Filter(function(name) is.null(map[[name]]) || !all(is.na(map[[name]])), random)
   RTMB::MakeADFun(function(p) objective(p, inputs), parameters, map = map,
                   random = if (length(random)) random, ...)
 }

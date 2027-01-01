@@ -83,8 +83,11 @@
 #' are reproduced bit for bit. When the tables are edited, the inputs that
 #' depend on the edited rows are recomputed from the tables, with a message.
 #'
-#' The import is silent apart from the message `legacy_month_outside_step`
-#' (an index row whose month is outside its step) and any warnings: the
+#' The import is silent apart from any warnings and three messages:
+#' `legacy_month_outside_step` (an index row whose month is outside its step),
+#' `legacy_catch_negative` (catches below 0, which are left out) and
+#' `legacy_creep_order` (creep of an index whose rows are not in order of
+#' time, on which the two engines differ). The
 #' messages [opal_data()] and [opal_config()] give while it runs describe
 #' choices the import makes, not the user's, and are not shown.
 #'
@@ -213,7 +216,48 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     cfg[[table]]$origin[cfg[[table]]$origin == "default"] <- "preset"
   }
   cfg$legacy <- .opal_legacy_record(cfg, data, parameters, map, bounds, random, phases)
+  .opal_legacy_message_creep(cfg)
   cfg
+}
+
+# Catches below 0, a code for "not known" in some sources, have no row in the table `catch`.
+.opal_legacy_message_catch <- function(catch, fleets, steps) {
+  at <- which(catch < 0, arr.ind = TRUE)
+  if (!nrow(at)) return(invisible(NULL))
+  at <- at[order(at[, 3], at[, 1]), , drop = FALSE]
+  where <- sprintf("'%s' in %d, month %d (%s)", fleets[at[, 3]], steps$year[at[, 1]],
+                   steps$month[at[, 1]], vapply(catch[at], format, ""))
+  .opal_inform("legacy_catch_negative", sprintf(paste(
+    "opal_from_legacy(): %d catch %s below 0 %s not imported: %s. opal 0.2.0 takes no catch",
+    "there either. If the catch is not known, put an estimate in `data$catch_obs_ysf` before",
+    "the import."), nrow(at), if (nrow(at) == 1L) "value" else "values",
+    if (nrow(at) == 1L) "is" else "are", .opal_enumerate(where)))
+}
+
+# Creep follows time on the new engine and the order of the rows on that of 0.2.0 (ENGINE-SPEC
+# 3.4), so an index with creep whose rows are out of order is another model there.
+.opal_legacy_message_creep <- function(cfg) {
+  creep <- cfg$parameters[cfg$parameters$parameter == "index_creep", , drop = FALSE]
+  lik <- cfg$likelihood[cfg$likelihood$component == "index", , drop = FALSE]
+  creep <- creep[(creep$estimate | creep$init != 0) & creep$target %in% lik$target[lik$use %in% TRUE], ,
+                 drop = FALSE]
+  d <- cfg$data$indices
+  month <- 12 * d$year + d$month
+  step <- (month - .opal_setting(cfg, "year_start_month", 1)) %/%
+    as.integer(round(12 * .opal_setting(cfg, "dt")))
+  unsorted <- function(time) vapply(creep$target, function(index) is.unsorted(time[d$index == index]), NA)
+  index <- creep$target[unsorted(month)]
+  if (!length(index)) return(invisible(NULL))
+  # Within a step the months are in order of the model year, which need not start in January.
+  within <- vapply(index, function(i) {
+    any(vapply(split(month[d$index == i], step[d$index == i]), is.unsorted, NA))
+  }, NA)
+  .opal_inform("legacy_creep_order", sprintf(paste(
+    "The rows of %s are not in order of time. The engine of opal 0.2.0 lets `index_creep` grow",
+    "from row to row, and the new engine from time to time, so the two engines give different",
+    "results. If creep should follow time, sort `data$cpue_data` by `ts`%s before",
+    "opal_from_legacy()."), .opal_enumerate(index, quote = TRUE),
+    if (any(within)) ", and within a step from its first month to its last," else ""))
 }
 
 # The calendar: a table with one row per 0.2.0 step, or the list form.
@@ -299,6 +343,7 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   catch <- data.frame(fleet = fleets[pos[, 3]], year = steps$year[pos[, 1]],
                       month = steps$month[pos[, 1]], value = c3[pos],
                       units = units[pos[, 3]], stringsAsFactors = FALSE)
+  .opal_legacy_message_catch(c3, fleets, steps)
 
   # Indices: at the step of ts, the row's month when it lies in that step.
   cpue <- as.data.frame(data$cpue_data)
@@ -846,6 +891,13 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     .opal_legacy_unchanged(cfg$legacy$derived$hash, .opal_legacy_hash_derived, cfg)
 }
 
+# Whether `cfg` is an import whose index rows are unchanged: then the engine of 0.2.0 gets them
+# in the order of the source.
+.opal_indices_as_imported <- function(cfg) {
+  recorded <- cfg$legacy$columns$cpue_hash
+  !is.null(recorded) && .opal_legacy_unchanged(recorded, .opal_legacy_hash_cpue, cfg)
+}
+
 .opal_legacy_hash_values <- function(cfg, row_names = FALSE) {
   s <- cfg$settings
   grid <- s[s$setting %in% c("dt", "min_age", "n_age", "first_year", "first_catch_step",
@@ -870,14 +922,6 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
                     drop = FALSE]
   .opal_legacy_hash(list(cfg$data$catch, cfg$data$fleets, s,
                          cfg$timing[cfg$timing$process == "catch", , drop = FALSE]), row_names)
-}
-
-# Each source cpue_data row's index name and step, in source order.
-.opal_legacy_cpue_keys <- function(data, cfg) {
-  cpue <- data$cpue_data
-  if (!is.data.frame(cpue) || !nrow(cpue)) return(character())
-  idx <- if ("index" %in% names(cpue)) as.integer(cpue$index) else rep(1L, nrow(cpue))
-  paste(.opal_legacy_index_names(max(c(idx, 1L)))[idx], as.integer(cpue$ts), sep = "\r")
 }
 
 # The index rows and what places them in cpue_data.
@@ -923,7 +967,6 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
                    cpue = if (is.data.frame(cpue))
                      as.list(cpue)[intersect(c("year", "month", "metric"), names(cpue))],
                    cpue_hash = .opal_legacy_hash_cpue(cfg),
-                   cpue_keys = .opal_legacy_cpue_keys(data, cfg),
                    index_order = unique(c(.opal_legacy_index_names(
                      max(c(data$n_index, length(parameters$log_cpue_q), 1L))),
                      unique(cfg$data$indices$index)))),
@@ -1666,8 +1709,10 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   version <- vapply(seq_len(nrow(ind)), function(k) ctx$index_of_step[[ind$index[k]]][step[k]],
                     character(1))
   pos <- match(paste(ind$index, version), paste(split$index, split$version))
-  t <- cfg$calendar$t_start[step]
-  o <- order(pos, step, t)
+  # Creep counts rows: an import keeps the order of its source while the index rows are unchanged,
+  # also where a step has several. Other rows are in order of time, within a step too.
+  o <- if (.opal_indices_as_imported(cfg) && all(keep)) seq_len(nrow(ind)) else
+    order(pos, step, .opal_engine_midpoint(cfg, ind), ind$month, ind$season)
   ind <- ind[o, , drop = FALSE]
   units <- ind$units
   is_mass <- units == "weight" | vapply(units, function(u) !(u %in% c("weight", "numbers")) &&
@@ -1677,17 +1722,6 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
                     fishery = match(ind$fleet, ctx$fleets), index = as.integer(pos[o]),
                     metric = rep("cpue", nrow(ind)), units = ifelse(is_mass, 1, 2),
                     value = ind$value, se = ind$sd_log, stringsAsFactors = FALSE)
-  # An import keeps the source's row order while the index rows are
-  # unchanged: creep counts rows in that order.
-  rec <- cfg$legacy$columns
-  keys <- paste(ind$index, step[o], sep = "\r")
-  if (!is.null(rec$cpue_keys) &&
-      .opal_legacy_unchanged(rec$cpue_hash, .opal_legacy_hash_cpue, cfg) &&
-      length(rec$cpue_keys) == length(keys) && !anyDuplicated(keys) &&
-      setequal(rec$cpue_keys, keys)) {
-    out <- out[match(rec$cpue_keys, keys), , drop = FALSE]
-    row.names(out) <- NULL
-  }
   # Creep counts rows of a 0.2.0 index: splitting a series changes it.
   pt <- cfg$parameters
   creep <- pt[pt$parameter == "index_creep", , drop = FALSE]

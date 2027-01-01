@@ -686,8 +686,8 @@ length, the engine uses three values at age or length:
   fish on the length bins (a part near or below 1e-12), where it falls to 0 as `sel[a]` does.
   When it has `W` only,
   nothing says how weight changes with length: `sel_w[a] = sel[a] * W[a]`, the lengths
-  still follow the curve, and setup says so when the new engine is the default (#301,
-  part D).
+  still follow the curve, and setup says so (`setup_weight_of_selected`, *(proposed,
+  #301)*).
 * All of this is by partition: `key`, `s`, `w` and `W` are those of the partition (R59).
 * For selectivity at age, `sel_w[a] = sel[a] * W[a]` and the composition is unchanged,
   under both values.
@@ -710,7 +710,7 @@ in `index_obs`, log scale), `sd_log`, `lambda`, `selectivity`
 `creep`, `hyperstability` and `extra_sd` in their parameter vectors. Creep
 follows time under both presets (2026-12-23). 0.2.0 counts rows, so an imported
 index with creep whose rows are out of time order changes, and the import says
-so (#301).
+so (`legacy_creep_order`, #301).
 
 `accumulators`:
 
@@ -893,8 +893,7 @@ stock with spawning output there settles below B0. On the bundled models the
 change would move numbers at age by up to 1.2e-7. When class 1 has more than
 0.1% of the unfished spawning output at the starting values, setup says so
 (`setup_spawning_youngest`), and it stops when no other class has any
-(`setup_spawning_youngest_only`), both when the new engine is the default (#301,
-part D); until then the tape builder gives the second. Under every preset it stops when
+(`setup_spawning_youngest_only`), both with `engine = "event_walk"` *(proposed, #301)*. Under every preset it stops when
 spawning output is 0 at every age, for example with maturity and fecundity that have no
 age in common.
 
@@ -1332,7 +1331,9 @@ expectation of the guard in R32.
   section 4.2 it would run, but the draws would ignore the prior: with SDs 0.6
   and 1 they had SD 0.60, where the two densities together imply 0.51. The
   deviations have their distribution already, so under the default preset
-  setup refuses a prior on deviations that are random. Under the legacy
+  setup refuses a prior on deviations that are random, unless their own density has
+  the weight 0: then the prior is the only one, as for another random effect
+  *(proposed, #301)*. Until #361 `simulate()` still stops for such a model. Under the legacy
   preset the fit stays as it is, and simulation stops with an error that says
   why.
 * *Weights (lambda).* In 0.2.4 the draws ignore them. By decision
