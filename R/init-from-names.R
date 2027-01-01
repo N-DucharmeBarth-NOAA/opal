@@ -47,7 +47,8 @@
 #
 # The adjustment of random effects follows from their being that, so `cfg` keeps its own where the
 # fit has them and `cfg` penalises them, and where `cfg` has random ones none is read. With `fixed`
-# "keep" it also keeps values that a user has set: 0 and 1 are what the verbs write.
+# "keep" it also keeps a set of them, all or none, that has other values than the 0 and 1 of an
+# unadjusted model: a ramp has some of these too, so half of it would be left (decided 2026-12-31).
 .opal_init_take_bias <- function(cfg, from, to, fixed) {
   known <- !is.na(from$bias) & !(to$estimate & is.na(from$position) & from$value %in% 0)
   said <- kept <- of_random <- character()
@@ -57,8 +58,8 @@
     if (!length(k) || any(p$random & p$estimate)) next
     setting <- .opal_deviation_bias[[deviation]]
     rows <- cfg$parameters[cfg$parameters$parameter == setting, , drop = FALSE]
-    rows <- rows[match(to$index[k], rows$index), , drop = FALSE]
-    before <- rows$init
+    adjusted <- any(!is.na(rows$init) & !rows$init %in% c(0, 1))
+    before <- rows$init[match(to$index[k], rows$index)]
     before[is.na(before)] <- if (deviation == "recruitment_deviation") 1 else 0
     now <- from$bias[k]
     changed <- abs(now - before) > 1e-12
@@ -68,14 +69,14 @@
               number(before[i]))
     }
     random <- changed & from$bias_of_random[k]
-    set <- changed & !random & fixed == "keep" & rows$origin %in% "user" & !before %in% c(0, 1)
+    set <- changed & !random & fixed == "keep" & adjusted
     taken <- changed & !random & !set
     if (any(random)) of_random <- c(of_random, .opal_deviation_noun[[deviation]])
     if (any(set)) {
       kept <- c(kept, text(set, "%1$d %2$s deviation(s) (`%3$s`, mean %5$s, in the fit %4$s)"))
     }
     if (any(taken)) {
-      cfg <- .opal_write_bias(cfg, setting, to$index[k][taken], now[taken], origin = "default")
+      cfg <- .opal_write_bias(cfg, setting, to$index[k][taken], now[taken])
       said <- c(said, text(taken, "%1$d %2$s deviation(s) (`%3$s`, mean %4$s, was %5$s)"))
     }
   }
@@ -87,8 +88,9 @@
   }
   if (length(kept)) {
     .opal_inform("init_from_bias_kept", sprintf(paste(
-      "init_from(): `cfg` keeps the bias adjustment that was set in it for %s. To take that of the",
-      "fit: init_from(cfg, fit, fixed = \"replace\")."), paste(kept, collapse = " and ")))
+      "init_from(): `cfg` keeps its own bias adjustment, which has other values than 0 and 1, where",
+      "the fit has another one: %s. To take that of the fit: init_from(cfg, fit, fixed =",
+      "\"replace\")."), paste(kept, collapse = " and ")))
   }
   if (length(said)) {
     .opal_inform("init_from_bias_taken", sprintf(paste(

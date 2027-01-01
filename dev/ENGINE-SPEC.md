@@ -1450,14 +1450,17 @@ The rules one by one:
   for random and sampled deviations, and the formula below for penalised ones.
   Values in the configuration are used as they are in penalised fits. Setup names
   the SD that the weight means (`setup_deviation_weight`). Under the legacy preset b does not follow a weight.
-* **Normal priors on random or sampled deviations** *(proposed, #361)*. `b sigma_r^2` is
-  the variance of the whole density, that of the deviations and a normal prior of
-  SD s together: `b = 1 / (lambda * count + (sigma_r / s)^2)`, with a weight of the
-  prior in s. Without a prior this is the rule above. With lambda 0 the prior is the
-  only density, and b is `(s / sigma_r)^2`: 1 when s is `sigma_r`, the same model as
-  the usual one. With b = 1 a prior with s 0.3 at `sigma_r` 0.6 would put mean
-  recruitment 13% below the curve. A prior mean other than 0 moves mean recruitment,
-  as it says. `simulate()` draws from the prior where it is the only density.
+* **Normal priors on random or sampled deviations** *(proposed, #361)*. `b
+  sigma_r^2` is the variance of the whole density, that of the deviations and a
+  normal prior of SD s together: `b = 1 / (lambda * count + (sigma_r / s)^2)`,
+  with a weight of the prior in s. b is worked out at the starting `sigma_r`, so
+  it is not right where that is estimated. Other priors than normal ones are not
+  in b. Without a prior this is the rule above. With lambda 0 the prior is the
+  only density, and b is `(s / sigma_r)^2`: 1 when s is `sigma_r`, the same model
+  as the usual one. With b = 1 a prior with s 0.3 at `sigma_r` 0.6 would put mean
+  recruitment 13% below the curve. A prior mean other than 0 moves mean
+  recruitment, as it says. `simulate()` draws from the prior where it is the only
+  density.
 * **Without a density** (lambda 0 and no normal prior) random and sampled deviations
   are refused, and `opal_bias_adjust()` gives b = 0. Lambda 0, a prior and an
   estimated `sigma_r` are refused too *(decided 2026-12-31)*: nothing informs
@@ -1472,16 +1475,18 @@ The rules one by one:
 * On this engine `opal_profile()` takes the name of one estimate in
   `opal_estimates()` and values in its unit, and its results show both (decided
   2026-12-31). A name of the engine is an error that gives the readable one.
-* `init_from()` given a fitted object also writes the b that the fit used into
-  the `recruitment_bias_adjustment` and `initial_bias_adjustment` rows, and says so,
-  when both penalise the deviations. The b of random effects follows from their being
-  that, so a penalised `cfg` keeps its own. Under `fixed = "keep"` rows with
-  the origin "user" and a value other than 0 and 1, such as a ramp that was typed in,
-  stay, with a message; `"replace"` takes the fit's *(proposed, #373)*;
-  `opal_bias_adjust()` gives a new one. Given a plain parameter list it leaves
-  those rows alone and says so. In 0.2.x it copies the estimates only, and so it does from a fit of that
-  engine. Where the fit held a deviation at 0 and the configuration estimates it,
-  the configuration keeps its b *(proposed, #373)*.
+* `init_from()` given a fitted object also writes the b that the fit used into the
+  `recruitment_bias_adjustment` and `initial_bias_adjustment` rows, and says so,
+  when both penalise the deviations. The b of random effects follows from their
+  being that, so a penalised `cfg` keeps its own. Under `fixed = "keep"` it also
+  keeps its own, all of it and with a message, when any of its values is other
+  than 0 and 1, whoever wrote them: half a ramp is no ramp. Recruitment and the
+  initial state are decided each for itself. `"replace"` takes the fit's
+  *(proposed, #373)*; `opal_bias_adjust()` gives a new one. Given a plain
+  parameter list it leaves those rows alone and says so. In 0.2.x it copies the
+  estimates only, and so it does from a fit of that engine. Where the fit held a
+  deviation at 0 and the configuration estimates it, the configuration keeps its b
+  *(proposed, #373)*.
 * In the first row of the table 1 stands for `diag(M M')` under the default
   preset. Under the legacy preset, whose density counts a deviation shared by m
   steps m times, its SD is `sigma_r / sqrt(m)` and b is 1/m, as the warning of

@@ -107,20 +107,19 @@
 
 # `cfg` with the values of the bias adjustment `setting` of the deviations `index`. Rows that are
 # not there are added: the model takes 1 for recruitment and 0 for an initial age without one.
-# `origin` says whose choice they are; init_from() spares those of a user.
-.opal_write_bias <- function(cfg, setting, index, value, origin = "user") {
+.opal_write_bias <- function(cfg, setting, index, value) {
   p <- cfg$parameters
   k <- which(p$parameter == setting)
   at <- k[match(index, p$index[k])]
   has <- !is.na(at)
   changed <- has & !(p$init[at] == value) %in% TRUE
   p$init[at[changed]] <- value[changed]
-  p$origin[at[changed]] <- origin
+  p$origin[at[changed]] <- "user"
   if (any(!has)) {
     quantity <- .opal_parameter_spec$quantity[[match(setting, .opal_parameter_spec$parameter)]][1L]
     p <- .opal_replace_rows(p, rep(FALSE, nrow(p)), .opal_parameter_rows(
       quantity, setting, value[!has], .opal_setting(cfg, "dt"), index = index[!has],
-      origin = origin))
+      origin = "user"))
   }
   cfg$parameters <- p
   cfg
@@ -159,6 +158,21 @@
   per_year <- if (.opal_deviations_by_year(cfg)) 1 else max(cfg$calendar$step_in_year)
   ramp$bias_years <- min(cfg$calendar$year) + (ramp$bias_years - 1) / per_year
   ramp
+}
+
+# The calls that take away what .opal_bias_refusals_v7() found.
+.opal_bias_prior_advice <- function(x, estimated) {
+  calls <- unlist(lapply(names(.opal_bias_blocks_of(x)), function(key) {
+    block <- .opal_bias_blocks_of(x)[[key]]
+    if (!any(estimated[[key]])) return(NULL)
+    c(if (any(grepl("have the weight", .opal_bias_refusals_v7(x, block)))) sprintf(
+        "cfg <- weights(cfg, \"%s\", lambda = 1)",
+        c(recruitment = "recruitment", initial = "initial_recruitment")[[key]]),
+      if (.opal_bias_has_prior_v7(x, block$parameter)) sprintf(
+        "cfg <- priors(cfg, \"%s\", prior = \"none\")",
+        .opal_deviation_vectors[[block$parameter]]))
+  }))
+  paste0("Set the model up again after ", paste(calls, collapse = "; "), ".")
 }
 
 # Under the legacy preset the density counts a shared deviation once for each step or age, so its

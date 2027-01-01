@@ -2113,8 +2113,10 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 #'   bias adjustment that the fit used too, so that an adjusted model stays
 #'   adjusted; a message (`opal_init_from_bias_taken`) gives the values before
 #'   and after. `cfg` keeps its own, with the message `opal_init_from_bias_kept`, when
-#'   the deviations are random effects in the fit, and, with `fixed = "keep"`, where a
-#'   user has set another value than 0 or 1, such as a ramp. From
+#'   the deviations are random effects in the fit, and, with `fixed = "keep"`, when its
+#'   own adjustment has any value other than 0 and 1, such as a ramp: that stays as a
+#'   whole, for recruitment and for the initial state each. So it does after an earlier
+#'   `init_from()`; `fixed = "replace"` takes that of the newer fit. From
 #'   a fit of 0.2.0's engine none is taken, and the same message
 #'   says where those of the fit are others.
 #'

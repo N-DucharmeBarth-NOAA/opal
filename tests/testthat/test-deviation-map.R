@@ -155,8 +155,16 @@ test_that("simulate() draws from the prior of the deviations where that is their
   set.seed(5)
   z <- t(vapply(1:300, function(i) suppressWarnings(obj$simulate())$rdev_est, numeric(20)))
   expect_equal(z[, 18], z[, 20])
-  expect_equal(mean(z[, 1:18]), 0.1, tolerance = 0.1)
-  expect_equal(stats::sd(z[, 1:18]), 0.3, tolerance = 0.03)
+  # 5,400 draws: the standard error of the mean is 0.004.
+  expect_lt(abs(mean(z[, 1:18]) - 0.1), 0.02)
+  expect_lt(abs(stats::sd(z[, 1:18]) - 0.3), 0.02)
+  # The legacy preset counts the prior of each of the three steps: one density, 0.3 / sqrt(3).
+  cfg$settings$value[[which(cfg$settings$setting == "preset")]] <- "legacy"
+  obj <- opal_rtmb(s301_object(cfg))
+  z <- t(vapply(1:300, function(i) suppressWarnings(obj$simulate())$rdev_est, numeric(20)))
+  expect_lt(abs(mean(z[, 18]) - 0.1), 0.04)
+  expect_lt(abs(stats::sd(z[, 18]) - 0.3 / sqrt(3)), 0.03)
+  expect_lt(abs(stats::sd(z[, 1:17]) - 0.3), 0.02)
 })
 
 test_that("the simulated data come from the shared value", {
@@ -233,6 +241,8 @@ test_that("init_from() places the deviations of years on steps and back", {
                                           "B0", init = 1e5))
   expect_equal(value(start(annual, yearly)), z)
   expect_equal(value(start(deviation_config(years = TRUE), s301_attach(given(annual)))), z)
+  # From years to years nothing is lost, so nothing is said of their steps.
+  expect_length(s301_said(init_from(deviation_config(years = TRUE), yearly), "init_from_no_rows"), 0L)
   # Steps with one value, here because they share an estimate, give it to their year; and the bias
   # adjustment goes with it.
   shared <- s301_attach(deviation_config(function(cfg) {
@@ -245,6 +255,14 @@ test_that("init_from() places the deviations of years on steps and back", {
   expect_equal(value(to), z)
   expect_equal(to$parameters$init[deviation_rows(to, "recruitment_bias_adjustment")], 1:5 / 10)
   expect_length(s301_said(init_from(deviation_config(years = TRUE), shared), "init_from_no_rows"), 0L)
+  # An adjustment that differs within the year is that of no year: `cfg` keeps its own.
+  within <- shared
+  within$config$parameters$init[deviation_rows(shared$config, "recruitment_bias_adjustment")] <-
+    rep(1:4 / 10, 5)
+  within <- s301_attach(within$config)
+  to <- start(deviation_config(years = TRUE), within)
+  expect_equal(value(to), z)
+  expect_equal(to$parameters$init[deviation_rows(to, "recruitment_bias_adjustment")], rep(1, 5))
   # Values that differ between the steps of a year have no place in one per year: said.
   steps <- s301_attach(deviation_config(function(cfg) {
     parameter_values(cfg, "recruitment_deviation", init = 1:20 / 50)

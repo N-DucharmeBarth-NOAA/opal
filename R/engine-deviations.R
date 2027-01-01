@@ -190,18 +190,19 @@
 }
 
 # The `mean` and `sd` of the normal priors that are the only density of the `n` elements of `name`,
-# or NULL when an estimated one has another density or several.
+# or NULL when an estimated one has another density. Several priors on one estimate, as the legacy
+# preset has for a shared one, are together one normal density.
 .opal_prior_as_density <- function(inputs, name, n) {
   p <- inputs$priors
   p <- p[p$parameter == name & p$use & p$lambda != 0, , drop = FALSE]
-  estimated <- which(if (is.null(inputs$map[[name]])) rep(TRUE, n) else !is.na(inputs$map[[name]]))
-  at <- match(.opal_deviation_element(inputs$map[[name]], n), p$position)
-  weight <- inputs$options$lambda_prior
-  if (!NROW(p) || weight == 0 || anyNA(at[estimated]) || anyDuplicated(p$position) ||
-        !all(p$distribution == "normal") || !all(p$position %in% at)) {
-    return(NULL)
-  }
-  list(mean = p$par1[at], sd = p$par2[at] / sqrt(weight * p$lambda[at]))
+  if (!NROW(p) || inputs$options$lambda_prior == 0 || !all(p$distribution == "normal")) return(NULL)
+  map <- inputs$map[[name]]
+  element <- .opal_deviation_element(map, n)
+  precision <- .opal_deviation_prior_precision(inputs, name, element)
+  if (any(precision[if (is.null(map)) TRUE else !is.na(map)] == 0)) return(NULL)
+  each <- p$lambda * inputs$options$lambda_prior / p$par2^2
+  mean <- vapply(element, function(e) sum((each * p$par1)[element[p$position] == e]), 1) / precision
+  list(mean = mean, sd = 1 / sqrt(precision))
 }
 
 # Draws the random deviations `x`, a `simref` of RTMB: each estimate once, with the SD that its

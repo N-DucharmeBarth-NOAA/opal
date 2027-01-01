@@ -295,9 +295,6 @@ test_that("init_from() takes the adjustment that a fit used, and says so (#373)"
   expect_equal(as.numeric(opal_rtmb(s301_object(to))$fn()), fit$fit$opt$objective,
                tolerance = 1e-10)
   expect_identical(nrow(s301_conditions(init_from(to, fit))), 0L)
-  # The values are the fit's, not a choice of the user.
-  expect_identical(unique(to$parameters$origin[deviation_rows(to, "recruitment_bias_adjustment")]),
-                   "default")
   # Where the fit held a deviation at 0 and `cfg` estimates it, `cfg` keeps its own.
   fixed <- engine_quiet(parameter_values(adjusted, "recruitment_deviation", index = 2,
                                          estimate = FALSE, init = 0))
@@ -328,16 +325,35 @@ test_that("init_from() takes no adjustment of random effects, and spares one tha
   x <- taken(s301_random(cfg), s301_attach(adjusted))
   expect_equal(x$b, rep(1, 5))
   expect_length(x$class, 0L)
-  # A ramp typed in stays, unless all of the fit is asked for.
-  ramp <- engine_quiet(parameter_values(cfg, "recruitment_bias_adjustment", init = 5:9 / 10))
-  for (fit in list(s301_attach(cfg), s301_attach(adjusted))) {
-    x <- taken(ramp, fit)
-    expect_equal(x$b, 5:9 / 10)
-    expect_identical(x$class, "opal_init_from_bias_kept")
-    expect_match(x$text, "fixed = \"replace\"", fixed = TRUE)
-    expect_equal(taken(ramp, fit, fixed = "replace")$b, .opal_object_bias(fit)$rdev_est)
+  # A ramp stays, all of it, whoever wrote it; "replace" takes that of the fit.
+  ramp <- engine_quiet(parameter_values(cfg, "recruitment_bias_adjustment",
+                                        init = c(0, 0.4, 1, 1, 0.6)))
+  rows <- deviation_rows(ramp, "recruitment_bias_adjustment")
+  for (origin in c("user", "preset", "default")) {
+    ramp$parameters$origin[rows] <- origin
+    for (fit in list(s301_attach(cfg), s301_attach(adjusted))) {
+      x <- taken(ramp, fit)
+      expect_equal(x$b, c(0, 0.4, 1, 1, 0.6))
+      expect_identical(x$class, "opal_init_from_bias_kept")
+      expect_match(x$text, "keeps its own bias adjustment, which has other values than 0 and 1")
+      expect_match(x$text, "init_from(cfg, fit, fixed = \"replace\")", fixed = TRUE)
+      expect_equal(taken(ramp, fit, fixed = "replace")$b, .opal_object_bias(fit)$rdev_est)
+    }
   }
-  # What a fit gave is no choice of the user, so the next fit's is taken again.
-  to <- s301_quiet(init_from(cfg, s301_attach(ramp)))
-  expect_equal(taken(to, s301_attach(adjusted))$b, 1:5 / 10)
+  # Only 0 and 1: an unadjusted model, which takes that of the fit.
+  plain <- engine_quiet(parameter_values(cfg, "recruitment_bias_adjustment", init = c(0, 1, 1, 1, 0)))
+  expect_equal(taken(plain, s301_attach(adjusted))$b, 1:5 / 10)
+  # Recruitment and the initial state are decided each for itself.
+  ages <- function(r, a) {
+    deviation_config(function(cfg) {
+      cfg <- parameter_values(initial_state(cfg, deviations = TRUE), "initial_deviation",
+                              estimate = TRUE)
+      cfg <- parameter_values(cfg, "initial_bias_adjustment", init = a)
+      parameter_values(cfg, "recruitment_bias_adjustment", init = r)
+    })
+  }
+  b <- function(cfg, setting) unique(cfg$parameters$init[deviation_rows(cfg, setting)])
+  to <- s301_quiet(init_from(ages(0.3, 1), s301_attach(ages(0.7, 0.8))))
+  expect_equal(b(to, "recruitment_bias_adjustment"), 0.3)
+  expect_equal(b(to, "initial_bias_adjustment"), 0.8)
 })

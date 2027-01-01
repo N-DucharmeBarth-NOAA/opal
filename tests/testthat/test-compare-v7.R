@@ -1037,8 +1037,7 @@ test_that("a fixed deviation keeps its value and its bias adjustment, or takes b
   free <- s301_quiet(parameter_values(free, "recruitment_deviation", init = 1:5 / 10))
   cfg <- s301_quiet(parameter_values(free, "recruitment_deviation", index = 2, init = -0.3,
                                      estimate = FALSE))
-  cfg <- s301_quiet(parameter_values(cfg, "recruitment_bias_adjustment",
-                                     init = c(1, 0.9, 1, 1, 1)))
+  cfg <- s301_quiet(parameter_values(cfg, "recruitment_bias_adjustment", init = 1))
   at <- function(cfg, parameter) cfg$parameters$init[cfg$parameters$parameter == parameter]
   for (engine in c("event_walk", "0.2.0")) {
     fit <- names_attach(free, engine)
@@ -1048,7 +1047,7 @@ test_that("a fixed deviation keeps its value and its bias adjustment, or takes b
     expect_equal(at(replace, "recruitment_deviation"), 1:5 / 10, info = engine)
     # Estimated ones take that of a fit of the new engine only, in place of the default.
     others <- if (engine == "event_walk") 0.5 else 1
-    expect_equal(at(keep, "recruitment_bias_adjustment"), replace(rep(others, 5), 2, 0.9),
+    expect_equal(at(keep, "recruitment_bias_adjustment"), replace(rep(others, 5), 2, 1),
                  info = engine)
     expect_equal(at(replace, "recruitment_bias_adjustment"), replace(rep(others, 5), 2, 0.5),
                  info = engine)

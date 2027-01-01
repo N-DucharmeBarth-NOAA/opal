@@ -83,6 +83,16 @@ test_that("a weight and deviations per year are in the adjustment", {
   expect_error(opal_bias_adjust(bias_fit(weight(0.5), preset = "legacy")),
                "under the legacy preset the recruitment deviations have the weight 0.5",
                class = "opal_bias_adjust_prior")
+  # Each refusal prints the calls that take away its own reason.
+  expect_error(opal_bias_adjust(bias_fit(weight(0.5), preset = "legacy")), fixed = TRUE,
+               "again after cfg <- weights(cfg, \"recruitment\", lambda = 1).")
+  ages <- function(cfg) {
+    cfg <- parameter_values(initial_state(cfg, deviations = TRUE), "initial_deviation",
+                            estimate = TRUE)
+    priors(cfg, "initial_deviation", prior = "normal", par1 = 0, par2 = 1)
+  }
+  expect_error(opal_bias_adjust(bias_fit(ages)), fixed = TRUE,
+               "again after cfg <- priors(cfg, \"initial_deviation\", prior = \"none\").")
 })
 
 test_that("a deviation at a bound has the SE that it has without the bound, and refits settle", {
@@ -145,7 +155,6 @@ test_that("rows of the adjustment that are not there are added", {
   k <- deviation_rows(x$config, "initial_bias_adjustment")
   expect_equal(x$config$parameters$init[k], used$initial$bias_adjustment)
   expect_identical(s301_object(x$config)$engine_inputs, x$engine_inputs)
-  # A choice made with the function is the user's: init_from() spares it.
   expect_identical(unique(x$config$parameters$origin[k]), "user")
 })
 

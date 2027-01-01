@@ -179,7 +179,7 @@
     .opal_abort("bias_adjust_prior", sprintf(
       "%s(): %s. The formula b = 1 - SE^2 / sigma_R^2 takes the prior of the deviations to be N(0, sigma_R^2), so it would give the wrong adjustment. %s",
       fn, paste(found, collapse = " and "),
-      if (.opal_is_v7(x)) "Take the prior off, for example with priors(cfg, \"recruitment_deviation\", prior = \"none\"), and set the model up again." else
+      if (.opal_is_v7(x)) .opal_bias_prior_advice(x, estimated) else
         "The adjustment is only for fits with a lambda of 1 and no prior on the deviations."))
   }
   shared <- reasons[names(reasons) == "shared"]

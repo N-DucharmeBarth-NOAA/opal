@@ -1164,7 +1164,9 @@ weights.opal_config <- function(object, component, target = NULL, group = "all",
 #'
 #' A normal prior on recruitment deviations that are random effects or sampled is a
 #' second density beside that of `sigma_r`, and on the new engine their bias adjustment
-#' follows both. A mean other than 0 moves mean recruitment off the curve.
+#' follows both, at the starting value of `sigma_r`: keep `sigma_r` fixed. It does not
+#' follow a prior of another form. A mean other than 0 moves mean recruitment off the
+#' curve.
 #'
 #' **Rows written:** `parameters`: `prior`, `prior_par1`, `prior_par2`,
 #' `prior_lambda` and `origin = "user"` of the matched rows. `prior = "none"`
