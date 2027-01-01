@@ -153,7 +153,14 @@ test_that("draws without an R-hat or an effective sample size get the reason", {
 })
 
 test_that("the posterior package's note on the sample size comes once", {
-  x <- mcmc_attach(s301_object(mcmc_config()), mcmc_draws(s301_object(mcmc_config()), n = 40L))
+  # Draws that alternate around the start: every parameter and quantity has more than it can have.
+  x <- s301_object(mcmc_config())
+  draws <- mcmc_draws(x, n = 40L)
+  centre <- matrix(colMeans(draws), 40L, ncol(draws), byrow = TRUE)
+  draws[] <- centre + rep(c(-1, 1), 20L) * abs(draws - centre)
+  x <- mcmc_attach(x, draws)
+  capped <- s301_conditions(.opal_draw_diagnostics(array(draws, c(40L, 1L, ncol(draws)))))
+  expect_gt(nrow(capped), 1L)
   said <- s301_conditions(opal_check(x, "mcmc"))$text
   expect_length(grep("ESS has been capped", said), 1L)
 })
