@@ -325,7 +325,8 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
     "little memory for that many processes, a `.Rprofile` in the working directory (%s) that",
     "stops or, as that of renv, sets another library, and a sampler setting that Stan refuses. Try",
     "again with cores = 1, or fewer cores.%s%s"),
-    if (length(reasons)) paste0(" It said: ", paste(reasons, collapse = "; "), ".") else "",
+    if (length(reasons)) paste0(" It said: ", paste(reasons, collapse = "; "), ".") else
+      " It gave no reason.",
     getwd(), if (grepl("Failed to run parallel chains", said, fixed = TRUE)) "" else
       paste0(" (SparseNUTS: ", said, ")"), advice))
 }
@@ -356,9 +357,9 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
   reasons <- if (file.exists(file)) readLines(file, warn = FALSE)
   if (!length(reasons)) {
     said <- trimws(gsub("[[:space:]]+", " ", said))
-    reasons <- substr(said[nzchar(said) & !startsWith(said, "Preparing parallel workspace")], 1L, 300L)
+    reasons <- said[nzchar(said) & !startsWith(said, "Preparing parallel workspace")]
   }
-  sub("[.]$", "", utils::head(unique(reasons), 3L))
+  sub("[.]$", "", utils::head(unique(substr(reasons, 1L, 300L)), 3L))
 }
 
 # What SparseNUTS::sample_snuts() gets to sample the marginal density of `x`, whose runtime is

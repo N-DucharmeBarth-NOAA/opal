@@ -94,16 +94,20 @@ test_that("a failed process says what went wrong in it (#301)", {
   x <- s301_object(mcmc_config())
   session <- Sys.getpid()
   real <- SparseNUTS::sample_snuts
-  failing <- function(change) {
+  failed <- function(...) {
+    s301_said(utils::capture.output(y <- opal_mcmc(
+      x, seed = 1, chains = 2, cores = 2, num_warmup = 5, num_samples = 5, ...)),
+      "mcmc_chains_failed")
+  }
+  failing <- function(change, what = "fn") {
     local_mocked_bindings(sample_snuts = function(obj, ...) {
       # `change` acts in the processes only, below what opal gives to the sampler.
-      inner <- environment(obj$fn)
+      inner <- environment(obj[[what]])
       before <- inner$f
       inner$f <- change(before)
       real(obj, ...)
     }, .package = "SparseNUTS")
-    s301_said(utils::capture.output(y <- opal_mcmc(
-      x, seed = 1, chains = 2, cores = 2, num_warmup = 5, num_samples = 5)), "mcmc_chains_failed")
+    failed()
   }
   error <- failing(function(f) function(...) {
     if (Sys.getpid() != session) stop("no such \n function")
@@ -113,9 +117,44 @@ test_that("a failed process says what went wrong in it (#301)", {
   infinite <- failing(function(f) function(...) if (Sys.getpid() != session) NaN else f(...))
   expect_match(infinite, "It said: the density or its gradient is not finite at the start.",
                fixed = TRUE)
+  gradient <- failing(function(f) function(...) {
+    if (Sys.getpid() != session) stop("no gradient")
+    f(...)
+  }, "gr")
+  expect_match(gradient, "It said: no gradient. Known causes", fixed = TRUE)
+  silent <- failing(function(f) function(...) {
+    if (Sys.getpid() != session) quit("no")
+    f(...)
+  })
+  expect_match(silent, "are lost. It gave no reason. Known causes", fixed = TRUE)
+  # What Stan writes before the process ends.
+  expect_match(failed(control = list(adapt_delta = 2)), "It said: 2 is not a valid value for",
+               fixed = TRUE)
+  expect_length(list.files(tempdir(), "^opal-mcmc-"), 0L)
+})
+
+test_that("the first failure of a process is noted, once and in short (#301)", {
   # Nothing is said of a run that works, in the session or in a process.
   file <- withr::local_tempfile()
   f <- .opal_write_first_failure(function(x) x, file)
   f(NaN)
   expect_false(file.exists(file))
+  # As in a process, which has not evaluated it: later in a chain such a value is usual.
+  in_process <- function() environment(f)$evaluated <- 0L
+  in_process()
+  f(1)
+  f(NaN)
+  expect_false(file.exists(file))
+  in_process()
+  f(NaN)
+  f(NaN)
+  expect_identical(.opal_process_reasons(file, "other"),
+                   "the density or its gradient is not finite at the start")
+  # A long reason is shortened, from the file or from what the process wrote.
+  long <- strrep("x", 1800)
+  writeLines(long, file)
+  expect_identical(.opal_process_reasons(file, character()), strrep("x", 300))
+  unlink(file)
+  expect_identical(.opal_process_reasons(file, long), strrep("x", 300))
+  expect_length(.opal_process_reasons(file, "Preparing parallel workspace"), 0L)
 })

@@ -97,3 +97,13 @@ test_that("a member that cannot be read or sampled does not cost the others (#30
   expect_identical(none$summary$mcmc_passes, c(FALSE, FALSE))
   expect_null(none$models$a$mcmc)
 })
+
+test_that("the members after one that did not pass its check of the fit are sampled (#301)", {
+  cfg <- mcmc_config()
+  grid <- s301_quiet(opal_grid(s301_object(cfg), list(a = cfg, b = cfg),
+                               fit_args = list(newton_steps = 5L)))
+  grid$models$a <- s301_object(cfg)
+  grid <- s301_quiet(opal_grid_mcmc(grid, sampler = mock_opal_sampler, seed = 3))
+  expect_null(grid$models$a$mcmc)
+  expect_false(is.null(grid$models$b$mcmc))
+})
