@@ -478,34 +478,26 @@
 #' the fleet, the step and the percentage of the catch, when more than a
 #' millionth of a catch is missing.
 #'
-#' **Memory and time with random effects.** For a model set up with
+#' **Memory with random effects.** For a model set up with
 #' `opal_setup(engine = "event_walk")` opal saves memory by TMB's compression
-#' of the Hessian of the random effects. `options(opal.save_memory = FALSE)`
-#' switches it off. Results agree to rounding, but an optimiser can take
-#' another path from there.
-#' * *With it* (the default) the memory hardly grows with the number of random
-#'   effects, and a model is built faster.
-#' * *Without it* a gradient takes a third to two thirds of the time. That is
-#'   worth it for a small model and a long run, such as many starts or chains
-#'   with `laplace = TRUE`.
-#'   The Hessian then takes about 250 bytes for each operation of the model
-#'   and random effect: 1.4 GB for the Opakapaka example with 75 deviations,
-#'   where a whole fit used 4.4 GB instead of 0.8, and more than 50 GB for the
-#'   Indian Ocean yellowfin model with 256. Each R process that runs beside
-#'   another needs that much. A message of class `opal_memory_estimate` gives
-#'   an estimate for a fit of your model, three times that of the Hessian, when
-#'   it is above 8 GB.
+#' of the Hessian of the random effects. Leave that on for fits: a fit of the
+#' Opakapaka example with 75 random deviations takes about as long either way,
+#' because the model is built several times, and needs 4.4 GB instead of 0.8
+#' without it. Long chains with `laplace = TRUE` can gain: one of 150 iterations
+#' took 58 minutes instead of 72, with 3.2 GB instead of 0.7.
+#' `options(opal.save_memory = FALSE)` switches it off for what the session
+#' builds from then on; no object stores it. Results agree to rounding.
 #'
-#' The option holds for everything that opal builds from then on in the
-#' session: builds, fits, phases, profiles, grids, starts, chains and stored
-#' objects that are read. It is not stored with an object. To keep it, set it
-#' in your `.Rprofile`. TMB's own option (`tmbad.sparse_hessian_compress`) has
-#' no effect here and keeps its value.
+#' Without it a fit takes about 750 bytes for each operation of the model and
+#' random effect, and several starts, profiles and grids more, since the
+#' session keeps up to four built models ([opal_clear_cache()]). A message of
+#' class `opal_memory_estimate` gives the estimate for your model when it is
+#' above 4 GB. Each R process needs its own.
 #'
 #' The engine of opal 0.2.0 does not save memory by itself. There, run
 #' `TMB::config(tmbad.sparse_hessian_compress = 1, DLL = "RTMB")` before the
-#' model is built, in each session. The error `opal_hessian_taping`, when the
-#' memory is not enough, says so.
+#' model is built, in each session. TMB's option has no effect on the new
+#' engine.
 #'
 #' The legacy call `opal_fit(data, obj, opt, ...)` remains available to capture
 #' an already fitted RTMB model. Arguments marked legacy below apply only to

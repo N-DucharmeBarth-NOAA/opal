@@ -176,7 +176,7 @@
 .opal_obj_runtime_id <- function(x) {
   v7 <- .opal_is_v7(x)
   .opal_obj_hash(c(x$identity, if (v7) list(outputs = .opal_outputs_id(x[["config"]])),
-                   if (v7 && length(x$random) && !.opal_save_memory()) list(save_memory = FALSE)))
+                   if (v7 && length(x$random)) list(save_memory = .opal_save_memory())))
 }
 
 .opal_obj_stage <- function(x) {

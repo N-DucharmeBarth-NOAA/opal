@@ -362,7 +362,8 @@
   inputs <- .opal_engine_inputs_at(x, parameters, map, random)
   # The reported quantities are not on this tape, but on that of RTMB::sdreport().
   model <- .opal_objective_for_reports()
-  save_memory <- .opal_save_memory()
+  # A model without random effects has no such Hessian, whatever the option says.
+  save_memory <- !length(random) || .opal_save_memory()
   .opal_with_tape_settings({
     object <- .opal_mark_new_runtime(do.call(.opal_engine_object, c(
       list(inputs = inputs, objective = model$objective, silent = silent),
@@ -401,21 +402,18 @@
 # `operations`: 239 and 282 bytes for each pair of the two were measured on two models (#411).
 .opal_hessian_bytes <- function(operations, n) 250 * operations * n
 
-# Said once in a session for a model, before its Hessian is taped without the compression, when a
-# fit will take more than 8 GB. A fit, which makes the tapes again, held three times the
-# estimate for the Hessian on Opakapaka (4.4 against 1.4 GB).
-.opal_message_memory <- function(object, limit = 8) {
+# Said before the Hessian of a model is taped without the compression, when a fit will take more
+# than 4 GB. A fit, which makes the tapes again, held three times the estimate for the Hessian
+# on Opakapaka (4.4 against 1.4 GB).
+.opal_message_memory <- function(object, limit = 4) {
   n <- length(object$env$random)
-  if (!n) return(invisible(NULL))
-  operations <- nrow(RTMB::GetTape(object)$data.frame())
-  gb <- 3 * .opal_hessian_bytes(operations, n) / 1e9
-  key <- paste(operations, n)
-  if (gb <= limit || key %in% .opal_cache_state$memory_said) return(invisible(NULL))
-  .opal_cache_state$memory_said <- c(.opal_cache_state$memory_said, key)
+  gb <- 3 * .opal_hessian_bytes(nrow(RTMB::GetTape(object)$data.frame()), n) / 1e9
+  if (gb <= limit) return(invisible(NULL))
   .opal_inform("memory_estimate", sprintf(paste(
     "The option opal.save_memory is FALSE: with its %d random effects a fit of this model will need",
-    "about %s GB of memory, in each R process that runs one. With options(opal.save_memory = TRUE)",
-    "it needs much less, and its gradients take more time."), n, format(signif(gb, 2))))
+    "about %s GB of memory, and several starts, profiles and grids more, since the session keeps up",
+    "to %s built models. Each R process needs its own. options(opal.save_memory = TRUE) saves most",
+    "of it."), n, format(signif(gb, 2)), format(.opal_cache_limit())))
 }
 
 # opal_update() -------------------------------------------------------------------------

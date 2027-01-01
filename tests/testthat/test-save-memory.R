@@ -138,25 +138,24 @@ test_that("chains get the value of the session that starts them", {
                c(option = 1, compress = 1))
 })
 
-test_that("the memory is said when it is large, once for a model", {
+test_that("the memory that a fit needs is said when it is large", {
   x <- memory_model()
   obj <- opal_rtmb(x, fresh = TRUE)
-  withr::defer(.opal_cache_state$memory_said <- character())
-  .opal_cache_state$memory_said <- character()
-  # 5 deviations of a small model: far below 8 GB.
+  # 5 deviations of a small model: far below 4 GB.
   expect_no_message(.opal_message_memory(obj))
+  expect_identical(formals(.opal_message_memory)$limit, 4)
   operations <- nrow(RTMB::GetTape(obj)$data.frame())
   # For a fit, three times that of the Hessian.
   gb <- 3 * 250 * operations * 5 / 1e9
+  withr::local_options(opal.runtime_cache_size = 3)
   said <- expect_message(.opal_message_memory(obj, limit = 0), class = "opal_memory_estimate")
   expect_match(conditionMessage(said), sprintf(
     "with its 5 random effects a fit of this model will need about %s GB of memory",
     format(signif(gb, 2))), fixed = TRUE)
-  expect_no_message(.opal_message_memory(obj, limit = 0))
+  expect_match(conditionMessage(said), "keeps up to 3 built models", fixed = TRUE)
   # Indian Ocean yellowfin with 256 deviations, Opakapaka with 75.
   expect_equal(.opal_hessian_bytes(c(872146, 74295), c(256, 75)) / 1e9, c(55.8, 1.39),
                tolerance = 0.01)
-  expect_identical(formals(.opal_message_memory)$limit, 8)
   # Asked for before the Hessian is taped, and only without the compression.
   order <- character()
   local_mocked_bindings(
@@ -168,8 +167,10 @@ test_that("the memory is said when it is large, once for a model", {
   withr::local_options(opal.save_memory = FALSE)
   try(opal_rtmb(x, fresh = TRUE), silent = TRUE)
   expect_identical(order[1:2], c("message", "tape"))
-  fixed <- opal_rtmb(s301_object(s301_config()), fresh = TRUE)
-  expect_no_message(.opal_message_memory(fixed, limit = 0))
+  # Nothing to say of a model without random effects.
+  order <- character()
+  try(opal_rtmb(s301_object(s301_config()), fresh = TRUE), silent = TRUE)
+  expect_false("message" %in% order)
 })
 
 test_that("another value of the option is an error, also from the cache", {
@@ -177,6 +178,9 @@ test_that("another value of the option is an error, also from the cache", {
   for (wrong in list(NA, "no", 0, c(TRUE, FALSE))) {
     withr::local_options(opal.save_memory = wrong)
     expect_error(opal_rtmb(x, fresh = TRUE), "must be TRUE or FALSE", class = "opal_memory_option")
+    expect_error(.opal_obj_runtime_id(x), class = "opal_memory_option")
+    # A model without random effects does not use it.
+    expect_no_error(opal_rtmb(s301_object(s301_config())))
   }
 })
 

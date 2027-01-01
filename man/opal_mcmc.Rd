@@ -71,7 +71,8 @@ can run on for a while. On an object set up with \code{engine = "event_walk"} th
 error \code{opal_mcmc_installed_opal} says when the opal that is loaded is not the
 installed one, as after \code{devtools::load_all()}; \code{cores = 1} works always.
 There \code{laplace = TRUE} also saves memory in these processes, as described in
-\code{\link[=opal_fit]{opal_fit()}} ("Memory and time"): with \code{options(opal.save_memory = FALSE)}
+\code{\link[=opal_fit]{opal_fit()}} ("Memory with random effects"): with
+\code{options(opal.save_memory = FALSE)}
 each of them needs the full memory.
 
 With a bound on one side only a chain can fail to start, above all for a

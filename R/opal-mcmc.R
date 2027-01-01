@@ -116,7 +116,8 @@ opal_attach_mcmc <- function(x, mcmc, settings = list(), check = TRUE,
 #' error `opal_mcmc_installed_opal` says when the opal that is loaded is not the
 #' installed one, as after `devtools::load_all()`; `cores = 1` works always.
 #' There `laplace = TRUE` also saves memory in these processes, as described in
-#' [opal_fit()] ("Memory and time"): with `options(opal.save_memory = FALSE)`
+#' [opal_fit()] ("Memory with random effects"): with
+#' `options(opal.save_memory = FALSE)`
 #' each of them needs the full memory.
 #'
 #' With a bound on one side only a chain can fail to start, above all for a

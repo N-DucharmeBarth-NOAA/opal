@@ -28,8 +28,6 @@
 # object and session whatever the limit (#279, #270), and opal_build() of a
 # fitted object (a refit, a multistart around it) skips the warm-up rebuild.
 .opal_cache_state$checked <- character()
-# The models whose estimate of memory was given (.opal_message_memory()).
-.opal_cache_state$memory_said <- character()
 
 .opal_cache_checked <- function(id) id %in% .opal_cache_state$checked
 
