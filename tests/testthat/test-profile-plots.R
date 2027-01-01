@@ -114,9 +114,8 @@ test_that("a plot by component has the change from the lowest value of each line
   }
   largest <- tapply(d$change, d$line, max)
   expect_setequal(unique(some$data$line), names(largest)[largest >= 0.5 * max(largest)])
-  # The default plot is as before.
+  # The default plot has the change from the fit.
   expect_equal(plot_opal_profile(x)$data$delta, r$table$delta)
-  expect_length(plot_opal_profile(x)$layers, 2L)
 })
 
 test_that("a plot by fleet has a panel for each component, with the sum of its lines", {
@@ -222,6 +221,33 @@ test_that("a value that was not fitted is a gap, and a failed check a cross", {
                    "No value could be fitted.")
   expect_identical(plot_opal_profile(none, type = "fleets")$labels$subtitle,
                    "No value could be fitted.")
+})
+
+test_that("lines join the points in each plot, or not", {
+  x <- plots_profile()
+  geoms <- function(...) {
+    vapply(plot_opal_profile(x, ...)$layers, function(l) class(l$geom)[1], "")
+  }
+  for (type in c("total", "components", "fleets")) {
+    expect_true("GeomLine" %in% geoms(type = type))
+    expect_false("GeomLine" %in% geoms(type = type, line = FALSE))
+    expect_true(all(c("GeomPoint") %in% geoms(type = type, line = FALSE)))
+  }
+  # One line, also through a point that did not pass, and broken at a value that was not fitted.
+  result <- x$derived$profile$result
+  result$table <- result$table[c(1, 2, 3, 3), ]
+  result$table$value <- c(4, 1, 2, 3)
+  result$table$delta <- c(3, 2, NA, 1)
+  result$table$passes <- c(TRUE, FALSE, FALSE, TRUE)
+  y <- .opal_store_derived(x, "profile", result, "fit", list())
+  p <- plot_opal_profile(y)
+  drawn <- ggplot2::layer_data(p, 2L)
+  expect_equal(drawn$x, 1:4)
+  expect_equal(drawn$y, c(2, NA, 1, 3))
+  expect_identical(length(unique(drawn$group)), 1L)
+  expect_error(plot_opal_profile(x, line = NA), "TRUE or FALSE", class = "opal_profile_plot")
+  expect_match(plot_opal_profile(x, type = "fleets")$labels$caption, "its own axis")
+  expect_no_match(plot_opal_profile(x, type = "components")$labels$caption, "its own axis")
 })
 
 test_that("with random effects the plot says what the components leave", {

@@ -10,7 +10,8 @@ plot_opal_profile(
   names = NULL,
   type = c("total", "components", "fleets"),
   component = NULL,
-  min_fraction = 0.01
+  min_fraction = 0.01,
+  line = TRUE
 )
 }
 \arguments{
@@ -30,6 +31,8 @@ the model has.}
 
 \item{min_fraction}{Lines that change by less than this fraction of the largest change in their
 panel are left out, and the caption names them. 0 keeps all that change.}
+
+\item{line}{Whether lines join the points.}
 }
 \value{
 A ggplot. Failed conditional fits are shown as crosses when their
@@ -44,18 +47,22 @@ penalties or priors determine the parameter, and which of them disagree.
 With \code{type = "total"} the plot has the change of the objective from that of the fit. With the
 other types each line has the change from its own lowest value, so a line is 0
 at the value that this component or fleet prefers. All terms include their weights
-(lambdas), as in the objective.
+(lambdas), as in the objective. Since each line starts from its own lowest value, the lines do
+not add up to the thick one by eye; the tables of \code{\link[=opal_profile]{opal_profile()}} add up.
 \itemize{
 \item \code{"components"}: one line for each component and a thick one for the total. In a
 model with random effects the components are those at the estimated random
 effects; they do not add up to the objective, in which the random effects are integrated
 out. The difference is the line "Integration of random effects".
 \item \code{"fleets"}: a panel for each component that has parts, with one line for each index, fleet
-or, for the priors, parameter, and a thick one for their sum.
+or, for the priors, parameter, and a thick one for their sum. Each panel has its own
+axis: compare the size of the components with \code{"components"}. The deviations of recruitment and
+of the initial ages and the penalty have no parts, so they have no panel.
 }
 
-A value that could not be fitted is a gap in the lines, and a point that did not pass the
-checks of \code{\link[=opal_profile]{opal_profile()}} a cross.
+The points are joined by straight lines, which say nothing of the objective between them;
+\code{line = FALSE} leaves them out. A value that could not be fitted is a gap in the lines, and a
+point that did not pass the checks of \code{\link[=opal_profile]{opal_profile()}} a cross.
 
 Plots of this kind are known from Stock Synthesis assessments: the idea is that of
 \code{SSplotProfile()} and \code{PinerPlot()} in the package r4ss (Taylor et al. 2021), and the

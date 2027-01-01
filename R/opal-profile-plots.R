@@ -163,7 +163,7 @@
 
 # The plot -------------------------------------------------------------------------------
 
-.opal_plot_profile_lines <- function(x, result, lines, min_fraction) {
+.opal_plot_profile_lines <- function(x, result, lines, min_fraction, line) {
   changes <- .opal_profile_changes(lines, min_fraction)
   d <- changes$lines
   # A value that was not fitted is a gap in each line.
@@ -185,13 +185,15 @@
   layer <- function(rows, width) {
     ggplot2::geom_line(data = d[rows, ], linewidth = width, na.rm = TRUE)
   }
+  panels <- any(nzchar(lines$panel))
   caption <- c("Vertical line: the estimate of the fit.",
+               if (panels) "Each panel has its own axis.",
                .opal_left_out_text(changes$left_out, min_fraction))
   plot <- ggplot2::ggplot(d, ggplot2::aes(x = .data$value, y = .data$change, colour = .data$line,
                                           linetype = .data$line)) +
     ggplot2::geom_vline(xintercept = .opal_profile_at_fit(x, result), linetype = "dashed",
                         colour = "grey50") +
-    layer(d$sum, 1.3) + layer(!d$sum, 0.6) +
+    (if (line) list(layer(d$sum, 1.3), layer(!d$sum, 0.6))) +
     ggplot2::geom_point(ggplot2::aes(shape = .data$passes), size = 2, na.rm = TRUE) +
     ggplot2::scale_colour_manual(values = c(stats::setNames(rep("black", length(thick)), thick),
                                             .opal_line_colours(thin)), breaks = shown) +
@@ -206,7 +208,7 @@
                   caption = paste(strwrap(caption, 100), collapse = "\n")) +
     (if (all(d$passes[is.finite(d$change)])) ggplot2::guides(shape = "none")) +
     .opal_theme()
-  if (any(nzchar(lines$panel))) {
+  if (panels) {
     # Room for the long numbers at the ends of two axes side by side.
     plot <- plot + ggplot2::facet_wrap(~panel, scales = "free_y") +
       ggplot2::theme(panel.spacing.x = ggplot2::unit(2, "lines"))
@@ -282,17 +284,21 @@
 #' With `type = "total"` the plot has the change of the objective from that of the fit. With the
 #' other types each line has the change from its own lowest value, so a line is 0
 #' at the value that this component or fleet prefers. All terms include their weights
-#' (lambdas), as in the objective.
+#' (lambdas), as in the objective. Since each line starts from its own lowest value, the lines do
+#' not add up to the thick one by eye; the tables of [opal_profile()] add up.
 #'
 #' * `"components"`: one line for each component and a thick one for the total. In a
 #'   model with random effects the components are those at the estimated random
 #'   effects; they do not add up to the objective, in which the random effects are integrated
 #'   out. The difference is the line "Integration of random effects".
 #' * `"fleets"`: a panel for each component that has parts, with one line for each index, fleet
-#'   or, for the priors, parameter, and a thick one for their sum.
+#'   or, for the priors, parameter, and a thick one for their sum. Each panel has its own
+#'   axis: compare the size of the components with `"components"`. The deviations of recruitment and
+#'   of the initial ages and the penalty have no parts, so they have no panel.
 #'
-#' A value that could not be fitted is a gap in the lines, and a point that did not pass the
-#' checks of [opal_profile()] a cross.
+#' The points are joined by straight lines, which say nothing of the objective between them;
+#' `line = FALSE` leaves them out. A value that could not be fitted is a gap in the lines, and a
+#' point that did not pass the checks of [opal_profile()] a cross.
 #'
 #' Plots of this kind are known from Stock Synthesis assessments: the idea is that of
 #' `SSplotProfile()` and `PinerPlot()` in the package r4ss (Taylor et al. 2021), and the
@@ -310,6 +316,7 @@
 #'   the model has.
 #' @param min_fraction Lines that change by less than this fraction of the largest change in their
 #'   panel are left out, and the caption names them. 0 keeps all that change.
+#' @param line Whether lines join the points.
 #' @return A ggplot. Failed conditional fits are shown as crosses when their
 #'   objectives are available; errors remain in the stored table.
 #' @references
@@ -331,7 +338,7 @@
 #' @export
 plot_opal_profile <- function(x, name = "profile", names = NULL,
                               type = c("total", "components", "fleets"), component = NULL,
-                              min_fraction = 0.01) {
+                              min_fraction = 0.01, line = TRUE) {
   result <- opal_derived(x, name, names)
   type <- match.arg(type)
   if (!is.null(component) && type != "fleets") {
@@ -342,6 +349,9 @@ plot_opal_profile <- function(x, name = "profile", names = NULL,
     .opal_abort("profile_plot",
                 "plot_opal_profile(): `min_fraction` must be one number from 0 to below 1.")
   }
+  if (!isTRUE(line) && !isFALSE(line)) {
+    .opal_abort("profile_plot", "plot_opal_profile(): `line` must be TRUE or FALSE.")
+  }
   nothing <- all(is.na(result$table$objective))
   if (type == "fleets") fleets <- .opal_profile_fleets(x, result)
   if (type != "total" && !nothing) {
@@ -349,10 +359,11 @@ plot_opal_profile <- function(x, name = "profile", names = NULL,
       .opal_fleet_lines(result, fleets, .opal_profile_panels(component, fleets),
                         .opal_profile_fleet_labels(x), internal = !is.null(result$element))
     }
-    return(.opal_plot_profile_lines(x, result, lines, min_fraction))
+    return(.opal_plot_profile_lines(x, result, lines, min_fraction, line))
   }
   ggplot2::ggplot(result$table, ggplot2::aes(x = .data$value, y = .data$delta)) +
     ggplot2::geom_hline(yintercept = 0, colour = "grey60") +
+    (if (line && !nothing) ggplot2::geom_line(linewidth = 0.6, na.rm = TRUE)) +
     ggplot2::geom_point(ggplot2::aes(shape = .data$passes), size = 2.5) +
     ggplot2::scale_shape_manual(values = c(`FALSE` = 4, `TRUE` = 16)) +
     ggplot2::labs(x = .opal_profile_axis(result),
