@@ -813,7 +813,7 @@ test_that("Opakapaka: both engines fit to the same point, with and without phase
   skip_on_cran()
   new <- expect_same_fit("opakapaka")
   x <- engine_quiet(opal_obj(opal_setup(walk_config("opakapaka"), engine = "event_walk")))
-  x <- opal_update(x, phases = opal_phases(x, par_sel = 2, rdev_est = 3))
+  x <- opal_update(x, phases = opal_phases(x, par_sel = 2, rdev_est = 3, names = "internal"))
   phased <- engine_quiet(opal_fit(x, newton_steps = 5L))
   expect_equal(nrow(opal_phase_records(phased)), 3L)
   expect_lt(abs(new$fit$fit$opt$objective - phased$fit$opt$objective), 1e-7)

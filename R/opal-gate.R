@@ -47,7 +47,7 @@
   opal_report = "works", opal_derived = "works", get_bounds = "works",
   check_estimability = "works",
 
-  opal_estimates = "works", opal_data_weights = "works", opal_compare = "works",
+  opal_parameter_names = "works", opal_estimates = "works", opal_data_weights = "works", opal_compare = "works",
   init_from = "works",
 
   opal_profile = "works", plot_opal_profile = "works", opal_jitter = "works",

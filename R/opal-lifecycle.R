@@ -117,7 +117,7 @@ opal_update <- function(x, data, parameters, map, random, bounds, control,
   if (!missing(priors)) x$data["priors"] <- list(priors)
   if (!missing(lambdas)) x$data["lambdas"] <- list(lambdas)
   if (!missing(control)) x["control"] <- list(control)
-  if (!missing(phases)) x["phases"] <- list(phases)
+  if (!missing(phases)) x["phases"] <- list(.opal_phases_plain(phases))
   if (!missing(metadata)) {
     .opal_validate_named_list(metadata, "metadata")
     x$provenance$metadata <- utils::modifyList(x$provenance$metadata, metadata)
@@ -1081,6 +1081,7 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
   if (scope == "mcmc" && is.null(x$mcmc)) stop("No posterior to check.", call. = FALSE)
   # Before the check, in which an error only fails it.
   if (scope == "mcmc" && .opal_is_v7(x)) .opal_check_engine_inputs(x)
+  if (scope == "fit" && .opal_is_v7(x) && .opal_obj_has_random(x)) .opal_save_memory()
   # Identifiability depends on the configuration, not the posterior, so it is
   # checked (and warned about) only by fit checks.
   lambda_issues <- if (scope == "fit") {

@@ -32,7 +32,7 @@ test_that("a scenario has the settings of x, and its own phases", {
   x <- s301_quiet(opal_obj(s301_setup(cfg), control = list(iter.max = 77),
                            makeadfun_args = list(inner.method = "BFGS"),
                            metadata = list(label = "mine")))
-  x <- opal_update(x, phases = opal_phases(x, log_B0 = 2))
+  x <- opal_update(x, phases = opal_phases(x, B0 = 2))
   phased <- s301_quiet(parameter_values(cfg, "B0", phase = 2))
   grid <- grid_quiet(x, list(plain = cfg, phased = phased))
   for (m in grid$models) {

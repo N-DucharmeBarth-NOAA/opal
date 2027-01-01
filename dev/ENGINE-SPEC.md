@@ -304,9 +304,11 @@ bare `nlminb()`; the object of #301 makes its tapes with the same builder.
 **R8.** *(proposed, #296)* Tape settings belong to one build and are restored
 afterwards, also after an error or an interruption; none is left as global
 state. *(proposed, #301)* The function that makes the tape of an object with
-random effects also tapes their Hessian, always compressed (#411): RTMB would tape
+random effects also tapes their Hessian, compressed (#411): RTMB would tape
 it at the first value, under the setting of that moment. TMB's option cannot switch
-it off. The processes of chains that sample the marginal density tape it again, so
+it off; the option `opal.save_memory = FALSE` does (decided 2026-12-31 that there is
+a setting; its name and place are *proposed, #411*). It is a choice of computing: no object, identity or checkpoint
+has it, only the key of a runtime kept in the session. A runtime whose Hessian is not used (`opal_mcmc()`, but for the one that `laplace = TRUE` samples) is always compressed. The processes of chains that sample the marginal density tape it again, so
 there each evaluation is made under the setting, which is put back after it. The settings of RTMB's `TapeConfig()` are set and put back by each
 operation that needs one.
 
@@ -1375,7 +1377,8 @@ named `rdev_est` (**new**, decided 2026-12-30) in the parameter list under both
 presets, replaces `rdev_y` as the estimated vector (0.2.0's `random = "rdev_y"`
 is translated on import; a fit of the new engine that was stored with `rdev_y`
 gets the new name from `opal_read()`, and `rdev_y` in `phases` on the new
-engine is an error that names `rdev_est`); `r0` is 0 except for a deviation fixed at another value. The density
+engine is an error that names `rdev_est`; `opal_phases()` also takes
+`recruitment_deviation`); `r0` is 0 except for a deviation fixed at another value. The density
 is on z: independent normal, mean 0, SD `sigma_r`. Fixed means `estimate =
 FALSE`; a deviation held only by its phase, or by a profile, keeps its column,
 density term and b. By decision (2026-12-22) a fixed deviation is therefore
@@ -1439,7 +1442,8 @@ The rules one by one:
   estimate is that of the fit *(proposed, #373)*.
 * On this engine `opal_profile()` takes the name of one estimate in
   `opal_estimates()` and values in its unit, and its results show both (decided
-  2026-12-31). A name of the engine is an error that gives the readable one.
+  2026-12-31). A name of the engine is an error that gives the readable one, unless
+  the user asks for internal names (`names = "internal"`, decided 2026-12-31).
 * `init_from()` given a fitted object also writes the b that the fit used into
   the `recruitment_bias_adjustment` and `initial_bias_adjustment` rows (1
   after a Laplace fit), and says when this replaces a ramp;
