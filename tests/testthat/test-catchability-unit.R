@@ -572,6 +572,12 @@ test_that("with random recruitment the units are two models, but one joint densi
   difference <- marginal("uncentred", "rdev_est") - marginal("centred", "rdev_est")
   expect_gt(min(abs(difference)), 0.1)
   expect_gt(diff(range(difference)), 1e-3)
+  # So through the configuration, with `random` in the rows of catchability.
+  cfg$parameters$random[cfg$parameters$parameter == "catchability"] <- TRUE
+  fits <- lapply(list(cfg, cu_unit(cfg)), s301_fit, newton_steps = 3L)
+  expect_equal(fits[[2]]$fit$opt$objective, fits[[1]]$fit$opt$objective, tolerance = 1e-7)
+  expect_equal(s301_par(fits[[2]], "log_B0"), s301_par(fits[[1]], "log_B0"), tolerance = 1e-5)
+  expect_equal(opal_catchability(fits[[2]])$q, opal_catchability(fits[[1]])$q, tolerance = 1e-5)
   # q integrated too, with a flat prior on its log.
   both <- c("rdev_est", "log_cpue_q")
   expect_equal(marginal("uncentred", both), marginal("centred", both), tolerance = 1e-7)

@@ -196,7 +196,11 @@ that are reached. They are different models
 deviations), because the mean of the predictions depends on the effects that
 are integrated out, so B0 and the other estimates differ. In simulations of a small model
 \code{"centred"} had the smaller errors of B0. MCMC without a prior on
-catchability gives the same posterior in both;
+catchability gives the same posterior in both. Catchability can be
+integrated out too, with \code{TRUE} in the column \code{random} of all its rows; without
+a prior on it both units then give the same fit. Its bounds are not used
+then, every index needs observations, and the objective cannot be compared with
+that of a fit that estimates it outside the integral;
 \item when a value is fixed, or used by several indices: only
 \code{"uncentred"} then says something about the size of the stock.
 }

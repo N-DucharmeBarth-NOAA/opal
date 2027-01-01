@@ -251,7 +251,11 @@
 #'   deviations), because the mean of the predictions depends on the effects that
 #'   are integrated out, so B0 and the other estimates differ. In simulations of a small model
 #'   `"centred"` had the smaller errors of B0. MCMC without a prior on
-#'   catchability gives the same posterior in both;
+#'   catchability gives the same posterior in both. Catchability can be
+#'   integrated out too, with `TRUE` in the column `random` of all its rows; without
+#'   a prior on it both units then give the same fit. Its bounds are not used
+#'   then, every index needs observations, and the objective cannot be compared with
+#'   that of a fit that estimates it outside the integral;
 #' * when a value is fixed, or used by several indices: only
 #'   `"uncentred"` then says something about the size of the stock.
 #'
