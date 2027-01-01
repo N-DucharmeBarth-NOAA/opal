@@ -29,7 +29,8 @@
     "one draw of the random effects" else "RTMB marginal OSA"
   drawn <- NULL
   if (latent && method == "draw") {
-    parameters <- .opal_with_seed(seed, .opal_draw_random_effects(inputs, parameters))
+    draw <- .opal_with_seed(seed, .opal_draw_random_effects(inputs, parameters))
+    parameters <- draw$parameters
     drawn <- .opal_drawn_effects(inputs, parameters)
     # Given the draw there is nothing left to integrate.
     inputs$random <- character()
@@ -38,6 +39,7 @@
   .opal_osa_check_priors(inputs)
   weak <- .opal_default_prior_catchability(x[["config"]], inputs)
   clock <- if (length(inputs$random)) {
+    chosen$call <- .opal_osa_call(seed, conf, name, types, fleets, years)
     .opal_osa_clock(x, inputs, parameters, walk, chosen, weak, max_hours, progress)
   }
   parts <- .opal_with_seed(seed, list(
@@ -55,7 +57,7 @@
   residuals$source <- source
   row.names(residuals) <- NULL
   .opal_osa_warn(residuals)
-  if (!is.null(drawn)) .opal_inform_draw(x[["config"]])
+  if (!is.null(drawn)) .opal_inform_draw(x[["config"]]$data$indices$year, draw$evaluation, max_hours)
   result <- list(residuals = residuals, summary = .opal_osa_summary(residuals, conf), conf = conf,
                  conditioning = if (is.null(drawn)) {
                    "Fitted parameters; other observation streams held observed"
@@ -66,13 +68,19 @@
 }
 
 # What the residuals at a draw are, in every call: they look like exact ones.
-.opal_inform_draw <- function(cfg) {
+.opal_inform_draw <- function(years, evaluation, max_hours) {
   call <- "opal_osa(x, name = \"osa_exact\", method = \"one_step\""
-  last <- max(cfg$data$indices$year, -Inf)
-  call <- if (is.finite(last)) sprintf(
-    "those of the indices in the last %d years first: %s, types = \"index\", years = %d:%d)",
-    .opal_osa_late_years, call, max(last - .opal_osa_late_years + 1, min(cfg$data$indices$year)),
-    last) else paste0(call, ")")
+  last <- max(years, -Inf)
+  if (is.finite(last)) {
+    first <- max(last - .opal_osa_late_years + 1, min(years))
+    # 63 evaluations for a value; some take several times as long as the one that was timed.
+    seconds <- 63 * sum(years >= first) * evaluation
+    call <- sprintf("those of the indices in the last %d years first: %s, types = \"index\", years = %d:%d%s)%s",
+                    .opal_osa_late_years, call, first, last,
+                    if (4 * seconds > max_hours * 3600) ", max_hours = Inf" else "",
+                    if (seconds > 60) sprintf(", which will take at least %s",
+                                              .opal_format_duration(seconds)) else "")
+  } else call <- paste0(call, ")")
   .opal_inform("osa_draw", paste(
     "opal_osa(): these residuals are taken at one draw of the random effects given all data. They are",
     "quick, but a slow change that the random effects can take up, above all in an index, may not",
@@ -339,7 +347,7 @@
   # Near the fit an evaluation is at its fastest, so this is less than it will take.
   quick <- .opal_time_evaluation(x)
   least <- quick * sum(unlist(evaluations$all))
-  if (least > max_hours * 3600) .opal_osa_too_long(n, least, max_hours, "more than ")
+  if (least > max_hours * 3600) .opal_osa_too_long(n, least, max_hours, "more than ", chosen$call)
   if (60 * quick > 30) {
     .opal_inform("osa_progress", "opal_osa(): a few residuals are calculated first, to see how long all take")
   }
@@ -356,7 +364,7 @@
   clock$total <- .opal_clock_left(clock)
   clock$expected <- clock$total + (2 + clock$total / clock$part) * timed$tape
   clock$started <- clock$said <- proc.time()[["elapsed"]]
-  if (clock$expected > max_hours * 3600) .opal_osa_too_long(n, clock$expected, max_hours, "about ")
+  if (clock$expected > max_hours * 3600) .opal_osa_too_long(n, clock$expected, max_hours, "about ", chosen$call)
   if (clock$expected > 30) {
     .opal_inform("osa_expected_time", sprintf(paste(
       "opal_osa(): %d residuals of a model with random effects, expected to take about %s. %s"), n,
@@ -369,12 +377,22 @@
   "For a part of them, give `types`, `fleets` or `years`: the residuals calculated are the",
   "same numbers.")
 
-.opal_osa_too_long <- function(n, seconds, max_hours, about) {
+# The call that calculates what was asked for, whatever it takes.
+.opal_osa_call <- function(seed, conf, name, types, fleets, years) {
+  given <- list(seed = seed, conf = conf, name = name, types = types, fleets = fleets, years = years)
+  usual <- list(seed = 123L, conf = 0.95, name = "osa", types = NULL, fleets = NULL, years = NULL)
+  same <- vapply(names(given), function(a) isTRUE(all.equal(given[[a]], usual[[a]])), NA)
+  text <- vapply(names(given)[!same], function(a) {
+    paste(a, "=", paste(deparse(given[[a]], control = NULL), collapse = ""))
+  }, "")
+  paste0("opal_osa(", paste(c("x", "method = \"one_step\"", text, "max_hours = Inf"), collapse = ", "), ")")
+}
+
+.opal_osa_too_long <- function(n, seconds, max_hours, about, call) {
   .opal_abort("osa_too_long", sprintf(paste(
     "opal_osa(): %d residuals of a model with random effects are expected to take %s%s, more than",
-    "`max_hours` = %s, so they were not calculated. %s To calculate all of them, give",
-    "max_hours = Inf."), n, about, .opal_format_duration(seconds), format(max_hours),
-    .opal_osa_choose))
+    "`max_hours` = %s, so they were not calculated. %s To calculate all of them: %s"),
+    n, about, .opal_format_duration(seconds), format(max_hours), .opal_osa_choose, call))
 }
 
 # Seconds for one evaluation near the fit, on a tape of its own. Not at the fit itself, where the

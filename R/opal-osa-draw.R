@@ -21,7 +21,8 @@
 # 75 steps were not enough in 2 of 5 tries for Opakapaka.
 .opal_draw_lengths <- c(150L, 600L)
 
-# `parameters` with the free random effects of `inputs` at one draw given all data. An error when
+# `parameters` with the free random effects of `inputs` at one draw given all data, and the seconds of
+# one `evaluation` of the model with the random effects integrated out. An error when
 # the chains do not settle: residuals at such a draw could be wrong without a sign.
 .opal_draw_random_effects <- function(inputs, parameters, objective = .opal_engine_objective,
                                       lengths = .opal_draw_lengths) {
@@ -41,7 +42,7 @@
       .opal_draw_limits$rhat, format(round(chains$ess)), .opal_draw_limits$ess))
   }
   # The last step of the first chain, the furthest from the start.
-  target$parameters(chains$last)
+  list(parameters = target$parameters(chains$last), evaluation = target$evaluation)
 }
 
 # The model as a function of the random effects alone, at the fixed effects `parameters`, with the
@@ -56,6 +57,8 @@
         "residuals. Check the fit with opal_check()."))
     }
     best <- env$last.par
+    # Away from the fit, as in the walks of the exact residuals.
+    evaluation <- .opal_seconds(laplace$fn(laplace$par + 0.01))
     # A copy: TMB changes its matrix in place, and Matrix keeps an old factor in it.
     precision <- as.matrix(env$spHess(best, random = TRUE))
     held <- setdiff(names(parameters), inputs$random)
@@ -64,7 +67,7 @@
     at <- env$parList(par = best)[names(parameters)]
     object <- .opal_engine_object(inputs, objective, at, map = map, random = NULL, silent = TRUE)
   })
-  list(object = object, precision = methods::as(precision, "sparseMatrix"),
+  list(object = object, evaluation = evaluation, precision = methods::as(precision, "sparseMatrix"),
        parameters = function(par) object$env$parList(par)[names(parameters)])
 }
 

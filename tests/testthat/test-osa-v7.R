@@ -164,13 +164,24 @@ test_that("the summary has the mean with its limit, for an index also of its las
 })
 
 test_that("the message on a draw gives the call for the last 20 years of the indices", {
-  said <- function(years) {
-    cfg <- list(data = list(indices = data.frame(year = years)))
-    conditionMessage(tryCatch(.opal_inform_draw(cfg), message = identity))
+  said <- function(years, evaluation = 1e-3, max_hours = 24) {
+    conditionMessage(tryCatch(.opal_inform_draw(years, evaluation, max_hours), message = identity))
   }
-  expect_match(said(1950:2020), 'types = "index", years = 2001:2020)', fixed = TRUE)
-  expect_match(said(2010:2020), "years = 2010:2020)", fixed = TRUE)
+  expect_match(said(1950:2020), 'types = "index", years = 2001:2020).', fixed = TRUE)
+  expect_match(said(2010:2020), "years = 2010:2020).", fixed = TRUE)
   expect_match(said(integer()), 'method = "one_step").', fixed = TRUE)
+  # 20 values x 63 evaluations x 10 s, near enough to a limit of 10 hours to lift it.
+  expect_match(said(1950:2020, 10), "years = 2001:2020), which will take at least 3.5 hours.", fixed = TRUE)
+  expect_match(said(1950:2020, 10, 10),
+               "years = 2001:2020, max_hours = Inf), which will take at least 3.5 hours.", fixed = TRUE)
+})
+
+test_that("the call that lifts the limit repeats what was asked for", {
+  expect_identical(.opal_osa_call(123, 0.95, "osa", NULL, NULL, NULL),
+                   'opal_osa(x, method = "one_step", max_hours = Inf)')
+  expect_identical(.opal_osa_call(NULL, 0.9, "late", "index", c("a", "b"), 2001:2020), paste0(
+    'opal_osa(x, method = "one_step", seed = NULL, conf = 0.9, name = "late", types = "index", ',
+    'fleets = c("a", "b"), years = 2001:2020, max_hours = Inf)'))
 })
 
 test_that("the first value informs by value of catchability, and the default prior counts as none", {
