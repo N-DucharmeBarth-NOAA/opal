@@ -117,6 +117,7 @@ test_that("draws keep the bias adjustment they were sampled with (#301)", {
   # Draws that were sampled with another adjustment than the model has now (#361).
   old <- y$mcmc
   old$bias_adjustment$recruitment <- rep(0, 5)
+  old <- mcmc_stored(old)
   z <- mcmc_attach(x, old)
   expect_identical(z$mcmc$bias_adjustment$recruitment, rep(0, 5))
   expect_equal(mean_output(z), by_hand(rep(0, 5)), tolerance = 1e-6)
@@ -221,6 +222,7 @@ test_that("draws keep the bias adjustment of the initial ages too (#301)", {
   old <- y$mcmc
   expect_gt(length(old$bias_adjustment$initial), 0L)
   old$bias_adjustment$initial <- rep(1, length(old$bias_adjustment$initial))
+  old <- mcmc_stored(old)
   z <- mcmc_attach(x, old)
   inputs <- .opal_object_inputs(x)
   inputs$initial_ages$bias_adjustment <- old$bias_adjustment$initial

@@ -431,7 +431,9 @@ plot_opal_profile <- function(x, name = "profile", names = NULL) {
 #'   is no scenario itself.
 #' @param scenarios Named list of argument lists passed to [opal_update()]. For
 #'   an `x` of the new engine a named list of configurations; see Details.
-#' @param directory Optional directory for per-scenario portable checkpoints.
+#' @param directory Optional directory for per-scenario portable checkpoints. With
+#'   `resume`, one in which nothing can be written is enough if it has the
+#'   checkpoints of all scenarios.
 #' @param resume Reuse checkpoints only when target and fitting settings match.
 #' @param fit_args Named arguments passed to [opal_fit()].
 #' @return An `opal_grid` list with `models`, `summary`, and `settings`.
@@ -482,7 +484,7 @@ opal_grid <- function(x, scenarios, directory = NULL, resume = TRUE, fit_args = 
     .opal_grid_check_start(scenarios, fit_args[["start"]])
   }
   .opal_obj_flag(resume, "resume")
-  .opal_grid_check_directory(directory)
+  writable <- .opal_grid_check_directory(directory)
   models <- stats::setNames(vector("list", length(scenarios)), names(scenarios))
   rows <- vector("list", length(scenarios))
   said <- new.env()
@@ -524,6 +526,7 @@ opal_grid <- function(x, scenarios, directory = NULL, resume = TRUE, fit_args = 
         candidate <- saved
         reused <- TRUE
       } else {
+        if (!is.null(path) && !writable) .opal_grid_not_writable(directory)
         candidate <- .opal_say_once(if (v7 && !length(candidate$bounds$lower)) {
           # Nothing to optimise: of `fit_args` only those of the check have a meaning.
           .opal_attach_start(candidate, check_args = fit_args$check_args %||% list())
@@ -536,8 +539,12 @@ opal_grid <- function(x, scenarios, directory = NULL, resume = TRUE, fit_args = 
       models[[i]] <- candidate
       data.frame(model = label, objective = candidate$fit$opt$objective,
         passes = identical(summary(candidate)$checks$fit, "passed"), reused = reused, error = NA_character_)
-    }, error = function(e) data.frame(model = label, objective = NA_real_, passes = FALSE,
-      reused = FALSE, error = conditionMessage(e)))
+    }, error = function(e) {
+      # No other scenario that has to be fitted could be stored either.
+      if (inherits(e, "opal_grid_directory")) stop(e)
+      data.frame(model = label, objective = NA_real_, passes = FALSE, reused = FALSE,
+                 error = conditionMessage(e))
+    })
     rows[[i]] <- attempt
   }
   # On the new engine each model has its configuration, so the scenarios are not stored again.
@@ -561,20 +568,28 @@ print.opal_grid <- function(x, ...) {
 
 # Checkpoints ------------------------------------------------------------------------------
 
-# Before the first fit: a directory that takes no file would be noticed after it.
+# Whether `directory` takes a file, which would be noticed only after a fit. Checkpoints can be read
+# from one that does not, so opal_grid() stops before the first scenario that it has to fit.
 .opal_grid_check_directory <- function(directory) {
-  if (is.null(directory)) return(invisible())
+  if (is.null(directory)) return(FALSE)
   if (!is.character(directory) || length(directory) != 1L || is.na(directory) ||
       !nzchar(directory)) {
     .opal_abort("grid_directory", "opal_grid(): `directory` must be NULL or the path of one directory.")
   }
   dir.create(directory, recursive = TRUE, showWarnings = FALSE)
+  if (!dir.exists(directory)) .opal_grid_not_writable(directory)
+  .opal_can_write(directory)
+}
+
+.opal_can_write <- function(directory) {
   file <- tempfile("check-", tmpdir = directory)
   on.exit(unlink(file))
-  if (!dir.exists(directory) || !suppressWarnings(file.create(file))) {
-    .opal_abort("grid_directory", sprintf(
-      "opal_grid(): no file can be written in `directory`, '%s'. Give another one.", directory))
-  }
+  suppressWarnings(file.create(file))
+}
+
+.opal_grid_not_writable <- function(directory) {
+  .opal_abort("grid_directory", sprintf(
+    "opal_grid(): no file can be written in `directory`, '%s'. Give another one.", directory))
 }
 
 # A fit whose checkpoint cannot be written is kept in the grid.
