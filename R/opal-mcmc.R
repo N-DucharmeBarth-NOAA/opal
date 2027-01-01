@@ -233,6 +233,7 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
       is.data.frame(record$metrics$at_bounds)
     warning(.opal_at_bounds_warning(at_bounds, context = "posterior", listed = listed,
                                     table_bounds = .opal_table_bounds(x, at_bounds),
+                                    theta = .opal_theta_at_upper(x, at_bounds),
                                     v7 = .opal_is_v7(x)))
   }
   warned <- .opal_warn_bias_below_one(x, sampled = TRUE)

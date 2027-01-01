@@ -248,3 +248,64 @@ test_that("the content of a saved file names the function that reads it", {
   }
   expect_error(opal_build(list(a = 1)), "Invalid or unsupported opal_obj schema")
 })
+
+test_that("a theta at its upper bound gets advice that helps, not wider bounds", {
+  at <- function(parameter, bound, engine) {
+    data.frame(parameter = engine, label = parameter, bound = bound, bound_value = 9, value = 9)
+  }
+  rows <- function(parameter, target, engine) {
+    data.frame(engine_name = engine, parameter = parameter, target = target, kind = NA, mu = NA, s = NA,
+               value = 1, unit = NA_character_)
+  }
+  named <- rbind(rows("length_comp_theta", "a", "log_lf_tau[1]"),
+                 rows("length_comp_theta", "srv", "log_lf_tau[2]"), rows("B0", NA, "log_B0"))
+  local_mocked_bindings(.opal_named_rows = function(x) list(rows = named, dt = 1))
+  text <- function(at_bounds) {
+    conditionMessage(.opal_at_bounds_warning(at_bounds, v7 = TRUE,
+                                             theta = .opal_theta_at_upper(NULL, at_bounds)))
+  }
+  one <- at("theta", "upper", "log_lf_tau[1]")
+  expect_match(text(one), "The length samples of 'a' scatter no more than random samples", fixed = TRUE)
+  expect_match(text(one), paste(
+    "parameter_values(cfg, \"length_comp_theta\", target = \"a\", init = 8103, estimate = FALSE)"),
+    fixed = TRUE)
+  expect_match(text(one), "weights(cfg, \"length_composition\", distribution = \"multinomial\")",
+               fixed = TRUE)
+  expect_no_match(text(one), "widen")
+  # Two of them, and another parameter, which keeps the usual advice.
+  all <- rbind(one, at("theta", "upper", "log_lf_tau[2]"), at("B0", "lower", "log_B0"))
+  expect_match(text(all), "target = c(\"a\", \"srv\")", fixed = TRUE)
+  expect_match(text(all), "fix the other parameter or change its bounds", fixed = TRUE)
+  # Below the default bound a wider one can help.
+  low <- transform(one, bound_value = log(12))
+  expect_null(.opal_theta_at_upper(NULL, low))
+  expect_match(text(low), "widen the bounds", fixed = TRUE)
+  # At its lower bound it is as any other.
+  expect_null(.opal_theta_at_upper(NULL, at("theta", "lower", "log_lf_tau[1]")))
+  expect_match(text(at("theta", "lower", "log_lf_tau[1]")), "widen the bounds", fixed = TRUE)
+})
+
+test_that("both calls for a theta at its bound work on a configuration", {
+  cfg <- setup_legacy_config("opakapaka")
+  fixed <- s301_quiet(parameter_values(cfg, "length_comp_theta", target = c("fleet_1", "fleet_3"),
+                                       init = 8103, estimate = FALSE))
+  other <- s301_quiet(weights(cfg, "length_composition", distribution = "multinomial"))
+  for (model in list(fixed, other)) {
+    expect_s3_class(s301_quiet(opal_setup(model, engine = "event_walk")), "opal_setup")
+  }
+  expect_identical(unique(other$likelihood$distribution[other$likelihood$component ==
+                                                          "length_composition"]), "multinomial")
+})
+
+test_that("the advice to use the engine of 0.2.0 says what is different there", {
+  text <- function(cfg) {
+    conditionMessage(expect_error(plot_cpue(s301_object(cfg)), class = "opal_engine_unsupported"))
+  }
+  expect_match(text(usable_config()), "another model, with other rules", fixed = TRUE)
+  expect_no_match(text(usable_config()), "default rows")
+  legacy <- usable_config(preset = "legacy")
+  expect_no_match(text(legacy), "another model")
+  legacy$outputs$adreport[5] <- TRUE
+  expect_match(text(legacy), "default rows of cfg$outputs", fixed = TRUE)
+  expect_no_match(text(legacy), " $|  ")
+})

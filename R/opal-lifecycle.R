@@ -748,6 +748,38 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   out
 }
 
+# What to do about a theta of the Dirichlet-multinomial at its default upper bound or a higher one: it
+# has no finite optimum, because the samples scatter no more than random samples of fish. Below
+# that a wider bound can help. A text for each component with one, and `n`, how many there are;
+# NULL without.
+.opal_theta_at_upper <- function(x, at_bounds) {
+  rows <- .opal_named_rows(x)$rows
+  high <- .opal_parameter_spec_get("length_comp_theta")$engine_upper - 1e-6
+  at <- at_bounds$parameter[at_bounds$bound == "upper" & at_bounds$bound_value >= high]
+  rows <- rows[rows$engine_name %in% at &
+                 rows$parameter %in% c("length_comp_theta", "weight_comp_theta"), , drop = FALSE]
+  if (!NROW(rows) || anyNA(rows$target)) return(NULL)
+  bound <- .opal_table_values(transform(
+    rows, value = at_bounds$bound_value[match(rows$engine_name, at_bounds$parameter)]), 1)$estimate
+  # Rounded down, so that it is inside the bounds.
+  value <- format(floor(min(bound) * 10^(3 - floor(log10(min(bound))))) /
+                    10^(3 - floor(log10(min(bound)))), digits = 15)
+  text <- vapply(unique(rows$parameter), function(parameter) {
+    fleets <- rows$target[rows$parameter == parameter]
+    component <- sub("_comp_theta", "_composition", parameter, fixed = TRUE)
+    sprintf(paste(
+      "The %s samples of %s scatter no more than random samples of fish, so theta has no finite",
+      "optimum and wider bounds do not help. Fix it there, with",
+      "parameter_values(cfg, \"%s\", target = %s, init = %s, estimate = FALSE), or use the",
+      "multinomial, for all fleets, since the engine takes one distribution:",
+      "weights(cfg, \"%s\", distribution = \"multinomial\")."),
+      sub("_comp_theta", "", parameter, fixed = TRUE), .opal_enumerate(fleets, quote = TRUE),
+      parameter, if (length(fleets) == 1L) sprintf("\"%s\"", fleets) else
+        sprintf("c(%s)", paste(sprintf("\"%s\"", fleets), collapse = ", ")), value, component)
+  }, "")
+  list(n = nrow(rows), text = unname(text))
+}
+
 # The test a BLAS fault breaks, for the advice: the Hessian test when it
 # failed, else the estimability check.
 .opal_blas_test <- function(metrics) {
@@ -759,7 +791,8 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 # "opal_converged_at_bounds". As SS3 users do, the user fixes the parameters
 # or changes their bounds: in the configuration only, for the new engine (`v7`).
 .opal_at_bounds_warning <- function(at_bounds, context = "fit", passed = TRUE,
-                                  listed = TRUE, table_bounds = NULL, v7 = FALSE) {
+                                  listed = TRUE, table_bounds = NULL, v7 = FALSE,
+                                  theta = NULL) {
   n <- nrow(at_bounds)
   shown <- seq_len(min(n, 5L))
   value <- vapply(at_bounds$bound_value[shown], format, character(1), digits = 6)
@@ -789,12 +822,17 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
            "posterior of ", if (one) "this parameter" else "these parameters",
            " is truncated by the bounds and unreliable.")
   }
-  text <- paste0(message, "\nAs in SS3, fix ",
-    if (one) "the parameter" else "the parameters", " or change ",
+  # Wider bounds do not help a theta at its upper one (.opal_theta_at_upper()).
+  others <- n - theta$n %||% 0L
+  one <- others == 1L
+  advice <- if (others > 0L) paste0("\nAs in SS3, fix ",
+    if (!is.null(theta)) "the other " else "the ", if (one) "parameter" else "parameters",
+    " or change ",
     if (one) "its" else "their", " bounds: widen the bounds (",
     if (!v7) "opal_update(x, bounds = ...), or ", "lower/upper in parameter_values()) or fix ",
     if (one) "it" else "them", " (", if (!v7) "map to NA, or ", "parameter_values(..., ",
     "estimate = FALSE)).")
+  text <- paste0(message, if (length(theta$text)) paste0("\n", theta$text, collapse = ""), advice)
   if (identical(context, "fit")) {
     .opal_condition("converged_at_bounds", text, "warning")
   } else {
@@ -1225,6 +1263,7 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
   if (scope == "fit" && is.data.frame(at_bounds) && nrow(at_bounds)) {
     warning(.opal_at_bounds_warning(at_bounds, passed = record$passes,
                                     table_bounds = .opal_table_bounds(x, at_bounds),
+                                    theta = .opal_theta_at_upper(x, at_bounds),
                                     v7 = .opal_is_v7(x)))
   }
   # Invalid observed catch warns, whatever the check decides.
