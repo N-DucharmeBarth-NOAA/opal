@@ -172,7 +172,7 @@ coarse_lf <- data.frame(
 )
 coarse_data <- prep_lf_data(inputs$data, coarse_lf, lf_tails = "accumulate")
 coarse_fit <- opal_fit(opal_obj(coarse_data, inputs$parameters, inputs$map))
-plot_composition(coarse_fit, type = "lf", scale = "auto")
+plot_composition(coarse_fit, type = "lf", scale = "auto", by = "sample")
 ```
 
 The default `"accumulate"` treats the first and last observed bins as minus
@@ -214,7 +214,7 @@ knitr::kable(do.call(rbind, family_diagnostics)[,
 
 ```{r}
 #| label: fig-composition-fit
-#| fig-cap: "Observed length-composition proportions and fitted probabilities for the first fishery in the simulated example."
+#| fig-cap: "Observed length-composition proportions and fitted probabilities for the first fishery in the simulated example, all samples added."
 #| fig-width: 8
 #| fig-height: 6
 plot_composition(assessment, type = "lf", fishery = 1)

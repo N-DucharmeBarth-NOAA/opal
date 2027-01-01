@@ -186,8 +186,19 @@ opal_posterior <- function(x,
 }
 
 #' Plot observed and fitted compositions
+#'
+#' The observed proportions of each sample (points) and what the model expects (line), for the
+#' length or the weight compositions. [get_composition_fit()] gives the numbers for a model of
+#' the new engine.
+#'
+#' The samples of a fleet are added, which is the usual first look: observed and expected
+#' proportions are averaged with the sample size of the likelihood as the weight. A misfit that
+#' changes from year to year can cancel in this sum. [plot_mean_size()] shows it, and
+#' `by = "sample"` draws each sample, best a few years at a time with `years`. Samples with other
+#' bins cannot be added and have a panel of their own, and so has each sex.
+#'
 #' @param x A fitted `opal_obj`.
-#' @param type Length (`"lf"`) or weight (`"wf"`) compositions.
+#' @param type Length (`"length"` or `"lf"`) or weight (`"weight"` or `"wf"`) compositions.
 #' @param fishery Optional fisheries to include: their numbers or, for a model
 #'   built from a configuration, their fleet ids or labels (an unknown name is an
 #'   error of class `opal_composition_argument`, as is a number the model has no
@@ -197,75 +208,191 @@ opal_posterior <- function(x,
 #'   "label (id)".
 #' @param scale Display proportions or probability densities. `"auto"` uses
 #'   density when bin widths differ or a fishery-year has different bin schemes.
+#' @param by `"fleet"` for the sum of the samples of each fleet, or `"sample"`
+#'   for a panel for each sample.
+#' @param years Optional years to include, those of the panels' names.
 #' @return A ggplot with observed points and a fitted line at actual bin
 #'   midpoints. Horizontal observed and fitted segments show the bin extents.
-#'   Removed and zero-size rows are excluded. Density divides both observed
+#'   Rows that are removed, have a sample size of zero or a likelihood weight
+#'   (`lambda`) of zero are excluded. Density divides both observed
 #'   proportions and fitted probabilities by bin width.
-#'   End bins that pool native tails (`minbin`/`maxbin`) extend to the ends
+#'   End bins that pool native tails (`minbin`/`maxbin`, `min_size`/`max_size`) extend to the ends
 #'   of the native grid; `"auto"` uses density when this makes a row's bin
 #'   widths differ. With `lf_tails` or `wf_tails` `"truncate"`, fitted
 #'   probabilities exclude the tail mass and are renormalised over the kept
 #'   bins, while the observed end bins include the tail counts, so fitted and
-#'   observed end bins cover different extents.
+#'   observed end bins cover different extents. A model of the new engine with
+#'   the default preset leaves these fish out on both sides.
+#' @examples
+#' assessment <- opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
+#'                                    package = "opal"))
+#' plot_composition(assessment)
+#' plot_composition(assessment, by = "sample", fishery = 1, years = 1:12)
 #' @family assessment diagnostics
 #' @export
-plot_composition <- function(x, type = c("lf", "wf"), fishery = NULL,
-                             scale = c("auto", "proportion", "density")) {
-  .opal_gate("plot_composition", list(x))
-  type <- match.arg(type)
+plot_composition <- function(x, type = c("length", "weight", "lf", "wf"), fishery = NULL,
+                             scale = c("auto", "proportion", "density"),
+                             by = c("fleet", "sample"), years = NULL) {
+  .opal_refuse_new_objective(x, NULL)
+  type <- c(length = "lf", weight = "wf", lf = "lf", wf = "wf")[[match.arg(type)]]
   scale <- match.arg(scale)
+  by <- match.arg(by)
   named <- .opal_diagnostic_names(x)
-  if (!is.null(fishery)) fishery <- .opal_composition_fishery(fishery, named, .opal_data_of(x)$n_fishery)
-  object <- opal_rtmb(x, fresh = TRUE)
-  p <- object$env$last.par.best
-  rows <- .opal_composition_rows(.opal_data_of(x), object$env$parList(par = p), object$report(p), type)
-  rows <- Filter(function(z) z$include && (is.null(fishery) || z$fishery %in% fishery), rows)
-  if (!length(rows)) stop("No included compositions match this selection.")
-  df <- do.call(rbind, lapply(rows, function(z) data.frame(fishery = z$fishery,
-    year = z$year, row = z$row, bin = z$bin, bin_lower = z$bin_lower,
-    bin_upper = z$bin_upper, observed = z$observed / sum(z$observed), predicted = z$predicted)))
-  if (!is.null(named)) {
-    when <- .opal_step_time(named, rep(vapply(rows, `[[`, 1L, "step"),
-                                       vapply(rows, function(z) length(z$bin), 1L)))
-    df$year <- when$year
-    df$season <- when$season
-    # One strip line for the time, in time order.
-    shown <- if (named$per_year > 1L) paste(when$year, when$season) else as.character(when$year)
-    df$when <- factor(shown, levels = unique(shown[order(when$time)]))
-    df$fleet <- factor(named$fleet_labels[df$fishery], levels = named$fleet_labels)
-  }
-  # A named panel needs the sample's row only when one fleet and time has several.
-  samples <- if (!is.null(named)) unique(df[c("fleet", "when", "row")])
-  facets <- if (is.null(named)) ~fishery + year + row else
-    if (anyDuplicated(samples[c("fleet", "when")])) ~fleet + when + row else ~fleet + when
+  df <- .opal_plot_samples_of(x, type, named, fishery, years, "plot_composition")
+  df <- df[df$lambda != 0, , drop = FALSE]
+  if (!nrow(df)) .opal_plot_no_samples()
+  if (by == "fleet") df <- .opal_plot_sum_samples(df)
   df$bin_mid <- (df$bin_lower + df$bin_upper) / 2
   width <- df$bin_upper - df$bin_lower
-  if (scale == "auto") {
-    schemes <- vapply(rows, function(z) paste(c(z$bin_lower, tail(z$bin_upper, 1L)),
-      collapse = ","), character(1))
-    panels <- vapply(rows, function(z) paste(z$fishery, z$year), character(1))
-    mixed <- any(vapply(split(schemes, panels), function(z) length(unique(z)) > 1L, logical(1)))
-    unequal <- any(vapply(rows, function(z) {
-      widths <- z$bin_upper - z$bin_lower
-      !isTRUE(all.equal(widths, rep(widths[1L], length(widths))))
-    }, logical(1)))
-    scale <- if (unequal || mixed) "density" else "proportion"
-  }
+  if (scale == "auto") scale <- .opal_plot_composition_scale(df, by)
   if (scale == "density") {
     df$observed <- df$observed / width
     df$predicted <- df$predicted / width
   }
-  caption <- paste0("Observed points; fitted line; horizontal segments show bin extents",
-    if (scale == "density") ". Density = proportion / bin width" else "")
+  # In lines that fit a narrow figure.
+  caption <- paste0("Observed points; fitted line;\nhorizontal segments show bin extents",
+    if (scale == "density") ".\nDensity = proportion / bin width",
+    if (by == "fleet") paste0(".\nA misfit that changes over time does not show in a sum:\n",
+                              "see plot_mean_size(), or by = \"sample\""))
+  units <- if (!is.null(named)) x$configuration$setup[[if (type == "lf") "length_units" else
+    "mass_units"]]
   ggplot2::ggplot(df, ggplot2::aes(x = .data$bin_mid, y = .data$observed)) +
     ggplot2::geom_point() + ggplot2::geom_line(ggplot2::aes(y = .data$predicted, group = .data$row)) +
     ggplot2::geom_segment(ggplot2::aes(x = .data$bin_lower, xend = .data$bin_upper,
       y = .data$predicted, yend = .data$predicted), alpha = 0.5) +
     ggplot2::geom_segment(ggplot2::aes(x = .data$bin_lower, xend = .data$bin_upper,
       yend = .data$observed), alpha = 0.5) +
-    ggplot2::facet_wrap(facets) +
-    ggplot2::labs(x = if (type == "lf") "Length" else "Weight",
+    ggplot2::facet_wrap(.opal_plot_composition_facets(df, by)) +
+    ggplot2::scale_x_continuous(guide = ggplot2::guide_axis(check.overlap = TRUE)) +
+    ggplot2::labs(x = paste0(if (type == "lf") "Length" else "Weight",
+                             if (length(units)) sprintf(" (%s)", units)),
       y = if (scale == "density") "Density" else "Proportion", caption = caption) + .opal_theme()
+}
+
+.opal_plot_no_samples <- function() {
+  .opal_abort("plot_no_composition", "No included compositions match this selection.")
+}
+
+# The composition samples of a model of either engine, a row for each bin: `fishery` (number),
+# `row` of the sample, `step`, `year`, the bins with their `middle`, which is that of the bin itself
+# where an end bin was widened, `observed` and `predicted` proportions, and of the likelihood `n`,
+# `theta`, `distribution` and `lambda`. Only those of `fishery` and `years`; an error without any.
+.opal_plot_samples_of <- function(x, type, named, fishery, years, fn) {
+  if (!is.null(years) && !(is.numeric(years) && length(years) && all(is.finite(years)))) {
+    .opal_abort("composition_argument", paste0(fn, "(): `years` must be numbers."))
+  }
+  new <- .opal_is_v7(x)
+  if (!is.null(fishery)) {
+    n_fishery <- if (new) length(named$fleets) else .opal_data_of(x)$n_fishery
+    fishery <- .opal_composition_fishery(fishery, named, n_fishery, fn)
+  }
+  df <- if (new) .opal_plot_samples_new(x, type, named) else .opal_plot_samples_old(x, type)
+  if (is.null(df)) .opal_plot_no_samples()
+  if (!is.null(named)) df <- .opal_plot_composition_names(df, named)
+  df <- df[(is.null(fishery) | df$fishery %in% fishery) & (is.null(years) | df$year %in% years), ,
+           drop = FALSE]
+  if (!nrow(df)) .opal_plot_no_samples()
+  df
+}
+
+.opal_plot_samples_old <- function(x, type) {
+  object <- opal_rtmb(x, fresh = TRUE)
+  p <- object$env$last.par.best
+  rows <- .opal_composition_rows(.opal_data_of(x), object$env$parList(par = p), object$report(p), type)
+  # Those of a weight of 0 too; not those of a fishery that is removed or without fish.
+  rows <- Filter(function(z) z$include || (z$lambda == 0 && z$n > 0), rows)
+  do.call(rbind, lapply(rows, function(z) data.frame(
+    fishery = z$fishery, year = z$year, row = z$row, bin = z$bin, bin_lower = z$bin_lower,
+    bin_upper = z$bin_upper, middle = z$bin_middle, observed = z$observed / sum(z$observed),
+    predicted = z$predicted, step = z$step, n = z$n,
+    theta = c(NA, z$concentration / z$n, z$concentration)[z$family],
+    distribution = c("multinomial", "dirichlet", "dirichlet_multinomial")[z$family],
+    lambda = z$lambda)))
+}
+
+.opal_plot_samples_new <- function(x, type, named) {
+  .opal_check_new_object(x, "plot_composition")
+  opal_rtmb(x)
+  fit <- .opal_composition_fit(x)
+  fit$middle <- .opal_bin_middles(x)
+  fit <- fit[fit$type == c(lf = "length", wf = "weight")[[type]], , drop = FALSE]
+  if (!nrow(fit)) return(NULL)
+  data.frame(fishery = match(fit$fleet, named$fleets), year = fit$year, row = fit$sample,
+             bin = stats::ave(fit$sample, fit$sample, FUN = seq_along), bin_lower = fit$bin_lower,
+             bin_upper = fit$bin_upper, middle = fit$middle, observed = fit$observed,
+             predicted = fit$expected, step = fit$step, n = fit$n, theta = fit$theta,
+             distribution = fit$distribution, lambda = fit$lambda, sex = fit$sex)
+}
+
+# The calendar year, season and names of a configured model's samples.
+.opal_plot_composition_names <- function(df, named) {
+  when <- .opal_step_time(named, df$step)
+  df$year <- when$year
+  df$season <- when$season
+  # One strip line for the time, in time order.
+  shown <- if (named$per_year > 1L) paste(when$year, when$season) else as.character(when$year)
+  df$when <- factor(shown, levels = unique(shown[order(when$time)]))
+  df$fleet <- factor(named$fleet_labels[df$fishery], levels = named$fleet_labels)
+  df
+}
+
+# The edges of the bins of each sample `row`, as one text.
+.opal_plot_bin_sets <- function(df) {
+  vapply(split(df, df$row), function(z) paste(c(z$bin_lower, z$bin_upper[nrow(z)]), collapse = ","),
+         "")
+}
+
+# The samples of each fleet, sex and set of bins as one, `row`: the mean of their proportions,
+# weighted by `n`. `samples` says how many they are.
+.opal_plot_sum_samples <- function(df) {
+  bins <- .opal_plot_bin_sets(df)[as.character(df$row)]
+  sex <- if (is.null(df$sex)) rep(NA, nrow(df)) else df$sex
+  group <- .opal_key(df$fishery, sex, bins)
+  groups <- unique(group[order(df$fishery, sex)])
+  out <- do.call(rbind, lapply(seq_along(groups), function(g) {
+    z <- df[group == groups[g], , drop = FALSE]
+    bin <- factor(z$bin_lower, unique(z$bin_lower))
+    total <- function(v) as.vector(tapply(z$n * v, bin, sum) / tapply(z$n, bin, sum))
+    one <- z[!duplicated(bin), intersect(c("fishery", "fleet", "sex", "bin", "bin_lower", "bin_upper"),
+                                         names(z)), drop = FALSE]
+    n_sample <- length(unique(z$row))
+    cbind(one, row = g, observed = total(z$observed), predicted = total(z$predicted),
+          n = sum(z$n[!duplicated(z$row)]),
+          samples = sprintf("%d %s", n_sample, if (n_sample == 1L) "sample" else "samples"))
+  }))
+  # Two sets of bins with as many samples would share a panel.
+  label <- unique(out[c("row", "fishery", "samples", if (!is.null(out$sex)) "sex")])
+  twice <- label$row[duplicated(label[-1L]) | duplicated(label[-1L], fromLast = TRUE)]
+  k <- out$row %in% twice
+  n_bin <- stats::ave(out$bin, out$row, FUN = length)
+  out$samples[k] <- sprintf("%s, %d bins (set %d)", out$samples[k], n_bin[k], out$row[k])
+  row.names(out) <- NULL
+  out
+}
+
+# "density" when the bins differ in width, or a panel or the samples of a fleet and year differ
+# in their bins.
+.opal_plot_composition_scale <- function(df, by) {
+  bins <- .opal_plot_bin_sets(df)
+  first <- df[!duplicated(df$row), , drop = FALSE]
+  bins <- bins[as.character(first$row)]
+  of <- if (by == "fleet") first$fishery else paste(first$fishery, first$step)
+  mixed <- any(tapply(bins, of, function(z) length(unique(z))) > 1L)
+  unequal <- any(vapply(split(df$bin_upper - df$bin_lower, df$row), function(w) {
+    !isTRUE(all.equal(w, rep(w[1L], length(w))))
+  }, NA))
+  if (unequal || mixed) "density" else "proportion"
+}
+
+# What a panel is: by name for a configured model, else by number, with the sex where samples
+# have one. A named panel needs the sample's row only when one fleet and time has several.
+.opal_plot_composition_facets <- function(df, by) {
+  sex <- if (!is.null(df$sex) && !all(is.na(df$sex))) "sex"
+  named <- !is.null(df$fleet)
+  of <- if (by == "fleet") c(if (named) "fleet" else "fishery", sex, "samples") else
+    if (named) c("fleet", "when", sex) else c("fishery", "year", "row")
+  if (by == "sample" && named && anyDuplicated(unique(df[c(of, "row")])[of])) of <- c(of, "row")
+  stats::reformulate(of)
 }
 
 #' Compare parameter priors and posterior distributions
@@ -332,26 +459,26 @@ plot_prior_posterior <- function(x, parameters = NULL) {
     .opal_theme()
 }
 
-# `fishery` of plot_composition() as engine numbers: numbers as they are, or
+# `fishery` of plot_composition() and plot_mean_size() (`fn`) as engine numbers: numbers as they are, or
 # fleet ids or labels of a configured model. An unknown name is an error.
-.opal_composition_fishery <- function(fishery, named, n_fishery) {
+.opal_composition_fishery <- function(fishery, named, n_fishery, fn = "plot_composition") {
   if (is.numeric(fishery)) {
     if (!length(fishery) || anyNA(fishery) || any(!is.finite(fishery)) ||
         any(fishery != round(fishery) | fishery < 1) ||
         (length(n_fishery) && any(fishery > n_fishery))) {
       .opal_abort("composition_argument", sprintf(
-        "plot_composition(): `fishery` must be fleet numbers (1 to %d) or fleet names.",
+        "%s(): `fishery` must be fleet numbers (1 to %d) or fleet names.", fn,
         as.integer(n_fishery)))
     }
     return(fishery)
   }
   if (!is.character(fishery) || !length(fishery) || anyNA(fishery)) {
     .opal_abort("composition_argument",
-                "plot_composition(): `fishery` must be fleet numbers or fleet names.")
+                paste0(fn, "(): `fishery` must be fleet numbers or fleet names."))
   }
   if (is.null(named)) {
     .opal_abort("composition_argument", paste0(
-      "plot_composition(): this model has no fleet names (it was not built from a ",
+      fn, "(): this model has no fleet names (it was not built from a ",
       "configuration); give `fishery` as numbers."))
   }
   i <- match(fishery, named$fleets)
@@ -360,13 +487,13 @@ plot_prior_posterior <- function(x, parameters = NULL) {
   if (length(both)) {
     k <- both[1L]
     .opal_abort("composition_argument", sprintf(
-      "plot_composition(): '%s' is the id of fleet %d ('%s') and the label of fleet %d ('%s'); give its number.",
-      fishery[k], i[k], named$fleets[i[k]], label[k], named$fleets[label[k]]))
+      "%s(): '%s' is the id of fleet %d ('%s') and the label of fleet %d ('%s'); give its number.",
+      fn, fishery[k], i[k], named$fleets[i[k]], label[k], named$fleets[label[k]]))
   }
   i[is.na(i)] <- label[is.na(i)]
   if (anyNA(i)) {
     .opal_abort("composition_argument", sprintf(
-      "plot_composition(): unknown fleet(s) %s; fleets: %s.",
+      "%s(): unknown fleet(s) %s; fleets: %s.", fn,
       paste(sprintf("'%s'", fishery[is.na(i)]), collapse = ", "),
       paste(ifelse(named$fleet_labels == named$fleets, named$fleets,
                    sprintf("%s ('%s')", named$fleets, named$fleet_labels)), collapse = ", ")))

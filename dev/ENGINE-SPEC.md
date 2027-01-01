@@ -1802,6 +1802,28 @@ the same values but for rounding, and about 15 times as fast as in plain numbers
 IO yellowfin. A draw that fails a check on the tape is judged in plain numbers.
 `opal_posterior()` summarises rows of the table `outputs`, with the columns of R44.
 
+**R63. The fit to the data.** *(proposed, #311; the two names, the sum by fleet as the first
+look, the scales of `plot_cpue()` and a plot of mean size over time are decided, 2027-01-01)*
+`get_composition_fit(x)` has a row for each bin of each composition record, and
+`get_index_fit(x)` one for each index record. They begin with `year`, `step`, `t` (the time of
+the observation in `timing`) and the partition columns of R61, which say what the
+observation covers. `observed` and `expected` are what the density compares, from the
+functions of the objective (`.opal_composition_expected()`, `.opal_index_expected()`), the
+constant of R32 and R54 and the pooled tails included. Every property of a sample
+(`distribution`, `n`, `theta`, `lambda`) is that of its own record, never of its type.
+
+* The variance of an observed proportion is `p (1 - p) k`, with k = `1 / n` (multinomial),
+  `(n + theta) / (n (1 + theta))` (Dirichlet-multinomial) or `1 / (n theta + 1)` (Dirichlet). The
+  covariance of the proportions has the same factor k, so the variance of a sample's mean size is k
+  times the variance of size in the expected composition. `get_mean_size_fit(x)` has the
+  observed and expected mean with this SD, one row for each sample (Francis 2011, TA1.8).
+* A `lambda` is in no SD. Records with a weight of 0 are in the tables.
+* An end bin that holds the fish outside the size range reaches, in the table, to the end of the
+  sample's own bins. For the mean size these fish have the size of the end bin itself.
+* `plot_composition()`, `plot_mean_size()` and `plot_cpue()` draw these tables, or the same
+  columns made from the report of 0.2.0's engine. `plot_composition()` adds the samples of a fleet, sex and set of bins with
+  the weights `n`. `plot_cpue()` gives each index a y scale that its seasons share.
+
 ### 10.2 ADREPORT
 
 **R45.** The `outputs` table decides what is ADREPORTed. The default is
@@ -2131,6 +2153,7 @@ Proposed, by the issue that settles each:
 | #302 | R38-R41 |
 | #303 | R5, R6, R25, R45 (rows by partition, `vulnerable_biomass` of a fleet, ages of `numbers` and `recruitment`), R62 |
 | #304 | the details of `length_grid_tails` (9.1) |
+| #311 | R63, but what it names as decided |
 | #307 | R50 |
 | #308 to #311 | details of R42, R48, R46, and R44 |
 | #351 | the threshold of R53; the place and the interface of the penalty of R29 |

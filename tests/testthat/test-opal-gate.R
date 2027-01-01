@@ -65,7 +65,7 @@ test_that("the runtime of a new object, and a list with one, are refused too (#3
   for (r in list(opal_rtmb(x), opal_rtmb(x, fresh = TRUE))) {
     expect_false(is.null(gate_error(get_cor_pairs(r))))
     expect_false(is.null(gate_error(get_par_table(r, x$parameters, x$map))))
-    for (fn in c("plot_biomass_spawning", "plot_catch", "plot_cpue", "plot_hrate",
+    for (fn in c("plot_biomass_spawning", "plot_catch", "plot_hrate",
                  "plot_initial_numbers", "plot_natural_mortality", "plot_recruitment",
                  "project_dynamics", "project_rec_devs", "project_selectivity")) {
       expect_false(is.null(gate_error(getExportedValue("opal", fn)(list(), r))), info = fn)
@@ -75,13 +75,13 @@ test_that("the runtime of a new object, and a list with one, are refused too (#3
                  "opal_attach_fit(x, opt)", fixed = TRUE)
   }
   both <- gate_objects()[c("old", "new")]
-  for (fn in c("plot_biomass_spawning", "plot_cpue", "plot_recruitment", "plot_hrate")) {
+  for (fn in c("plot_biomass_spawning", "plot_catch", "plot_recruitment", "plot_hrate")) {
     expect_false(is.null(gate_error(getExportedValue("opal", fn)(both))), info = fn)
   }
-  expect_false(is.null(gate_error(plot_cpue(both$old, both$new))))
+  expect_false(is.null(gate_error(plot_catch(both$old, both$new))))
   # Labels that are the names of the gate's own arguments.
-  expect_false(is.null(gate_error(plot_cpue(list(fn = both$old, objects = both$new)))))
-  expect_false(is.null(gate_error(.opal_gate("plot_cpue", list(fn = both$old, objects = both$new)))))
+  expect_false(is.null(gate_error(plot_catch(list(fn = both$old, objects = both$new)))))
+  expect_false(is.null(gate_error(.opal_gate("plot_catch", list(fn = both$old, objects = both$new)))))
 })
 
 test_that("a new object is found in any list, but not looked for where none can be (#301)", {
@@ -93,7 +93,7 @@ test_that("a new object is found in any list, but not looked for where none can 
     nested = list(a = old, b = list(c = list(1, x))),
     runtime = structure(list(list(opal_rtmb(x))), class = "my_models"))
   for (name in names(held)) {
-    for (fn in c("plot_recruitment", "plot_cpue")) {
+    for (fn in c("plot_recruitment", "plot_catch")) {
       error <- gate_error(getExportedValue("opal", fn)(held[[name]]))
       expect_identical(error$fn, fn, info = name)
     }
@@ -142,16 +142,16 @@ test_that("the advice of the gate leads somewhere (#301)", {
   # The engine of 0.2.0 cannot run a model without length bins: no advice to use it.
   cfg <- engine_config_at_age()
   x <- engine_quiet(opal_obj(opal_setup(cfg, engine = "event_walk")))
-  error <- gate_error(plot_cpue(x))
+  error <- gate_error(plot_catch(x))
   expect_no_match(conditionMessage(error), "engine = \"0.2.0\"", fixed = TRUE)
   expect_match(conditionMessage(error), "later version of opal", fixed = TRUE)
   # Also when an object of the 0.2.0 engine comes first.
-  error <- gate_error(plot_cpue(gate_objects()$old, x))
+  error <- gate_error(plot_catch(gate_objects()$old, x))
   expect_no_match(conditionMessage(error), "engine = \"0.2.0\"", fixed = TRUE)
   # Also in a list, as a later argument, and beside a new object that 0.2.0 can run.
-  for (error in list(gate_error(plot_cpue(list(x))),
-                     gate_error(plot_cpue(gate_objects()$new, x)),
-                     gate_error(plot_cpue(list(gate_objects()$new, list(x)))))) {
+  for (error in list(gate_error(plot_catch(list(x))),
+                     gate_error(plot_catch(gate_objects()$new, x)),
+                     gate_error(plot_catch(list(gate_objects()$new, list(x)))))) {
     expect_no_match(conditionMessage(error), "engine = \"0.2.0\"", fixed = TRUE)
     expect_match(conditionMessage(error), "cannot run this model", fixed = TRUE)
   }
@@ -179,7 +179,7 @@ test_that("0.2.0's engine is not advised for a model that its adapter refuses (#
     expect_error(engine_quiet(opal_setup(cfg)), class = "opal_setup_errors")
     x <- engine_quiet(opal_obj(opal_setup(cfg, engine = "event_walk")))
     # Trying says nothing itself.
-    said <- s301_conditions(error <- tryCatch(plot_cpue(x), opal_engine_unsupported = identity))
+    said <- s301_conditions(error <- tryCatch(plot_catch(x), opal_engine_unsupported = identity))
     expect_identical(nrow(said), 0L)
     expect_s3_class(error, "opal_engine_unsupported")
     expect_match(conditionMessage(error), "cannot run this model", fixed = TRUE)
@@ -191,7 +191,7 @@ test_that("the gate says nothing while it finds out what 0.2.0's engine can run 
   cfg <- engine_quiet(weights(setup_legacy_config("opakapaka"), "length_composition", n_cap = 50))
   expect_message(.opal_adapter(cfg), class = "opal_setup_legacy_recomputed")
   x <- engine_quiet(opal_obj(opal_setup(cfg, engine = "event_walk")))
-  said <- s301_conditions(tryCatch(plot_cpue(x), opal_engine_unsupported = identity))
+  said <- s301_conditions(tryCatch(plot_catch(x), opal_engine_unsupported = identity))
   expect_identical(nrow(said), 0L)
 })
 
@@ -208,10 +208,10 @@ test_that("the gate tries few models on 0.2.0's engine, and says what it does no
   })
   says <- function(...) {
     tried <<- 0L
-    conditionMessage(gate_error(plot_cpue(...)))
+    conditionMessage(gate_error(plot_catch(...)))
   }
-  yes <- "To use plot_cpue(), set the model up with opal_setup(cfg, engine = \"0.2.0\")."
-  unknown <- "If the engine of opal 0.2.0 can run the model, plot_cpue() works on it"
+  yes <- "To use plot_catch(), set the model up with opal_setup(cfg, engine = \"0.2.0\")."
+  unknown <- "If the engine of opal 0.2.0 can run the model, plot_catch() works on it"
   no <- "cannot run this model"
   # One configuration in many objects is tried once.
   expect_match(says(rep(list(x), 20)), yes, fixed = TRUE)
@@ -238,13 +238,13 @@ test_that("the advice for a runtime promises nothing: it has no configuration (#
   x <- engine_quiet(opal_obj(opal_setup(engine_config_at_age(), engine = "event_walk")))
   r <- engine_quiet(opal_rtmb(opal_build(x)))
   for (error in list(gate_error(get_cor_pairs(r)),
-                     gate_error(plot_cpue(list(gate_objects()$new, r))))) {
+                     gate_error(plot_catch(list(gate_objects()$new, r))))) {
     expect_match(conditionMessage(error), "If the engine of opal 0.2.0 can run the model",
                  fixed = TRUE)
     expect_no_match(conditionMessage(error), "To use ", fixed = TRUE)
   }
   # With the object beside it, it is known.
-  expect_match(conditionMessage(gate_error(plot_cpue(list(r, x)))), "cannot run this model",
+  expect_match(conditionMessage(gate_error(plot_catch(list(r, x)))), "cannot run this model",
                fixed = TRUE)
 })
 
@@ -312,6 +312,16 @@ test_that("the functions that work are not stopped, and every row names an expor
     opal_data_weights = function() opal_data_weights(fit),
     opal_compare = function() opal_compare(fit, fit),
     init_from = function() s301_quiet(init_from(fit$config, fit)),
+    get_composition_fit = function() get_composition_fit(fit),
+    get_index_fit = function() get_index_fit(fit), plot_cpue = function() plot_cpue(fit),
+    get_mean_size_fit = function() get_mean_size_fit(fit),
+    # This model has no compositions.
+    plot_composition = function() {
+      expect_error(plot_composition(fit), class = "opal_plot_no_composition")
+    },
+    plot_mean_size = function() {
+      expect_error(plot_mean_size(fit), class = "opal_plot_no_composition")
+    },
     opal_grid = function() s301_quiet(opal_grid(x, list(a = x$config))),
     opal_profile = function() s301_quiet(opal_profile(fit, "cpue:catchability", 1)),
     plot_opal_profile = function() {

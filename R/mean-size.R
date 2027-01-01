@@ -1,0 +1,187 @@
+# The mean size of each composition sample, observed and expected (#311) ------------------
+#
+# dev/ENGINE-SPEC.md R63. One row per sample from the rows per bin that both engines give
+# (.opal_plot_samples_of()). The comparison of observed with expected means, with the variance
+# of the expected composition over the sample size, is that of Francis (2011, method TA1.8).
+
+#' Mean size of the composition samples over time, observed and expected
+#'
+#' The mean length or weight of each composition sample beside what the model expects. A sum
+#' of the samples ([plot_composition()]) can hide a misfit that changes over time; here it shows.
+#'
+#' The size of a fish is the middle of its bin. Fish that the likelihood counts into an end bin
+#' have the size of that bin, in the observed and in the expected composition alike. So both
+#' means are of what the likelihood compares, and are not those of all fish of the sample when
+#' tails are pooled or left out.
+#'
+#' `sd` is the standard deviation of an observed mean around the expected one by the likelihood of the
+#' sample. With v the variance of size within the expected composition it is the root of
+#' `v / n` for the multinomial, `v / n * (n + theta) / (1 + theta)` for the
+#' Dirichlet-multinomial and `v / (n * theta + 1)` for the Dirichlet. `n` is the sample size in the
+#' likelihood, after `n_cap` and `var_adjust`. The likelihood weight `lambda` is not in it. If
+#' the sample sizes are right, about 95% of the points have an expected value inside their bar;
+#' far fewer say that the samples have too much weight (Francis 2011). The uncertainty of the
+#' estimates is not in the bar.
+#'
+#' In a model imported from opal 0.2.0 (the legacy preset) a sample in a step without catch of its
+#' fleet is compared with equal proportions in all bins. Its expected mean is then the middle of
+#' the bins, a step in the line. [opal_setup()] names these samples in a warning.
+#'
+#' The quantiles are read from the composition with the fish spread evenly within each bin.
+#'
+#' @param x An [opal_obj()]: for `get_mean_size_fit()` of the new engine, made with
+#'   `opal_obj(opal_setup(cfg, engine = "event_walk"))`, for `plot_mean_size()` of either.
+#' @param type,fishery,years As in [plot_composition()].
+#' @param show `"mean"` for the mean of each sample with an interval of 95%, or `"quantiles"`
+#'   for the spread of the sizes: the 10, 50 and 90% quantiles of the observed and the expected
+#'   composition. A misfit in the width of a composition shows in these and not in the mean.
+#' @return `get_mean_size_fit()` gives a data frame with one row for each sample: the columns
+#'   `year` to `morph`, `type`, `fleet`, `sample` and `units` of [get_composition_fit()]; the
+#'   `observed` and `expected` mean; `sd`; `residual`, which is `(observed - expected) / sd`;
+#'   `n`, `theta`, `distribution` and `lambda`; and the quantiles `observed_q10`, `observed_q50`,
+#'   `observed_q90`, `expected_q10`, `expected_q50` and `expected_q90`.
+#'
+#'   `plot_mean_size()` gives a ggplot with a panel for each fleet and sex or, in a model with
+#'   several steps a year, a row of panels for each fleet with a column for each season. Samples
+#'   with a likelihood weight of 0 are open points. The line of the expected values breaks
+#'   where samples are missing for more than a year.
+#' @references Francis, R.I.C.C. 2011. Data weighting in statistical fisheries stock assessment
+#'   models. Can. J. Fish. Aquat. Sci. 68: 1124-1138. \doi{10.1139/f2011-025}
+#' @family assessment diagnostics
+#' @examples
+#' assessment <- opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
+#'                                    package = "opal"))
+#' plot_mean_size(assessment)
+#' plot_mean_size(assessment, show = "quantiles")
+#' @export
+plot_mean_size <- function(x, type = c("length", "weight", "lf", "wf"), fishery = NULL,
+                           years = NULL, show = c("mean", "quantiles")) {
+  .opal_refuse_new_objective(x, NULL)
+  type <- c(length = "lf", weight = "wf", lf = "lf", wf = "wf")[[match.arg(type)]]
+  show <- match.arg(show)
+  named <- .opal_diagnostic_names(x)
+  bins <- .opal_plot_samples_of(x, type, named, fishery, years, "plot_mean_size")
+  first <- bins[!duplicated(bins$row), , drop = FALSE]
+  keep <- c("fishery", "fleet", "sex", "year", "season", "step", "row", "n", "lambda")
+  df <- cbind(first[intersect(keep, names(first))], .opal_mean_sizes(bins)[as.character(first$row), ])
+  df$time <- if (is.null(named)) df$year else .opal_step_time(named, df$step)$time
+  df <- df[order(df$fishery, df$time), , drop = FALSE]
+  # In the order of the year.
+  if (!is.null(df$season) && !all(is.na(df$season))) df$season <- factor(df$season, named$slots)
+  .opal_draw_mean_size(df, show, if (type == "lf") "length" else "weight",
+                       if (!is.null(named)) x$configuration$setup[[if (type == "lf")
+                         "length_units" else "mass_units"]])
+}
+
+#' @rdname plot_mean_size
+#' @export
+get_mean_size_fit <- function(x) {
+  .opal_check_new_object(x, "get_mean_size_fit")
+  opal_rtmb(x)
+  fit <- .opal_composition_fit(x)
+  names(fit)[names(fit) == "expected"] <- "predicted"
+  fit$row <- fit$sample
+  fit$middle <- .opal_bin_middles(x)
+  first <- !duplicated(fit$sample)
+  of <- function(columns) fit[first, columns, drop = FALSE]
+  size <- .opal_mean_sizes(fit)
+  quantiles <- grep("_q[0-9]+$", names(size), value = TRUE)
+  out <- cbind(
+    of(c("year", "step", "t", "partition", "sex", "area", "morph", "type", "fleet", "sample",
+         "units")), size[c("observed", "expected", "sd")],
+    residual = (size$observed - size$expected) / size$sd,
+    of(c("n", "theta", "distribution", "lambda")), size[quantiles])
+  row.names(out) <- NULL
+  out
+}
+
+# The middles of the bins of all samples, in the order of .opal_composition_fit().
+.opal_bin_middles <- function(x) {
+  inputs <- x[["engine_inputs"]]
+  edges <- .opal_sample_edges(x[["config"]], inputs, inputs$composition_records, widen = FALSE)
+  as.numeric(unlist(lapply(edges, function(e) (e$lower + e$upper) / 2)))
+}
+
+# For each sample `row` of `bins` the mean size and its SD, and the quantiles.
+.opal_mean_sizes <- function(bins) {
+  probability <- c(0.1, 0.5, 0.9)
+  one <- function(z) {
+    mean_of <- function(p) sum(p * z$middle)
+    expected <- mean_of(z$predicted)
+    # The covariance of the proportions is that of a multinomial times a factor, for all three
+    # likelihoods: so is the variance of a mean.
+    variance <- sum(z$predicted * (z$middle - expected)^2)
+    quantiles <- function(p) .opal_binned_quantiles(p, z$middle, z$bin_lower, z$bin_upper, probability)
+    c(mean_of(z$observed), expected,
+      sqrt(variance * .opal_sampling_factor(z$n[1L], z$theta[1L], z$distribution[1L])),
+      quantiles(z$observed), quantiles(z$predicted))
+  }
+  samples <- split(bins, factor(bins$row, unique(bins$row)))
+  out <- as.data.frame(matrix(vapply(samples, one, numeric(9L)), length(samples), 9L, byrow = TRUE,
+                              dimnames = list(names(samples), NULL)))
+  q <- paste0("_q", 100 * probability)
+  stats::setNames(out, c("observed", "expected", "sd", paste0("observed", q), paste0("expected", q)))
+}
+
+# Quantiles of proportions `p` in bins, the fish spread evenly in each. An end bin that was widened
+# for the fish outside the size range has its own width, as in the mean: twice the way from its
+# `middle` to its inner edge.
+.opal_binned_quantiles <- function(p, middle, lower, upper, probability) {
+  n <- length(p)
+  if (n > 1L) {
+    lower[1L] <- 2 * middle[1L] - upper[1L]
+    upper[n] <- 2 * middle[n] - lower[n]
+  }
+  below <- cumsum(p) - p
+  vapply(probability * sum(p), function(q) {
+    i <- which(below + p >= q & p > 0)[1L]
+    if (is.na(i)) i <- max(which(p > 0))
+    lower[i] + min((q - below[i]) / p[i], 1) * (upper[i] - lower[i])
+  }, 1)
+}
+
+# `df` has a row for each sample. The observed samples are grey, the expected ones a line.
+.opal_draw_mean_size <- function(df, show, what, units) {
+  quantiles <- show == "quantiles"
+  df$shown <- if (quantiles) df$observed_q50 else df$observed
+  df$line <- if (quantiles) df$expected_q50 else df$expected
+  df$low <- if (quantiles) df$observed_q10 else df$observed - stats::qnorm(0.975) * df$sd
+  df$high <- if (quantiles) df$observed_q90 else df$observed + stats::qnorm(0.975) * df$sd
+  df$fitted <- df$lambda != 0
+  sex <- if (!is.null(df$sex) && !all(is.na(df$sex))) "sex"
+  rows <- c(if (is.null(df$fleet)) "fishery" else "fleet", sex)
+  columns <- if (!is.null(df$season) && length(unique(df$season)) > 1L) "season"
+  df$panel <- do.call(paste, c(unname(as.list(df[c(rows, columns)])), sep = "\r"))
+  # The line breaks where samples are missing for more than a year, and needs two samples.
+  df <- df[order(df$panel, df$time), , drop = FALSE]
+  new <- c(TRUE, df$panel[-1L] != df$panel[-nrow(df)] | diff(df$time) > 2 + 1e-6)[seq_len(nrow(df))]
+  df$run <- cumsum(new)
+  lone <- df[stats::ave(df$row, df$run, FUN = length) == 1L, , drop = FALSE]
+  blue <- .opal_discrete_colours[1L]
+  p <- ggplot(df, aes(x = .data$time))
+  if (quantiles) {
+    p <- p + geom_ribbon(aes(ymin = .data$expected_q10, ymax = .data$expected_q90,
+                                 group = .data$run), fill = blue,
+                         alpha = 0.25)
+  }
+  p <- p + geom_linerange(aes(ymin = .data$low, ymax = .data$high), colour = .opal_colours[["truth"]],
+                          alpha = 0.5) +
+    geom_point(aes(y = .data$shown, shape = .data$fitted), colour = .opal_colours[["truth"]]) +
+    geom_line(aes(y = .data$line, group = .data$run), colour = blue, linewidth = 0.8)
+  if (nrow(lone)) {
+    p <- p + geom_point(aes(y = .data$line), data = lone, colour = blue, shape = 95, size = 6)
+  }
+  p <- p + scale_shape_manual(values = c(`TRUE` = 16, `FALSE` = 1), guide = "none") +
+    scale_x_continuous(breaks = pretty_breaks(), guide = guide_axis(check.overlap = TRUE))
+  # The seasons of a fleet share a scale, each fleet has its own.
+  p <- p + if (length(columns)) {
+    facet_grid(stats::reformulate(columns, paste(rows, collapse = " + ")), scales = "free_y")
+  } else facet_wrap(stats::reformulate(rows), scales = "free_y")
+  label <- paste0(if (quantiles) "" else "mean ", what)
+  p + labs(x = "Year", y = paste0(.opal_plot_capital(label),
+                                  if (length(units)) sprintf(" (%s)", units)),
+           caption = paste0(if (quantiles) paste0(
+             "Median and 10 to 90% of the sizes:\npoints and bars observed, line and band expected") else
+               "Points: samples, with the 95% interval of their\nlikelihood; line: expected",
+             if (any(!df$fitted)) ".\nOpen points: not fitted (weight 0)")) + .opal_theme()
+}

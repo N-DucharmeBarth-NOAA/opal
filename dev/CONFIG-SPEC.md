@@ -1910,7 +1910,7 @@ changing the fit object's identity or its engine side (#337, #342, #348).
   and the calendar: OSA datasets `CPUE <index>`, `LF <fleet>`, `WF <fleet>`
   with `year` (the calendar year the step ends in: only a step that crosses a
   year end differs from the one it starts in), `season` (`NA` for annual
-  steps) and `time`; OSA panels in index, then fleet order; `plot_composition()` panels by fleet and
+  steps) and `time`; OSA panels in index, then fleet order; `plot_composition(by = "sample")` panels by fleet and
   time (and the sample's row only where a fleet has several samples at one
   time), with `fishery =` taking fleet numbers, ids or labels
   (`composition_argument` for an unknown one, a number without a fleet, or a
@@ -2768,10 +2768,13 @@ likelihood reads them (step 12.5 is step 12).
 | `makeadfun_args_duplicate` | W | `opal_read()` or the conversion of a legacy fit: the stored `makeadfun_args` name one argument of MakeADFun() twice (`r` and `ri`), so the object reads but cannot be built (#338) |
 | `converged_at_bounds` | W | `opal_check(scope = "fit")`, also as run by a fit: parameters are held at their bounds, that is, the gradient points out of them (#288). Raised for a fit that fails the check too |
 | `posterior_at_bounds` | W | `opal_mcmc()`: parameters are held at their bounds at the fitted point, so their posterior is truncated (#288) |
-| `composition_argument` | E | `plot_composition()`: `fishery` is not a set of fleet numbers or names (empty, missing, non-whole or out-of-range numbers included), names a fleet the model does not have or a name that is one fleet's id and another's label, or gives names for a model that was not built from a configuration (#348) |
+| `composition_argument` | E | `plot_composition()`, `plot_mean_size()`: `years` is not a set of finite numbers (#311), or `fishery` is not a set of fleet numbers or names (empty, missing, non-whole or out-of-range numbers included), names a fleet the model does not have or a name that is one fleet's id and another's label, or gives names for a model that was not built from a configuration (#348) |
 | `catchability_argument` | E | `opal_catchability()`: `x` is not a fitted `opal_obj` |
 | `catchability_no_index` | E | `opal_catchability()`: the model has no index rows |
 | `plot_model_mix` | E | plots of a list of models: configured models and 0.2.0 models are mixed |
+| `new_engine_only` | E | *(proposed, #311)* `get_composition_fit()`, `get_index_fit()`, `get_mean_size_fit()`: `x` is not an object of the new engine. For one of 0.2.0's engine it names `opal_report()` and the plots |
+| `plot_runtime` | E | *(proposed, #311)* `plot_cpue()`, `plot_composition()`, `plot_mean_size()`: the RTMB objective of a model of the new engine in place of its object |
+| `plot_no_composition` | E | *(proposed, #311)* `plot_composition()`, `plot_mean_size()`: no sample matches the selection |
 | `plot_no_cpue` | E | `plot_cpue()`: a model has no index observations used in the likelihood |
 | `plot_dt_mismatch` | E | `plot_cpue()`: the models have different step lengths |
 | `plot_series_mapped` | M | `plot_cpue()`: one model's series that split the year are drawn as another model's series |

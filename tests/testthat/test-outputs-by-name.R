@@ -267,10 +267,10 @@ test_that("OSA tables and plots use fleet and index names and calendar time", {
 test_that("plot_composition() names fleets and selects by name", {
   skip_on_cran()
   z <- small_named()
-  p <- nm_quiet(plot_composition(z$fit, fishery = "PS 'big' \"x\""))
+  p <- nm_quiet(plot_composition(z$fit, fishery = "PS 'big' \"x\"", by = "sample"))
   expect_identical(as.character(unique(p$data$fleet)), "PS 'big' \"x\"")
   expect_true(all(p$data$year > 1900))
-  expect_identical(nm_quiet(plot_composition(z$fit, fishery = 2))$data, p$data)
+  expect_identical(nm_quiet(plot_composition(z$fit, fishery = 2, by = "sample"))$data, p$data)
   expect_no_error(ggplot2::ggplot_build(p))
   expect_error(plot_composition(z$fit, fishery = "nobody"), class = "opal_composition_argument")
   expect_error(plot_composition(nm_legacy(), fishery = "F1"),
@@ -664,7 +664,7 @@ test_that("fishery numbers that no fleet has are a composition_argument", {
 test_that("panels name the sample's row only where a fleet has two at one time", {
   skip_on_cran()
   fit <- small_named()$fit
-  expect_identical(names(nm_quiet(plot_composition(fit))$facet$params$facets), c("fleet", "when"))
+  expect_identical(names(nm_quiet(plot_composition(fit, by = "sample"))$facet$params$facets), c("fleet", "when"))
   twice <- fit
   rows <- .opal_composition_rows
   testthat::local_mocked_bindings(.opal_composition_rows = function(...) {
@@ -673,7 +673,7 @@ test_that("panels name the sample's row only where a fleet has two at one time",
     extra$row <- length(out) + 1L
     c(out, list(extra))
   })
-  expect_identical(names(nm_quiet(plot_composition(twice))$facet$params$facets),
+  expect_identical(names(nm_quiet(plot_composition(twice, by = "sample"))$facet$params$facets),
                    c("fleet", "when", "row"))
 })
 
