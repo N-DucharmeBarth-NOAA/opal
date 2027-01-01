@@ -90,6 +90,16 @@ test_that("yield, biomass and MSY of three ages are those worked out by hand", {
   expect_equal(low$factor * 0.1, 0.05, tolerance = 1e-5)
 })
 
+test_that("the yield of a fleet with its catch in numbers is in weight too", {
+  yield <- function(units) {
+    m <- eq_model(s301_config(estimate = "B0", units = units))
+    .opal_equilibrium_at(.opal_equilibrium_setup(m$parameters, m$inputs), 0.2)
+  }
+  # 0.2 of the fish at the start of the year, with weights of 1, 3 and 4.
+  expect_equal(yield("numbers")$yield, 0.2 * sum(yield("numbers")$numbers * c(1, 3, 4)), tolerance = 1e-12)
+  expect_equal(yield("numbers")$yield, yield("t")$yield, tolerance = 1e-12)
+})
+
 test_that("a long run of the engine settles at the same stock and yield", {
   models <- list(annual = engine_config(), opakapaka = setup_legacy_config("opakapaka"),
                  half_years = engine_config(dt = 0.5), parts = names_parts(), late = names_late())
