@@ -78,6 +78,21 @@ test_that("in a model with seasons each season has its own steps and the fleets 
   by_hand <- vapply(c("a", "b"), function(f) sum(rate[inside & i$removals$fleet == f]) / 2 / 2, 1)
   expect_equal(r$fleets$harvest_rate, unname(by_hand), tolerance = 1e-10)
   expect_equal(r$draws$u_msy, r$draws$f_multiplier * sum(by_hand), tolerance = 1e-10)
+  # The spawning output is that of the season in which the model ends.
+  setup <- .opal_equilibrium_setup(x$fit$parameters, i, rate, r$period$step)
+  at <- .opal_equilibrium_at(setup, r$draws$f_multiplier * setup$removals$rate)
+  expect_equal(r$draws$b_msy, at$spawning[2], tolerance = 1e-10)
+  expect_gt(abs(at$spawning[1] / at$spawning[2] - 1), 1e-3)
+  # Weights by hand keep each fleet's pattern of the seasons: "a" the same rate in both, "b" three
+  # times as much in the second.
+  pass <- .opal_object_pass(x)
+  pass$harvest_rate <- ifelse(i$removals$fleet == "b" & step %% 2 == 0, 0.03, 0.01)
+  given <- .opal_msy_one(x$fit$parameters, pass, i, 9:10, 9:10, list(fleet = c("a", "b"), weight = c(0.5, 0.5)),
+                         1, 41L)
+  both <- .opal_equilibrium_maximum(setup, c(1, 0.5, 1, 1.5))
+  expect_identical(setup$removals$fleet, c("a", "b", "a", "b"))
+  expect_equal(given$row$msy, sum(both$yield), tolerance = 1e-8)
+  expect_equal(given$fleets$share, c(0.5, 0.5))
   # Times with decimals: from the middle of 2004 on, which has one first and two second halves.
   some <- msy_of(x, period = c(2004.5, 2006))
   expect_identical(some$period$t_start, c(2004.5, 2005, 2005.5))
