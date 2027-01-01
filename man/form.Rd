@@ -75,7 +75,9 @@ mirror), the shared version is not changed: the target gets its own
 version (named after it, form \code{"none"}) in its \code{version_map} rows,
 with a message;
 \item catchability: \code{"estimated"}: \code{catchability} at the index's scale
-(the geometric mean of its values; bounds 0.001 to 10 times it),
+(the geometric mean of its values, in the years or seasons of the
+version when \code{\link[=vary]{vary()}} gave the index several; with the setting \code{catchability_unit = "uncentred"} over the unfished vulnerable stock at the starting values;
+bounds 0.001 to 10 times it, with that setting 0.001 to 1000 times it),
 estimated;
 \code{"analytic"}: no rows;
 \item growth and growth variability: the rows every form shares are kept;

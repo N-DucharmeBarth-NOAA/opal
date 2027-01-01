@@ -2568,7 +2568,7 @@ test_that("index residuals: an infinite one is blank", {
   inputs <- c(s300_index_inputs(t), list(index_obs = observed))
   inputs$index_records$row <- 1:5
   testthat::local_mocked_bindings(.opal_engine = function(parameters, inputs) {
-    list(vulnerable = V)
+    list(vulnerable = V, vulnerable_unfished = rep(1, 5))
   }, .package = "opal")
   r <- .opal_index_residuals(inputs, t$parameters,
                              data.frame(fleet = rep("index", 5), year = 1:5))
