@@ -819,15 +819,18 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   text <- vapply(unique(rows$parameter), function(parameter) {
     fleets <- rows$target[rows$parameter == parameter]
     component <- sub("_comp_theta", "_composition", parameter, fixed = TRUE)
+    multinomial <- .opal_multinomial_call(component, if (.opal_is_v7(x)) fleets)
     sprintf(paste(
       "The %s samples of %s scatter no more than random samples of fish, so theta has no finite",
       "optimum and wider bounds do not help. Fix it there, with",
       "parameter_values(cfg, \"%s\", target = %s, init = %s, estimate = FALSE), or use the",
-      "multinomial, for all fleets, since the engine takes one distribution:",
-      "weights(cfg, \"%s\", distribution = \"multinomial\")."),
+      "multinomial%s: %s."),
       sub("_comp_theta", "", parameter, fixed = TRUE), .opal_enumerate(fleets, quote = TRUE),
       parameter, if (length(fleets) == 1L) sprintf("\"%s\"", fleets) else
-        sprintf("c(%s)", paste(sprintf("\"%s\"", fleets), collapse = ", ")), value, component)
+        sprintf("c(%s)", paste(sprintf("\"%s\"", fleets), collapse = ", ")), value,
+      if (!.opal_is_v7(x)) ", for all fleets, since this engine takes one distribution" else
+        if (length(fleets) == 1L) " for this fleet" else " for these fleets",
+      sub("cfg <- ", "", multinomial, fixed = TRUE))
   }, "")
   list(n = nrow(rows), text = unname(text))
 }

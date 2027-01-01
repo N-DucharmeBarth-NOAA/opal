@@ -168,10 +168,11 @@
   if (any(addable)) {
     items <- lapply(split(lost[addable, ], lost$parameter[addable]), function(x) {
       c(list(name = .opal_engine_name(x$parameter[1L])),
-        as.list(x[c("version", "target", "index")]),
-        list(parameter = x$parameter[1L], by_name = TRUE))
+        as.list(x[c("version", "target", "index", "distribution")]),
+        list(parameter = x$parameter[1L], by_name = TRUE, by_fleet = .opal_is_v7(fit)))
     })
-    # The number that .opal_init_calls() reads for the distribution of the fit.
+    # The number that .opal_init_calls() reads for the distribution of a fit of 0.2.0's engine,
+    # which has one.
     code <- function(parameter) {
       match(lost$distribution[lost$parameter == parameter][1L],
             c("multinomial", "dirichlet", "dirichlet_multinomial"))
