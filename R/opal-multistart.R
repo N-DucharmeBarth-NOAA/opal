@@ -343,8 +343,10 @@ opal_multistart <- function(x, starts, ..., summarise = NULL, tolerance = 1e-4,
   # Once for all starts; the copies each fit raises are muffled below.
   .opal_warn_fit_start(x)
 
+  said <- new.env()
   runs <- lapply(seq_along(starts), function(i) {
-    run <- .opal_multistart_one(x, starts[i], dots, summarise, max(verbose - 1L, 0L))
+    run <- .opal_count_steps(
+      .opal_multistart_one(x, starts[i], dots, summarise, max(verbose - 1L, 0L)), said)
     if (verbose >= 1L) {
       message("opal_multistart: ", i, "/", length(starts), " ", labels[[i]], ": ",
               .opal_multistart_status(run))
@@ -353,6 +355,7 @@ opal_multistart <- function(x, starts, ..., summarise = NULL, tolerance = 1e-4,
   })
   notes <- Filter(Negate(is.null), lapply(runs, `[[`, "note"))
   if (length(notes)) message(notes[[1L]])
+  .opal_inform_steps("opal_multistart", said, length(starts))
   table <- .opal_multistart_table(runs, labels)
   table$minimum <- .opal_multistart_group(table, tolerance, summarise_tolerance)
   minima <- .opal_multistart_minima(table)

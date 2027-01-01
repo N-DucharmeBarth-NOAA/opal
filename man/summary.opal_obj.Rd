@@ -20,9 +20,10 @@
 \value{
 \code{summary()} returns a compact list (stage, scientific version,
 number of parameters, objective, \code{checks}, \code{mcmc}, \code{at_bounds},
-\code{at_bounds_labelled}, \code{failed_on}, \code{max_gradient}, \code{attempts}, \code{metadata}
-and \code{phases}). The number of parameters is that of the estimated fixed
-effects; it is \code{NA} only for an object whose parameters or map
+\code{at_bounds_labelled}, \code{failed_on}, \code{max_gradient}, \code{newton}, \code{attempts},
+\code{metadata} and \code{phases}). \code{newton} has the Newton steps that \code{\link[=opal_fit]{opal_fit()}} took by
+itself, and the gradient before and after; \code{NULL} without any. The number of
+parameters is that of the estimated fixed effects; it is \code{NA} only for an object whose parameters or map
 \code{\link[=opal_build]{opal_build()}} has yet to make. \code{max_gradient} is the largest gradient that a
 current fit check found, without the parameters at a bound.
 \code{failed_on} names every reason a failed, current fit check has stored (an

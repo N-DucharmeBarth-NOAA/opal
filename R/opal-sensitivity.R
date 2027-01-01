@@ -66,8 +66,9 @@
 #'   (`max_gradient_kkt`, as in [opal_check()]) is at most `1e-3`, and
 #'   [opal_diagnose()] passes. The table also reports `max_gradient`, the
 #'   maximum over all parameters. The optimiser often stops with a larger
-#'   gradient in a model with many parameters; `fit_args =
-#'   list(newton_steps = 5)` then brings it down, except with random effects.
+#'   gradient in a model with many parameters. On the new engine [opal_fit()] then
+#'   takes Newton steps by itself; for the engine of opal 0.2.0 `fit_args =
+#'   list(newton_steps = 5)` brings it down. With random effects there are none.
 #' @examples
 #' \dontrun{
 #' # A fit of the new engine: names and units of opal_estimates().
@@ -127,8 +128,8 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
       if (!length(object$par)) {
         candidate <- .opal_say_once(.opal_attach_start(candidate, check = FALSE), said)
       } else {
-        candidate <- .opal_say_once(
-          do.call(opal_fit, c(list(candidate, check = FALSE), fit_args)), said)
+        candidate <- .opal_count_steps(.opal_say_once(
+          do.call(opal_fit, c(list(candidate, check = FALSE), fit_args)), said), said)
       }
       object <- opal_rtmb(candidate)
       # As in opal_check(), a parameter held at a bound does not count (#288).
@@ -166,6 +167,7 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
     result$parameter <- held$labels[1L]
     result <- c(result, list(labels = held$labels, unit = held$unit, names = names,
                              internal = held$internal))
+    .opal_inform_steps("opal_profile", said, length(values))
     .opal_inform_profile(.opal_profile_shown(result), name, random = length(x$random) > 0L,
                          newton = fit_args$newton_steps)
   }
@@ -173,6 +175,7 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
 }
 
 # What the table of a profile on the new engine says of the fit, or that there is no profile.
+# `newton`: the argument `newton_steps` of the fits. Only with 0 were no steps tried.
 .opal_inform_profile <- function(result, name, random, newton = NULL) {
   table <- result$table
   steep <- which(!table$passes & table$max_gradient_kkt > 1e-3)
@@ -181,8 +184,9 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
       "opal_profile(): %d of %d values did not pass: their largest gradient, up to %s, is above",
       "0.001.%s"), length(steep), nrow(table),
       format(signif(max(table$max_gradient_kkt[steep]), 2)),
-      if (random || isTRUE(newton > 0)) "" else
-        " Run it again with fit_args = list(newton_steps = 5)."))
+      if (random) "" else if (identical(as.numeric(newton), 0)) {
+        " Run it again without newton_steps = 0."
+      } else " Newton steps did not bring it down."))
   }
   if (all(is.na(table$objective))) {
     .opal_inform("profile_failed", paste0(
@@ -514,6 +518,8 @@ opal_grid <- function(x, scenarios, directory = NULL, resume = TRUE, fit_args = 
         control = if (v7) candidate$control %||% .opal_default_control else candidate$control,
         fit_args = .opal_grid_key_args(fit_args), validation = .opal_validation_version)
       if (!is.null(candidate$phases)) key$phases <- candidate$phases
+      # A checkpoint from before opal took the last steps by itself is another fit.
+      if (v7 && is.null(fit_args[["newton_steps"]])) key$newton_steps <- "automatic"
       # Also outside the identity of an object of the new engine.
       if (v7) key$outputs <- candidate$configuration$outputs_id
       key <- .opal_obj_hash(key)

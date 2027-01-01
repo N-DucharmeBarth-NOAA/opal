@@ -57,7 +57,8 @@ These are the columns of \code{\link[=opal_multistart]{opal_multistart()}}'s tab
 \code{max_gradient} is \code{NA} for unchecked fits.
 
 \code{"diagnostics"} reads \code{fit$diagnostics$optimisation} (see \code{\link[=opal_fit]{opal_fit()}}):
-\code{n_passes}; \code{n_phases}; \code{newton_steps} (steps taken) and
+\code{n_passes}; \code{n_phases}; \code{newton_steps} (steps taken, also those that opal took
+by itself) and
 \code{newton_stopped}; \code{max_gradient_opt}, \code{max_gradient_kkt} and
 \code{n_kkt_masked}, the maximum gradient, the KKT-masked maximum and the
 number of masked parameters at the final point; \code{elapsed_build} and

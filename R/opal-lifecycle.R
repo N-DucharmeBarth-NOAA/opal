@@ -348,7 +348,7 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 # start, passes, Newton polish, attach and check) so that changes to one step
 # (start values, progress output, per-pass records, phases) touch one place.
 .opal_optimise <- function(x, n_passes = 2L, control = NULL,
-                           check = TRUE, check_args = list(), newton_steps = 0L,
+                           check = TRUE, check_args = list(), newton_steps = NULL,
                            verbose = 0L, start = NULL) {
   validate_opal_obj(x)
   verbose <- .opal_optimise_check_args(x, n_passes, check, newton_steps, verbose)
@@ -392,7 +392,9 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
       x, object, sets[[length(sets)]], length(sets), run,
       proc.time()[["elapsed"]] - last_started)
   }
-  polished <- .opal_optimise_polish(object, run$opt, x$bounds, newton_steps, verbose)
+  polished <- if (is.null(newton_steps)) {
+    .opal_optimise_last_steps(x, object, run$opt, check_args, verbose)
+  } else .opal_optimise_polish(object, run$opt, x$bounds, newton_steps, verbose)
   # Up to here: building, the passes and the polish; not attaching or checking.
   elapsed <- list(build = build, passes = run$elapsed,
                   total = proc.time()[["elapsed"]] - started)
@@ -432,6 +434,8 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
       !is.finite(n_passes) || n_passes < 1 || n_passes != as.integer(n_passes)) {
     stop("`n_passes` must be a positive integer.", call. = FALSE)
   }
+  # NULL: opal decides (.opal_optimise_last_steps()).
+  newton_steps <- newton_steps %||% 0L
   if (length(newton_steps) != 1L || !is.numeric(newton_steps) ||
       !is.finite(newton_steps) || newton_steps < 0 ||
       newton_steps != as.integer(newton_steps)) {
@@ -571,6 +575,54 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
     }
   }
   list(opt = opt, newton = newton)
+}
+
+# What a fit does without `newton_steps` (decided 2027-01-01): on the new engine and without random
+# effects at most 5 Newton steps, when nlminb() stopped with a gradient above the limit of the check.
+# They are taken whether the fit is checked or not, so that it does not depend on that. The record
+# has `automatic` and the gradient that was judged, that of the parameters not held at a bound.
+.opal_optimise_last_steps <- function(x, object, opt, check_args, verbose) {
+  none <- list(opt = opt, newton = NULL)
+  if (!.opal_is_v7(x) || length(object$env$random)) return(none)
+  limit <- check_args$gradient_tolerance %||% formals(opal_check)$gradient_tolerance
+  largest <- function(par) {
+    .opal_kkt_gradient(par, object$gr(par), x$bounds$lower, x$bounds$upper)$max_gradient_kkt
+  }
+  before <- largest(opt$par)
+  # One that is not finite has no step.
+  if (!isTRUE(before > limit)) return(none)
+  out <- .opal_optimise_polish(object, opt, x$bounds, 5L, verbose)
+  after <- if (out$newton$steps) largest(out$opt$par) else before
+  out$newton <- c(out$newton, list(automatic = TRUE, max_gradient_kkt_before = before,
+                                   max_gradient_kkt_after = after))
+  .opal_inform("fit_newton_steps", sprintf(paste(
+    "opal_fit(): the optimiser stopped with a largest gradient of %s, above %s, so opal %s.",
+    "newton_steps = 0 switches this off."), format(signif(before, 2)), format(limit),
+    if (out$newton$steps) {
+      sprintf("took %d Newton step%s: now %s", out$newton$steps,
+              if (out$newton$steps == 1L) "" else "s", format(signif(after, 2)))
+    } else {
+      sprintf("tried a Newton step, which was not possible (%s)",
+              .opal_newton_stop_reason(out$newton$stopped))
+    }))
+  out
+}
+
+# Evaluates `code`, one of the several fits of the function `fn`, without the message on the Newton
+# steps, and counts it in `said`; .opal_inform_steps() gives one for all.
+.opal_count_steps <- function(code, said) {
+  withCallingHandlers(code, opal_fit_newton_steps = function(m) {
+    said$newton <- (said$newton %||% 0L) + 1L
+    invokeRestart("muffleMessage")
+  })
+}
+
+.opal_inform_steps <- function(fn, said, n) {
+  if (is.null(said$newton)) return(invisible())
+  .opal_inform("fit_newton_steps", sprintf(paste(
+    "%s(): in %d of %d fits the optimiser stopped with a gradient above the limit, and opal took",
+    "Newton steps. Each fit has the record. newton_steps = 0 switches this off."),
+    fn, said$newton, n))
 }
 
 .opal_newton_stop_reason <- function(stopped) {

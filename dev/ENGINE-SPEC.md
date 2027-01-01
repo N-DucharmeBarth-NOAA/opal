@@ -1805,6 +1805,16 @@ argument `max_distance` accepts another distance from the optimum, as that of
 `opal_estimates()`, and nothing else. It is not part of the
 identity of the fit, which can be without it.
 
+**R63.** *(decided 2027-01-01)* `opal_fit()` takes the last steps of a fit by itself and
+records that it did. *(proposed, #301)* `newton_steps = NULL`, the default, takes at most
+5 Newton steps after the last pass of the last phase when the largest gradient, without the
+parameters held at a bound (`opal_check()`), is above the limit of the check that applies to the
+fit, and else none. The steps do not depend on `check`. A number is taken as it is, and 0
+switches the steps off. With random effects there are none (#314), nor on 0.2.0's engine. A step
+that fails leaves the point before it. The record (`fit$diagnostics$optimisation$newton`) has
+`automatic`, the number of steps, why they stopped and the gradient before and after.
+Profiles, grids and several starts fit in the same way.
+
 ### 10.3 Projections
 
 **R46.** A projection runs the walk on the events of the future steps,
@@ -2081,6 +2091,7 @@ Decided, with the row of DESIGN.md section 9 or the invariant (section 6):
 | 2026-12-29 (#377) | When the b of a deviation goes to and fro between refits, `opal_tune_sigma_r()` goes half of the way to the b asked for; `opal_bias_adjust()` stays without such a step, because the effect is small | R35 |
 | 2026-12-30 (#377) | `opal_tune_sigma_r()`: no reliable value is an error, also when the approximate standard error of `log(sigma_r)` is above 0.5; `"ss3"` returns its value also where Stock Synthesis, which keeps b during a run, would have no estimate, without a warning; it counts deviations fixed at a value other than 0; the search covers 0.05 to 3 and starts at the value of the fit, or at 0.6; a message gives the answer with its interval, and `opal_fit()` says when `sigma_r` is estimated with penalised deviations | R35 |
 | 2026-12-30 (#304) | The default preset accumulates the tails of length at age (`length_grid_tails`), from the change of the default engine on; the legacy preset renormalises | 9.1, R49 |
+| 2027-01-01 (#301) | `opal_fit()` takes the last Newton steps automatically on the new engine when the gradient is above the limit of the check, and records that it took them | R63 |
 
 Earlier rows of section 9 (D1 to D3, #239) cover R10, R14, R18 and R20;
 invariants cover R24 (11) and part of R3, R48 and R50; CONFIG-SPEC covers R19.
@@ -2094,7 +2105,7 @@ Proposed, by the issue that settles each:
 | #281 | the start of the last phase (after R9) |
 | #296 | R2-R4, R7 (flat observation vectors, internal builder), R8, R9, R11-R13, R17, R18, R22, R23, R25, R30, R49, the order of work (12) |
 | #300 | section 1: several samples per step on import, one value per component; R56 (own density, message on theta) |
-| #301 | R5, R6, R48 (v7 stores the tables); R59 (the tables, `not_run`), R60, weight samples by partition (6), partition columns of public tables (R61) |
+| #301 | R5, R6, R48 (v7 stores the tables); the details of R63; R59 (the tables, `not_run`), R60, weight samples by partition (6), partition columns of public tables (R61) |
 | #298 | default catch timing (R12); models without a length grid (3.3); where a sample bin lies partly inside the size range it is kept whole (CONFIG-SPEC section 5.2) |
 | #302 | R38-R41 |
 | #303 | R5, R6, R25, R45 (rows by partition, `vulnerable_biomass` of a fleet, ages of `numbers` and `recruitment`), R62 |

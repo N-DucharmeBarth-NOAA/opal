@@ -165,7 +165,8 @@
 #' `max_gradient` is `NA` for unchecked fits.
 #'
 #' `"diagnostics"` reads `fit$diagnostics$optimisation` (see [opal_fit()]):
-#' `n_passes`; `n_phases`; `newton_steps` (steps taken) and
+#' `n_passes`; `n_phases`; `newton_steps` (steps taken, also those that opal took
+#' by itself) and
 #' `newton_stopped`; `max_gradient_opt`, `max_gradient_kkt` and
 #' `n_kkt_masked`, the maximum gradient, the KKT-masked maximum and the
 #' number of masked parameters at the final point; `elapsed_build` and

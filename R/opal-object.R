@@ -1476,8 +1476,13 @@ opal_report <- function(x) {
   if (!paste("gradient above", limit) %in% failed) return(NULL)
   largest <- record$metrics$max_gradient_kkt
   if (!is.finite(largest)) return(" The gradient is not finite.")
-  tried <- !is.null(x$fit$diagnostics$optimisation$newton)
+  newton <- x$fit$diagnostics$optimisation$newton
+  tried <- !is.null(newton)
   paste0(" The largest gradient is ", format(signif(largest, 2)), ", above ", limit, ".",
+         if (tried && !.opal_obj_has_random(x)) {
+           sprintf(" Newton steps were tried (%d taken; %s).", newton$steps,
+                   .opal_newton_stop_reason(newton$stopped))
+         },
          if (length(failed) == 1L && !tried && !.opal_obj_has_random(x)) {
            " Try x <- opal_fit(x, newton_steps = 5), with `x` this fit."
          })
@@ -1521,14 +1526,23 @@ opal_report <- function(x) {
   x$validation$fit$metrics$max_gradient_kkt
 }
 
+# The Newton steps that opal took by itself (.opal_optimise_last_steps()), or NULL.
+.opal_summary_newton <- function(x) {
+  newton <- x$fit$diagnostics$optimisation$newton
+  if (!is.list(newton) || !isTRUE(newton$automatic)) return(NULL)
+  list(steps = newton$steps, before = newton$max_gradient_kkt_before,
+       after = newton$max_gradient_kkt_after, stopped = .opal_newton_stop_reason(newton$stopped))
+}
+
 #' Summarise a staged Opal assessment
 #' @param x,object An `opal_obj` or its summary.
 #' @param ... Unused arguments.
 #' @return `summary()` returns a compact list (stage, scientific version,
 #'   number of parameters, objective, `checks`, `mcmc`, `at_bounds`,
-#'   `at_bounds_labelled`, `failed_on`, `max_gradient`, `attempts`, `metadata`
-#'   and `phases`). The number of parameters is that of the estimated fixed
-#'   effects; it is `NA` only for an object whose parameters or map
+#'   `at_bounds_labelled`, `failed_on`, `max_gradient`, `newton`, `attempts`,
+#'   `metadata` and `phases`). `newton` has the Newton steps that [opal_fit()] took by
+#'   itself, and the gradient before and after; `NULL` without any. The number of
+#'   parameters is that of the estimated fixed effects; it is `NA` only for an object whose parameters or map
 #'   [opal_build()] has yet to make. `max_gradient` is the largest gradient that a
 #'   current fit check found, without the parameters at a bound.
 #'   `failed_on` names every reason a failed, current fit check has stored (an
@@ -1570,6 +1584,7 @@ summary.opal_obj <- function(object, ...) {
     at_bounds = at_bounds, at_bounds_labelled = .opal_sel_label_bounds(object, at_bounds),
     # What the current fit check stored (#388); nothing is computed here.
     failed_on = .opal_check_failed_on(object), max_gradient = .opal_summary_gradient(object),
+    newton = .opal_summary_newton(object),
     attempts = length(object$mcmc_history), metadata = object$provenance$metadata,
     phases = .opal_phases_summary(object)),
     # Of a point of a profile only.
@@ -1590,6 +1605,12 @@ print.summary.opal_obj <- function(x, ...) {
   if (!is.null(x$objective)) cat("Objective:", format(x$objective), "\n")
   if (length(x$max_gradient) && is.finite(x$max_gradient)) {
     cat("Largest gradient:", format(signif(x$max_gradient, 2)), "\n")
+  }
+  if (!is.null(x$newton)) {
+    cat("Newton steps: ", x$newton$steps, if (x$newton$steps) ", taken by opal; " else
+      paste0(" (opal tried: ", x$newton$stopped, "); "), "largest gradient ",
+      format(signif(x$newton$before, 2)), " before, ", format(signif(x$newton$after, 2)),
+      " after\n", sep = "")
   }
   if (!is.null(x$held)) cat("Held by a profile:", x$held, "\n")
   fit <- x$checks$fit

@@ -6,12 +6,12 @@ usable_config <- function(...) {
   s301_lognormal(cfg, "B0", 800, 0.5)
 }
 # A fit stopped early: `tolerance` leaves a gradient above the limit and reports convergence.
-usable_short_fit <- function(cfg = usable_config(), shift = 0.002) {
+usable_short_fit <- function(cfg = usable_config(), shift = 0.002, convergence = 0L) {
   fit <- s301_fit(cfg)
   par <- fit$fit$opt$par + shift
   value <- as.numeric(opal_rtmb(fit, fresh = TRUE)$fn(par))
-  s301_quiet(opal_attach_fit(s301_object(cfg), list(par = par, objective = value, convergence = 0L),
-                             check = FALSE))
+  opt <- list(par = par, objective = value, convergence = convergence)
+  s301_quiet(opal_attach_fit(s301_object(cfg), opt, check = FALSE))
 }
 
 test_that("a check that fails on the gradient names it, its limit and the way to lower it", {
@@ -30,7 +30,13 @@ test_that("a check that fails on the gradient names it, its limit and the way to
   strict <- grep("check failed", s301_conditions(opal_check(x, gradient_tolerance = 1e-30))$text,
                  value = TRUE)
   expect_match(strict, "above 1e-30", fixed = TRUE)
+  expect_match(strict, "Newton steps were tried \\([0-9] taken; gradient below target\\)")
   expect_no_match(strict, "newton_steps")
+  # Nor where something else failed too.
+  stopped <- usable_short_fit(convergence = 1L)
+  text <- grep("check failed", s301_conditions(opal_check(stopped))$text, value = TRUE)
+  expect_match(text, "The largest gradient is")
+  expect_no_match(text, "newton_steps")
   # With random effects there are no Newton steps.
   random <- usable_short_fit(s301_random(usable_config()), shift = 0.02)
   text <- grep("check failed", s301_conditions(opal_check(random))$text, value = TRUE)
@@ -49,16 +55,17 @@ test_that("a profile whose points fail on the gradient says what to give", {
   text <- result(c(0.012, 1e-5), c(FALSE, TRUE), random = FALSE)
   expect_match(text, "1 of 2 values did not pass: their largest gradient, up to 0.012, is above 0.001",
                fixed = TRUE)
-  expect_match(text, "fit_args = list(newton_steps = 5)", fixed = TRUE)
-  expect_no_match(result(c(0.012, 1), c(FALSE, FALSE), random = TRUE), "newton_steps")
-  expect_no_match(result(c(0.012, 1), c(FALSE, FALSE), random = FALSE, newton = 5), "newton_steps")
+  expect_match(text, "Newton steps did not bring it down", fixed = TRUE)
+  expect_no_match(result(c(0.012, 1), c(FALSE, FALSE), random = TRUE), "Newton|newton")
+  expect_match(result(c(0.012, 1), c(FALSE, FALSE), random = FALSE, newton = 0),
+               "without newton_steps = 0", fixed = TRUE)
   expect_length(result(c(1e-5, 1e-5), c(FALSE, TRUE), random = FALSE), 0L)
   expect_length(result(c(NA, NA), c(FALSE, FALSE), random = FALSE), 0L)
   # From a profile itself: short fits, then the advice.
   fit <- s301_fit(usable_config())
-  short <- list(n_passes = 1L, control = list(rel.tol = 1e-3))
+  short <- list(n_passes = 1L, control = list(rel.tol = 1e-3), newton_steps = 0)
   expect_length(s301_said(opal_profile(fit, "B0", c(600, 800), fit_args = short), "profile_gradient"), 1L)
-  expect_length(s301_said(opal_profile(fit, "B0", c(600, 800), fit_args = list(newton_steps = 5)),
+  expect_length(s301_said(opal_profile(fit, "B0", c(600, 800), fit_args = short[1:2]),
                           "profile_gradient"), 0L)
 })
 
