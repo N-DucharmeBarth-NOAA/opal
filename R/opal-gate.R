@@ -54,15 +54,15 @@
   opal_multistart = "works", opal_grid = "works", opal_grid_mcmc = "works",
   opal_grid_draws = "works", opal_mcmc = "works", opal_attach_mcmc = "works",
 
-  opal_catchability = "#302", opal_posterior = "works",
+  opal_catchability = "works", opal_posterior = "works",
   opal_project = "#310", project_dynamics = "#310", project_rec_devs = "#310",
   project_selectivity = "#310",
-  get_cor_pairs = "#311", get_par_table = "#311", opal_par_index = "#311",
+  get_cor_pairs = "#310", get_par_table = "#311", opal_par_index = "#311",
   plot_biomass_spawning = "#311", plot_catch = "#311", plot_cpue = "#311",
   plot_hrate = "#311", plot_initial_numbers = "#311", plot_natural_mortality = "#311",
   plot_recruitment = "#311",
   opal_osa = "#312", plot_osa_residuals = "#312", plot_osa_sdnr = "#312", opal_msy = "#312",
-  plot_composition = "#312", plot_prior_posterior = "#312",
+  plot_composition = "#311", plot_prior_posterior = "#312",
   opal_bias_adjust = "#361, #373", methot_taylor_ramp = "#361, #373",
   opal_tune_sigma_r = "#361, #373",
 

@@ -801,6 +801,11 @@ spawning <- function(cfg, pool = "stock", group = "all", fraction = NULL,
 #' whose samples may have been capped before the import. A prepared data list
 #' given straight to [opal_obj()] is not checked.
 #'
+#' On the new engine (`opal_setup(cfg, engine = "event_walk")`), under the
+#' default preset, `"truncate"` leaves the fish outside the range out of the
+#' data as well, so both sides compare the same bins and there is no warning.
+#' The legacy preset keeps the rule above on both engines.
+#'
 #' **Choosing a composition likelihood.** An empty bin means something else to
 #' each distribution.
 #' * The multinomial reads the fish that there are; with the default
@@ -811,6 +816,12 @@ spawning <- function(cfg, pool = "stock", group = "all", fraction = NULL,
 #' * The Dirichlet cannot have a proportion of 0. An empty bin gets
 #'   `add_to_comp`, which then counts as a measured proportion: the smaller the
 #'   constant, the smaller the sample size that such a sample seems to support.
+#'   For example, with expected shares of 0.10, 0.33, 0.41, 0.155 and 0.005 in
+#'   five bins and 0.10, 0.35, 0.40, 0.15 and 0 observed, the sample supports a
+#'   sample size of 315 with a constant of 1e-3, 81 with 1e-5 and 37 with 1e-8,
+#'   and 1,454 with the last two bins pooled. These are the numbers of the new
+#'   engine (`opal_setup(cfg, engine = "event_walk")`), which adds the constant
+#'   once; that of opal 0.2.0 adds it twice.
 #'   So pool the tails (`min_size` and `max_size` with `tails = "accumulate"`),
 #'   use wider bins when bins in the middle are empty, or choose the constant
 #'   knowing this. With an empty bin and `add_to_comp = 0` the likelihood is
@@ -852,7 +863,11 @@ spawning <- function(cfg, pool = "stock", group = "all", fraction = NULL,
 #'   this engine the predicted side adds it to the predicted catch in the
 #'   model's number unit (`count_units`) before normalising, not to proportions,
 #'   so its effect depends on that unit; the correction is planned for stage 1b
-#'   (#352).
+#'   (#352). On the new engine (`opal_setup(cfg, engine = "event_walk")`),
+#'   under the default preset, it is added to proportions: observed and
+#'   predicted for the multinomial and the Dirichlet, only predicted for the
+#'   Dirichlet-multinomial, which reads a trace of fish in an empty bin as
+#'   evidence. Stock Synthesis adds it to the data of that one as well.
 #' @param min_size,max_size Compositions: lower edges of the first and last
 #'   model bins kept (`NA`: the grid's ends).
 #' @param tails Compositions: what the prediction does with fish outside
@@ -1423,6 +1438,27 @@ parameter_values <- function(cfg, parameter, target = NULL, version = NULL, init
 #' calculated again by the new rule, unless growth or the length-weight
 #' relationship was changed since. One that you gave or edited stays.
 #'
+#' **The unit of catchability.** `setting(cfg, "catchability_unit", )` also
+#' converts the `catchability` rows of `parameters` (`init`, bounds and the
+#' centre of a prior), and a message gives the new values. A start that opal
+#' calculated becomes that of the new unit (see [opal_config_parameters]). A
+#' value that you or a fit gave is converted at the starting values of the
+#' model, so that the predictions there stay the same; so is an `"uncentred"` start
+#' that opal calculated before B0, the biology or selectivity was changed. Default bounds and a
+#' default prior become those of the new unit, also when the start has moved since.
+#' After [init_from()] the centre of a default prior stays where it was, in
+#' either unit. So the model has to be complete: change the
+#' unit after the biology, B0 and selectivity. When B0 or another start is
+#' changed later, the start of catchability, its bounds and the centre of its
+#' prior stay where they were: `form(cfg, "catchability", index,
+#' "estimated")` calculates them again, without a `share` label or a prior of yours.
+#' [opal_setup()] says when they are far off (`opal_setup_catchability_start`),
+#' with calls that keep these. A fixed value is not converted
+#' (`opal_verb_catchability_fixed`): the size of the stock at the starting
+#' values would decide it. One value for several indices is converted at the mean
+#' of theirs, and the model changes. It cannot be `"uncentred"` for an index in weight and
+#' one in numbers (`opal_setup_catchability_mixed`).
+#'
 #' The calendar, age and grid settings (`dt`, `first_year`, `last_year`,
 #' `year_start_month`, `min_age`, `n_age`, the `length_bin_*` and
 #' `weight_bin_*` settings) and `preset` are fixed once they are set:
@@ -1487,8 +1523,10 @@ setting <- function(cfg, name, value, target = NA_character_) {
       is.finite(value) && value == round(value)) {
     value <- as.integer(value)
   }
+  before <- cfg
   cfg$settings <- .opal_set_settings(s, stats::setNames(list(value), name), target)
   .opal_check_settings(cfg$settings)
+  if (name == "catchability_unit") return(.opal_change_catchability_unit(before, value))
   if (name == "length_grid_tails") {
     old <- .opal_fecundity_of_other_tails(cfg)
     if (!is.null(old)) cfg$parameters$init[old$rows] <- old$values

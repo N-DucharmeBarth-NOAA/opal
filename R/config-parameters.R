@@ -305,7 +305,9 @@
 #'
 #' **Units.** Natural mortality, growth rates and initial fishing mortality
 #' are annual; reference ages are in years; catchability is relative to the
-#' index's centred prediction; recruitment deviations are on the log scale.
+#' mean prediction of its index, or with the setting `catchability_unit =
+#' "uncentred"` the index over the vulnerable stock (see [opal_config()]);
+#' recruitment deviations are on the log scale.
 #' **Selectivity** is in the natural unit of each named slot of its form (a
 #' length in `length_units` or an age in years for `l50` (`a50` for
 #' `selectivity_age`), `peak` and the widths, a proportion for
@@ -363,12 +365,16 @@
 #' double Richards' 50% points. Catchability starts at the geometric mean of
 #' the index (q is relative to the index's centred prediction, so this
 #' matches the data's level in any units), with 0.2.0's bounds (0.001 to 10)
-#' scaled by it. Rows set this way have origin `"data"`.
+#' scaled by it. With `catchability_unit = "uncentred"` it starts at that level
+#' over the unfished vulnerable stock (biomass for an index in weight, else
+#' numbers) at the starting values, with bounds of 0.001 to 1000 times it. Rows
+#' set this way have origin `"data"`.
 #'
 #' **Default priors.** Under the default preset, opal 0.2.0's prior types
 #' and SDs ([get_priors()]), centred on the starting values (0.2.0 centres
 #' selectivity on 0): `B0` lognormal with SD 1
-#' (of the log), `catchability` lognormal 1.5, `selectivity` the same prior
+#' (of the log), `catchability` lognormal 1.5 (5 with `catchability_unit =
+#' "uncentred"`, because it is then also a prior on the size of the stock), `selectivity` the same prior
 #' on each slot's estimation scale, in natural units (a location: normal, SD
 #' twice the grid's SD; a width, offset or shape: lognormal, SD 2 of the log, 1
 #' for the double normal's widths; a probability: logit-normal, SD 2),

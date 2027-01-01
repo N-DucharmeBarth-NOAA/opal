@@ -87,6 +87,9 @@
   # .opal_length_grid_tails().
   length_grid_tails = list(type = "chr", write = FALSE, global = TRUE,
                            options = c("renormalise", "accumulate")),
+  # Written too; a configuration of format 2 has none (R/config-catchability.R).
+  catchability_unit = list(type = "chr", write = FALSE, global = TRUE,
+                           options = c("centred", "uncentred")),
   initial_state = list(type = "chr", write = TRUE,
                        options = c("equilibrium", "equilibrium_catch", "solve_initial_f",
                                    "depletion", "spin_up")),
@@ -97,9 +100,12 @@
 # 2026-12-30), because the 0.2.0 engine cannot run it.
 .opal_preset_length_grid_tails <- c(default = "renormalise", legacy = "renormalise")
 
-# That of the preset of `cfg`, or NULL for a preset that does not exist.
-.opal_length_grid_tails_of_preset <- function(cfg) {
-  as.list(.opal_preset_length_grid_tails)[[.opal_setting(cfg, "preset", "")]]
+# The value of `length_grid_tails` or `catchability_unit` that the preset of `cfg` writes, or
+# NULL for a preset that does not exist.
+.opal_setting_of_preset <- function(cfg, name) {
+  values <- switch(name, length_grid_tails = .opal_preset_length_grid_tails,
+                   catchability_unit = .opal_preset_catchability_unit)
+  as.list(values)[[.opal_setting(cfg, "preset", "")]]
 }
 
 # How a configuration treats fish beyond its length grid. One without the setting was written
@@ -109,8 +115,9 @@
 # The configuration format this package writes and reads (CONFIG-SPEC section
 # 5.2, reservation R1): a new table, a new column or a change of what a key
 # means increments it. opal_setup() (#243) rejects a configuration of a
-# newer format; stage 4 upgrades older ones.
-.opal_config_format <- 2L
+# newer format and of format 1, and reads one of format 2 as format 3, in which
+# catchability has a unit (#302, .opal_migrate_config()).
+.opal_config_format <- 3L
 
 # The stage that adds each catch method (CONFIG-SPEC section 9.5).
 .opal_catch_method_stage <- c(pope = "6 (Pope's approximation with data-driven pulses)",
@@ -220,6 +227,46 @@
 #' unless growth or the length-weight relationship was changed since.
 #' When the new engine becomes the default one, the default preset will change to
 #' `"accumulate"`; the legacy preset keeps `"renormalise"`.
+#'
+#' **The unit of catchability.** The setting `catchability_unit` says what the
+#' `catchability` rows of `cfg$parameters` are, with their bounds and priors.
+#' `"centred"`, the value of both presets, is relative to the mean of the
+#' predictions of the index, as in opal 0.2.0. `"uncentred"` is the usual
+#' catchability: the prediction is that value times the vulnerable stock, in
+#' biomass (`mass_units` x `count_units`) for an index in weight, else in
+#' numbers (`count_units`). So with the default units a value of 0.002 for an
+#' index in numbers is 0.002 index units for every 1000 vulnerable fish. With
+#' `index_creep` it is the catchability at the first row of the index, which the
+#' creep then raises row by row. With `index_hyperstability` other than 1 the
+#' catchability changes with the stock, and the value is that of the unfished
+#' stock: the index per tonne (or per 1000 fish) when the stock is unfished. So
+#' estimated hyperstability, stock and predictions are those of `"centred"`, but
+#' for the prior; a value that is fixed or shared by several indices ties
+#' them at the unfished stock (with the selectivity and weight of the first
+#' observation of each index that is used). It needs the new engine
+#' (`opal_setup(cfg, engine = "event_walk")`). With one estimated value for
+#' each index, both give the same penalised fit but for the prior on it and for bounds
+#' that are reached. They are different models
+#' * with random effects (`random` in `cfg$parameters`, as random recruitment
+#'   deviations), because the mean of the predictions depends on the effects that
+#'   are integrated out, so B0 and the other estimates differ. In simulations of a small model
+#'   `"centred"` had the smaller errors of B0. MCMC without a prior on
+#'   catchability gives the same posterior in both. Catchability can be
+#'   integrated out too, with `TRUE` in the column `random` of all its rows; without
+#'   a prior on it both units then give the same fit. Its bounds are not used
+#'   then, every index needs observations, and the objective cannot be compared with
+#'   that of a fit that estimates it outside the integral. A later version of opal will
+#'   do this by default for `"uncentred"` in models with random effects, with a
+#'   setting to switch it off;
+#' * when a value is fixed, or used by several indices: only
+#'   `"uncentred"` then says something about the size of the stock.
+#'
+#' So change it when
+#' catchability is known, when indices share it or when a prior on it is meant.
+#' `cfg <- setting(cfg, "catchability_unit", "uncentred")` converts the
+#' rows; an edit of `cfg$settings` does not. When the new engine becomes the
+#' default one, the default preset will change to `"uncentred"`; the legacy
+#' preset, and every configuration already written, keeps `"centred"`.
 #'
 #' **Defaults from the data.** Each fleet's selectivity starts from its
 #' compositions (the mode and the lengths where the pooled composition is
@@ -334,7 +381,9 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
     length_units = "cm", mass_units = "kg", count_units = "1000s",
     composition_require_aligned = FALSE, growth_plus_group = "none",
     initial_state = "equilibrium", prior_mapped_only = FALSE,
-    length_grid_tails = .opal_preset_length_grid_tails[[preset]])
+    length_grid_tails = .opal_preset_length_grid_tails[[preset]],
+    # .opal_config_defaults() writes that of the preset.
+    catchability_unit = "centred")
   structure_tables <- .opal_structure_tables(data, preset, length_bins, values$length_units,
                                              years, dt, year_start_month)
   values <- c(values, structure_tables$settings)
