@@ -50,6 +50,35 @@ test_that("with a catchability that is averaged the residuals are those of a nor
   expect_identical(which(.opal_informs_catchability(inputs)), 2L)
 })
 
+test_that("values before the first one of another averaged catchability have their residuals (#415)", {
+  sd <- c(0.1, 0.2, 0.2, 0.1, 0.4)
+  cfg <- osa_random_q(osa_known_stock(sd))
+  x <- s301_attach(cfg)
+  inputs <- .opal_object_inputs(x)
+  # Another catchability for the values of 2003 and 2005.
+  q <- inputs$index_records$catchability[1]
+  inputs$index_records$catchability[c(3, 5)] <- nrow(inputs$versions) + 1L
+  own <- inputs$version_values$parameter == "log_cpue_q" & inputs$version_values$version == q
+  second <- inputs$version_values[own, ]
+  second$version <- nrow(inputs$versions) + 1L
+  second$position <- 2L
+  inputs$version_values <- rbind(inputs$version_values, second)
+  version <- inputs$versions[q, ]
+  version$version <- second$version
+  version$name <- "later"
+  inputs$versions <- rbind(inputs$versions, version)
+  inputs$parameters$log_cpue_q <- rep(log(0.003), 2)
+  inputs$map$log_cpue_q <- NULL
+  r <- .opal_index_residuals(inputs, inputs$parameters, cfg$data$indices)
+  d <- log(c(1.3, 1.1, 0.9, 0.8, 1)) - osa_log_stock(x)
+  after <- function(i, before) {
+    w <- 1 / sd[before]^2
+    (d[i] - sum(w * d[before]) / sum(w)) / sqrt(sd[i]^2 + 1 / sum(w))
+  }
+  expect_equal(r$residual, c(NA, after(2, 1), NA, after(4, 1:2), after(5, 3)), tolerance = 1e-3)
+  expect_identical(grepl("^informs catchability", r$reason), c(TRUE, FALSE, TRUE, FALSE, FALSE))
+})
+
 test_that("a prior of the user on an averaged catchability gives the first value a residual", {
   sd <- c(0.1, 0.2, 0.2, 0.1, 0.4)
   with_prior <- function(median, prior_sd) {
