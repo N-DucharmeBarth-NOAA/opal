@@ -35,9 +35,10 @@ benchmark_ab_main <- function() {
   # Each library needs one fresh idle reference, as in the multi-case runner.
   idle <- setNames(vector("list", length(libraries)), names(libraries))
   measure <- function(case, version, iterations, round, position) {
+    hold <- benchmark_round_hold(round)
     elapsed <- system.time(value <- run_benchmarks(
       cases = case, library = libraries[[version]], iterations = iterations,
-      idle = idle[[version]], count_starts = round == 0L))
+      idle = idle[[version]], count_starts = round == 0L, hold = hold))
     if (round == 0L && case == "opaka_fit") {
       count_elapsed <<- count_elapsed + elapsed[["elapsed"]]
       extra_count_elapsed <<- extra_count_elapsed +
@@ -48,6 +49,7 @@ benchmark_ab_main <- function() {
     value$round <- round
     value$version <- version
     value$position <- position
+    value$held_mb <- hold
     measurements[[length(measurements) + 1L]] <<- value
     # Preserve partial results even when a later benchmark fails.
     write.csv(do.call(rbind, measurements), file.path(out, "rounds.csv"),

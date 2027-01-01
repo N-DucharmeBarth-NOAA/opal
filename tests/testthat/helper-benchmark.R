@@ -334,6 +334,27 @@ benchmark_case_rounds <- function(case, rounds) {
   if (case %in% benchmark_single_run_cases()) max(rounds, 7L) else rounds
 }
 
+# What a round of the timing A/B holds in memory, in MB, from before its case is built to the
+# end: another small amount in each round, the same for BASE and HEAD. When R lets its heap grow
+# or collects depends on the last quarter of a megabyte in use before, so the peak RSS of the
+# same code has levels (io_yft_fn: 186 to 238 MiB over 128 amounts), and with nothing held each
+# library stays on its own level in every round. Over several amounts the median of the rounds
+# is that of the levels, not one of them. Five amounts, for the five rounds of a pull request,
+# none above 1% of the peak of that case. What this finds and misses: .github/CONTRIBUTING.md.
+benchmark_held_amounts <- function() c(0, 0.25, 0.5, 1, 2)
+
+# That of one round; 0 for round 0, the count comparison, which does not gate memory.
+benchmark_round_hold <- function(round) {
+  amounts <- benchmark_held_amounts()
+  if (round < 1L) 0 else amounts[(round - 1L) %% length(amounts) + 1L]
+}
+
+# Held as a package holds its code and data: many small vectors, of 1 KB with their place in
+# the list, so that the cells and the vectors of R's heap both move.
+benchmark_hold <- function(mb) {
+  if (mb > 0) lapply(seq_len(round(mb * 1024)), function(i) numeric(121))
+}
+
 # Cases measured as one run per round (a slow R-side step): no warm-up run in
 # the timing A/B (every profile).
 benchmark_single_run_cases <- function() c("io_yft_setup", "io_yft_walk_setup")
@@ -840,7 +861,7 @@ benchmark_fixed_iterations <- function(case, iterations) {
 }
 
 benchmark_child <- function(case = NULL, library = NULL, iterations = 20L, idle = FALSE,
-                            count_starts = TRUE) {
+                            count_starts = TRUE, hold = 0) {
   mode <- benchmark_load(library)
   if (!requireNamespace("bench", quietly = TRUE)) stop("Install the suggested bench package.")
   gc()
@@ -848,6 +869,7 @@ benchmark_child <- function(case = NULL, library = NULL, iterations = 20L, idle 
     hwm <- benchmark_hwm()
     return(list(hwm = hwm, metadata = benchmark_metadata(), load_mode = mode))
   }
+  held <- benchmark_hold(hold)
   run <- benchmark_operation(case)
   result <- NULL
   measured_run <- function() {
@@ -959,7 +981,7 @@ benchmark_child_process <- function(fun, args = list(), env = character()) {
 }
 
 run_benchmarks <- function(cases = benchmark_cases(), library = NULL, iterations = 20L,
-                           idle = NULL, count_starts = TRUE) {
+                           idle = NULL, count_starts = TRUE, hold = 0) {
   if (length(iterations) != 1L || !is.finite(iterations) || iterations < 1 ||
       iterations != as.integer(iterations)) stop("iterations must be a positive integer.")
   if (!length(cases) || anyDuplicated(cases)) stop("Supply unique benchmark cases.")
@@ -967,10 +989,10 @@ run_benchmarks <- function(cases = benchmark_cases(), library = NULL, iterations
   root <- benchmark_root()
   scratch <- tempdir()
   child <- function(case, idle) {
-    benchmark_child_process(function(root, case, library, iterations, idle, count_starts) {
+    benchmark_child_process(function(root, case, library, iterations, idle, count_starts, hold) {
       source(file.path(root, "tests/testthat/helper-benchmark.R"), local = globalenv())
-      benchmark_child(case, library, iterations, idle, count_starts)
-    }, args = list(root, case, library, as.integer(iterations), idle, count_starts),
+      benchmark_child(case, library, iterations, idle, count_starts, hold)
+    }, args = list(root, case, library, as.integer(iterations), idle, count_starts, hold),
     env = c(OPAL_BENCHMARK_ROOT = root, TMPDIR = scratch))
   }
   if (is.null(idle)) idle <- child(NULL, TRUE)

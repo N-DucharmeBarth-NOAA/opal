@@ -331,6 +331,24 @@ not move the R heap is checked only by the `memory` job's RSS against the
 committed baseline. The other cases build tapes or fit, where native memory
 shows only in RSS, and are gated on RSS alone.
 
+Each round of the A/B holds another small amount of memory from before the case
+is built (0, 0.25, 0.5, 1 and 2 MB, then again from 0; the same for BASE and
+HEAD; column `held_mb` of `rounds.csv`). When R collects, or lets its heap grow,
+depends on the last quarter of a megabyte in use before, so the same code has
+levels of peak RSS about 10% apart. Without the held amounts each revision
+stays on one level in every round, and a change that allocates nothing more can
+fail: #442 measured 228 against 208 MiB on `io_yft_fn` and `io_yft_gr`, whose
+peak is that of building the object, with 0.1 MB more in use after the build.
+The median of the rounds is now one over several levels. Limit, medians and
+metrics are as before, and the `memory` job holds nothing. To see whether a
+failure is such a step, compare the rounds: a real rise shows in all of them.
+
+The gate stays a coarse one. Resampled from hosted measurements of `io_yft_fn` at
+128 amounts (186 to 238 MiB, two revisions with the same memory), five rounds
+fail equivalent code in 1.3% of comparisons (11% with one level for each
+revision) and catch a rise of the peak of 15 MiB in 24%, 25 MiB in 67% and
+35 MiB in 94%. So a rise below about 15% can pass; ten rounds, or the allocation
+and the tape sizes of the same run, tell more.
 The default regression tolerance is `0.10` (10%). The exception is peak RSS
 against the committed baseline in the `memory` job, which fails above +20%, or
 above `tolerance` if that is larger (Known limitations, below); same-runner A/B
