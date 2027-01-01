@@ -1423,6 +1423,27 @@ parameter_values <- function(cfg, parameter, target = NULL, version = NULL, init
 #' calculated again by the new rule, unless growth or the length-weight
 #' relationship was changed since. One that you gave or edited stays.
 #'
+#' **The unit of catchability.** `setting(cfg, "catchability_unit", )` also
+#' converts the `catchability` rows of `parameters` (`init`, bounds and the
+#' centre of a prior), and a message gives the new values. A start that opal
+#' calculated becomes that of the new unit (see [opal_config_parameters]). A
+#' value that you or a fit gave is converted at the starting values of the
+#' model, so that the predictions there stay the same; so is an `"uncentred"` start
+#' that opal calculated before B0, the biology or selectivity was changed. Default bounds and a
+#' default prior become those of the new unit, also when the start has moved since.
+#' After [init_from()] the centre of a default prior stays where it was, in
+#' either unit. So the model has to be complete: change the
+#' unit after the biology, B0 and selectivity. When B0 or another start is
+#' changed later, the start of catchability, its bounds and the centre of its
+#' prior stay where they were: `form(cfg, "catchability", index,
+#' "estimated")` calculates them again, without a `share` label or a prior of yours.
+#' [opal_setup()] says when they are far off (`opal_setup_catchability_start`),
+#' with calls that keep these. A fixed value is not converted
+#' (`opal_verb_catchability_fixed`): the size of the stock at the starting
+#' values would decide it. One value for several indices is converted at the mean
+#' of theirs, and the model changes. It cannot be `"uncentred"` for an index in weight and
+#' one in numbers (`opal_setup_catchability_mixed`).
+#'
 #' The calendar, age and grid settings (`dt`, `first_year`, `last_year`,
 #' `year_start_month`, `min_age`, `n_age`, the `length_bin_*` and
 #' `weight_bin_*` settings) and `preset` are fixed once they are set:
@@ -1487,8 +1508,10 @@ setting <- function(cfg, name, value, target = NA_character_) {
       is.finite(value) && value == round(value)) {
     value <- as.integer(value)
   }
+  before <- cfg
   cfg$settings <- .opal_set_settings(s, stats::setNames(list(value), name), target)
   .opal_check_settings(cfg$settings)
+  if (name == "catchability_unit") return(.opal_change_catchability_unit(before, value))
   if (name == "length_grid_tails") {
     old <- .opal_fecundity_of_other_tails(cfg)
     if (!is.null(old)) cfg$parameters$init[old$rows] <- old$values

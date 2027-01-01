@@ -28,6 +28,9 @@ setup_catalogue_tested <- c(
   "setup_outputs",
   # added by #304
   "setup_length_grid_tails", "setup_fecundity_length_grid_tails",
+  # added by #302
+  "setup_catchability_unit", "setup_catchability_start", "setup_config_migrated",
+  "setup_catchability_mixed",
   # 9.5
   "stage_catch_method", "stage_catch_timing", "stage_catch_interval",
   "stage_observation_timing", "stage_composition_form", "stage_biology_timing",
@@ -66,7 +69,11 @@ setup_catalogue_elsewhere <- c(
   setup_spawning_youngest = "test-engine-walk.R",
   setup_spawning_youngest_only = "test-engine-walk.R",
   setup_length_grid_tails = "test-length-grid-tails.R",
-  setup_fecundity_length_grid_tails = "test-length-grid-tails.R")
+  setup_fecundity_length_grid_tails = "test-length-grid-tails.R",
+  setup_catchability_unit = "test-catchability-unit.R",
+  setup_catchability_start = "test-catchability-unit.R",
+  setup_config_migrated = "test-catchability-unit.R",
+  setup_catchability_mixed = "test-catchability-unit.R")
 
 # The source tree: OPAL_SOURCE_ROOT (set in CI, where R CMD check and covr
 # run the tests from the installed package), else the checkout the tests run

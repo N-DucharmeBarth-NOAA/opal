@@ -1120,6 +1120,9 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     if (.opal_length_grid_tails(cfg) != "renormalise") {
       sprintf("the setting length_grid_tails = \"%s\"", .opal_length_grid_tails(cfg))
     },
+    if (.opal_catchability_unit(cfg) != "centred") {
+      sprintf("the setting catchability_unit = \"%s\"", .opal_catchability_unit(cfg))
+    },
     if (!identical(.opal_setting(cfg, "preset"), "legacy") &&
           any(cfg$data$compositions$type == "weight") && !all(grid %in% cfg$settings$setting)) {
       sprintf("weight compositions without the settings %s", .opal_enumerate(grid))
@@ -2095,7 +2098,11 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 #'   **Units.** A fit that was made from a configuration with another unit of
 #'   length, mass or numbers is an error (`opal_init_from_units`): its values
 #'   are not converted. Give the values of `cfg` in the units of the fit and
-#'   set these with [setting()].
+#'   set these with [setting()]. Catchability is converted where the setting
+#'   `catchability_unit` of the fit is another than that of `cfg`: at the estimates of
+#'   the fit, with a message (`opal_init_from_catchability`). That of a bare list, of a
+#'   fit without a configuration and of a fit of opal 0.2.0 with hyperstability is
+#'   converted in `cfg`, when it has the other values. Bounds and priors of `cfg` stay.
 #'
 #'   **By position.** The values of a bare list, and of a fit without a
 #'   configuration, are placed by their position. So are those of a fit of
@@ -2199,10 +2206,10 @@ init_from <- function(cfg, fit) {
     c(lay, list(row = match(key(lay$quantity, parameter, lay$version, lay$target, lay$index),
                             row_key)))
   }
-  # A fit with names goes by them where only the new engine can run `cfg`, or where the rows of
-  # `cfg` are others than the fit's.
+  # A fit with names goes by them where only the new engine can run `cfg`, where its catchability
+  # has another unit, or where the rows of `cfg` are others than the fit's.
   if (!is.null(named) &&
-      (inherits(ctx, "error") ||
+      (inherits(ctx, "error") || .opal_catchability_unit(cfg) != "centred" ||
          !.opal_init_same_rows(named$elements, to, function(name, n) {
            if (n == .opal_legacy_size(name, ctx)) place(name, n)$row
          }))) {
@@ -2229,6 +2236,14 @@ init_from <- function(cfg, fit) {
   b_up <- b_down <- integer()
   b_kept <- list()
   fit_data <- if (inherits(fit, "opal_obj")) .opal_data_of(fit)
+  # The q of 0.2.0 is converted when `cfg` has the other values.
+  centred <- NULL
+  if (!is.null(values$log_cpue_q) && .opal_init_converts_in_config(cfg, fit, values, named)) {
+    q <- rep_len(as.vector(values$log_cpue_q), .opal_legacy_size("log_cpue_q", ctx))
+    at <- place("log_cpue_q", length(q))
+    centred <- stats::setNames(exp(q), at$version)[!is.na(at$row) & !duplicated(at$row)]
+    values$log_cpue_q <- NULL
+  }
   for (name in names(values)) {
     spec <- .opal_legacy_spec(name)
     given <- values[[name]]
@@ -2282,6 +2297,7 @@ init_from <- function(cfg, fit) {
   before <- cfg
   # After the edit: the printed calls keep what is now in the rows.
   cfg$parameters <- pt
+  cfg <- .opal_init_centred_catchability(cfg, centred)
   .opal_init_inform_fixed(before, cfg)
   if (length(lost)) .opal_init_message(cfg, lost, fit_data)
   cfg

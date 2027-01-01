@@ -54,7 +54,7 @@
   opal_multistart = "works", opal_grid = "works", opal_grid_mcmc = "works",
   opal_grid_draws = "works", opal_mcmc = "works", opal_attach_mcmc = "works",
 
-  opal_catchability = "#302", opal_posterior = "works",
+  opal_catchability = "works", opal_posterior = "works",
   opal_project = "#310", project_dynamics = "#310", project_rec_devs = "#310",
   project_selectivity = "#310",
   get_cor_pairs = "#311", get_par_table = "#311", opal_par_index = "#311",

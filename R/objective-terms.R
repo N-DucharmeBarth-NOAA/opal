@@ -101,7 +101,11 @@
   if (!length(parameter)) return(character())
   e <- .opal_fit_elements(fit, .opal_names_context(fit, .opal_sel_fit_context(fit)))
   at <- match(.opal_key(parameter, place), .opal_key(e$block, sequence(rle(e$block)$lengths)))
-  ifelse(is.na(e$parameter), NA_character_, .opal_element_key(e))[at]
+  key <- .opal_element_key(e)
+  # The prior of an uncentred catchability is on another quantity than that of the centred one.
+  k <- which(e$parameter == "catchability" & !is.na(e$unit))
+  key[k] <- .opal_key(key[k], e$unit[k])
+  ifelse(is.na(e$parameter), NA_character_, key)[at]
 }
 
 # .opal_data_place() of the new engine's `event` numbers.
