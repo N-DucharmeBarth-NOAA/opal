@@ -102,6 +102,9 @@ test_that("the page is printed with the stock last, for both engines and with ra
   r <- opal_report(old)
   expect_equal(s$stock$value[1:2], c(as.vector(r$B0), utils::tail(r$spawning_biomass_y, 1)))
   expect_output(print(s), "log_B0")
+  # An unchecked fit without standard errors: no gradient, and the page does not say all is well.
+  expect_output(print(s), "None found\nGradients and estimates at a bound are not known")
+  expect_false(any(grepl("not known", text)))
   cfg <- s301_random(s301_config(estimate = c("B0", "recruitment_deviation"), rec_lambda = 1))
   random <- s301_attach(cfg)
   s <- s301_quiet(opal_fit_summary(random, se = FALSE))

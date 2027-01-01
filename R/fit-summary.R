@@ -60,7 +60,7 @@ opal_fit_summary <- function(x, se = TRUE, fixed = FALSE, deviations = FALSE, ra
   parameters <- .opal_estimates_choose(if (fixed) full else full[full$status != "fixed", ],
                                        deviations, random)
   structure(list(
-    model = .opal_summary_model(x, full), convergence = .opal_summary_convergence(x),
+    model = .opal_summary_model(x, full), convergence = .opal_summary_convergence(x, full),
     attention = .opal_summary_attention(x, full), objective = .opal_summary_objective(x),
     parameters = parameters, notes = said, stock = .opal_summary_stock(x)),
     class = c("opal_fit_summary", "list"))
@@ -86,13 +86,14 @@ opal_fit_summary <- function(x, se = TRUE, fixed = FALSE, deviations = FALSE, ra
 }
 
 # From the stored check; nothing is checked here.
-.opal_summary_convergence <- function(x) {
+.opal_summary_convergence <- function(x, table) {
   s <- summary(x)
   m <- .opal_estimates_record(x)$metrics
   list(check = s$checks$fit, failed_on = s$failed_on,
        max_gradient = m$max_gradient_kkt %||% NA_real_,
        positive_hessian = m$positive_hessian %||% NA, n_at_bound = length(s$at_bounds),
-       mcmc = s$checks$mcmc)
+       # Without a check or standard errors nothing may be known of the gradient.
+       gradient_known = any(!is.na(table$gradient)), mcmc = s$checks$mcmc)
 }
 
 .opal_summary_attention <- function(x, table) {
@@ -204,7 +205,10 @@ print.opal_fit_summary <- function(x, ...) {
     shown <- utils::head(a, 10L)
     for (i in seq_len(nrow(shown))) line("  ", shown$label[i], ": ", shown$why[i])
     if (nrow(a) > 10L) line("  and ", nrow(a) - 10L, " more")
-  } else cat("None\n")
+  } else cat(if (cv$gradient_known) "None\n" else "None found\n")
+  if (!cv$gradient_known) {
+    line("Gradients and estimates at a bound are not known here: run opal_check() on the fit.")
+  }
 
   head("Objective")
   if (is.data.frame(x$objective)) cat(.opal_summary_objective_lines(x$objective), sep = "\n") else if (is.null(x$objective)) {
