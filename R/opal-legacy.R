@@ -2100,10 +2100,9 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 #'   are not converted. Give the values of `cfg` in the units of the fit and
 #'   set these with [setting()]. Catchability is converted where the setting
 #'   `catchability_unit` of the fit is another than that of `cfg`: at the estimates of
-#'   the fit, with a message (`opal_init_from_catchability`). A bare list, or a
-#'   fit without a configuration, cannot be converted: with
-#'   `catchability_unit = "uncentred"` in `cfg` it is an error of that class, which
-#'   gives the calls to use.
+#'   the fit, with a message (`opal_init_from_catchability`). That of a bare list, of a
+#'   fit without a configuration and of a fit of opal 0.2.0 with hyperstability is
+#'   converted in `cfg`, when it has the other values. Bounds and priors of `cfg` stay.
 #'
 #'   **By position.** The values of a bare list, and of a fit without a
 #'   configuration, are placed by their position. So are those of a fit of
@@ -2192,7 +2191,6 @@ init_from <- function(cfg, fit) {
     .opal_init_check_units(cfg, fit)
     to <- .opal_init_rows(cfg)
   }
-  .opal_init_check_catchability(cfg, values, named)
   if (.opal_is_v7(fit)) return(.opal_init_by_name(cfg, fit, named, to))
   ctx <- tryCatch(.opal_adapter_context(cfg), error = identity)
   pt <- cfg$parameters
@@ -2237,6 +2235,14 @@ init_from <- function(cfg, fit) {
   b_up <- b_down <- integer()
   b_kept <- list()
   fit_data <- if (inherits(fit, "opal_obj")) .opal_data_of(fit)
+  # The q of 0.2.0 is converted when `cfg` has the other values.
+  centred <- NULL
+  if (!is.null(values$log_cpue_q) && .opal_init_converts_in_config(cfg, fit, values, named)) {
+    q <- rep_len(as.vector(values$log_cpue_q), .opal_legacy_size("log_cpue_q", ctx))
+    at <- place("log_cpue_q", length(q))
+    centred <- stats::setNames(exp(q), at$version)[!is.na(at$row) & !duplicated(at$row)]
+    values$log_cpue_q <- NULL
+  }
   for (name in names(values)) {
     spec <- .opal_legacy_spec(name)
     given <- values[[name]]
@@ -2290,6 +2296,7 @@ init_from <- function(cfg, fit) {
   before <- cfg
   # After the edit: the printed calls keep what is now in the rows.
   cfg$parameters <- pt
+  cfg <- .opal_init_centred_catchability(cfg, centred)
   .opal_init_inform_fixed(before, cfg)
   if (length(lost)) .opal_init_message(cfg, lost, fit_data)
   cfg

@@ -406,21 +406,28 @@ test_that("with an exponent of 1 nothing changes, to the last bit", {
   expect_identical(objective(.opal_index_expected), objective(plain))
 })
 
-test_that("a fit of 0.2.0 with hyperstability does not give its catchability to \"uncentred\"", {
+test_that("the q of a 0.2.0 fit with hyperstability is converted in the configuration", {
   cfg <- cu_power(estimate = FALSE)
-  old <- s301_quiet(opal_fit(s301_object(cfg, engine = "0.2.0")))
-  target <- cu_unit(cfg)
-  said <- s301_said(start <- init_from(target, old), "init_from_catchability")
-  expect_match(said, "not relative to the unfished stock", fixed = TRUE)
-  expect_length(s301_said(init_from(target, old), "init_from_no_values"), 0L)
-  expect_identical(cu_rows(start)$init, cu_rows(target)$init)
-  # The way that the message gives is exact.
-  start <- cu_run_advice(said, target, old)
-  expect_identical(setting(start, "catchability_unit"), "uncentred")
-  expect_equal(cu_start_objective(start), old$fit$opt$objective, tolerance = 1e-6)
-  # One of the new engine does.
+  old <- s301_quiet(opal_fit(s301_object(cfg, engine = "0.2.0"), newton_steps = 3))
   new <- s301_fit(cfg)
-  start <- s301_quiet(init_from(target, new))
+  target <- cu_unit(cfg)
+  target$parameters$init[target$parameters$parameter == "B0"] <- 2000
+  target <- s301_lognormal(target, "catchability", 0.005, 0.3)
+  said <- s301_said(start <- init_from(target, old), "init_from_catchability")
+  expect_match(said, "converted in `cfg` at the values of the fit", fixed = TRUE)
+  expect_length(s301_said(init_from(target, old), "init_from_no_values"), 0L)
+  # The q of the new engine's fit, whose estimates are the same; prior and bounds stay.
+  expect_equal(cu_rows(start)$init, opal_catchability(new)$q, tolerance = 1e-5)
+  kept <- c("lower", "upper", "prior", "prior_par1", "prior_par2")
+  expect_identical(cu_rows(start)[kept], cu_rows(target)[kept])
+  # A start at which the catches take everything is no obstacle.
+  low <- target
+  low$parameters$init[low$parameters$parameter == "B0"] <- 150
+  expect_equal(cu_rows(s301_quiet(init_from(low, old)))$init, cu_rows(start)$init,
+               tolerance = 1e-10)
+  # One of the new engine goes by its own estimates.
+  free <- cu_unit(cfg)
+  start <- s301_quiet(init_from(free, new))
   expect_equal(cu_start_objective(start), new$fit$opt$objective, tolerance = 1e-8)
 })
 
@@ -701,18 +708,17 @@ test_that("setup says when a start or its bounds are far from the level of the i
                    cu_rows(tied)[c("share", "prior_par1", "prior_par2", "upper")])
   expect_identical(cu_rows(new)$init[1], cu_rows(new)$init[2])
   expect_lt(cu_rows(new)$init[1], cu_rows(tied)$init[1] / 10)
-  # Two tied blocks, the second far from its level and the first not: the calls move both.
+  # Two tied blocks, far from their mean level, the first not from its own: the calls move both.
   part <- s301_config(value = c(1.3, 1.1, 0.9, 0.05, 0.05))
   part <- s301_quiet(vary(part, "catchability", "cpue", by_blocks(2004)))
   part <- cu_edited(part)
   k <- part$parameters$parameter == "catchability"
   part$parameters$share[k] <- "one"
-  part$parameters$init[k] <- 3 * exp(mean(log(c(1.3, 1.1, 0.9)))) / 280
+  part$parameters$init[k] <- 9 * exp(mean(log(c(1.3, 1.1, 0.9)))) / 280
   part$parameters$lower[k] <- 0.001 * part$parameters$init[k]
   part$parameters$upper[k] <- 1000 * part$parameters$init[k]
   text <- said(part)
-  expect_match(text, "cpue_2004 starts at", fixed = TRUE)
-  expect_no_match(text, "cpue_2001 starts at", fixed = TRUE)
+  expect_match(text, "cpue_2001 starts at .* and cpue_2004 starts at")
   new <- cu_rows(cu_run_advice(text, part))
   expect_identical(new[1, c("init", "lower", "upper")], new[2, c("init", "lower", "upper")],
                    ignore_attr = TRUE)
@@ -852,16 +858,43 @@ test_that("init_from() converts catchability at the estimates of the fit", {
   }
 })
 
-test_that("init_from() refuses a parameter list for \"uncentred\", with advice that works", {
-  cfg <- s301_config()
-  old <- s301_quiet(opal_fit(s301_object(cfg, engine = "0.2.0")))
-  list_of <- old$fit$parameters
-  error <- tryCatch(s301_quiet(init_from(cu_unit(cfg), list_of)), error = identity)
-  expect_s3_class(error, "opal_init_from_catchability")
-  out <- cu_run_advice(conditionMessage(error), cu_unit(cfg), list_of)
-  expect_equal(cu_start_objective(out), old$fit$opt$objective, tolerance = 1e-6)
+test_that("init_from() converts the q of a parameter list in the configuration", {
+  cfg <- s301_config(estimate = c("B0", "catchability"))
+  old <- s301_quiet(opal_fit(s301_object(cfg, engine = "0.2.0"), newton_steps = 3))
+  target <- cu_unit(cfg)
+  # A poor start of B0, and a prior and bounds of the user: they stay.
+  target$parameters$init[target$parameters$parameter == "B0"] <- 2000
+  target <- s301_lognormal(target, "catchability", 0.005, 0.3)
+  nameless <- old
+  nameless$configuration <- NULL
+  for (fit in list(old$fit$parameters, nameless)) {
+    said <- s301_said(out <- init_from(target, fit), "init_from_catchability")
+    expect_match(said, "converted in `cfg` at the values of the fit", fixed = TRUE)
+    expect_equal(cu_rows(out)$init, opal_catchability(old)$q, tolerance = 1e-6)
+    kept <- c("lower", "upper", "prior", "prior_par1", "prior_par2")
+    expect_identical(cu_rows(out)[kept], cu_rows(target)[kept])
+  }
   # Without catchability in it, there is nothing to convert.
-  expect_no_error(s301_quiet(init_from(cu_unit(cfg), list_of["log_B0"])))
+  expect_length(s301_said(init_from(target, old$fit$parameters["log_B0"]),
+                          "init_from_catchability"), 0L)
+  # A model that cannot be calculated: the value of `cfg` stays, with the reason.
+  broken <- target
+  broken$parameters$init[broken$parameters$parameter == "natural_mortality"] <- -1
+  said <- s301_said(out <- init_from(broken, old$fit$parameters), "init_from_catchability")
+  expect_match(said, "'cpue' keeps the value of `cfg`, because the model cannot be calculated",
+               fixed = TRUE)
+  expect_identical(cu_rows(out)$init, cu_rows(broken)$init)
+})
+
+test_that("a fit without index observations leaves the value of the configuration", {
+  cfg <- s301_config(estimate = "B0")
+  cfg$data$indices$year <- cfg$data$indices$year - 10L
+  cfg$data <- s301_quiet(opal_data(cfg$data))
+  cfg$timing <- cfg$timing[cfg$timing$process != "index", ]
+  old <- s301_attach(s301_object(cfg, engine = "0.2.0"))
+  target <- cu_unit(s301_config())
+  out <- s301_quiet(init_from(target, old))
+  expect_identical(cu_rows(out)$init, cu_rows(target)$init)
 })
 
 test_that("a version without observations in the fit keeps the value of the configuration", {

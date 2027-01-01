@@ -243,18 +243,27 @@
       character())
 }
 
-# The geometric mean of the values of the indices that use catchability
-# version `version` (rows inside the calendar), or NULL.
+# The geometric mean of the values of the indices at the steps at which they use catchability
+# version `version`, or NULL.
 .opal_index_scale <- function(cfg, version) {
   vm <- cfg$version_map
   targets <- unique(vm$target[vm$quantity == "catchability" & vm$version == version])
   ind <- cfg$data$indices
   ind <- ind[ind$index %in% targets, , drop = FALSE]
   if (!nrow(ind)) return(NULL)
+  steps_of <- lapply(stats::setNames(nm = unique(ind$index)), function(target) {
+    .opal_version_lookup(cfg, "catchability", target)
+  })
   tm <- cfg$timing[cfg$timing$process == "index", , drop = FALSE]
   key <- function(target, x) paste(target, x$year, x$month, x$season, sep = "\r")
   step <- tm$step[match(key(ind$index, ind), key(tm$target, tm))]
-  value <- ind$value[!is.na(step)]
+  # The steps of a version: all, or those of a block or season.
+  uses <- vapply(seq_along(step), function(i) {
+    if (is.na(step[i])) return(FALSE)
+    v <- steps_of[[ind$index[i]]]
+    version %in% v$version[v$step == step[i]]
+  }, NA)
+  value <- ind$value[uses]
   if (!length(value)) return(NULL)
   exp(mean(log(value)))
 }

@@ -2466,13 +2466,13 @@ print.opal_setup <- function(x, ...) {
 # #302): what that means, and how to get the other unit.
 .opal_setup_message_catchability <- function(cfg, issue) {
   if (.opal_catchability_unit(cfg) != "centred") return(invisible(NULL))
-  pt <- cfg$parameters
-  q <- pt[pt$parameter == "catchability", , drop = FALSE]
+  q <- cfg$parameters[.opal_catchability_rows(cfg), , drop = FALSE]
   if (!nrow(q)) return(invisible(NULL))
   vm <- cfg$version_map[cfg$version_map$quantity == "catchability", , drop = FALSE]
   fixed <- unique(q$version[!(q$estimate %in% TRUE)])
-  users <- tapply(vm$target, vm$version, function(x) length(unique(x)))
-  shared <- names(users)[users > 1L]
+  value <- .opal_catchability_value(vm$version, q)
+  users <- tapply(vm$target, value, function(x) length(unique(x)))
+  shared <- unique(vm$version[value %in% names(users)[users > 1L]])
   items <- c(if (length(fixed)) sprintf("fixed: %s", .opal_enumerate(fixed, quote = TRUE)),
              if (length(shared)) sprintf("shared by several indices: %s",
                                          .opal_enumerate(shared, quote = TRUE)))
@@ -2482,7 +2482,7 @@ print.opal_setup <- function(x, ...) {
       paste(items, collapse = "; "),
       if (length(fixed)) sprintf(
         "estimate the fixed ones first, cfg <- parameter_values(cfg, \"catchability\", version = %s, estimate = TRUE); then ",
-        paste(deparse(fixed), collapse = "")) else ""))
+        deparse1(fixed)) else ""))
   }
 }
 
