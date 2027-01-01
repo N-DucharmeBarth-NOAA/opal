@@ -502,7 +502,7 @@
 # they are.
 # A sample below one fish has none: its proportions would need a larger variance than
 # proportions can have. An n within 1e-9 of 1 is one fish.
-.opal_residual_data <- function(records, comp_obs, fleets = NULL, years = NULL) {
+.opal_residual_data <- function(records, comp_obs, fleets = NULL, years = NULL, types = NULL) {
   r <- records
   fish <- .opal_composition_is(r$distribution, "counts")
   weighted <- .opal_composition_is(r$distribution, "weighted") & r$lambda != 0
@@ -533,7 +533,8 @@
     table$reason[k][rev(cumsum(rev(x))) == 0] <- "exhausted counts"
     table$reason[k[length(k)]] <- "constrained final bin"
   }
-  chosen <- (is.null(fleets) | r$fleet %in% fleets) & (is.null(years) | r$year %in% years)
+  chosen <- (is.null(fleets) | r$fleet %in% fleets) & (is.null(years) | r$year %in% years) &
+    (is.null(types) | r$type %in% types)
   # Bins with a residual, calculated or not: each count takes its random number (R56).
   table$drawn <- table$reason == ""
   table$reason[table$drawn & !chosen[row]] <- "not calculated"
@@ -641,8 +642,9 @@
 # and inputs, as for .opal_engine_object(), that marks `comp_obs`. The random effects in
 # `parameters`, if the model has any, are only where the inner optimisations start.
 .opal_engine_composition_residuals <- function(inputs, objective, parameters,
-                                               fleets = NULL, years = NULL, clock = NULL) {
-  data <- .opal_residual_data(inputs$composition_records, inputs$comp_obs, fleets, years)
+                                               fleets = NULL, years = NULL, clock = NULL,
+                                               types = NULL) {
+  data <- .opal_residual_data(inputs$composition_records, inputs$comp_obs, fleets, years, types)
   inputs$composition_records <- data$records
   inputs$comp_obs <- data$comp_obs
   expected <- function(parameters) {

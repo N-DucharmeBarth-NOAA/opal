@@ -299,7 +299,20 @@ choice of fleets or years or because they are of the other kind, split a call.
   that of one evaluation near the fit times the expected number of them: for a
   count the values whose probability at the fit is within exp(25) of the
   observed one.
-* **Averaged catchability** (#444, #312). Without a prior the first value that
+* **Fast residuals at one draw** (#312, decided 2027-01-01: the default with
+  random effects; the exact ones are the recommended last step). The random
+  effects are drawn once given all data, the fixed effects held at the fit, and
+  the residuals are those of the fixed-effect model at the draw. If the model is
+  true the draw and the data have the joint distribution of the model, so these
+  residuals are independent and standard normal; at the most likely random
+  effects they are too small. They are weak against a slow change that the
+  random effects take up. *(proposed)* The draw is the last step of two short
+  chains of SparseNUTS on the random effects alone, scaled by the Laplace
+  approximation, which must reach an R-hat of 1.1 and 40 effective draws; else
+  there is an error and no residual. A draw from the Laplace approximation alone
+  gave an index SDNR of 0.47 for 0.32 on Opakapaka. Averaged catchability is
+  drawn too, so its first value has a residual.
+* **Averaged catchability, exact residuals** (#444, #312). Without a prior the first value that
   counts of each catchability in the random set has no predictive density, and
   before it is known the density of every other value has no finite integral.
   It is left out with the reason "informs catchability" and is given to all the

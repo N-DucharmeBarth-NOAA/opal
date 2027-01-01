@@ -179,11 +179,17 @@
 #'   uses and advances the current random-number stream.
 #' @param conf Confidence level for approximate chi-squared SDNR intervals.
 #' @param name Name under `x$derived` for the diagnostics.
-#' @param fleets,years Only for models set up with `engine = "event_walk"`: the fleets and the years
-#'   of the data whose residuals are calculated, by default all. The others stay in the table with
+#' @param method Only for models with random effects set up with `engine = "event_walk"`. `"draw"`, the
+#'   default, gives fast residuals at one draw of the random effects, `"one_step"` the exact
+#'   one-step-ahead residuals, which can take hours or weeks. See "Fast and exact residuals". A
+#'   model without random effects has exact residuals at once, whatever `method` is, and the engine of
+#'   opal 0.2.0 has only these two kinds of exact ones.
+#' @param types,fleets,years Only for models set up with `engine = "event_walk"`: the types of data
+#'   (`"index"`, `"length"`, `"weight"`), the fleets and the years of the data whose residuals are
+#'   calculated, by default all. The others stay in the table with
 #'   the reason `"not calculated"`. Each residual is still given all observations before it, so a
 #'   choice changes no number.
-#' @param max_hours Only for models with random effects set up with `engine = "event_walk"`: when
+#' @param max_hours Only for `method = "one_step"` on models set up with `engine = "event_walk"`: when
 #'   the calculation is expected to take longer, `opal_osa()` stops before it starts and says how
 #'   long it would take. `Inf` calculates whatever it takes.
 #' @param progress Whether such a calculation shows once a minute how far it is.
@@ -327,13 +333,13 @@
 #'   a size is a weight and not a number of fish. Residuals of samples of a few fish are coarse.
 #' * **Weights.** Residuals follow the weight (lambda) of an index and of multinomial samples, as the
 #'   variance that it implies. Those of the two Dirichlet distributions do not, with a warning.
-#' * **Time.** Without random effects the residuals are exact and take seconds. With them each bin
+#' * **Time.** Without random effects the residuals are exact and take seconds. With them each exact one
 #'   takes several evaluations of the model, every one with an optimisation of the random effects.
 #'   `opal_osa()` says how long it expects to take before it starts: about an hour and a half for a model
 #'   of 75 years with 1,300 residuals, but weeks for quarterly models with tens of thousands. It
-#'   stops above `max_hours`; choose `fleets` or `years` then. Chosen parts can be calculated in
+#'   stops above `max_hours`; choose `types`, `fleets` or `years` then. Chosen parts can be calculated in
 #'   several R sessions at the same time, with the same numbers.
-#' * **Averaged catchability.** Where catchability is a random effect without a prior, or with the wide
+#' * **Averaged catchability.** With `method = "one_step"`, where catchability is a random effect without a prior, or with the wide
 #'   one that opal gives by default, the first value of each catchability has no residual, with the
 #'   reason `"informs catchability: ..."`: the model does not say where to expect it. All other values
 #'   are compared with their prediction given this one.
@@ -342,12 +348,38 @@
 #'   `"concentration below 1e-4"` (a Dirichlet bin that is expected to be empty) and
 #'   `"could not be calculated: ..."`, which says what failed. A residual that may be wrong because a
 #'   step of the calculation failed is left out and not shown.
-#' * **What cannot be seen.** With random effects a residual can be wrong if quite different values of
+#' * **What cannot be seen.** With random effects an exact residual can be wrong if quite different values of
 #'   them explain the data before it about equally well. In tests against exact integration, with two
 #'   or three recruitment deviations, samples of 30 to 100 fish, strong outliers and a `sigma_R` of 0.6
 #'   to 1.5, none of about 5,800 composition residuals was off by more than 0.14. In artificial models
 #'   whose bins do not follow cohorts, 1 to 3 in 100 were. Starting the calculation from other values does not
 #'   show which.
+#' @section Fast and exact residuals:
+#' A model with random effects, such as recruitment deviations, has two kinds of residuals on the new
+#' engine.
+#'
+#' * **Fast** (`method = "draw"`, the default). opal draws the random effects once from what all data
+#'   together say about them, by a short MCMC with the fixed effects held at the fit, and takes the
+#'   residuals of the model at this draw. If the model is true they are independent and standard
+#'   normal. The random effects at their most likely values would not do: they lie too close to the
+#'   data, and the residuals would be too small. If the chains do not settle there is an error and no
+#'   residual. Another `seed` gives another draw and other residuals: look at two or three before you
+#'   trust a detail.
+#' * **Exact** (`method = "one_step"`). Each observation is compared with its prediction from the ones
+#'   before it. This takes many optimisations of the random effects for each residual.
+#'
+#' **What the fast ones can hide.** The draw has seen all data, so a slow change that the random effects
+#' can take up does not show as it should, above all in an index. In simulations of a small model with
+#' random recruitment an index error twice as large as assumed was found in 83% of the data sets
+#' (exact: 91%) and compositions that vary more than assumed in 82% (84%), but catchability that grows
+#' by 6% a year in only 14% (65%).
+#'
+#' **Advice.** Use the fast residuals while you build the model. Before an assessment is final,
+#' calculate the exact ones, at least of the indices and of the later years:
+#' `opal_osa(x, method = "one_step", types = "index")`.
+#'
+#' `opal_derived(x, "osa")$random_effects` has the draw: `value`, and for deviations `standard`, the
+#' value over its SD, which should look like a draw from a standard normal distribution too.
 #' @references Thygesen, U.H., Albertsen, C.M., Berg, C.W., Kristensen, K. and
 #'   Nielsen, A. 2017. Validation of ecological state space models using the
 #'   Laplace approximation. Environ. Ecol. Stat. 24: 317-339.
@@ -357,6 +389,10 @@
 #'   and Nielsen, A. 2023. Model validation for compositional data in stock
 #'   assessment models: Calculating residuals with correct properties. Fish.
 #'   Res. 257: 106487. \doi{10.1016/j.fishres.2022.106487}
+#'
+#'   Waagepetersen, R. 2006. A simulation-based goodness-of-fit test for random effects in
+#'   generalized linear mixed models. Scand. J. Stat. 33: 721-731.
+#'   \doi{10.1111/j.1467-9469.2006.00504.x}
 #' @family assessment diagnostics
 #' @examples
 #' \donttest{
@@ -372,8 +408,10 @@
 #' table(opal_derived(x, "osa")$residuals$reason)
 #' }
 #' @export
-opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa", fleets = NULL, years = NULL,
-                     max_hours = 24, progress = TRUE) {
+opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa", method = c("draw", "one_step"),
+                     types = NULL, fleets = NULL, years = NULL, max_hours = 24, progress = TRUE) {
+  given <- !missing(method)
+  method <- match.arg(method)
   validate_opal_obj(x)
   if (length(conf) != 1 || !is.finite(conf) || conf <= 0 || conf >= 1) stop("`conf` must be between zero and one.")
   if (!is.numeric(max_hours) || length(max_hours) != 1L || is.na(max_hours) || max_hours <= 0) {
@@ -381,11 +419,11 @@ opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa", fleets = NULL, y
   }
   if (.opal_is_v7(x)) {
     .opal_refuse_point(x)
-    return(.opal_osa_v7(x, seed, conf, name, fleets, years, max_hours, progress))
+    return(.opal_osa_v7(x, seed, conf, name, method, types, fleets, years, max_hours, progress))
   }
-  if (!is.null(fleets) || !is.null(years)) {
+  if (!is.null(types) || !is.null(fleets) || !is.null(years) || (given && method == "draw")) {
     .opal_abort("osa_argument", paste(
-      "opal_osa(): `fleets` and `years` are only for models set up with",
+      "opal_osa(): `types`, `fleets`, `years` and method = \"draw\" are only for models set up with",
       "engine = \"event_walk\"."))
   }
   if (is.null(x$fit$opt)) stop("OSA diagnostics require a fitted model.", call. = FALSE)
@@ -760,6 +798,18 @@ opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa", fleets = NULL, y
        conditioning = "Fitted parameters; other observation streams held observed")
 }
 
+# What the plots call the residuals: those at a draw are not one-step-ahead.
+.opal_osa_label <- function(source) {
+  if (any(source %in% "one draw of the random effects")) {
+    "Residual at one draw of the random effects"
+  } else "OSA residual"
+}
+
+.opal_osa_sdnr_label <- function(label) {
+  if (label == "OSA residual") "SDNR of OSA residuals" else
+    "SDNR of residuals at one draw of the random effects"
+}
+
 #' Compare OSA residual dispersion across datasets
 #' @param x An Opal object containing stored OSA diagnostics.
 #' @param name Name of the stored diagnostic result.
@@ -772,12 +822,14 @@ plot_osa_sdnr <- function(x, name = "osa") {
   result <- opal_derived(x, name)
   df <- result$summary
   df$dataset <- factor(df$dataset, levels = rev(unique(df$dataset)))
+  label <- .opal_osa_label(df$source)
   ggplot2::ggplot(df, ggplot2::aes(x = .data$sdnr, y = .data$dataset)) +
     ggplot2::geom_vline(xintercept = 1, linetype = "dashed", colour = "grey45") +
     ggplot2::geom_segment(ggplot2::aes(x = .data$lower, xend = .data$upper, yend = .data$dataset),
                           na.rm = TRUE) +
     ggplot2::geom_point(size = 2.5, na.rm = TRUE) +
-    ggplot2::labs(x = "SDNR of OSA residuals", y = "Dataset",
+    ggplot2::labs(x = .opal_osa_sdnr_label(label),
+                  y = "Dataset",
       caption = paste0(round(100 * result$conf), "% approximate intervals; reference SDNR = 1")) +
     .opal_theme()
 }
@@ -793,11 +845,12 @@ plot_osa_sdnr <- function(x, name = "osa") {
 plot_osa_residuals <- function(x, name = "osa", type = c("time", "qq")) {
   type <- match.arg(type)
   df <- opal_derived(x, name)$residuals
+  label <- .opal_osa_label(df$source)
   df <- df[is.finite(df$residual), ]
   if (type == "qq") {
     p <- ggplot2::ggplot(df, ggplot2::aes(sample = .data$residual)) +
       ggplot2::stat_qq() + ggplot2::stat_qq_line() +
-      ggplot2::labs(x = "Standard normal quantile", y = "OSA residual")
+      ggplot2::labs(x = "Standard normal quantile", y = label)
   } else {
     # A configured model's residuals carry calendar time (`t` on the new engine); others the
     # model year.
@@ -809,7 +862,7 @@ plot_osa_residuals <- function(x, name = "osa", type = c("time", "qq")) {
       # Thousands of composition bins would be one black band.
       (if (nrow(df) > 2000L) ggplot2::geom_point(size = 0.5, alpha = 0.3) else
         ggplot2::geom_point()) +
-      ggplot2::labs(x = if (calendar) "Year" else "Model year", y = "OSA residual")
+      ggplot2::labs(x = if (calendar) "Year" else "Model year", y = label)
   }
   # Panels in index, then fleet order rather than alphabetical.
   named <- .opal_diagnostic_names(x)

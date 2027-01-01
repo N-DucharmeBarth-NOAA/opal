@@ -9,11 +9,11 @@
 # that there is nothing to calculate, or that the observation is an extreme outlier.
 .opal_osa_failures <- c("could not be calculated", .opal_reason$nonfinite)
 
-.opal_osa_v7 <- function(x, seed, conf, name, fleets, years, max_hours, progress) {
+.opal_osa_v7 <- function(x, seed, conf, name, method, types, fleets, years, max_hours, progress) {
   if (is.null(x$fit$opt)) {
     .opal_abort("osa_argument", "opal_osa(): the model has no fit. Run x <- opal_fit(x) first.")
   }
-  chosen <- .opal_osa_chosen(x[["config"]], fleets, years)
+  chosen <- .opal_osa_chosen(x[["config"]], types, fleets, years)
   # Stops where the stored fit is not that of the object.
   opal_rtmb(x)
   inputs <- .opal_object_inputs(x)
@@ -24,6 +24,16 @@
   }, NA)
   inputs$random <- inputs$random[free]
   parameters <- .opal_fit_or(x$fit$parameters, x$parameters)
+  latent <- length(inputs$random) > 0L
+  source <- if (!latent) "exact conditional CDF" else if (method == "draw")
+    "one draw of the random effects" else "RTMB marginal OSA"
+  drawn <- NULL
+  if (latent && method == "draw") {
+    parameters <- .opal_with_seed(seed, .opal_draw_random_effects(inputs, parameters))
+    drawn <- .opal_drawn_effects(inputs, parameters)
+    # Given the draw there is nothing left to integrate.
+    inputs$random <- character()
+  }
   walk <- .opal_engine(parameters, inputs)
   weak <- .opal_default_prior_catchability(x[["config"]], inputs)
   clock <- if (length(inputs$random)) {
@@ -31,11 +41,11 @@
   }
   parts <- .opal_with_seed(seed, list(
     index = if (nrow(inputs$index_records)) .opal_index_residuals(
-      inputs, parameters, chosen$indices, chosen$fleets, chosen$years, weak = weak,
-      clock = clock),
+      inputs, parameters, chosen$indices,
+      if (is.null(types) || "index" %in% types) chosen$fleets else character(), chosen$years,
+      weak = weak, clock = clock),
     composition = if (nrow(inputs$composition_records)) .opal_engine_composition_residuals(
-      inputs, .opal_engine_objective, parameters, chosen$fleets, chosen$years, clock)))
-  source <- if (length(inputs$random)) "RTMB marginal OSA" else "exact conditional CDF"
+      inputs, .opal_engine_objective, parameters, chosen$fleets, chosen$years, clock, types)))
   residuals <- rbind(.opal_osa_index_table(x, parts$index),
                      .opal_osa_composition_table(x, inputs, parameters, walk, parts$composition))
   if (is.null(residuals) || !nrow(residuals)) {
@@ -44,14 +54,47 @@
   residuals$source <- source
   row.names(residuals) <- NULL
   .opal_osa_warn(residuals)
+  if (!is.null(drawn)) .opal_inform_draw()
   result <- list(residuals = residuals, summary = .opal_osa_summary(residuals, conf), conf = conf,
-                 conditioning = "Fitted parameters; other observation streams held observed")
-  .opal_store_derived(x, name, result, "fit", list(seed = seed, conf = conf,
-                                                   fleets = chosen$fleets, years = chosen$years))
+                 conditioning = if (is.null(drawn)) {
+                   "Fitted parameters; other observation streams held observed"
+                 } else "Fitted fixed effects; random effects at one draw given all data",
+                 random_effects = drawn)
+  .opal_store_derived(x, name, result, "fit", list(seed = seed, conf = conf, method = method,
+                                                   types = types, fleets = chosen$fleets, years = chosen$years))
 }
 
-# `fleets` and `years`, or an error that says which there are.
-.opal_osa_chosen <- function(cfg, fleets, years) {
+# What the residuals at a draw are, in every call: they look like exact ones.
+.opal_inform_draw <- function() {
+  .opal_inform("osa_draw", paste(
+    "opal_osa(): these residuals are taken at one draw of the random effects given all data. They are",
+    "quick, but a slow change that the random effects can take up, above all in an index, may not",
+    "show in them. Before an assessment is final, calculate the exact ones with",
+    "opal_osa(x, method = \"one_step\"), for the indices alone with types = \"index\"."))
+}
+
+# The random effects at the draw `parameters`: their `value` and, for the deviations, `standard`,
+# the value over its SD, which is a draw from a standard normal if the model is true.
+.opal_drawn_effects <- function(inputs, parameters) {
+  lambda <- list(rdev_est = inputs$options$lambda_recruitment,
+                 init_rdev_a = inputs$options$lambda_initial_recruitment)
+  do.call(rbind, lapply(inputs$random, function(name) {
+    value <- parameters[[name]]
+    free <- !is.na(.opal_map_level(inputs, name))
+    weight <- lambda[[name]]
+    sd <- if (is.null(weight) || weight == 0) NA_real_ else
+      exp(parameters$log_sigma_r) / sqrt(weight)
+    .opal_data_frame(list(parameter = rep(name, sum(free)), element = which(free),
+                          value = value[free], standard = value[free] / sd), sum(free))
+  }))
+}
+.opal_map_level <- function(inputs, name) {
+  map <- inputs$map[[name]]
+  if (is.null(map)) seq_along(inputs$parameters[[name]]) else as.integer(map)
+}
+
+# `types`, `fleets` and `years`, or an error that says which there are.
+.opal_osa_chosen <- function(cfg, types, fleets, years) {
   d <- cfg$data
   of_data <- function(column) unique(c(d$indices[[column]], d$compositions[[column]]))
   check <- function(given, known, argument) {
@@ -65,7 +108,8 @@
     }
     given
   }
-  list(fleets = check(fleets, of_data("fleet"), "fleets"),
+  check(types, c(if (NROW(d$indices)) "index", unique(as.character(d$compositions$type))), "types")
+  list(types = types, fleets = check(fleets, of_data("fleet"), "fleets"),
        years = check(years, of_data("year"), "years"), indices = d$indices)
 }
 
@@ -264,7 +308,7 @@
   clock$expected <- total * clock$seconds + calls * timed$tape
   clock$total <- total
   clock$started <- clock$said <- proc.time()[["elapsed"]]
-  choose <- paste("For a part of them, give `fleets` or `years`: the residuals calculated are the",
+  choose <- paste("For a part of them, give `types`, `fleets` or `years`: the residuals calculated are the",
                   "same numbers.")
   if (clock$expected > max_hours * 3600) {
     .opal_abort("osa_too_long", sprintf(paste(
@@ -303,13 +347,14 @@
   r <- inputs$index_records
   index <- rep(0, length(inputs$index_obs))
   of_index <- function(row) {
-    (is.null(chosen$fleets) | row$fleet %in% chosen$fleets) &
+    (is.null(chosen$types) | "index" %in% chosen$types) &
+      (is.null(chosen$fleets) | row$fleet %in% chosen$fleets) &
       (is.null(chosen$years) | row$year %in% chosen$years)
   }
   first <- .opal_informs_catchability(inputs, weak)
   index[r$obs[r$lambda != 0 & !first & of_index(chosen$indices[r$row, , drop = FALSE])]] <- 30
   data <- suppressWarnings(suppressMessages(.opal_residual_data(
-    inputs$composition_records, inputs$comp_obs, chosen$fleets, chosen$years)))
+    inputs$composition_records, inputs$comp_obs, chosen$fleets, chosen$years, chosen$types)))
   share <- rep(0, length(data$comp_obs))
   if (nrow(data$records)) {
     expected <- .opal_composition_expected(data$records, walk, inputs)

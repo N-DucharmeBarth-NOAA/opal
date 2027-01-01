@@ -2,7 +2,7 @@
 # tested in test-engine-predict.R, test-engine-objective.R and test-engine-likelihood.R.
 
 osa_table <- function(x, name = "osa") opal_derived(x, name)$residuals
-osa_quiet <- function(x, ...) s301_quiet(opal_osa(x, ...))
+osa_quiet <- function(x, ...) s301_quiet(opal_osa(x, method = "one_step", ...))
 
 # An index without compositions, and random recruitment deviations with an SD of almost 0, so that
 # the stock is known and only catchability is uncertain.
@@ -215,12 +215,20 @@ test_that("a choice of fleets or years changes no number, and an unknown one is 
   expect_true(all(some$reason[!chosen & all$include] == "not calculated"))
   expect_error(opal_osa(x, fleets = "nobody"), class = "opal_osa_argument", "fleet_1")
   expect_error(opal_osa(x, years = 1800), class = "opal_osa_argument")
+  expect_error(opal_osa(x, types = "weight"), class = "opal_osa_argument", "index and length")
+  index <- osa_table(osa_quiet(x, types = "index"))
+  expect_identical(index$residual[index$type == "index"], all$residual[all$type == "index"])
+  expect_false(any(index$include[index$type == "length"]))
+  length <- osa_table(osa_quiet(x, types = "length"))
+  expect_identical(length$residual[length$type == "length"], all$residual[all$type == "length"])
+  expect_false(any(length$include[length$type == "index"]))
   expect_error(opal_osa(x, max_hours = 0), class = "opal_osa_argument")
   expect_error(opal_osa(s301_object(setup_legacy_config("opakapaka"))), class = "opal_osa_argument",
                "opal_fit")
   old <- s301_attach(s301_quiet(opal_obj(opal_setup(setup_legacy_config("opakapaka"),
                                                     engine = "0.2.0"))))
   expect_error(opal_osa(old, fleets = "fleet_1"), class = "opal_osa_argument", "event_walk")
+  expect_error(opal_osa(old, method = "draw"), class = "opal_osa_argument", "event_walk")
   # The caller's random numbers stay.
   set.seed(4)
   before <- .Random.seed
@@ -232,12 +240,12 @@ test_that("the expected time is shown or stops a model with random effects, and 
   x <- s301_attach(osa_known_stock())
   testthat::local_mocked_bindings(
     .opal_time_evaluation = function(...) list(tape = 10, evaluation = 60), .package = "opal")
-  expect_error(opal_osa(x, max_hours = 1), class = "opal_osa_too_long", "5 residuals.*max_hours = Inf")
-  expect_message(s <- opal_osa(x), class = "opal_osa_expected_time", "about 5.*hours")
+  expect_error(opal_osa(x, method = "one_step", max_hours = 1), class = "opal_osa_too_long", "5 residuals.*max_hours = Inf")
+  expect_message(s <- opal_osa(x, method = "one_step"), class = "opal_osa_expected_time", "about 5.*hours")
   # The same numbers, although the long run is cut into parts.
   testthat::local_mocked_bindings(
     .opal_time_evaluation = function(...) list(tape = 0, evaluation = 1e-4), .package = "opal")
-  expect_no_message(quick <- opal_osa(x, max_hours = 1))
+  expect_no_message(quick <- opal_osa(x, method = "one_step", max_hours = 1))
   expect_equal(osa_table(s)$residual, osa_table(quick)$residual, tolerance = 1e-6)
   known <- s301_attach(s301_config(estimate = "B0"))
   expect_no_message(opal_osa(known, max_hours = 1e-9))
@@ -315,4 +323,78 @@ test_that("the time of an observation is that of the table `timing`, the middle 
   expect_identical(.opal_osa_unused(c(FALSE, TRUE, TRUE), c(1L, NA, 1L)),
                    c("not used in the fit (use = FALSE)", "outside the model years",
                      "no fish in the size range, or a sample size of 0"))
+})
+
+# Fast residuals: R/opal-osa-draw.R --------------------------------------------------------------
+
+test_that("the draw has the distribution given all data, and the residuals are those at it", {
+  sd <- c(0.1, 0.2, 0.2, 0.1, 0.4)
+  x <- s301_attach(osa_random_q(osa_known_stock(sd)))
+  d <- log(c(1.3, 1.1, 0.9, 0.8, 1)) - osa_log_stock(x)
+  # log q given all data is normal: the weighted mean of the values, with SD 1 / sqrt(sum(w)).
+  w <- 1 / sd^2
+  target <- .opal_draw_target(.opal_object_inputs(x), x$fit$parameters, .opal_engine_objective)
+  chains <- .opal_draw_chains(target, 600L, 3L)
+  q <- chains$samples[-seq_len(600), , "log_cpue_q"]
+  expect_true(chains$settled)
+  # Four standard errors of 300 independent draws.
+  expect_equal(mean(q), sum(w * d) / sum(w), tolerance = 4 / sqrt(300 * sum(w)) / abs(mean(q)))
+  expect_equal(stats::sd(q) * sqrt(sum(w)), 1, tolerance = 4 / sqrt(600))
+
+  before <- TMB::config(DLL = "RTMB")
+  expect_message(y <- opal_osa(x, seed = 5), class = "opal_osa_draw", "one_step")
+  expect_identical(TMB::config(DLL = "RTMB"), before)
+  result <- opal_derived(y, "osa")
+  drawn <- result$random_effects
+  log_q <- drawn$value[drawn$parameter == "log_cpue_q"]
+  # Every value has a residual, the first one too.
+  expect_equal(result$residuals$residual, (d - log_q) / sd, tolerance = 1e-3)
+  expect_identical(unique(result$residuals$source), "one draw of the random effects")
+  rdev <- drawn[drawn$parameter == "rdev_est", ]
+  expect_equal(rdev$standard, rdev$value / 1e-5)
+  expect_true(all(is.na(drawn$standard[drawn$parameter == "log_cpue_q"])))
+  # The seed gives the draw.
+  expect_identical(opal_derived(s301_quiet(opal_osa(x, seed = 5)), "osa")$residuals, result$residuals)
+  other <- opal_derived(s301_quiet(opal_osa(x, seed = 6)), "osa")$random_effects
+  expect_false(isTRUE(all.equal(other$value, drawn$value)))
+  # The plots say what they show.
+  expect_identical(plot_osa_residuals(y)$labels$y, "Residual at one draw of the random effects")
+  expect_match(plot_osa_sdnr(y)$labels$x, "one draw of the random effects")
+  expect_identical(plot_osa_residuals(osa_quiet(x))$labels$y, "OSA residual")
+})
+
+test_that("a draw that does not settle gives no residuals, after a longer try", {
+  x <- s301_attach(osa_random_q(osa_known_stock()))
+  tried <- integer()
+  settled_at <- Inf
+  testthat::local_mocked_bindings(.opal_draw_chains = function(target, n, seed) {
+    tried <<- c(tried, n)
+    list(last = target$object$par, rhat = 1.4, ess = 7, settled = n >= settled_at)
+  }, .package = "opal")
+  expect_error(opal_osa(x), class = "opal_osa_draw_unsettled", "R-hat is 1.4.*draws 7.*one_step")
+  expect_identical(tried, .opal_draw_lengths)
+  tried <- integer()
+  settled_at <- 600L
+  expect_message(opal_osa(x), class = "opal_osa_draw")
+  expect_identical(tried, c(150L, 600L))
+  # A model without random effects draws nothing.
+  tried <- integer()
+  expect_no_message(opal_osa(s301_attach(s301_config(estimate = "B0"))))
+  expect_length(tried, 0L)
+})
+
+test_that("chains that disagree are not taken for settled", {
+  target <- list(object = list(par = c(a = 0)))
+  testthat::local_mocked_bindings(.package = "SparseNUTS", sample_snuts = function(...) {
+    list(monitor = data.frame(rhat = now[1], ess_bulk = now[2]), samples = array(0, c(4, 2, 2)))
+  })
+  settled <- function(rhat, ess) {
+    now <<- c(rhat, ess)
+    .opal_draw_chains(target, 2L, 1L)$settled
+  }
+  now <- NULL
+  expect_true(settled(1.05, 60))
+  expect_false(settled(1.2, 60))
+  expect_false(settled(1.05, 30))
+  expect_false(settled(NA, 60))
 })

@@ -1,0 +1,85 @@
+# One draw of the random effects for the fast residuals of opal_osa() (#312) --------------
+#
+# dev/ENGINE-SPEC.md R7. If the model is true, one draw of the random effects from their
+# distribution given all data has, together with the data, the distribution of the model. Given the
+# draw the data then have their own distribution, and the residuals of the fixed-effect model at the
+# draw are independent and standard normal. That is not so at the most likely random effects, or at
+# their mean: these are closer to the data than the truth is. Catchability that is averaged over is
+# drawn with them, so its first value needs no exception.
+#
+# A draw from the Laplace approximation alone is not good enough: for Opakapaka with 75 deviations
+# it gave an index SDNR of 0.47, where the right one is 0.32 (#312). So the random effects are
+# sampled, with the fixed effects held at the fit, from that approximation as the start and scale.
+#
+# Sources
+# * A conditional draw to check the distribution of random effects: Waagepetersen (2006).
+# * The sampler: SparseNUTS (Monnahan et al.), as opal_mcmc().
+
+# What the chains have to reach: split R-hat of every random effect and of the log density, and the
+# effective number of draws. One draw is used, so a few dozen independent ones show enough.
+.opal_draw_limits <- list(rhat = 1.1, ess = 40)
+.opal_draw_lengths <- c(150L, 600L)
+
+# `parameters` with the free random effects of `inputs` at one draw given all data. An error when
+# the chains do not settle: residuals at such a draw could be wrong without a sign.
+.opal_draw_random_effects <- function(inputs, parameters, objective = .opal_engine_objective,
+                                      lengths = .opal_draw_lengths) {
+  target <- .opal_draw_target(inputs, parameters, objective)
+  seed <- sample.int(1e6L, 1L)
+  for (n in lengths) {
+    chains <- .opal_draw_chains(target, n, seed)
+    if (chains$settled) break
+  }
+  if (!chains$settled) {
+    .opal_abort("osa_draw_unsettled", sprintf(paste(
+      "opal_osa(): the draw of the random effects did not settle: after 2 chains of %d steps the",
+      "largest R-hat is %s (limit %s) and the smallest effective number of draws %s (limit %s).",
+      "There are no fast residuals of this model. The exact ones do not need the draw:",
+      "opal_osa(x, method = \"one_step\")."), 2L * max(lengths), format(signif(chains$rhat, 3)),
+      .opal_draw_limits$rhat, format(round(chains$ess)), .opal_draw_limits$ess))
+  }
+  # The last step of the first chain, the furthest from the start.
+  target$parameters(chains$last)
+}
+
+# The model as a function of the random effects alone, at the fixed effects `parameters`, with the
+# `precision` of the Laplace approximation at the most likely random effects.
+.opal_draw_target <- function(inputs, parameters, objective) {
+  .opal_with_tape_settings({
+    laplace <- .opal_engine_object(inputs, objective, parameters, silent = TRUE)
+    env <- laplace$env
+    if (!is.finite(laplace$fn(laplace$par))) {
+      .opal_abort("osa_draw_unsettled", paste(
+        "opal_osa(): the most likely random effects were not found at the fit, so there are no",
+        "residuals. Check the fit with opal_check()."))
+    }
+    best <- env$last.par
+    # A copy: TMB changes its matrix in place, and Matrix keeps an old factor in it.
+    precision <- as.matrix(env$spHess(best, random = TRUE))
+    held <- setdiff(names(parameters), inputs$random)
+    map <- inputs$map
+    map[held] <- lapply(parameters[held], function(x) factor(rep(NA, length(x))))
+    at <- env$parList(par = best)[names(parameters)]
+    object <- .opal_engine_object(inputs, objective, at, map = map, random = NULL, silent = TRUE)
+  })
+  list(object = object, precision = methods::as(precision, "sparseMatrix"),
+       parameters = function(par) object$env$parList(par)[names(parameters)])
+}
+
+# Two chains of `n` steps after as many to adapt, each from a start of its own, and whether they
+# agree.
+.opal_draw_chains <- function(target, n, seed) {
+  settings <- TMB::config(DLL = "RTMB")
+  on.exit(do.call(TMB::config, c(settings, list(DLL = "RTMB"))))
+  q <- NULL
+  utils::capture.output(suppressWarnings(suppressMessages(
+    q <- SparseNUTS::sample_snuts(target$object, num_samples = n, num_warmup = n, chains = 2L,
+                                  cores = 1L, seed = seed, init = "random", metric = "auto",
+                                  Q = target$precision, skip_optimization = TRUE, print = FALSE,
+                                  refresh = 0))))
+  rhat <- max(q$monitor$rhat)
+  ess <- min(q$monitor$ess_bulk)
+  last <- q$samples[dim(q$samples)[1L], 1L, seq_along(target$object$par)]
+  list(last = unname(last), rhat = rhat, ess = ess, samples = q$samples,
+       settled = isTRUE(rhat <= .opal_draw_limits$rhat && ess >= .opal_draw_limits$ess))
+}
