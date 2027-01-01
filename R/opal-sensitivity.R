@@ -408,7 +408,7 @@ opal_grid <- function(x, scenarios, directory = NULL, resume = TRUE, fit_args = 
     .opal_grid_check_start(scenarios, fit_args[["start"]])
   }
   .opal_obj_flag(resume, "resume")
-  writable <- .opal_grid_check_directory(directory, resume)
+  writable <- .opal_grid_check_directory(directory)
   models <- stats::setNames(vector("list", length(scenarios)), names(scenarios))
   rows <- vector("list", length(scenarios))
   said <- new.env()
@@ -492,19 +492,17 @@ print.opal_grid <- function(x, ...) {
 
 # Checkpoints ------------------------------------------------------------------------------
 
-# Before the first fit: whether `directory` takes a file, which would be noticed after it. Checkpoints
-# can be read from one that does not, so with `resume` that stops only a grid that has to fit.
-.opal_grid_check_directory <- function(directory, resume) {
+# Whether `directory` takes a file, which would be noticed only after a fit. Checkpoints can be read
+# from one that does not, so opal_grid() stops before the first scenario that it has to fit.
+.opal_grid_check_directory <- function(directory) {
   if (is.null(directory)) return(FALSE)
   if (!is.character(directory) || length(directory) != 1L || is.na(directory) ||
       !nzchar(directory)) {
     .opal_abort("grid_directory", "opal_grid(): `directory` must be NULL or the path of one directory.")
   }
   dir.create(directory, recursive = TRUE, showWarnings = FALSE)
-  exists <- dir.exists(directory)
-  writable <- exists && .opal_can_write(directory)
-  if (!writable && !(exists && resume)) .opal_grid_not_writable(directory)
-  writable
+  if (!dir.exists(directory)) .opal_grid_not_writable(directory)
+  .opal_can_write(directory)
 }
 
 .opal_can_write <- function(directory) {

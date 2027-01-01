@@ -70,6 +70,14 @@ test_that("reading a fit with the former name keeps what the user calls the same
   expect_false(any(grepl("rdev_y", y$parameters$parameter)))
 })
 
+test_that("in a stored table only the names of parameters are those of the engine", {
+  table <- data.frame(variable = "rdev_y[1]", parameter = "rdev_y", fleet = "rdev_y",
+                      target = "rdev_y")
+  expect_identical(.opal_with_present_names(table),
+                   data.frame(variable = "rdev_est[1]", parameter = "rdev_est", fleet = "rdev_y",
+                              target = "rdev_y"))
+})
+
 test_that("a summary of draws made with another table of outputs is not given", {
   x <- s301_quiet(opal_posterior(mcmc_attach(s301_object(mcmc_config()))))
   x <- s301_quiet(opal_posterior(x, quantities = "spawning_biomass", name = "biomass"))
