@@ -74,7 +74,7 @@ as the engine estimates it and as the uncentred q.</p>
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>A data frame with one row per index: <code>index</code> (the index number of
 <code>cpue_data$index</code>), <code>fishery</code> (the fleet of its first row), <code>rows</code> (its
-number of rows), <code>log_q_centred</code> (the fitted <code>log_cpue_q</code>), <code>centre</code>
+number of rows), <code>log_q_centred</code> (the centred <code>log q</code>), <code>centre</code>
 and <code>q</code> (the uncentred q, <code>exp(log_q_centred - centre)</code>, in index units
 per unit of vulnerable biomass or numbers). A model built from a
 configuration (<code>opal_obj(opal_setup(cfg))</code>) also has <code>index_name</code> (with the
@@ -83,7 +83,8 @@ fleet's label).</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
-    <p>opal's engine centres the log predictions of each index: the predicted
+    <p>The engine of opal 0.2.0, and the new one with the setting
+<code>catchability_unit = "centred"</code>, centre the log predictions of each index: the predicted
 index is <code>exp(log_cpue_q)</code> times the vulnerable quantity relative to its
 mean over the index's rows, so the estimated <code>log_cpue_q</code> is the centred
 q. The uncentred q is the factor between the vulnerable quantity
@@ -91,8 +92,16 @@ q. The uncentred q is the factor between the vulnerable quantity
 hyperstability exponent and multiplied by the creep multiplier) and the
 predicted index: <code>log q = log_cpue_q - centre</code>, where <code>centre</code> is the log
 of the mean of those vulnerable quantities over the index's rows. The
-centre is computed from the fit's report (<code><a href="opal_report.html">opal_report()</a></code>), so the
-model is evaluated once and not changed.</p>
+centre is computed at the estimates of the fit, so the
+model is evaluated once and not changed. With
+<code>catchability_unit = "uncentred"</code> (see <code><a href="setting.html">setting()</a></code>) the engine estimates
+<code>log q</code> itself, and <code>log_q_centred</code> is <code>log q + centre</code>. Its standard error
+in <code><a href="opal_estimates.html">opal_estimates()</a></code> is then larger, because it holds that of the size of the
+stock. For the same reason a q at one of its bounds (<code><a href="opal_check.html">opal_check()</a></code>) can mean a wrong B0,
+and a profile over it (<code><a href="opal_profile.html">opal_profile()</a></code>) lets B0 follow.</p>
+<p>With hyperstability other than 1, <code>q</code> of the new engine is the index over the vulnerable stock
+when that is unfished, <code>"centred"</code> or not (see <code><a href="opal_config.html">opal_config()</a></code>); that of a fit of the engine of
+opal 0.2.0 is the index over the vulnerable stock raised to the exponent.</p>
 <p>Errors are conditions of class <code>opal_catchability_argument</code>
 (not a fitted <code>opal_obj</code>) and <code>opal_catchability_no_index</code> (the model
 has no index rows).</p>

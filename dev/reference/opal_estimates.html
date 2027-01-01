@@ -200,7 +200,9 @@ log-transformed parameter <code>estimate</code> is the exponential of the engine
 estimate, so it estimates a median rather than a mean, and no bias
 correction is applied. A deviation is reported as
 the deviation itself (log scale), before bias adjustment, not as
-recruitment. <code>catchability</code> is the centred q (see <code><a href="opal_catchability.html">opal_catchability()</a></code>).
+recruitment. <code>catchability</code> is in the unit of the setting <code>catchability_unit</code>:
+the centred q (no <code>unit</code>), or the uncentred one, the index per unit of the
+vulnerable stock (<code>unit</code> "per t" or "per 1000s"; see <code><a href="opal_catchability.html">opal_catchability()</a></code>).
 An estimated width the grid cannot inform is reported once, by
 <code><a href="opal_setup.html">opal_setup()</a></code> (message <code>setup_selectivity_implausible_width</code>); this
 function does not repeat it.</p>

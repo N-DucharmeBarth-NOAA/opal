@@ -202,6 +202,51 @@ growth or the length-weight relationship was changed since. When the new
 engine becomes the default one, the default preset will change to
 `"accumulate"`; the legacy preset keeps `"renormalise"`.
 
+**The unit of catchability.** The setting `catchability_unit` says what
+the `catchability` rows of `cfg$parameters` are, with their bounds and
+priors. `"centred"`, the value of both presets, is relative to the mean
+of the predictions of the index, as in opal 0.2.0. `"uncentred"` is the
+usual catchability: the prediction is that value times the vulnerable
+stock, in biomass (`mass_units` x `count_units`) for an index in weight,
+else in numbers (`count_units`). So with the default units a value of
+0.002 for an index in numbers is 0.002 index units for every 1000
+vulnerable fish. With `index_creep` it is the catchability at the first
+row of the index, which the creep then raises row by row. With
+`index_hyperstability` other than 1 the catchability changes with the
+stock, and the value is that of the unfished stock: the index per tonne
+(or per 1000 fish) when the stock is unfished. So estimated
+hyperstability, stock and predictions are those of `"centred"`, but for
+the prior; a value that is fixed or shared by several indices ties them
+at the unfished stock (with the selectivity and weight of the first
+observation of each index that is used). It needs the new engine
+(`opal_setup(cfg, engine = "event_walk")`). With one estimated value for
+each index, both give the same penalised fit but for the prior on it and
+for bounds that are reached. They are different models
+
+- with random effects (`random` in `cfg$parameters`, as random
+  recruitment deviations), because the mean of the predictions depends
+  on the effects that are integrated out, so B0 and the other estimates
+  differ. In simulations of a small model `"centred"` had the smaller
+  errors of B0. MCMC without a prior on catchability gives the same
+  posterior in both. Catchability can be integrated out too, with `TRUE`
+  in the column `random` of all its rows; without a prior on it both
+  units then give the same fit. Its bounds are not used then, every
+  index needs observations, and the objective cannot be compared with
+  that of a fit that estimates it outside the integral. A later version
+  of opal will do this by default for `"uncentred"` in models with
+  random effects, with a setting to switch it off;
+
+- when a value is fixed, or used by several indices: only `"uncentred"`
+  then says something about the size of the stock.
+
+So change it when catchability is known, when indices share it or when a
+prior on it is meant.
+`cfg <- setting(cfg, "catchability_unit", "uncentred")` converts the
+rows; an edit of `cfg$settings` does not. When the new engine becomes
+the default one, the default preset will change to `"uncentred"`; the
+legacy preset, and every configuration already written, keeps
+`"centred"`.
+
 **Defaults from the data.** Each fleet's selectivity starts from its
 compositions (the mode and the lengths where the pooled composition is
 half the mode), each index's catchability from its scale (geometric
@@ -248,7 +293,7 @@ cfg
 #> Catch method: harvest_rate
 #> Model units: lengths cm, masses kg, numbers 1000s (biomass t)
 #> Data: 1 fleet, 3 catch rows, 1 index series, 0 composition rows
-#> Tables (rows): calendar 12, settings 23, partitions 1, partition_groups 1, timing 17, versions 4, version_map 4, recruitment 1, spawning 1, parameters 28, likelihood 5, outputs 6, phases 0 
+#> Tables (rows): calendar 12, settings 24, partitions 1, partition_groups 1, timing 17, versions 4, version_map 4, recruitment 1, spawning 1, parameters 28, likelihood 5, outputs 6, phases 0 
 cfg$calendar[1:5, ]
 #>   step year step_in_year t_start   dt
 #> 1    1 2001            1 2001.00 0.25

@@ -22,26 +22,43 @@ opal_catchability(x)
 
 A data frame with one row per index: `index` (the index number of
 `cpue_data$index`), `fishery` (the fleet of its first row), `rows` (its
-number of rows), `log_q_centred` (the fitted `log_cpue_q`), `centre` and
-`q` (the uncentred q, `exp(log_q_centred - centre)`, in index units per
-unit of vulnerable biomass or numbers). A model built from a
-configuration (`opal_obj(opal_setup(cfg))`) also has `index_name` (with
-the catchability version where an index is split) and `fishery_name`
-(the fleet's label).
+number of rows), `log_q_centred` (the centred `log q`), `centre` and `q`
+(the uncentred q, `exp(log_q_centred - centre)`, in index units per unit
+of vulnerable biomass or numbers). A model built from a configuration
+(`opal_obj(opal_setup(cfg))`) also has `index_name` (with the
+catchability version where an index is split) and `fishery_name` (the
+fleet's label).
 
 ## Details
 
-opal's engine centres the log predictions of each index: the predicted
-index is `exp(log_cpue_q)` times the vulnerable quantity relative to its
-mean over the index's rows, so the estimated `log_cpue_q` is the centred
-q. The uncentred q is the factor between the vulnerable quantity
-(biomass for an index in weight, numbers otherwise, raised to the
-hyperstability exponent and multiplied by the creep multiplier) and the
-predicted index: `log q = log_cpue_q - centre`, where `centre` is the
-log of the mean of those vulnerable quantities over the index's rows.
-The centre is computed from the fit's report
-([`opal_report()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_report.md)),
-so the model is evaluated once and not changed.
+The engine of opal 0.2.0, and the new one with the setting
+`catchability_unit = "centred"`, centre the log predictions of each
+index: the predicted index is `exp(log_cpue_q)` times the vulnerable
+quantity relative to its mean over the index's rows, so the estimated
+`log_cpue_q` is the centred q. The uncentred q is the factor between the
+vulnerable quantity (biomass for an index in weight, numbers otherwise,
+raised to the hyperstability exponent and multiplied by the creep
+multiplier) and the predicted index: `log q = log_cpue_q - centre`,
+where `centre` is the log of the mean of those vulnerable quantities
+over the index's rows. The centre is computed at the estimates of the
+fit, so the model is evaluated once and not changed. With
+`catchability_unit = "uncentred"` (see
+[`setting()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/setting.md))
+the engine estimates `log q` itself, and `log_q_centred` is
+`log q + centre`. Its standard error in
+[`opal_estimates()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_estimates.md)
+is then larger, because it holds that of the size of the stock. For the
+same reason a q at one of its bounds
+([`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_check.md))
+can mean a wrong B0, and a profile over it
+([`opal_profile()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_profile.md))
+lets B0 follow.
+
+With hyperstability other than 1, `q` of the new engine is the index
+over the vulnerable stock when that is unfished, `"centred"` or not (see
+[`opal_config()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_config.md));
+that of a fit of the engine of opal 0.2.0 is the index over the
+vulnerable stock raised to the exponent.
 
 Errors are conditions of class `opal_catchability_argument` (not a
 fitted `opal_obj`) and `opal_catchability_no_index` (the model has no

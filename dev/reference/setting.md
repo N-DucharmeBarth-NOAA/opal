@@ -50,6 +50,32 @@ when a model has as many length bins as ages) is calculated again by the
 new rule, unless growth or the length-weight relationship was changed
 since. One that you gave or edited stays.
 
+**The unit of catchability.** `setting(cfg, "catchability_unit", )` also
+converts the `catchability` rows of `parameters` (`init`, bounds and the
+centre of a prior), and a message gives the new values. A start that
+opal calculated becomes that of the new unit (see
+[opal_config_parameters](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_config_parameters.md)).
+A value that you or a fit gave is converted at the starting values of
+the model, so that the predictions there stay the same; so is an
+`"uncentred"` start that opal calculated before B0, the biology or
+selectivity was changed. Default bounds and a default prior become those
+of the new unit, also when the start has moved since. After
+[`init_from()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/init_from.md)
+the centre of a default prior stays where it was, in either unit. So the
+model has to be complete: change the unit after the biology, B0 and
+selectivity. When B0 or another start is changed later, the start of
+catchability, its bounds and the centre of its prior stay where they
+were: `form(cfg, "catchability", index, "estimated")` calculates them
+again, without a `share` label or a prior of yours.
+[`opal_setup()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md)
+says when they are far off (`opal_setup_catchability_start`), with calls
+that keep these. A fixed value is not converted
+(`opal_verb_catchability_fixed`): the size of the stock at the starting
+values would decide it. One value for several indices is converted at
+the mean of theirs, and the model changes. It cannot be `"uncentred"`
+for an index in weight and one in numbers
+(`opal_setup_catchability_mixed`).
+
 The calendar, age and grid settings (`dt`, `first_year`, `last_year`,
 `year_start_month`, `min_age`, `n_age`, the `length_bin_*` and
 `weight_bin_*` settings) and `preset` are fixed once they are set:

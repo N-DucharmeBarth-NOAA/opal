@@ -132,7 +132,11 @@ the fit are others.</p>
 <p><strong>Units.</strong> A fit that was made from a configuration with another unit of
 length, mass or numbers is an error (<code>opal_init_from_units</code>): its values
 are not converted. Give the values of <code>cfg</code> in the units of the fit and
-set these with <code><a href="setting.html">setting()</a></code>.</p>
+set these with <code><a href="setting.html">setting()</a></code>. Catchability is converted where the setting
+<code>catchability_unit</code> of the fit is another than that of <code>cfg</code>: at the estimates of
+the fit, with a message (<code>opal_init_from_catchability</code>). That of a bare list, of a
+fit without a configuration and of a fit of opal 0.2.0 with hyperstability is
+converted in <code>cfg</code>, when it has the other values. Bounds and priors of <code>cfg</code> stay.</p>
 <p><strong>By position.</strong> The values of a bare list, and of a fit without a
 configuration, are placed by their position. So are those of a fit of
 0.2.0's engine whose rows are the same as those of <code>cfg</code>, where the name

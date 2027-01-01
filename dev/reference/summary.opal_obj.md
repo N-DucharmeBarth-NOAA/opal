@@ -30,7 +30,8 @@ print(x, ...)
 [`summary()`](https://rdrr.io/r/base/summary.html) returns a compact
 list (stage, scientific version, number of parameters, objective,
 `checks`, `mcmc`, `at_bounds`, `at_bounds_labelled`, `failed_on`,
-`attempts`, `metadata` and `phases`). `failed_on` names every reason a
+`attempts`, `metadata` and `phases`; for the new engine also `forms`, a
+table of the form of each curve). `failed_on` names every reason a
 failed, current fit check has stored (an error, the optimiser, the
 gradient, the Hessian, bounds, the population, biology and catch; empty
 otherwise), which [`print()`](https://rdrr.io/r/base/print.html) shows

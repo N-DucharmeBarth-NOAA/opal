@@ -142,7 +142,9 @@ mirror), the shared version is not changed: the target gets its own
 version (named after it, form <code>"none"</code>) in its <code>version_map</code> rows,
 with a message;</p></li>
 <li><p>catchability: <code>"estimated"</code>: <code>catchability</code> at the index's scale
-(the geometric mean of its values; bounds 0.001 to 10 times it),
+(the geometric mean of its values, in the years or seasons of the
+version when <code><a href="vary.html">vary()</a></code> gave the index several; with the setting <code>catchability_unit = "uncentred"</code> over the unfished vulnerable stock at the starting values;
+bounds 0.001 to 10 times it, with that setting 0.001 to 1000 times it),
 estimated;
 <code>"analytic"</code>: no rows;</p></li>
 <li><p>growth and growth variability: the rows every form shares are kept;

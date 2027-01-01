@@ -160,8 +160,11 @@ sample sizes times the proportions (<code>count = obs * n * var_adjust</code>).<
 do not hold, such as the storage modes of the 0.2.0 lists, so the lists
 are reproduced bit for bit. When the tables are edited, the inputs that
 depend on the edited rows are recomputed from the tables, with a message.</p>
-<p>The import is silent apart from the message <code>legacy_month_outside_step</code>
-(an index row whose month is outside its step) and any warnings: the
+<p>The import is silent apart from any warnings and three messages:
+<code>legacy_month_outside_step</code> (an index row whose month is outside its step),
+<code>legacy_catch_negative</code> (catches below 0, which are left out) and
+<code>legacy_creep_order</code> (creep of an index whose rows are not in order of
+time, on which the two engines differ). The
 messages <code><a href="opal_data.html">opal_data()</a></code> and <code><a href="opal_config.html">opal_config()</a></code> give while it runs describe
 choices the import makes, not the user's, and are not shown.</p>
     </div>
@@ -182,7 +185,7 @@ choices the import makes, not the user's, and are not shown.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Model units: lengths cm, masses kg, numbers 1000s (biomass t)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Length bins: 5-90 cm by 5 (17)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Data: 3 fleets, 150 catch rows, 2 index series, 1394 composition rows</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Tables (rows): calendar 75, settings 28, partitions 1, partition_groups 1, timing 167, versions 16, version_map 16, recruitment 1, spawning 1, parameters 404, likelihood 8, outputs 6, phases 0 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Tables (rows): calendar 75, settings 29, partitions 1, partition_groups 1, timing 167, versions 16, version_map 16, recruitment 1, spawning 1, parameters 404, likelihood 8, outputs 6, phases 0 </span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">cfg</span><span class="op">$</span><span class="va">parameters</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"quantity"</span>, <span class="st">"parameter"</span>, <span class="st">"version"</span>, <span class="st">"init"</span>, <span class="st">"estimate"</span><span class="op">)</span><span class="op">]</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>            quantity    parameter version         init estimate</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1     stock_recruit           B0   stock 8.103084e+03     TRUE</span>

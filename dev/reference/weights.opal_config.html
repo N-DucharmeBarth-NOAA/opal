@@ -156,7 +156,11 @@ See "Choosing a composition likelihood".</p></dd>
 this engine the predicted side adds it to the predicted catch in the
 model's number unit (<code>count_units</code>) before normalising, not to proportions,
 so its effect depends on that unit; the correction is planned for stage 1b
-(#352).</p></dd>
+(#352). On the new engine (<code>opal_setup(cfg, engine = "event_walk")</code>),
+under the default preset, it is added to proportions: observed and
+predicted for the multinomial and the Dirichlet, only predicted for the
+Dirichlet-multinomial, which reads a trace of fish in an empty bin as
+evidence. Stock Synthesis adds it to the data of that one as well.</p></dd>
 
 
 <dt id="arg-min-size-max-size">min_size, max_size<a class="anchor" aria-label="anchor" href="#arg-min-size-max-size"></a></dt>
@@ -253,6 +257,10 @@ fish outside the range under <code>"truncate"</code>, with the share of its fish
 an <code><a href="opal_from_legacy.html">opal_from_legacy()</a></code> import the share is of the counts in its tables,
 whose samples may have been capped before the import. A prepared data list
 given straight to <code><a href="opal_obj.html">opal_obj()</a></code> is not checked.</p>
+<p>On the new engine (<code>opal_setup(cfg, engine = "event_walk")</code>), under the
+default preset, <code>"truncate"</code> leaves the fish outside the range out of the
+data as well, so both sides compare the same bins and there is no warning.
+The legacy preset keeps the rule above on both engines.</p>
 <p><strong>Choosing a composition likelihood.</strong> An empty bin means something else to
 each distribution.</p><ul><li><p>The multinomial reads the fish that there are; with the default
 <code>add_to_comp</code> an empty bin adds next to nothing.</p></li>
@@ -262,6 +270,12 @@ fit.</p></li>
 <li><p>The Dirichlet cannot have a proportion of 0. An empty bin gets
 <code>add_to_comp</code>, which then counts as a measured proportion: the smaller the
 constant, the smaller the sample size that such a sample seems to support.
+For example, with expected shares of 0.10, 0.33, 0.41, 0.155 and 0.005 in
+five bins and 0.10, 0.35, 0.40, 0.15 and 0 observed, the sample supports a
+sample size of 315 with a constant of 1e-3, 81 with 1e-5 and 37 with 1e-8,
+and 1,454 with the last two bins pooled. These are the numbers of the new
+engine (<code>opal_setup(cfg, engine = "event_walk")</code>), which adds the constant
+once; that of opal 0.2.0 adds it twice.
 So pool the tails (<code>min_size</code> and <code>max_size</code> with <code>tails = "accumulate"</code>),
 use wider bins when bins in the middle are empty, or choose the constant
 knowing this. With an empty bin and <code>add_to_comp = 0</code> the likelihood is

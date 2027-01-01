@@ -35,12 +35,15 @@ row: `"default"`, `"data"`, `"preset"` or `"user"`; informational, as in
 
 **Units.** Natural mortality, growth rates and initial fishing mortality
 are annual; reference ages are in years; catchability is relative to the
-index's centred prediction; recruitment deviations are on the log scale.
-**Selectivity** is in the natural unit of each named slot of its form (a
-length in `length_units` or an age in years for `l50` (`a50` for
-`selectivity_age`), `peak` and the widths, a proportion for
-`plateau_fraction`, `start` and `end`, a shape), independent of the
-length grid;
+mean prediction of its index, or with the setting
+`catchability_unit = "uncentred"` the index over the vulnerable stock
+(see
+[`opal_config()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_config.md));
+recruitment deviations are on the log scale. **Selectivity** is in the
+natural unit of each named slot of its form (a length in `length_units`
+or an age in years for `l50` (`a50` for `selectivity_age`), `peak` and
+the widths, a proportion for `plateau_fraction`, `start` and `end`, a
+shape), independent of the length grid;
 [`opal_setup()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md)
 converts it to the engine's slots (CONFIG-SPEC section 5.12a). Choose a
 slot with `slot =` in
@@ -107,23 +110,28 @@ the mode below and above give the logistic's 50% (lower half) and 95%
 Richards' 50% points. Catchability starts at the geometric mean of the
 index (q is relative to the index's centred prediction, so this matches
 the data's level in any units), with 0.2.0's bounds (0.001 to 10) scaled
-by it. Rows set this way have origin `"data"`.
+by it. With `catchability_unit = "uncentred"` it starts at that level
+over the unfished vulnerable stock (biomass for an index in weight, else
+numbers) at the starting values, with bounds of 0.001 to 1000 times it.
+Rows set this way have origin `"data"`.
 
 **Default priors.** Under the default preset, opal 0.2.0's prior types
 and SDs
 ([`get_priors()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/get_priors.md)),
 centred on the starting values (0.2.0 centres selectivity on 0): `B0`
-lognormal with SD 1 (of the log), `catchability` lognormal 1.5,
-`selectivity` the same prior on each slot's estimation scale, in natural
-units (a location: normal, SD twice the grid's SD; a width, offset or
-shape: lognormal, SD 2 of the log, 1 for the double normal's widths; a
-probability: logit-normal, SD 2), growth lognormal (`growth_L1` 0.1,
-`growth_L2` 0.2, `growth_k` 0.3, ...), composition dispersion
-(`length_comp_theta`, `weight_comp_theta`) lognormal 2. A `B0` the catch
-rule cannot derive (no positive catch) starts at 1 with no prior, and a
-message says so. A prior applies on the parameter's estimation scale (a
-lognormal prior on a log-transformed parameter is a normal prior on its
-log), with no Jacobian, as in opal 0.2.0. Change them with
+lognormal with SD 1 (of the log), `catchability` lognormal 1.5 (5 with
+`catchability_unit = "uncentred"`, because it is then also a prior on
+the size of the stock), `selectivity` the same prior on each slot's
+estimation scale, in natural units (a location: normal, SD twice the
+grid's SD; a width, offset or shape: lognormal, SD 2 of the log, 1 for
+the double normal's widths; a probability: logit-normal, SD 2), growth
+lognormal (`growth_L1` 0.1, `growth_L2` 0.2, `growth_k` 0.3, ...),
+composition dispersion (`length_comp_theta`, `weight_comp_theta`)
+lognormal 2. A `B0` the catch rule cannot derive (no positive catch)
+starts at 1 with no prior, and a message says so. A prior applies on the
+parameter's estimation scale (a lognormal prior on a log-transformed
+parameter is a normal prior on its log), with no Jacobian, as in opal
+0.2.0. Change them with
 [`priors()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/priors.md),
 e.g. `priors(cfg, "B0", prior = "none")`.
 

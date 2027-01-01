@@ -108,9 +108,11 @@ are reproduced bit for bit. When the tables are edited, the inputs that
 depend on the edited rows are recomputed from the tables, with a
 message.
 
-The import is silent apart from the message `legacy_month_outside_step`
-(an index row whose month is outside its step) and any warnings: the
-messages
+The import is silent apart from any warnings and three messages:
+`legacy_month_outside_step` (an index row whose month is outside its
+step), `legacy_catch_negative` (catches below 0, which are left out) and
+`legacy_creep_order` (creep of an index whose rows are not in order of
+time, on which the two engines differ). The messages
 [`opal_data()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_data.md)
 and
 [`opal_config()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_config.md)
@@ -135,7 +137,7 @@ cfg
 #> Model units: lengths cm, masses kg, numbers 1000s (biomass t)
 #> Length bins: 5-90 cm by 5 (17)
 #> Data: 3 fleets, 150 catch rows, 2 index series, 1394 composition rows
-#> Tables (rows): calendar 75, settings 28, partitions 1, partition_groups 1, timing 167, versions 16, version_map 16, recruitment 1, spawning 1, parameters 404, likelihood 8, outputs 6, phases 0 
+#> Tables (rows): calendar 75, settings 29, partitions 1, partition_groups 1, timing 167, versions 16, version_map 16, recruitment 1, spawning 1, parameters 404, likelihood 8, outputs 6, phases 0 
 head(cfg$parameters[, c("quantity", "parameter", "version", "init", "estimate")])
 #>            quantity    parameter version         init estimate
 #> 1     stock_recruit           B0   stock 8.103084e+03     TRUE

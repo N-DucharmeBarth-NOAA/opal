@@ -87,6 +87,12 @@ length, mass or numbers is an error (`opal_init_from_units`): its values
 are not converted. Give the values of `cfg` in the units of the fit and
 set these with
 [`setting()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/setting.md).
+Catchability is converted where the setting `catchability_unit` of the
+fit is another than that of `cfg`: at the estimates of the fit, with a
+message (`opal_init_from_catchability`). That of a bare list, of a fit
+without a configuration and of a fit of opal 0.2.0 with hyperstability
+is converted in `cfg`, when it has the other values. Bounds and priors
+of `cfg` stay.
 
 **By position.** The values of a bare list, and of a fit without a
 configuration, are placed by their position. So are those of a fit of

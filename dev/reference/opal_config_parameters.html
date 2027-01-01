@@ -93,7 +93,8 @@ weight of the prior), and <code>origin</code> (who wrote the row: <code>"default
 <code>"data"</code>, <code>"preset"</code> or <code>"user"</code>; informational, as in <code>cfg$timing</code>).</p>
 <p><strong>Units.</strong> Natural mortality, growth rates and initial fishing mortality
 are annual; reference ages are in years; catchability is relative to the
-index's centred prediction; recruitment deviations are on the log scale.
+mean prediction of its index, or with the setting <code>catchability_unit = "uncentred"</code> the index over the vulnerable stock (see <code><a href="opal_config.html">opal_config()</a></code>);
+recruitment deviations are on the log scale.
 <strong>Selectivity</strong> is in the natural unit of each named slot of its form (a
 length in <code>length_units</code> or an age in years for <code>l50</code> (<code>a50</code> for
 <code>selectivity_age</code>), <code>peak</code> and the widths, a proportion for
@@ -145,11 +146,14 @@ and 95% (mode) points, the double normal's peak and widths, and the
 double Richards' 50% points. Catchability starts at the geometric mean of
 the index (q is relative to the index's centred prediction, so this
 matches the data's level in any units), with 0.2.0's bounds (0.001 to 10)
-scaled by it. Rows set this way have origin <code>"data"</code>.</p>
+scaled by it. With <code>catchability_unit = "uncentred"</code> it starts at that level
+over the unfished vulnerable stock (biomass for an index in weight, else
+numbers) at the starting values, with bounds of 0.001 to 1000 times it. Rows
+set this way have origin <code>"data"</code>.</p>
 <p><strong>Default priors.</strong> Under the default preset, opal 0.2.0's prior types
 and SDs (<code><a href="get_priors.html">get_priors()</a></code>), centred on the starting values (0.2.0 centres
 selectivity on 0): <code>B0</code> lognormal with SD 1
-(of the log), <code>catchability</code> lognormal 1.5, <code>selectivity</code> the same prior
+(of the log), <code>catchability</code> lognormal 1.5 (5 with <code>catchability_unit = "uncentred"</code>, because it is then also a prior on the size of the stock), <code>selectivity</code> the same prior
 on each slot's estimation scale, in natural units (a location: normal, SD
 twice the grid's SD; a width, offset or shape: lognormal, SD 2 of the log, 1
 for the double normal's widths; a probability: logit-normal, SD 2),

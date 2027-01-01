@@ -151,7 +151,9 @@ for a log-transformed parameter `estimate` is the exponential of the
 engine's estimate, so it estimates a median rather than a mean, and no
 bias correction is applied. A deviation is reported as the deviation
 itself (log scale), before bias adjustment, not as recruitment.
-`catchability` is the centred q (see
+`catchability` is in the unit of the setting `catchability_unit`: the
+centred q (no `unit`), or the uncentred one, the index per unit of the
+vulnerable stock (`unit` "per t" or "per 1000s"; see
 [`opal_catchability()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_catchability.md)).
 An estimated width the grid cannot inform is reported once, by
 [`opal_setup()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md)

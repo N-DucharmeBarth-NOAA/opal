@@ -138,6 +138,7 @@ phases <- opal_phases(assessment, selectivity = 2, recruitment_deviation = 2)
 summary(opal_update(assessment, phases = phases))
 #> <opal_obj> configured
 #> Engine: event_walk (opal_model_contract_v7)
+#> Forms: growth von_bertalanffy; growth variability cv; selectivity length logistic ('fleet_1' and 'fleet_2'); selectivity length double_normal ('fleet_3') 
 #> Active parameters: NA 
 #> Fit check: not run  | MCMC check: not run 
 #> Phases: 2 
@@ -150,6 +151,7 @@ assessment <- opal_obj(opal_setup(cfg, engine = "event_walk"))
 summary(assessment)
 #> <opal_obj> configured
 #> Engine: event_walk (opal_model_contract_v7)
+#> Forms: growth von_bertalanffy; growth variability cv; selectivity length logistic ('fleet_1' and 'fleet_2'); selectivity length double_normal ('fleet_3') 
 #> Active parameters: NA 
 #> Fit check: not run  | MCMC check: not run 
 #> Phases: 3 

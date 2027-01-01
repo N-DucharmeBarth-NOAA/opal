@@ -100,8 +100,13 @@ The configuration.
     rows, with a message;
 
   - catchability: `"estimated"`: `catchability` at the index's scale
-    (the geometric mean of its values; bounds 0.001 to 10 times it),
-    estimated; `"analytic"`: no rows;
+    (the geometric mean of its values, in the years or seasons of the
+    version when
+    [`vary()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/vary.md)
+    gave the index several; with the setting
+    `catchability_unit = "uncentred"` over the unfished vulnerable stock
+    at the starting values; bounds 0.001 to 10 times it, with that
+    setting 0.001 to 1000 times it), estimated; `"analytic"`: no rows;
 
   - growth and growth variability: the rows every form shares are kept;
     the parameters only the old form uses are removed, and the new
