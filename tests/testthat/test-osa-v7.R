@@ -109,6 +109,8 @@ test_that("a prior of the user on an averaged catchability gives the first value
 
 test_that("a random effect without a distribution or a prior stops the residuals", {
   cfg <- osa_known_stock()
+  # Catchability stays a fixed effect, also when opal averages over an uncentred one (#444).
+  cfg$settings <- .opal_place_setting(cfg$settings, "catchability_unit", "centred")
   b0 <- cfg$parameters$parameter == "B0"
   cfg$parameters$random[b0] <- TRUE
   cfg$parameters$estimate[cfg$parameters$parameter == "catchability"] <- TRUE
