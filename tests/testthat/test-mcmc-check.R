@@ -25,6 +25,7 @@ test_that("the table of quantities has the numbers of the draws of each, on both
     expect_equal(of[c("rhat", "ess_bulk", "ess_tail")],
                  numbers(reported(x, name)[, , of$element]), ignore_attr = TRUE)
   }
+  expect_setequal(q$quantity, c("spawning_biomass_y", "static_depletion_y", "dynamic_depletion_y"))
   # The model starts unfished: both depletions are 1 there in every draw.
   expect_identical(setdiff(seq_len(6L), q$element[q$quantity == "static_depletion_y"]), 1L)
   # The new engine with the same draws, which are in another order there.
@@ -114,7 +115,8 @@ test_that("only a quantity that is the same in every draw is left out", {
             quantities = q, divergences = 0, treedepth_hits = 0, sampler_diagnostics_known = TRUE)
   expect_identical(.opal_chains_worst(m)$max_rhat_of, "stuck")
   x <- list(mcmc = list(chains = 4L))
-  said <- .opal_mcmc_failed_text(x, list(metrics = m, settings = list(max_rhat = 1.01, min_ess = 400)))
+  limits <- list(max_rhat = 1.01, min_ess = 400)
+  said <- .opal_mcmc_failed_text(x, list(metrics = m, settings = limits))
   expect_match(said, "'broken' is not finite in every draw", fixed = TRUE)
   expect_match(said, "('stuck'), above 1.01; effective sample size down to 4 ('stuck')", fixed = TRUE)
 })

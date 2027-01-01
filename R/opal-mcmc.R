@@ -13,8 +13,10 @@
 #' draws in rows and named variables in columns; arrays use iteration, chain,
 #' and variable dimensions. Use [opal_mcmc()] to run a new sampler.
 #' @details
-#' A failed or unchecked import does not replace a previously checked, passing
-#' posterior; inspect `x$mcmc_history` for unselected attempts. Parameter-only
+#' A failed or unchecked import does not replace a posterior that passed its
+#' check, if that one also passes the limits that the import was checked with.
+#' A warning says which draws the object has; the others are in
+#' `x$mcmc_history`. Parameter-only
 #' imports lack sampler diagnostics, so a passing MCMC check requires richer
 #' sampler output. Full joint draws are required for random-effect projections.
 #'
@@ -53,16 +55,16 @@ opal_attach_mcmc <- function(x, mcmc, settings = list(), check = TRUE,
   # What was made from the fit stays: outputs, profiles. What was made from other draws goes.
   x$derived <- Filter(function(record) identical(record$scope, "fit"), x$derived)
   if (check) x <- .opal_run_check(x, "mcmc", check_args)
-  # Never replace a checked, passing posterior with a failed or unchecked run.
-  old_passed <- !is.null(old$mcmc) && isTRUE(old$validation$mcmc$passes) &&
-    .opal_validation_current(old, "mcmc")
-  rejected <- old_passed && !isTRUE(x$validation$mcmc$passes)
+  # A failed or unchecked run does not replace draws that passed, if they pass its limits too.
+  failed <- !isTRUE(x$validation$mcmc$passes)
+  rejected <- failed && .opal_draws_pass(old, x$validation$mcmc$settings)
   archived <- if (rejected) x else old
   selected <- if (rejected) old else x
   if (!is.null(archived$mcmc)) {
     selected$mcmc_history <- c(old$mcmc_history, list(list(
       status = if (rejected) "not_selected" else "previous",
       mcmc = archived$mcmc, validation = archived$validation$mcmc)))
+    if (failed) .opal_warn_draws_chosen(rejected, old, checked = check)
   }
   .opal_obj_seal(selected)
 }
@@ -95,8 +97,9 @@ opal_attach_mcmc <- function(x, mcmc, settings = list(), check = TRUE,
 #' Defaults are four chains, four cores, 1,000 warm-up iterations, and 500
 #' retained iterations per chain. Set `seed` and choose effort appropriate to
 #' the assessment. After sampling, inspect `x$validation$mcmc` and
-#' `x$mcmc_history`; a failed or unchecked attempt cannot replace a previously
-#' checked, passing posterior. [opal_as_tmbfit()] exposes the selected samples
+#' `x$mcmc_history`. A failed or unchecked attempt does not replace a posterior
+#' that passed its check, if that one also passes the limits of the new check; a
+#' warning says which draws the object has. [opal_as_tmbfit()] exposes the selected samples
 #'   to SparseNUTS plotting and diagnostic tools. Non-unit likelihood or prior
 #'   lambdas temper the posterior and are reported with a warning.
 #'

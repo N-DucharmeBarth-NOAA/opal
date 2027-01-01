@@ -159,7 +159,8 @@ problems, with a statistically sound model as the goal.
   before stock status. Management quantities (biomass, depletion, status
   against reference points) come after them.
 - *(Decided 2026-12-31)* Models are judged on their statistical performance
-  first: checks and their summaries do not show management quantities.
+  first: checks and their summaries do not show management quantities, but
+  for the value of a parameter at its bound, a diagnostic of the estimate.
   `opal_check()` says how well the chains sampled spawning biomass and
   depletion, not what their values are.
 - Bridging analyses and comparisons with other platforms show the management

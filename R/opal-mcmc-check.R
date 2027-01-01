@@ -78,7 +78,8 @@
 
 # The parameter or quantity with the smallest effective sample size, bulk or tail, and the one with
 # the largest R-hat, from the `metrics` of a check. NA, which a parameter has that is the same in
-# every draw, is the worst. A quantity that is not finite in some draw has neither.
+# every draw, is the worst: summary() shows it as not known. A quantity that is not finite in some
+# draw has neither.
 .opal_chains_worst <- function(metrics) {
   p <- metrics$parameters
   q <- metrics$quantities
@@ -92,28 +93,89 @@
 }
 
 # As they are printed. Rounded to the side of the limit, so that 399.6 is not "400, below 400".
-.opal_ess_text <- function(ess) format(floor(ess), scientific = FALSE)
-.opal_rhat_text <- function(rhat) format(ceiling(rhat * 1e3 - 1e-6) / 1e3, nsmall = 3L)
+.opal_ess_text <- function(ess) {
+  if (is.na(ess)) "not known" else format(floor(ess), scientific = FALSE)
+}
+.opal_rhat_text <- function(rhat) {
+  if (is.na(rhat)) "not known" else format(ceiling(rhat * 1e3 - 1e-6) / 1e3, nsmall = 3L)
+}
+
+# Whether `x` has draws that passed their check and that pass it with the limits `settings` of
+# another check too (NULL: of no check). The stored numbers say so, unless that check has other
+# tolerances, or they are of an earlier version, without the quantities: then the draws are judged
+# again.
+.opal_draws_pass <- function(x, settings = NULL) {
+  record <- x$validation$mcmc
+  if (is.null(x$mcmc) || !isTRUE(record$passes) || !.opal_validation_current(x, "mcmc")) {
+    return(FALSE)
+  }
+  if (is.null(settings)) return(TRUE)
+  m <- record$metrics
+  tolerances <- c("penalty_tolerance", "catch_tolerance")
+  if (is.null(m$quantities) || !identical(record$settings[tolerances], settings[tolerances])) {
+    again <- suppressWarnings(do.call(opal_check, c(list(x = x, scope = "mcmc"), settings)))
+    return(isTRUE(again$validation$mcmc$passes))
+  }
+  .opal_chains_within(m$parameters, settings$max_rhat, settings$min_ess) &&
+    .opal_chains_within(m$quantities, settings$max_rhat, settings$min_ess)
+}
+
+# After a run that failed its check, or was not checked, of an object that had the draws of `old`:
+# which draws it has now.
+.opal_warn_draws_chosen <- function(kept, old, checked) {
+  limits <- old$validation$mcmc$settings
+  text <- if (kept) {
+    paste("The new draws", if (checked) "failed their check" else "were not checked",
+          "and are not used: the object still has the earlier ones, which passed",
+          if (checked) "with the same limits." else "their check.", "The new ones are in")
+  } else {
+    paste0("The object has the new draws now. The earlier ones ",
+           if (isTRUE(old$validation$mcmc$passes) && .opal_validation_current(old, "mcmc")) {
+             sprintf(paste("passed their check with min_ess = %s and max_rhat = %s, but not with",
+                           "the limits of this one, and "),
+                     format(limits$min_ess), format(limits$max_rhat))
+           }, "are in")
+  }
+  .opal_warn("mcmc_draws_chosen", paste(text, "`mcmc_history`, as its last element."))
+}
+
+# Why a parameter of the draws of `x` has no R-hat, one that does not move, say.
+.opal_no_rhat_text <- function(x, parameters) {
+  k <- which(is.na(parameters$rhat))[1L]
+  if (is.na(k)) return(NULL)
+  m <- x$mcmc
+  values <- m$samples[seq.int(m$warmup + 1L, dim(m$samples)[1L]), , parameters$variable[k]]
+  sprintf(if (diff(range(values)) == 0) "'%s' is the same in every draw" else
+    "'%s' has too few iterations for an R-hat", (parameters$label %||% parameters$variable)[k])
+}
+
+# "1 divergence", "3 divergences".
+.opal_number_of <- function(n, one, several = paste0(one, "s")) {
+  paste(format(n, scientific = FALSE), if (n == 1) one else several)
+}
 
 # Why the check `record` of the draws of `x` failed, for its message: the chains, then the draws.
 .opal_mcmc_failed_text <- function(x, record) {
   m <- record$metrics
   if (is.null(m$parameters)) return("")
   limits <- record$settings
-  worst <- .opal_chains_worst(m)
+  # Of those that have numbers.
+  worst <- .opal_chains_worst(replace(m, "parameters", list(
+    m$parameters[!is.na(m$parameters$rhat), ])))
   broken <- m$quantities$label[is.na(m$quantities$rhat)]
   why <- c(
     if (x$mcmc$chains < 2L) "only one chain",
     if (!isTRUE(m$sampler_diagnostics_known)) "the diagnostics of the sampler are not known",
-    if (isTRUE(m$divergences > 0)) sprintf("%d divergences", as.integer(m$divergences)),
+    if (isTRUE(m$divergences > 0)) .opal_number_of(m$divergences, "divergence"),
     if (isTRUE(m$treedepth_hits > 0)) {
-      sprintf("%d iterations at the largest tree depth", as.integer(m$treedepth_hits))
+      paste(.opal_number_of(m$treedepth_hits, "iteration"), "at the largest tree depth")
     },
-    if (!isTRUE(worst$max_rhat <= limits$max_rhat)) {
+    .opal_no_rhat_text(x, m$parameters),
+    if (isTRUE(worst$max_rhat > limits$max_rhat)) {
       sprintf("R-hat up to %s ('%s'), above %s", .opal_rhat_text(worst$max_rhat),
               worst$max_rhat_of, limits$max_rhat)
     },
-    if (!isTRUE(worst$min_ess >= limits$min_ess)) {
+    if (isTRUE(worst$min_ess < limits$min_ess)) {
       sprintf("effective sample size down to %s ('%s'), below %s", .opal_ess_text(worst$min_ess),
               worst$min_ess_of, limits$min_ess)
     },

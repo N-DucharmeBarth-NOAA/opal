@@ -1519,7 +1519,8 @@ print.summary.opal_obj <- function(x, ...) {
   if (length(x$failed_on)) cat("Failed on:", paste(x$failed_on, collapse = "; "), "\n")
   .opal_phases_print(x$phases)
   if (!is.null(x$mcmc)) {
-    cat("MCMC:", x$mcmc$chains, "chains;", x$mcmc$retained, "retained iterations\n")
+    cat("MCMC: ", .opal_number_of(x$mcmc$chains, "chain"), "; ",
+        .opal_number_of(x$mcmc$retained, "retained iteration"), "\n", sep = "")
     .opal_mcmc_summary_print(x$mcmc$diagnostics)
     if (x$mcmc$predates_fit) cat("MCMC predates the current optimisation.\n")
   }

@@ -50,8 +50,9 @@ passes, and the others stop.
 Defaults are four chains, four cores, 1,000 warm-up iterations, and 500
 retained iterations per chain. Set \code{seed} and choose effort appropriate to
 the assessment. After sampling, inspect \code{x$validation$mcmc} and
-\code{x$mcmc_history}; a failed or unchecked attempt cannot replace a previously
-checked, passing posterior. \code{\link[=opal_as_tmbfit]{opal_as_tmbfit()}} exposes the selected samples
+\code{x$mcmc_history}. A failed or unchecked attempt does not replace a posterior
+that passed its check, if that one also passes the limits of the new check; a
+warning says which draws the object has. \code{\link[=opal_as_tmbfit]{opal_as_tmbfit()}} exposes the selected samples
 to SparseNUTS plotting and diagnostic tools. Non-unit likelihood or prior
 lambdas temper the posterior and are reported with a warning.
 
