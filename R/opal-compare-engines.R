@@ -238,8 +238,10 @@
     only[[i]] <<- paste0(alone$label, ifelse(twice, sprintf(" (%s)", alone$quantity), ""))
     a <- a[match(key, a$key), , drop = FALSE]
     b <- b[match(key, b$key), , drop = FALSE]
-    # Without a unit B0 is spawning output, with one it is biomass.
-    other <- (a$unit != b$unit) %in% TRUE | b$parameter == "B0" & is.na(a$unit) != is.na(b$unit)
+    # Without a unit B0 is spawning output, with one it is biomass; catchability is relative to
+    # the mean prediction, or to the stock.
+    other <- (a$unit != b$unit) %in% TRUE |
+      b$parameter %in% c("B0", "catchability") & is.na(a$unit) != is.na(b$unit)
     unit <- function(e) ifelse(is.na(e$unit), "no unit", e$unit)
     units[[i]] <<- sprintf("%s (%s, %s)", b$label, unit(a), unit(b))[other]
     a <- a[!other, , drop = FALSE]

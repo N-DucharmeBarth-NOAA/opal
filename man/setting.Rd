@@ -34,6 +34,26 @@ by \code{\link[=opal_config]{opal_config()}} when a model has as many length bin
 calculated again by the new rule, unless growth or the length-weight
 relationship was changed since. One that you gave or edited stays.
 
+\strong{The unit of catchability.} \code{setting(cfg, "catchability_unit", )} also
+converts the \code{catchability} rows of \code{parameters} (\code{init}, bounds and the
+centre of a prior), and a message gives the new values. A start that opal
+calculated becomes that of the new unit (see \link{opal_config_parameters}). A
+value that you or a fit gave is converted at the starting values of the
+model, so that the predictions there stay the same; so is an \code{"uncentred"} start
+that opal calculated before B0, the biology or selectivity was changed. Default bounds and a
+default prior become those of the new unit, also when the start has moved since.
+After \code{\link[=init_from]{init_from()}} the centre of a default prior stays where it was, in
+either unit. So the model has to be complete: change the
+unit after the biology, B0 and selectivity. When B0 or another start is
+changed later, the start of catchability, its bounds and the centre of its
+prior stay where they were: \code{form(cfg, "catchability", index, "estimated")} calculates them again, without a \code{share} label or a prior of yours.
+\code{\link[=opal_setup]{opal_setup()}} says when they are far off (\code{opal_setup_catchability_start}),
+with calls that keep these. A fixed value is not converted
+(\code{opal_verb_catchability_fixed}): the size of the stock at the starting
+values would decide it. One value for several indices is converted at the mean
+of theirs, and the model changes. It cannot be \code{"uncentred"} for an index in weight and
+one in numbers (\code{opal_setup_catchability_mixed}).
+
 The calendar, age and grid settings (\code{dt}, \code{first_year}, \code{last_year},
 \code{year_start_month}, \code{min_age}, \code{n_age}, the \verb{length_bin_*} and
 \verb{weight_bin_*} settings) and \code{preset} are fixed once they are set:
