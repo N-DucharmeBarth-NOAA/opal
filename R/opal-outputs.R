@@ -259,9 +259,10 @@
     problems <- .opal_hessian_problems(x)
     return(say(problems$why, problems$advice))
   }
+  hessian <- if (no_fixed) matrix(0, 0L, 0L) else record$hessian
   started <- proc.time()[["elapsed"]]
   se <- tryCatch(suppressWarnings(.opal_at_fit(x, function(object) {
-    RTMB::sdreport(object, par.fixed = x$fit$opt$par, hessian.fixed = if (no_fixed) matrix(0, 0L, 0L) else record$hessian)$sd
+    RTMB::sdreport(object, par.fixed = x$fit$opt$par, hessian.fixed = hessian)$sd
   })), error = function(e) conditionMessage(e))
   if (is.character(se)) {
     return(say(paste0("RTMB::sdreport() failed (", trimws(se), ")"),
