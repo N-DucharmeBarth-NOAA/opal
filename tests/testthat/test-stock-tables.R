@@ -48,6 +48,10 @@ test_that("a small model by hand: biomass, numbers, catch, recruitment (R44)", {
   for (f in list(get_ssb, get_numbers, get_catch, get_recruitment)) {
     expect_equal(f(x, by = "year"), f(x))
   }
+  # A catch has the unit of its data: numbers here, and weight.
+  expect_identical(unique(get_catch(x)$units), "1000s")
+  heavy <- s301_object(s301_config(units = "t"))
+  expect_identical(unique(get_catch(heavy)$units), "t")
   # All ages are fully selected.
   s <- get_selectivity(x)
   expect_identical(unique(s$step), 1L)
@@ -169,6 +173,10 @@ test_that("a model with partitions has rows for each, and sums over all", {
   s <- .opal_table_selectivity(pass, e$parameters, e, cfg, "step")
   expect_equal(s$value[s$partition == name[3] & s$fleet == "b" & !is.na(s$age) & s$step == 1],
                pass$selectivity[[1]][[2]][, 3])
+  # Recruits of all partitions together.
+  r <- .opal_table_recruitment(pass, e$parameters, e, cfg, "step")
+  expect_equal(r$value[2:3], colSums(pass$numbers[1, , 2:3]))
+  expect_true(all(r$value > pass$numbers[1, 1, seq_len(nrow(r))]))
   expect_identical(unique(.opal_table_ssb(pass, e$parameters, e, cfg, "step")$partition), "all")
 })
 
