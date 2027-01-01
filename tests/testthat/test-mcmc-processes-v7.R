@@ -2,18 +2,21 @@
 
 test_that("parallel chains need the opal that is loaded (#301)", {
   x <- s301_object(mcmc_config())
-  elsewhere <- withr::local_tempdir()
-  paths <- .libPaths()
-  withr::defer(assign(".lib.loc", paths, envir = environment(.libPaths)))
-  assign(".lib.loc", c(elsewhere, .Library), envir = environment(.libPaths))
-  expect_error(opal_mcmc(x, seed = 1, cores = 2, chains = 2), "sample with cores = 1",
-               class = "opal_mcmc_installed_opal")
-  dir.create(file.path(elsewhere, "opal", "Meta"), recursive = TRUE)
-  writeLines(c("Package: opal", "Version: 0.2.0"), file.path(elsewhere, "opal", "DESCRIPTION"))
-  saveRDS(list(DESCRIPTION = c(Package = "opal", Version = "0.2.0")),
-          file.path(elsewhere, "opal", "Meta", "package.rds"))
-  expect_error(.opal_check_installed(2), "that is not the one loaded here",
-               class = "opal_mcmc_installed_opal")
+  # testthat may still have to load packages of its own, so the libraries change for these only.
+  local({
+    elsewhere <- withr::local_tempdir()
+    paths <- .libPaths()
+    withr::defer(assign(".lib.loc", paths, envir = environment(.libPaths)))
+    assign(".lib.loc", c(elsewhere, .Library), envir = environment(.libPaths))
+    expect_error(opal_mcmc(x, seed = 1, cores = 2, chains = 2), "sample with cores = 1",
+                 class = "opal_mcmc_installed_opal")
+    dir.create(file.path(elsewhere, "opal", "Meta"), recursive = TRUE)
+    writeLines(c("Package: opal", "Version: 0.2.0"), file.path(elsewhere, "opal", "DESCRIPTION"))
+    saveRDS(list(DESCRIPTION = c(Package = "opal", Version = "0.2.0")),
+            file.path(elsewhere, "opal", "Meta", "package.rds"))
+    expect_error(.opal_check_installed(2), "that is not the one loaded here",
+                 class = "opal_mcmc_installed_opal")
+  })
   # One core, and a sampler of the user, start no such process.
   expect_silent(.opal_check_installed(1))
   given <- mcmc_given(x, cores = 2)
