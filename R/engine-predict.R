@@ -19,7 +19,7 @@
   integral = "could not be calculated: an extreme outlier, or a failure of the integration",
   steps = "could not be calculated: it depends on the steps of the calculation",
   mode = "could not be calculated: the random effects given the observations before were not found",
-  catchability = "informs catchability: the first value of a catchability without a prior",
+  catchability = "informs catchability: the first value of one without an informative prior",
   empty = "expected share almost zero: residual cannot be calculated")
 
 .opal_reason_outlier <- function(above) {
