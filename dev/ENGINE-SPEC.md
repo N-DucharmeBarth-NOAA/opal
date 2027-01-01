@@ -1812,7 +1812,8 @@ parameters held at a bound (`opal_check()`), is above the limit of the check tha
 fit, and else none. The steps do not depend on `check`. A number is taken as it is, and 0
 switches the steps off. With random effects there are none (#314), nor on 0.2.0's engine. A step
 that fails leaves the point before it. The record (`fit$diagnostics$optimisation$newton`) has
-`automatic`, the number of steps, why they stopped and the gradient before and after.
+`automatic` (also `FALSE`, for steps that the user asked for), the number of steps, why they
+stopped and the gradient before and after.
 Profiles, grids and several starts fit in the same way.
 
 ### 10.3 Projections

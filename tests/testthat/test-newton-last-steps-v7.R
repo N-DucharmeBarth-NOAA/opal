@@ -31,8 +31,16 @@ test_that("steps are taken where the gradient is above the limit, and recorded",
   # The same as five steps that the user asks for, whose record does not say that opal did it.
   asked <- steps_fit(cfg, newton_steps = 5)
   expect_identical(fit$fit$opt$par, asked$fit$opt$par)
-  expect_null(steps_record(asked)$automatic)
-  expect_null(summary(asked)$newton)
+  expect_false(steps_record(asked)$automatic)
+  expect_identical(steps_record(asked)[c("steps", "max_gradient_kkt_before", "max_gradient_kkt_after")],
+                   record[c("steps", "max_gradient_kkt_before", "max_gradient_kkt_after")])
+  expect_identical(summary(asked)$newton$by, "user")
+  expect_output(print(asked), sprintf("Newton steps: %d, as asked; largest gradient", record$steps),
+                fixed = TRUE)
+  expect_length(s301_said(opal_fit(s301_object(cfg), newton_steps = 5), "fit_newton_steps"), 0L)
+  again <- steps_fit(asked, newton_steps = 5)
+  expect_output(print(again), "Newton steps: 0, as asked (gradient below target); ", fixed = TRUE)
+  expect_identical(summary(fit)$newton$by, "opal")
   # In the message, the summary, the print and the comparison.
   expect_length(said, 1L)
   expect_match(said, sprintf("largest gradient of %s, above 0.001, so opal took %d Newton step",
@@ -147,6 +155,11 @@ test_that("profiles, grids and several starts go the same way, and say it once",
   expect_match(said, sprintf("in %d of 3", sum(taken)), fixed = TRUE)
   folder <- withr::local_tempdir()
   grid <- function(...) s301_quiet(opal_grid(fit, list(a = cfg), directory = folder, fit_args = c(args, ...)))
+  both <- function(...) opal_grid(fit, list(a = cfg, b = cfg), fit_args = c(args, ...))
+  said <- s301_said(both(), "fit_newton_steps")
+  expect_length(said, 1L)
+  expect_match(said, "opal_grid(): in 2 of 2 fits", fixed = TRUE)
+  expect_length(s301_said(both(list(newton_steps = 0)), "fit_newton_steps"), 0L)
   first <- grid()
   expect_true(steps_record(first$models$a)$automatic)
   expect_true(grid()$summary$reused)

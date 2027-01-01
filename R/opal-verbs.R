@@ -1356,9 +1356,11 @@ priors <- function(cfg, parameter, target = NULL, version = NULL, prior, par1 = 
 #' @param phase First phase in which the element is free (`NA` is phase 1).
 #' @param random `TRUE` to make the estimated elements random effects, which are
 #'   integrated out, `FALSE` for fixed effects. All estimated elements of a
-#'   parameter must be the same. For recruitment deviations
-#'   (`"recruitment_deviation"`) `sigma_r` can then be estimated. An element that
-#'   is not estimated stays fixed.
+#'   parameter must be the same. It is meant for recruitment and initial deviations;
+#'   with random recruitment deviations (`"recruitment_deviation"`) `sigma_r` can be
+#'   estimated. Any other parameter has its prior as its density: a message says so,
+#'   and [opal_setup()] stops when there is none (`opal_setup_random_density`). An
+#'   element that is not estimated stays fixed.
 #' @return The configuration.
 #' @seealso [opal_parameter_names()] for all names of parameters.
 #' @family configuration verbs
@@ -1436,6 +1438,12 @@ parameter_values <- function(cfg, parameter, target = NULL, version = NULL, init
       .opal_inform("verb_random_fixed", sprintf(paste(
         "%s(): '%s' is not estimated, so random = TRUE has no effect yet. Add estimate = TRUE to",
         "make it a random effect."), verb, parameter))
+    } else if (any(random) && !.opal_is_deviation(parameter)) {
+      .opal_inform("verb_random_prior", sprintf(paste(
+        "%s(): '%s' is not a deviation. As a random effect it is integrated out, with its prior as",
+        "its density, and is no longer one of the estimates. That is another model, and it needs a",
+        "prior. To estimate '%s' as usual, use estimate = TRUE and random = FALSE."),
+        verb, parameter, parameter))
     }
   }
   if (!is.null(phase)) {

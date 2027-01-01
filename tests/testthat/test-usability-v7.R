@@ -108,8 +108,39 @@ test_that("parameter_values(random = ) makes random effects, and the print count
   expect_error(s301_quiet(opal_setup(some, engine = "event_walk")), class = "opal_stage_random_effects")
   expect_message(parameter_values(cfg, "steepness", random = TRUE), "Add estimate = TRUE",
                  class = "opal_verb_random_fixed")
-  expect_no_message(parameter_values(cfg, "steepness", random = TRUE, estimate = TRUE))
   expect_no_message(parameter_values(cfg, "steepness", random = FALSE))
+  expect_no_message(parameter_values(cfg, "recruitment_deviation", random = TRUE))
+})
+
+test_that("a random effect that is not a deviation is said, and needs a prior", {
+  cfg <- usable_config()
+  expect_message(random <- parameter_values(cfg, "B0", random = TRUE), "'B0' is not a deviation",
+                 class = "opal_verb_random_prior")
+  # B0 has a prior here, which is its density.
+  expect_s3_class(s301_object(random), "opal_obj")
+  refused <- function(cfg, parameter, engine = "event_walk") {
+    error <- expect_error(s301_quiet(opal_setup(cfg, engine = engine)),
+                          class = "opal_setup_random_density")
+    text <- conditionMessage(error)
+    expect_match(text, sprintf("'%s' is a random effect without a density", parameter), fixed = TRUE)
+    code <- regmatches(text, regexpr("cfg <- parameter_values\\([^)]*\\)", text))
+    s301_quiet(eval(parse(text = code)))
+    expect_false(any(cfg$parameters$random[cfg$parameters$parameter == parameter]))
+  }
+  free <- priors(random, "B0", prior = "none")
+  for (engine in c("event_walk", "0.2.0")) refused(free, "B0", engine)
+  refused(priors(random, "B0", prior = "normal", par1 = 800, par2 = 100, lambda = 0), "B0")
+  refused(weights(random, "prior", use = FALSE), "B0")
+  steepness <- s301_quiet(parameter_values(cfg, "steepness", estimate = TRUE, random = TRUE))
+  refused(priors(steepness, "steepness", prior = "none"), "steepness")
+  # Deviations have their own density, a fixed row needs none, and an import stays as it is.
+  deviations <- priors(s301_random(cfg), "recruitment_deviation", prior = "none")
+  expect_s3_class(s301_object(deviations), "opal_obj")
+  fixed <- s301_quiet(parameter_values(free, "B0", estimate = FALSE))
+  expect_s3_class(s301_object(fixed), "opal_obj")
+  legacy <- priors(s301_quiet(parameter_values(usable_config(preset = "legacy"), "B0", random = TRUE)),
+                   "B0", prior = "none")
+  expect_s3_class(s301_object(legacy), "opal_obj")
 })
 
 test_that("a configuration given too early gets the calls that are missing", {

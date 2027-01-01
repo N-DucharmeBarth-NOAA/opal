@@ -73,9 +73,11 @@ with either are errors. Values given for the matched rows (\code{init},
 
 \item{random}{\code{TRUE} to make the estimated elements random effects, which are
 integrated out, \code{FALSE} for fixed effects. All estimated elements of a
-parameter must be the same. For recruitment deviations
-(\code{"recruitment_deviation"}) \code{sigma_r} can then be estimated. An element that
-is not estimated stays fixed.}
+parameter must be the same. It is meant for recruitment and initial deviations;
+with random recruitment deviations (\code{"recruitment_deviation"}) \code{sigma_r} can be
+estimated. Any other parameter has its prior as its density: a message says so,
+and \code{\link[=opal_setup]{opal_setup()}} stops when there is none (\code{opal_setup_random_density}). An
+element that is not estimated stays fixed.}
 }
 \value{
 The configuration.

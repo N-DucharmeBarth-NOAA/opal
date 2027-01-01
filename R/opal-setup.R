@@ -130,7 +130,8 @@ opal_setup <- function(cfg, engine = c("0.2.0", "event_walk")) {
                        .opal_setup_check_selectivity,
                        .opal_setup_check_growth_values,
                        .opal_setup_check_shares,
-                       .opal_setup_check_priors))
+                       .opal_setup_check_priors,
+                       .opal_setup_check_random_density))
   # Narrow bins are looked at only with sound likelihood options.
   sound_likelihood <- TRUE
   phase("likelihood", list(function(cfg, issue) {
@@ -1763,6 +1764,27 @@ print.opal_setup <- function(x, ...) {
         "The share label '%s' is used by %s; on this engine these are one parameter, so the label would tie them together. Give each quantity its own label.",
         r$share[1], .opal_enumerate(unique(r$quantity), quote = TRUE)))
     }
+  }
+}
+
+# Whether the rows `pt` are deviations, which have a density of their own as random effects.
+.opal_is_deviation <- function(parameter) grepl("_deviation$", parameter)
+
+# Any other random effect has its prior as its density. Without one the integral over it is not
+# that of a model. Under the legacy preset the model is that of the import.
+.opal_setup_check_random_density <- function(cfg, issue) {
+  if (.opal_setting(cfg, "preset") %in% "legacy") return(invisible(NULL))
+  pt <- cfg$parameters
+  lik <- cfg$likelihood[cfg$likelihood$component == "prior", , drop = FALSE]
+  weight <- any(lik$use %in% TRUE & !(lik$lambda %in% 0))
+  none <- pt$random %in% TRUE & pt$estimate %in% TRUE & !.opal_is_deviation(pt$parameter) &
+    (!weight | pt$prior %in% "none" | pt$prior_lambda %in% 0)
+  for (parameter in unique(pt$parameter[none])) {
+    issue("setup_random_density", sprintf(paste(
+      "'%s' is a random effect without a density: what is not a deviation needs a prior with a",
+      "weight for that. To estimate it as usual: cfg <- parameter_values(cfg, \"%s\", random = FALSE).",
+      "To keep it random, give it a prior with priors(cfg, \"%s\", ...)."),
+      parameter, parameter, parameter))
   }
 }
 

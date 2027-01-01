@@ -534,10 +534,11 @@ opal_grid <- function(x, scenarios, directory = NULL, resume = TRUE, fit_args = 
         reused <- TRUE
       } else {
         if (!is.null(path) && !writable) .opal_grid_not_writable(directory)
-        candidate <- .opal_say_once(if (v7 && !length(candidate$bounds$lower)) {
+        said$fits <- (said$fits %||% 0L) + 1L
+        candidate <- .opal_count_steps(.opal_say_once(if (v7 && !length(candidate$bounds$lower)) {
           # Nothing to optimise: of `fit_args` only those of the check have a meaning.
           .opal_attach_start(candidate, check_args = fit_args$check_args %||% list())
-        } else do.call(opal_fit, c(list(candidate, check = TRUE), fit_args)), said)
+        } else do.call(opal_fit, c(list(candidate, check = TRUE), fit_args)), said), said)
         if (!is.null(path)) {
           .opal_grid_write(list(key = key, model = candidate,
                                 payload_id = .opal_obj_hash(candidate)), path, label)
@@ -554,6 +555,7 @@ opal_grid <- function(x, scenarios, directory = NULL, resume = TRUE, fit_args = 
     })
     rows[[i]] <- attempt
   }
+  .opal_inform_steps("opal_grid", said, said$fits)
   # On the new engine each model has its configuration, so the scenarios are not stored again.
   structure(list(models = models, summary = do.call(rbind, rows),
     settings = c(if (!v7) list(scenarios = scenarios),

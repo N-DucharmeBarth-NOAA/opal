@@ -1526,11 +1526,11 @@ opal_report <- function(x) {
   x$validation$fit$metrics$max_gradient_kkt
 }
 
-# The Newton steps that opal took by itself (.opal_optimise_last_steps()), or NULL.
+# The Newton steps of a fit of the new engine, which opal took by itself or the user asked for, or NULL.
 .opal_summary_newton <- function(x) {
   newton <- x$fit$diagnostics$optimisation$newton
-  if (!is.list(newton) || !isTRUE(newton$automatic)) return(NULL)
-  list(steps = newton$steps, before = newton$max_gradient_kkt_before,
+  if (!is.list(newton) || is.null(newton$automatic)) return(NULL)
+  list(steps = newton$steps, by = if (newton$automatic) "opal" else "user", before = newton$max_gradient_kkt_before,
        after = newton$max_gradient_kkt_after, stopped = .opal_newton_stop_reason(newton$stopped))
 }
 
@@ -1540,9 +1540,10 @@ opal_report <- function(x) {
 #' @return `summary()` returns a compact list (stage, scientific version,
 #'   number of parameters, objective, `checks`, `mcmc`, `at_bounds`,
 #'   `at_bounds_labelled`, `failed_on`, `max_gradient`, `newton`, `attempts`,
-#'   `metadata` and `phases`). `newton` has the Newton steps that [opal_fit()] took by
-#'   itself, and the gradient before and after; `NULL` without any. The number of
-#'   parameters is that of the estimated fixed effects; it is `NA` only for an object whose parameters or map
+#'   `metadata` and `phases`). `newton` has the Newton steps of a fit of the new
+#'   engine, who asked for them (`by`, `"opal"` or `"user"`) and the largest gradient
+#'   before and after; `NULL` without any. The number of parameters is that of the
+#'   estimated fixed effects; it is `NA` only for an object whose parameters or map
 #'   [opal_build()] has yet to make. `max_gradient` is the largest gradient that a
 #'   current fit check found, without the parameters at a bound.
 #'   `failed_on` names every reason a failed, current fit check has stored (an
@@ -1607,8 +1608,12 @@ print.summary.opal_obj <- function(x, ...) {
     cat("Largest gradient:", format(signif(x$max_gradient, 2)), "\n")
   }
   if (!is.null(x$newton)) {
-    cat("Newton steps: ", x$newton$steps, if (x$newton$steps) ", taken by opal; " else
-      paste0(" (opal tried: ", x$newton$stopped, "); "), "largest gradient ",
+    asked <- x$newton$by == "user"
+    cat("Newton steps: ", x$newton$steps, if (x$newton$steps) {
+      if (asked) ", as asked; " else ", taken by opal; "
+    } else {
+      paste0(if (asked) ", as asked (" else " (opal tried: ", x$newton$stopped, "); ")
+    }, "largest gradient ",
       format(signif(x$newton$before, 2)), " before, ", format(signif(x$newton$after, 2)),
       " after\n", sep = "")
   }
