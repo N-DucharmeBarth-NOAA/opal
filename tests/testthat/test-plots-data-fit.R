@@ -99,7 +99,8 @@ test_that("samples that do not inform the fit are left out of the sum, and named
                  fixed = TRUE)
     one <- plot_composition(x, by = "sample", fishery = "a")
     expect_identical(length(unique(one$data$row)), 5L)
-    expect_no_match(one$labels$caption, "no catch")
+    expect_match(one$labels$caption, "No prediction, no catch in the step")
+    expect_no_match(one$labels$caption, "Left out")
     expect_error(plot_composition(x, fishery = "a", years = 2003), "no catch in the step",
                  class = "opal_plot_no_composition")
   }
@@ -222,15 +223,15 @@ test_that("the points and bars of plot_cpue()", {
   for (engine in c("event_walk", "0.2.0")) {
     x <- s301_object(cfg, engine = engine)
     d <- drawn(x)
-    expect_equal(d[[2]]$ymin, value * exp(-1.959964 * sd), tolerance = 1e-6)
-    expect_equal(d[[2]]$ymax, value * exp(1.959964 * sd), tolerance = 1e-6)
-    expect_identical(unique(d[[1]]$shape), 16)
+    expect_equal(d[[1]]$ymin, value * exp(-1.959964 * sd), tolerance = 1e-6)
+    expect_equal(d[[1]]$ymax, value * exp(1.959964 * sd), tolerance = 1e-6)
+    expect_identical(unique(d[[3]]$shape), 16)
     expect_match(plot_cpue(x)$labels$caption, "95% interval")
     off <- s301_object(s301_quiet(weights(cfg, "index", lambda = 0)), engine = engine)
-    expect_identical(unique(drawn(off)[[1]]$shape), 1)
+    expect_identical(unique(drawn(off)[[3]]$shape), 21)
     expect_match(plot_cpue(off)$labels$caption, "Open points: not fitted (weight 0)", fixed = TRUE)
     part <- s301_object(s301_quiet(weights(cfg, "index", lambda = 0.25)), engine = engine)
-    expect_equal(log(drawn(part)[[2]]$ymax / value), 1.959964 * 2 * sd, tolerance = 1e-6)
+    expect_equal(log(drawn(part)[[1]]$ymax / value), 1.959964 * 2 * sd, tolerance = 1e-6)
   }
   # With an extra SD a thick bar shows that of the data alone, in the weight too.
   plain <- s301_config()
@@ -240,9 +241,9 @@ test_that("the points and bars of plot_cpue()", {
                                           engine = engine)
     d <- drawn(weighted(cfg))
     expect_length(d, 4L)
-    expect_equal(log(d[[3]]$ymax / value), 1.959964 * given / sqrt(lambda), tolerance = 1e-6)
-    expect_equal(log(d[[3]]$ymin / value), -1.959964 * given / sqrt(lambda), tolerance = 1e-6)
-    expect_gt(min(d[[3]]$linewidth), max(d[[2]]$linewidth))
+    expect_equal(log(d[[2]]$ymax / value), 1.959964 * given / sqrt(lambda), tolerance = 1e-6)
+    expect_equal(log(d[[2]]$ymin / value), -1.959964 * given / sqrt(lambda), tolerance = 1e-6)
+    expect_gt(min(d[[2]]$linewidth), max(d[[1]]$linewidth))
     expect_match(plot_cpue(weighted(cfg))$labels$caption, "Thick bar: the standard deviation given")
     # Without one there is one bar, and no word of two.
     expect_length(drawn(weighted(plain)), 3L)

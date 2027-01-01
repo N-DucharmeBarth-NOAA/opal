@@ -467,8 +467,6 @@ plot_cpue <- function(data, object = NULL, labels = NULL, relative = NULL, colou
   reach <- stats::qnorm(0.975)
 
   p <- ggplot(df, aes(x = .data$time, y = .data$value)) +
-    geom_point(data = obs, aes(colour = observed, shape = .data$lambda != 0)) +
-    scale_shape_manual(values = c(`TRUE` = 16, `FALSE` = 1), guide = "none") +
     geom_linerange(data = obs, aes(
       ymin = exp(log(.data$value) - reach * .data$sigma),
       ymax = exp(log(.data$value) + reach * .data$sigma),
@@ -479,6 +477,9 @@ plot_cpue <- function(data, object = NULL, labels = NULL, relative = NULL, colou
       ymax = exp(log(.data$value) + reach * .data$given),
       colour = observed
     ), linewidth = 1.3, show.legend = FALSE)) +
+    # On the bars, where an open point could not be seen under them.
+    geom_point(data = obs, aes(colour = observed, shape = .data$lambda != 0), fill = "white") +
+    scale_shape_manual(values = c(`TRUE` = 16, `FALSE` = 21), guide = "none") +
     geom_line(aes(y = .data$pred, colour = .data$Model, linewidth = .data$Model,
                   group = interaction(.data$Model, .data$panel))) +
     .opal_scale_linewidth_labels(labels) +

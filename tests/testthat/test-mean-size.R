@@ -112,7 +112,7 @@ test_that("plot_mean_size() draws the table, with weight 0 as open points", {
                                                distribution = "multinomial")))
   expect_equal(off$data$shown, m$observed)
   expect_identical(unique(off$data$kind), "left out")
-  expect_identical(unique(ggplot2::ggplot_build(off)$data[[2]]$shape), 1)
+  expect_identical(unique(ggplot2::ggplot_build(off)$data[[2]]$shape), 21)
   expect_match(off$labels$caption, "Open points")
   # One sample: a mark for the expected mean, since a line needs two.
   one <- ggplot2::ggplot_build(plot_mean_size(x, years = 2002))$data
@@ -137,6 +137,14 @@ test_that("a sample without a prediction or an interval is a point alone", {
     expect_identical(nrow(drawn[[1]]), 9L)
     expect_identical(nrow(drawn[[3]]), 9L)
     expect_identical(length(unique(drawn[[3]]$group)), 2L)
+  }
+  # Also where the fleet has a weight of 0, on both engines.
+  d <- flat_models()$new$config
+  off <- engine_quiet(weights(d, "length_composition", "a", lambda = 0))
+  for (engine in c("event_walk", "0.2.0")) {
+    p <- plot_mean_size(engine_quiet(opal_obj(opal_setup(off, engine = engine))))
+    a <- p$data[p$data$fleet == "a", ]
+    expect_identical(a$kind, ifelse(a$year == 2003, "flat", "left out"), info = engine)
   }
   m <- get_mean_size_fit(flat_models()$new)
   expect_true(all(is.na(m[m$flat, c("expected", "sd", "residual", "expected_q50")])))

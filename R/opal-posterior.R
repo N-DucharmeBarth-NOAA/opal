@@ -304,14 +304,14 @@ plot_composition <- function(x, type = c("length", "weight", "lf", "wf"), fisher
   first <- df[!duplicated(df$row), , drop = FALSE]
   name <- as.character(if (is.null(first$fleet)) first$fishery else first$fleet)
   off <- first$lambda == 0
-  flat <- by == "fleet" & first$flat & !off
+  flat <- first$flat & !off
   count <- function(k) {
     n <- tabulate(match(name[k], unique(name[k])))
     .opal_enumerate(sprintf("%s (%d)", unique(name[k]), n), 3L)
   }
   c(if (any(off)) paste0("Left out, not fitted (weight 0): ", count(off)),
-    if (any(flat)) paste0("Left out, no catch in the step, so compared with\nequal proportions: ",
-                          count(flat)))
+    if (any(flat)) paste0(if (by == "fleet") "Left out, no catch in the step, so compared with\n" else
+      "No prediction, no catch in the step, so compared with\n", "equal proportions: ", count(flat)))
 }
 
 # The composition samples of a model of either engine, a row for each bin: `fishery` (number),
@@ -342,8 +342,11 @@ plot_composition <- function(x, type = c("length", "weight", "lf", "wf"), fisher
   rows <- .opal_composition_rows(.opal_data_of(x), object$env$parList(par = p), object$report(p), type)
   # Those of a weight of 0 too; not those of a fishery that is removed or without fish.
   rows <- Filter(function(z) z$include || (z$lambda == 0 && z$n > 0), rows)
-  # Those compared with equal proportions, as the warning of opal_setup() finds them.
-  none <- .opal_informing(.opal_compositions_without_catch(.opal_data_of(x))$samples)
+  # Those compared with equal proportions, as the warning of opal_setup() finds them, but also
+  # where they have a weight of 0.
+  data <- .opal_data_of(x)
+  data$lambdas[c("lf", "wf")] <- NULL
+  none <- .opal_informing(.opal_compositions_without_catch(data)$samples)
   none <- none[none$type == c(lf = "length", wf = "weight")[[type]], , drop = FALSE]
   do.call(rbind, lapply(rows, function(z) data.frame(
     fishery = z$fishery, year = z$year, row = z$row, bin = z$bin, bin_lower = z$bin_lower,

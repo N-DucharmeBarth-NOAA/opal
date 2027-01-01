@@ -29,7 +29,7 @@
 #'
 #' In a model imported from opal 0.2.0 (the legacy preset) a sample in a step without catch of its
 #' fleet is compared with equal proportions in all bins, which is no prediction of the model. It is
-#' drawn as a cross without a bar, and its `expected`, `sd` and `residual` are `NA`.
+#' drawn as a cross, without an interval of its mean, and its `expected`, `sd` and `residual` are `NA`.
 #' [opal_setup()] names these samples in a warning.
 #'
 #' The quantiles are read from the composition with the fish spread evenly within each bin.
@@ -178,7 +178,8 @@ get_mean_size_fit <- function(x) {
   }
   p <- p + geom_linerange(aes(ymin = .data$low, ymax = .data$high), data = bars,
                           colour = .opal_colours[["truth"]], alpha = 0.5) +
-    geom_point(aes(y = .data$shown, shape = .data$kind), colour = .opal_colours[["truth"]])
+    geom_point(aes(y = .data$shown, shape = .data$kind), colour = .opal_colours[["truth"]],
+               fill = "white")
   if (nrow(lines)) {
     p <- p + geom_line(aes(y = .data$line, group = .data$run), data = lines, colour = blue,
                        linewidth = 0.8)
@@ -190,7 +191,7 @@ get_mean_size_fit <- function(x) {
     }
     p <- p + geom_point(aes(y = .data$line), data = lone, colour = blue, shape = 95, size = 6)
   }
-  p <- p + scale_shape_manual(values = c(fitted = 16, "left out" = 1, flat = 4), guide = "none") +
+  p <- p + scale_shape_manual(values = c(fitted = 16, "left out" = 21, flat = 4), guide = "none") +
     scale_x_continuous(breaks = pretty_breaks(), guide = guide_axis(check.overlap = TRUE))
   # The seasons of a fleet share a scale, each fleet has its own.
   p <- p + if (length(columns)) {
