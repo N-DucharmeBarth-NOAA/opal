@@ -1378,7 +1378,8 @@ named `rdev_est` (**new**, decided 2026-12-30) in the parameter list under both
 presets, replaces `rdev_y` as the estimated vector (0.2.0's `random = "rdev_y"`
 is translated on import; a fit of the new engine that was stored with `rdev_y`
 gets the new name from `opal_read()`, and `rdev_y` in `phases` on the new
-engine is an error that names `rdev_est`). The density
+engine is an error that names `rdev_est`; `opal_phases()` also takes
+`recruitment_deviation`). The density
 is on z: independent normal, mean 0, SD `sigma_r`. Fixed means `estimate =
 FALSE`; a deviation held only by its phase, or by a profile, keeps its column,
 density term and b. By decision (2026-12-22) a fixed deviation is therefore
@@ -1476,7 +1477,8 @@ The rules one by one:
   estimate is that of the fit *(proposed, #373)*.
 * On this engine `opal_profile()` takes the name of one estimate in
   `opal_estimates()` and values in its unit, and its results show both (decided
-  2026-12-31). A name of the engine is an error that gives the readable one.
+  2026-12-31). A name of the engine is an error that gives the readable one, unless
+  the user asks for internal names (`names = "internal"`, decided 2026-12-31).
 * `init_from()` given a fitted object also writes the b that the fit used into the
   `recruitment_bias_adjustment` and `initial_bias_adjustment` rows, and says so,
   when both penalise the deviations. The b of random effects follows from their

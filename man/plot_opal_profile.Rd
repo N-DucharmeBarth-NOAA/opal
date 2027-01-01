@@ -4,12 +4,15 @@
 \alias{plot_opal_profile}
 \title{Plot an objective profile}
 \usage{
-plot_opal_profile(x, name = "profile")
+plot_opal_profile(x, name = "profile", names = NULL)
 }
 \arguments{
 \item{x}{An Opal object with a stored profile.}
 
 \item{name}{Name of the stored profile.}
+
+\item{names}{\code{"readable"} or \code{"internal"} names and values of a profile on the
+new engine; by default those that \code{\link[=opal_profile]{opal_profile()}} was called with.}
 }
 \value{
 A ggplot. Failed conditional fits are shown as crosses when their

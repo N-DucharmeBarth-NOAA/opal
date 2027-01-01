@@ -168,7 +168,8 @@
     units <- record$length_units
     return(if (is.null(units)) NA_character_ else paste0(units, "/yr"))
   }
-  if (parameter %in% c("growth_k", "growth_k_cessation", "initial_f")) return("1/yr")
+  if (parameter %in% c("growth_k", "growth_k_cessation", "initial_f", "natural_mortality")) return("1/yr")
+  if (parameter == "weight") return(record$mass_units %||% NA_character_)
   if (parameter %in% c("growth_t50", "growth_age_offset", "growth_ref_age_1", "growth_ref_age_2")) {
     return("yr")
   }

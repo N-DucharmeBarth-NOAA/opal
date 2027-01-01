@@ -6,13 +6,23 @@
 #' @param parameter Name of a parameter block, on its stored scale. For a fit of
 #'   the new engine (`opal_setup(engine = "event_walk")`) the name of one
 #'   estimate, its `label` in [opal_estimates()], such as `"B0"`,
-#'   `"recruitment_deviation[2003]"` or `"longline:l50"`.
+#'   `"recruitment_deviation[2003]"` or `"longline:l50"`; with `names =
+#'   "internal"` the name of the engine's vector, such as `"log_B0"`.
 #' @param values Distinct finite profile values on that scale. On the new engine
-#'   in the unit that [opal_estimates()] gives, such as tonnes.
-#' @param element One-based element within the block, in R column order. Not
-#'   used on the new engine, where `parameter` names one estimate.
+#'   in the unit that [opal_estimates()] gives, such as tonnes; with `names =
+#'   "internal"` on the scale of the engine, such as the logarithm.
+#' @param element One-based element within the block, in R column order. On the
+#'   new engine only with `names = "internal"`: a readable name is that of one
+#'   estimate.
 #' @param fit_args Named arguments passed to [opal_fit()].
 #' @param name Name of the stored result.
+#' @param names For a fit of the new engine: `"readable"`, the default, or
+#'   `"internal"` names of parameters. The values belong to the name: tonnes for
+#'   `"B0"`, a logarithm for `"log_B0"`. It holds for what you give, for the
+#'   messages and for the results, but these can be shown either way: see
+#'   `names` of [opal_derived()] and [plot_opal_profile()]. All names are in
+#'   [opal_parameter_names()]. A fit of the engine of opal 0.2.0 has internal names
+#'   only.
 #' @return An updated object containing a table, component contributions,
 #'   conditional fits, and failed-point messages, accessible with [opal_derived()].
 #' @details This profiles the complete penalised objective, including priors
@@ -65,13 +75,18 @@
 #' fit <- opal_profile(fit, "B0", c(500, 600, 700))
 #' opal_derived(fit, "profile")$table
 #' plot_opal_profile(fit)
+#' # The same profile by internal name, and one that was asked for in this form.
+#' opal_derived(fit, "profile", names = "internal")$table
+#' fit <- opal_profile(fit, "rdev_est", c(-0.2, 0, 0.2), element = 3, names = "internal")
 #' }
 #' @family assessment sensitivity
 #' @export
-opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), name = "profile") {
+opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), name = "profile",
+                         names = c("readable", "internal")) {
   validate_opal_obj(x)
   if (is.null(x$fit$opt)) stop("Profiling requires a fitted model.")
   v7 <- .opal_is_v7(x)
+  names <- .opal_names_choice("opal_profile", x, names)
   # Once, before any point: every profile path fails alike (#338). opal_setup() has checked the
   # data of the new engine.
   if (!v7) {
@@ -82,7 +97,7 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
   }
   .opal_validate_named_list(fit_args, "fit_args")
   if (length(intersect(names(fit_args), c("data", "x", "check")))) stop("Profile controls cannot override the model or checks.")
-  held <- if (v7) .opal_profile_estimate(x, parameter, values, if (!missing(element)) element) else
+  held <- if (v7) .opal_profile_estimate(x, parameter, values, if (!missing(element)) element, names) else
     .opal_profile_element(x, parameter, values, element)
   # A value that was a printed bound is the bound.
   if (v7) values <- held$values
@@ -146,10 +161,12 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
     fits = fits, parameter = parameter, element = element, mapped_elements = members,
     reference_objective = x$fit$opt$objective)
   if (v7) {
-    # By name, so without numbers of elements.
+    # Stored by readable name, and with what .opal_profile_shown() needs for the internal one.
     result[c("element", "mapped_elements")] <- NULL
-    result <- c(result, list(labels = held$labels, unit = held$unit))
-    .opal_inform_profile(result, name, random = length(x$random) > 0L)
+    result$parameter <- held$labels[1L]
+    result <- c(result, list(labels = held$labels, unit = held$unit, names = names,
+                             internal = held$internal))
+    .opal_inform_profile(.opal_profile_shown(result), name, random = length(x$random) > 0L)
   }
   .opal_store_derived(x, name, result, "fit", list(values = values, fit_args = fit_args))
 }
@@ -167,7 +184,7 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
     .opal_inform("profile_below_fit", sprintf(paste(
       "opal_profile(): at %s = %s%s the objective is %s below that of the fit, so the fit is not at its",
       "optimum. Fit the model again with more passes (`n_passes`)%s."),
-      result$parameter, format(signif(table$value[k], 5)),
+      result$labels[1L], format(signif(table$value[k], 5)),
       if (is.na(result$unit)) "" else paste0(" ", result$unit),
       format(signif(-table$delta[k], 2)), if (random) "" else " or with `newton_steps`"))
   }
@@ -194,35 +211,43 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
 }
 
 # The same for a fit of the new engine, where `label` is a name in opal_estimates() and `values` are
-# in its unit: also the vector `parameter`, the `labels` of the members, the `unit`, and the
-# values on the engine's scale.
-.opal_profile_estimate <- function(x, label, values, element = NULL) {
+# in its unit, or with `names` "internal" a vector of the engine with an `element`, and values on
+# its scale: also the vector `parameter`, the `labels` of the members, the `unit`, `values`
+# in the unit and `engine_values` on the engine's scale, and `internal`, the names and values of
+# the internal form.
+.opal_profile_estimate <- function(x, label, values, element = NULL, names = "readable") {
   problem <- function(...) .opal_abort("profile_parameter", paste0("opal_profile(): ", ...))
+  readable <- names == "readable"
   if (!is.character(label) || length(label) != 1L || is.na(label)) {
-    problem("`parameter` must be one name of opal_estimates(x).")
+    problem("`parameter` must be one name of ",
+            if (readable) "opal_estimates(x)." else "the column `internal` of opal_parameter_names(x).")
   }
   ctx <- .opal_names_context_v7(x)
   e <- .opal_fit_elements(x, ctx)
-  k <- .opal_named_element(label, e)
   estimated <- !is.na(e$position) & !e$random
   held <- x[["pinned"]]$at
-  if (is.na(k)) problem(.opal_profile_no_name(label, element, e, estimated, held))
-  if (!is.null(element)) {
-    problem("`element` is for the engine of opal 0.2.0. On the new engine `parameter` names one ",
-            "estimate, for example \"recruitment_deviation[2003]\".")
+  k <- if (readable) .opal_rows_labelled(label, e)[1L] else .opal_profile_element_row(label, element, e, problem)
+  if (is.na(k)) {
+    problem(.opal_no_readable_text(label, e, held, element = element, profile = TRUE))
   }
-  if (e$random[k]) problem("'", label, "' is a random effect; only fixed effects have a profile.")
+  if (readable && !is.null(element)) {
+    problem("`element` is for internal names and the engine of opal 0.2.0. A readable name is that ",
+            "of one estimate, for example \"recruitment_deviation[2003]\".")
+  }
   start <- match(e$block[k], e$block) - 1L
+  # The names in all texts.
+  own <- if (readable) e$label else .opal_place_names(e)
+  if (e$random[k] && !is.na(e$position[k])) problem("'", own[k], "' is a random effect; only fixed effects have a profile.")
   if (!estimated[k]) {
-    at <- held
-    at <- at[at$parameter %in% e$block[k] & at$position %in% (k - start), , drop = FALSE]
-    problem("'", label, if (NROW(at)) sprintf(
+    at <- held[held$parameter %in% e$block[k] & held$position %in% (k - start), , drop = FALSE]
+    problem("'", own[k], if (NROW(at)) sprintf(
       "' is held at %s by this point of a profile. Profile another estimate, or this one in the fit.",
-      format(signif(at$value[1L], 5))) else "' is not estimated in this fit, so it has no profile.")
+      format(signif(if (readable) at$value[1L] else at$engine_value[1L], 5))) else
+        "' is not estimated in this fit, so it has no profile.")
   }
   # The one that was named first: it is the name in all texts. For a step of a year with one
   # deviation it is that of the year.
-  if (!label %in% e$label) {
+  if (readable && !label %in% e$label) {
     .opal_inform("profile_shared", sprintf(paste(
       "opal_profile(): '%s' has the deviation of the whole year, '%s', so all steps of the year",
       "are held."), label, e$label[k]))
@@ -231,89 +256,123 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
   same <- c(k, setdiff(which(e$block == e$block[k] & e$position %in% e$position[k]), k))
   if (length(same) > 1L) {
     .opal_inform("profile_shared", sprintf(
-      "opal_profile(): '%s' shares one estimate with %s, so all of them are held.", label,
-      .opal_enumerate(e$label[same[-1L]], 5L, quote = TRUE)))
+      "opal_profile(): '%s' shares one estimate with %s, so all of them are held.", own[k],
+      .opal_enumerate(own[same[-1L]], 5L, quote = TRUE)))
   }
   removed <- match(e$engine_name[k], .opal_expand_parameter_names(names(x$fit$opt$par)))
-  at <- .opal_profile_values(x, e[k, , drop = FALSE], ctx$dt, removed, values)
+  at <- .opal_profile_values(x, e[k, , drop = FALSE], ctx$dt, removed, values,
+                             if (!readable) own[k])
   list(parameter = e$block[k], members = same - start,
        labels = e$label[same], unit = e$unit[k], removed = removed, values = at$values,
-       engine_values = at$scaled)
+       engine_values = at$scaled,
+       internal = list(parameter = e$block[k], element = k - start, mapped_elements = same - start,
+                       labels = .opal_place_names(e)[same], values = at$scaled))
 }
 
-# The row of the elements `e` with the name `label`, or with several names of which it is one; NA
-# without one.
-.opal_named_element <- function(label, e) {
-  k <- match(label, e$label)
-  if (!is.na(k)) return(k)
-  which(vapply(strsplit(e$also, "; ", fixed = TRUE), function(x) label %in% x, NA))[1L]
+# The result of a profile as opal_profile() stored it, with readable or internal names and
+# values: by default those that were asked for there. A profile of 0.2.0's engine has one form.
+.opal_profile_shown <- function(result, names = NULL) {
+  if (is.null(result$internal)) {
+    if (is.null(result$labels) || !identical(names, "internal")) return(result)
+    result$internal <- .opal_internal_of_points(result)
+  }
+  names <- names %||% result$names
+  internal <- result$internal
+  result[c("names", "internal")] <- NULL
+  if (names == "readable") return(result)
+  result$table$value <- internal$values
+  # By place, because two internal values can have the same natural one. Every point that was fitted
+  # has all the components.
+  fitted <- which(is.na(result$table$error))
+  if (length(fitted)) {
+    result$components$value <- rep(internal$values[fitted],
+                                   each = nrow(result$components) / length(fitted))
+  }
+  result$unit <- NA_character_
+  shown <- c("parameter", "element", "mapped_elements", "labels")
+  result[shown] <- internal[shown]
+  result
 }
 
-# Why `label` is no name of an estimate, with the names that are. A name of an engine is what a
-# script for 0.2.0's engine has, there with the number of an `element`. `held` is what a point holds.
-.opal_profile_no_name <- function(label, element, e, estimated, held) {
-  names <- function(k) .opal_enumerate(e$label[k], 5L, quote = TRUE)
-  if (is.numeric(element) && length(element) == 1L && sum(e$block == .opal_vector_name(label)) > 1L) {
-    label <- sprintf("%s[%d]", label, as.integer(element))
+# The internal form of a profile that was stored without it, from its points. `at` has a row for each
+# element that a point holds, those of this profile last.
+.opal_internal_of_points <- function(result) {
+  if (any(vapply(result$fits, is.null, NA))) {
+    .opal_abort("profile_no_internal", paste(
+      "This profile was stored by an earlier version of opal without internal names, and not every",
+      "value of it was fitted, so they cannot be found. Run opal_profile() again."))
   }
-  vector <- sub("\\[[0-9]+\\]$", "", label)
-  k <- which(e$block %in% .opal_vector_name(vector))
-  if (length(k)) {
-    all <- k
-    if (vector != label) k <- k[as.integer(sub("^.*\\[([0-9]+)\\]$", "\\1", label))]
-    if (is.na(k[1L])) {
-      return(sprintf("`%s` has %d elements: %s.", vector, length(all), names(all)))
-    }
-    not <- if (vector != label || !any(estimated[k])) k[!estimated[k]]
-    k <- if (length(not)) not else k[estimated[k]]
-    text <- sprintf("the new engine takes the names of opal_estimates(): `%s` is %s%s.", label,
-                    names(k), if (!length(not)) "" else if (any(e$random[not])) {
-                      ", random effects, which have no profile"
-                    } else if (all(e$label[not] %in% held$label)) {
-                      ", held by this point of a profile"
-                    } else ", not estimated in this fit")
-    # opal_estimates()$engine_name counts the estimates, not the elements.
-    counted <- which(estimated & e$engine_name %in% paste0(e$block[all[1L]],
-                                                           substring(label, nchar(vector) + 1L)))
-    counted <- setdiff(counted[!duplicated(e$position[counted])], k)
-    if (vector != label && length(counted)) {
-      text <- paste0(text, sprintf(" As a number of the estimates, as in the column `engine_name`, it is %s.",
-                                   names(counted)))
-    }
-    return(if (length(not)) text else paste(text, "The values are in the unit given there."))
+  held <- lapply(result$fits, function(point) {
+    at <- point$pinned$at
+    at[at$estimate == max(at$estimate), ]
+  })
+  at <- held[[1L]]
+  vector <- at$parameter[1L]
+  several <- length(result$fits[[1L]]$parameters[[vector]]) > 1L
+  list(parameter = vector, element = at$position[1L], mapped_elements = at$position,
+       labels = if (several) sprintf("%s[%d]", vector, at$position) else vector,
+       values = vapply(held, function(at) at$engine_value[1L], 1))
+}
+
+# The internal name of each element with its place in the vector, as 0.2.0's engine has it in the
+# results of a profile. The numbers in opt$par and opal_estimates()$engine_name count estimates.
+.opal_place_names <- function(e) {
+  place <- stats::ave(seq_len(nrow(e)), e$block, FUN = seq_along)
+  ifelse(e$block %in% e$block[duplicated(e$block)], sprintf("%s[%d]", e$block, place), e$block)
+}
+
+# The row of `e` that is the `element` of the vector `vector`. `problem` stops with its text.
+.opal_profile_element_row <- function(vector, element, e, problem) {
+  k <- which(e$block == vector)
+  if (!length(k)) {
+    base <- sub("\\[[0-9]+\\]$", "", vector)
+    n <- sub("^.*\\[([0-9]+)\\]$", "\\1", vector)
+    all <- which(e$block == base)
+    if (!length(all)) problem(.opal_no_internal_text(vector, e))
+    # Two ways to count, so the user says which.
+    place <- match(as.integer(n), seq_along(all))
+    estimate <- match(which(e$engine_name == vector & !e$random)[1L], all)
+    if (is.na(place)) problem(sprintf("`%s` has %d elements.", base, length(all)))
+    problem(sprintf(paste("give the vector and the place in it apart: parameter = \"%s\", element = %d",
+                          "is '%s'."), base, place, e$label[all[place]]),
+            if (!is.na(estimate)) sprintf(paste(
+              " The estimate that the column `engine_name` of opal_estimates() calls `%s` is",
+              "element = %d, '%s'."), vector, estimate, e$label[all[estimate]]))
   }
-  if (!any(estimated)) {
-    return(paste0("no fixed effect is estimated in this ", if (is.null(held)) "fit" else
-      "point of a profile", ", so nothing in it has a profile."))
+  element <- element %||% 1L
+  if (!is.numeric(element) || length(element) != 1L || !element %in% seq_along(k)) {
+    problem(sprintf("`element` must be one whole number from 1 to %d, the length of `%s`.",
+                    length(k), vector))
   }
-  known <- which(estimated & !duplicated(paste(e$block, e$position)))
-  like <- which(estimated & startsWith(e$label, label) & nzchar(label))
-  sprintf("no estimate has the name '%s'. %s %s. opal_estimates(x) has all.", label,
-          if (length(like)) "These begin with it:" else "There are",
-          .opal_enumerate(e$label[if (length(like)) like else known], 10L, quote = TRUE))
+  k[element]
 }
 
 # `values` of the estimate `row`, in its unit, and `scaled`, the same on the engine's scale. A bound
-# as it is printed, here or in a table, is the bound itself, with its value.
-.opal_profile_values <- function(x, row, dt, removed, values) {
+# as it is printed, here or in a table, is the bound itself, with its value. With `internal`, the
+# internal name of the estimate, `values` are on the engine's scale, and so is what is said of them.
+.opal_profile_values <- function(x, row, dt, removed, values, internal = NULL) {
   problem <- function(...) .opal_abort("profile_values", paste0("opal_profile(): ", ...))
   if (!is.numeric(values) || !length(values) || any(!is.finite(values)) || anyDuplicated(values)) {
     problem("`values` must be distinct finite numbers.")
   }
-  unit <- if (is.na(row$unit)) "" else paste0(" ", row$unit)
-  engine <- suppressWarnings(if (is.na(row$kind)) {
+  name <- internal %||% row$label
+  unit <- if (is.na(row$unit) || !is.null(internal)) "" else paste0(" ", row$unit)
+  in_unit <- function(engine) {
+    rows <- row[rep(1L, length(engine)), ]
+    rows$value <- engine
+    .opal_table_values(rows, dt)$estimate
+  }
+  engine <- if (!is.null(internal)) values else suppressWarnings(if (is.na(row$kind)) {
     .opal_parameter_to_engine(values, row$parameter, dt)
   } else .opal_sel_to_engine(values, row$kind, row$mu, row$s))
   off <- !is.finite(engine) | (!is.na(row$kind) & .opal_sel_beyond(engine, row$kind))
   if (any(off)) {
     problem(sprintf("'%s' cannot be %s%s: the value has no place on the scale of the estimate.",
-                    row$label, .opal_enumerate(vapply(values[off], format, ""), 5L,
+                    name, .opal_enumerate(vapply(values[off], format, ""), 5L,
                                                conjunction = "or"), unit))
   }
   bounds <- c(x$bounds$lower[[removed]], x$bounds$upper[[removed]])
-  row <- row[c(1L, 1L), ]
-  row$value <- bounds
-  limits <- .opal_table_values(row, dt)$estimate
+  limits <- if (is.null(internal)) in_unit(bounds) else bounds
   close <- function(a, b) is.finite(b) & abs(a - b) <= 1e-10 * pmax(1, abs(b))
   # Without the printed form only the rounding of the way to the engine's scale is allowed for.
   at_bound <- function(i) {
@@ -328,7 +387,7 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
   if (any(outside)) {
     limits <- vapply(signif(limits, 5), format, "")
     problem(sprintf("the values of '%s' must be from %s to %s%s, its bounds; %s %s outside.",
-                    row$label[1L], limits[1L], limits[2L], unit,
+                    name, limits[1L], limits[2L], unit,
                     .opal_enumerate(vapply(values[outside], format, ""), 5L),
                     if (sum(outside) == 1L) "is" else "are"))
   }
@@ -336,28 +395,30 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
   values[above & upper$printed] <- limits[2L]
   engine <- pmin(pmax(engine, bounds[1L]), bounds[2L])
   if (anyDuplicated(engine)) {
-    problem(sprintf("two of the values of '%s' are the same bound, %s%s.", row$label[1L],
+    problem(sprintf("two of the values of '%s' are the same bound, %s%s.", name,
                     format(signif(limits[match(engine[duplicated(engine)][1L], bounds)], 5)), unit))
   }
-  list(values = values, scaled = engine)
+  list(values = if (is.null(internal)) values else in_unit(engine), scaled = engine)
 }
 
 #' Plot an objective profile
 #' @param x An Opal object with a stored profile.
 #' @param name Name of the stored profile.
+#' @param names `"readable"` or `"internal"` names and values of a profile on the
+#'   new engine; by default those that [opal_profile()] was called with.
 #' @return A ggplot. Failed conditional fits are shown as crosses when their
 #'   objectives are available; errors remain in the stored table.
 #' @family assessment sensitivity
 #' @export
-plot_opal_profile <- function(x, name = "profile") {
-  result <- opal_derived(x, name)
+plot_opal_profile <- function(x, name = "profile", names = NULL) {
+  result <- opal_derived(x, name, names)
   ggplot2::ggplot(result$table, ggplot2::aes(x = .data$value, y = .data$delta)) +
     ggplot2::geom_hline(yintercept = 0, colour = "grey60") +
     ggplot2::geom_point(ggplot2::aes(shape = .data$passes), size = 2.5) +
     ggplot2::scale_shape_manual(values = c(`FALSE` = 4, `TRUE` = 16)) +
     ggplot2::labs(x = if (is.null(result$labels)) {
         paste0(result$parameter, "[", result$element, "]")
-      } else paste0(result$parameter, if (!is.na(result$unit)) sprintf(" (%s)", result$unit)),
+      } else paste0(result$labels[1L], if (!is.na(result$unit)) sprintf(" (%s)", result$unit)),
       y = "Change in penalised objective", shape = "Checks pass",
       subtitle = if (!is.null(result$labels) && all(is.na(result$table$objective))) {
         "No value could be fitted."

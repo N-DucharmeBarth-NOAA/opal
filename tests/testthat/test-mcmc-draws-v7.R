@@ -142,7 +142,7 @@ test_that("draws of another model are refused, and kept with their own (#301)", 
   draws <- mcmc_draws(x)
   expect_error(mcmc_attach(x, draws[, -1]), "do not match")
   # The phases are not the model.
-  expect_identical(opal_update(y, phases = opal_phases(y, log_B0 = 2))$mcmc, y$mcmc)
+  expect_identical(opal_update(y, phases = opal_phases(y, B0 = 2))$mcmc, y$mcmc)
   # Saved and read.
   file <- withr::local_tempfile(fileext = ".rds")
   opal_save(y, file)

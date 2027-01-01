@@ -86,14 +86,14 @@ test_that("an unknown name in an import is an error, not left out", {
 test_that("phases with the former name are an error that names the present one", {
   x <- s301_quiet(opal_build(s301_object(rdev_config())))
   hint <- "On the new engine `rdev_y` is `rdev_est`."
-  expect_error(opal_phases(x, rdev_y = 2), hint, fixed = TRUE)
+  expect_error(opal_phases(x, rdev_y = 2, names = "internal"), sub("On", "on", hint), fixed = TRUE)
   expect_error(opal_update(x, phases = list(rdev_y = rep(2L, 5))), hint, fixed = TRUE)
   expect_error(opal_update(x, phases = list(list(rdev_y = rep(FALSE, 5)), list())), hint,
                fixed = TRUE)
-  expect_identical(opal_phases(x, rdev_est = 2)$rdev_est, rep(2L, 5))
+  expect_identical(opal_phases(x, rdev_est = 2, names = "internal")$rdev_est, rep(2L, 5))
   # Nothing is said of other names, or on 0.2.0's engine.
   said <- function(code) conditionMessage(expect_error(code))
-  expect_no_match(said(opal_phases(x, rdev = 2)), "new engine")
+  expect_no_match(said(opal_phases(x, rdev = 2, names = "internal")), "new engine")
   old <- s301_quiet(opal_build(s301_object(rdev_config(), engine = "0.2.0")))
   expect_no_match(said(opal_phases(old, rdev_est = 2)), "new engine")
 })
@@ -145,7 +145,7 @@ test_that("a fit that was stored with the former name reads with the present one
       cfg$parameters[k, c("prior_par1", "prior_par2")] <- list(0, 1)
     }
     x <- s301_quiet(opal_build(s301_object(cfg)))
-    x <- opal_update(x, phases = opal_phases(x, rdev_est = 2))
+    x <- opal_update(x, phases = opal_phases(x, recruitment_deviation = 2))
     fit <- s301_quiet(opal_check(opal_fit(x, newton_steps = 0L)))
     if (!random) expect_true("rdev_est" %in% fit$engine_inputs$priors$parameter)
     # It was made by another version, whose signature differs.
