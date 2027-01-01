@@ -190,6 +190,13 @@ test_that("the messages of setup have their classes", {
   expect_error(engine_quiet(opal_setup(deviation_config(both_edits(weight(0), random_recruitment)),
                                        engine = "event_walk")),
                class = "opal_setup_deviation_weight_zero")
+  prior <- function(cfg) {
+    cfg <- priors(cfg, "recruitment_deviation", prior = "normal", par1 = 0, par2 = 0.3)
+    parameter_values(cfg, "sigma_r", estimate = TRUE)
+  }
+  expect_error(engine_quiet(opal_setup(deviation_config(both_edits(random_recruitment, prior)),
+                                       engine = "event_walk")),
+               class = "opal_setup_deviation_prior")
 })
 
 test_that("a weight on the deviations is said as the sigma_r that it means", {
