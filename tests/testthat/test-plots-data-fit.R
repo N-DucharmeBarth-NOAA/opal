@@ -232,6 +232,22 @@ test_that("the points and bars of plot_cpue()", {
     part <- s301_object(s301_quiet(weights(cfg, "index", lambda = 0.25)), engine = engine)
     expect_equal(log(drawn(part)[[2]]$ymax / value), 1.959964 * 2 * sd, tolerance = 1e-6)
   }
+  # With an extra SD a thick bar shows that of the data alone, in the weight too.
+  plain <- s301_config()
+  given <- c(0.1, 0.2, 0.2, 0.1, 0.4)
+  for (engine in c("event_walk", "0.2.0")) for (lambda in c(1, 0.25)) {
+    weighted <- function(cfg) s301_object(s301_quiet(weights(cfg, "index", lambda = lambda)),
+                                          engine = engine)
+    d <- drawn(weighted(cfg))
+    expect_length(d, 4L)
+    expect_equal(log(d[[3]]$ymax / value), 1.959964 * given / sqrt(lambda), tolerance = 1e-6)
+    expect_equal(log(d[[3]]$ymin / value), -1.959964 * given / sqrt(lambda), tolerance = 1e-6)
+    expect_gt(min(d[[3]]$linewidth), max(d[[2]]$linewidth))
+    expect_match(plot_cpue(weighted(cfg))$labels$caption, "Thick bar: the standard deviation given")
+    # Without one there is one bar, and no word of two.
+    expect_length(drawn(weighted(plain)), 3L)
+    expect_no_match(plot_cpue(weighted(plain))$labels$caption, "Thick bar")
+  }
   # The shared scale of an index has room for its expected line too.
   df <- data.frame(time = 1:2, value = c(1, 1), sigma = 0.1, pred = c(1, 5), series = "a",
                    panel = c("a | 1", "a | 2"))
