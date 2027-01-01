@@ -38,31 +38,32 @@ expect_equal_adapter <- function(cfg, tolerance = 1e-12) {
   opal_names <- .opal_parameter_spec$parameter[match(names(inputs$parameters),
                                                      .opal_parameter_spec$engine)]
   given <- names(inputs$parameters)[opal_names %in% cfg$parameters$parameter]
-  expect_setequal(names(e$parameters), given)
+  expect_setequal(names(e$parameters), engine_vector(given))
   bound <- list()
   for (name in names(inputs$parameters)) {
     if (!(name %in% given)) next
+    vector <- engine_vector(name)
     at <- positions(name)
     has <- !is.na(at)
     value <- as.vector(inputs$parameters[[name]])
     # An infinite log scale value is 0 in the table.
-    close(e$parameters[[name]][at[has]], value[has], name)
+    close(e$parameters[[vector]][at[has]], value[has], name)
     old <- inputs$map[[name]]
     old <- if (is.null(old)) seq_along(value) else as.integer(old)
-    new <- e$map[[name]]
-    new <- if (is.null(new)) seq_along(e$parameters[[name]]) else as.integer(new)
+    new <- e$map[[vector]]
+    new <- if (is.null(new)) seq_along(e$parameters[[vector]]) else as.integer(new)
     new <- new[at]
     # The same elements are fixed (or have no value) and the same are one parameter.
     expect_identical(is.na(new), is.na(old), label = paste("fixed elements of", name))
     expect_identical(match(new, unique(new)), match(old, unique(old)), label = paste("map of", name))
     if (!(name %in% inputs$random)) {
       first <- match(sort(unique(old)), old)
-      b <- e$bounds[e$bounds$parameter == name, ]
-      expect_identical(b$position, seq_along(e$parameters[[name]]))
+      b <- e$bounds[e$bounds$parameter == vector, ]
+      expect_identical(b$position, seq_along(e$parameters[[vector]]))
       bound[[name]] <- b[match(at[first], b$position), c("lower", "upper")]
     }
     prior <- data$priors[[name]]
-    p <- e$priors[e$priors$parameter == name & e$priors$use, ]
+    p <- e$priors[e$priors$parameter == vector & e$priors$use, ]
     if (is.null(prior)) {
       expect_identical(nrow(p), 0L, label = paste("priors of", name))
     } else {
@@ -84,7 +85,7 @@ expect_equal_adapter <- function(cfg, tolerance = 1e-12) {
     close(bound$lower, inputs$bounds$lower, "lower bounds")
     close(bound$upper, inputs$bounds$upper, "upper bounds")
   }
-  expect_identical(e$random, as.character(inputs$random))
+  expect_identical(e$random, engine_vector(as.character(inputs$random)))
 
   # The initial F of a fleet without a value is in the code of 0.2.0, not in its data.
   for (name in setdiff(names(e$constants), "log_init_F_f")) {
@@ -1224,7 +1225,7 @@ test_that("by hand: which elements are fixed, for every parameter", {
   names(fixed) <- names(e$parameters)
   expected <- lapply(e$parameters, function(x) rep(TRUE, length(x)))
   expected$log_B0 <- FALSE
-  expected$rdev_y <- rep(FALSE, 5)
+  expected$rdev_est <- rep(FALSE, 5)
   expected$init_rdev_a <- rep(c(TRUE, FALSE), c(4, 2))
   expect_identical(fixed, expected)
 })
@@ -1311,8 +1312,8 @@ test_that("by hand: the bounds of every element, with those of the table on thei
   expect_identical(b$position, unlist(lapply(n, seq_len), use.names = FALSE))
   # A row per element: the values of the others are infinite.
   expect_equal(unname(unlist(b[b$parameter == "log_B0", c("lower", "upper")])), log(c(100, 1e4)))
-  expect_equal(b$lower[b$parameter == "rdev_y"], rep(-2, 5))
-  expect_equal(b$upper[b$parameter == "rdev_y"], rep(3, 5))
+  expect_equal(b$lower[b$parameter == "rdev_est"], rep(-2, 5))
+  expect_equal(b$upper[b$parameter == "rdev_est"], rep(3, 5))
   # The last row of the table.
   expect_identical(b$parameter[nrow(b)], "log_CV2")
   expect_equal(c(b$lower[nrow(b)], b$upper[nrow(b)]), log(c(0.05, 0.5)))

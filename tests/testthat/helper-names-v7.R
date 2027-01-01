@@ -91,3 +91,38 @@ names_tables <- function(a, b) {
   how <- .opal_table_differences(a, b)
   names(how)[how != "no"]
 }
+
+# `x`, an object of the new engine, as it was stored while the engine called the recruitment
+# deviations "rdev_y": the vector and its elements in every place, and the identities and
+# checksums that go with these names.
+names_former <- function(x) {
+  former <- function(v) {
+    old <- function(n) sub("^rdev_est($|\\[)", "rdev_y\\1", n)
+    if (!is.null(names(v))) names(v) <- old(names(v))
+    if (is.character(v)) v[] <- old(v)
+    if (is.list(v)) v[] <- lapply(v, former)
+    v
+  }
+  now <- unlist(x$identity)
+  k <- setdiff(names(x), c("config", "identity"))
+  x[k] <- former(unclass(x)[k])
+  names_identified(x, now)
+}
+
+# `x` as a version of opal with another engine made it: the signature is not this one's.
+names_signed <- function(x) {
+  now <- unlist(x$identity)
+  x$model$signature <- strrep("0", 32)
+  names_identified(x, now)
+}
+
+# `x` with the identities of what it holds, also in its checks, which had those in `now`.
+names_identified <- function(x, now) {
+  x$identity <- .opal_obj_identity(x)
+  x$validation[] <- lapply(x$validation, function(r) {
+    r$identity <- lapply(r$identity, function(id) unlist(x$identity)[match(id, now)][[1]])
+    r$payload_id <- .opal_obj_hash(r[setdiff(names(r), "payload_id")])
+    r
+  })
+  x
+}

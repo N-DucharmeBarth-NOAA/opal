@@ -89,9 +89,9 @@
   structure(out, class = "data.frame", row.names = .set_row_names(length(rows)))
 })
 
-# Names that the new engine gave its vectors before, by the present name in `engine` above:
-# c(present = "former"). A stored fit keeps the names it was made with.
-.opal_former_names <- stats::setNames(character(), character())
+# The vectors that the new engine names otherwise than 0.2.0 (`engine` above), and than it did
+# itself before: c(present = "former"). opal_read() gives a stored fit the present names.
+.opal_former_names <- c(rdev_est = "rdev_y")
 
 # The registry row of one parameter as a list, or NULL when the name is not
 # a parameter. Deviations of a versioned quantity (`<quantity>_deviation`:

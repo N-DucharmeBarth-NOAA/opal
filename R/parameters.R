@@ -181,9 +181,11 @@ get_bounds <- function(obj, parameters) {
   upper <- rep(Inf, length(obj$par))
   # A model can have random effects only: then the table is empty.
   parameter_names <- names(obj$par) %||% character()
+  # The names below are those of 0.2.0.
+  former <- .opal_vector_name(parameter_names, "0.2.0")
 
   set_bounds <- function(pattern, lower_value, upper_value) {
-    index <- grep(pattern, parameter_names, fixed = TRUE)
+    index <- grep(pattern, former, fixed = TRUE)
     lower[index] <<- lower_value
     upper[index] <<- upper_value
   }

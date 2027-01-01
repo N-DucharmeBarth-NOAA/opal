@@ -24,6 +24,8 @@ setup_catalogue_tested <- c(
   "setup_catch_interval", "setup_composition_snapshot", "setup_composition_outside",
   # added by #299
   "setup_mortality_length_bins", "setup_spawning_youngest", "setup_spawning_youngest_only",
+  # added by #303
+  "setup_outputs",
   # added by #304
   "setup_length_grid_tails",
   # added by #360
@@ -64,6 +66,7 @@ setup_catalogue_elsewhere <- c(
   setup_mortality_length_bins = "test-engine-inputs.R",
   setup_dirichlet_empty = "test-engine-objective.R",
   setup_dirichlet_zero = "test-engine-objective.R",
+  setup_outputs = "test-outputs-v7-fits.R",
   setup_spawning_youngest = "test-engine-walk.R",
   setup_spawning_youngest_only = "test-engine-walk.R",
   setup_length_grid_tails = "test-length-grid-tails.R",

@@ -19,6 +19,7 @@ expect_same_outputs <- function(model, steps = 5L) {
   # Nothing of the engine is needed to put the two side by side.
   old <- e$old[match(e$new$label, e$old$label), ]
   row.names(old) <- NULL
+  old$engine_name <- sub("^rdev_y", "rdev_est", old$engine_name)
   expect_identical(nrow(e$new), nrow(e$old))
   expect_identical(anyDuplicated(e$new$label), 0L)
   numbers <- c("estimate", "se")

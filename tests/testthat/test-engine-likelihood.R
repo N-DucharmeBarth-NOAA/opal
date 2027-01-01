@@ -11,7 +11,7 @@ likelihood_inputs <- function() {
   engine_quiet(.opal_engine_inputs(cfg))
 }
 likelihood_objective <- function(p, inputs) {
-  deviations <- sum(RTMB::dnorm(p$rdev_y, 0, 0.6, log = TRUE))
+  deviations <- sum(RTMB::dnorm(p$rdev_est, 0, 0.6, log = TRUE))
   comp_obs <- inputs$comp_obs
   comp_obs <- RTMB::OBS(comp_obs)
   walk <- .opal_engine(p, inputs)
@@ -175,7 +175,7 @@ test_that("residuals without random effects: whole fish, the fitted proportions,
 
 test_that("residuals with random recruitment through the engine", {
   e <- likelihood_sizes(likelihood_inputs(), c(12, 3.4, 0.4))
-  e$random <- "rdev_y"
+  e$random <- "rdev_est"
   obj <- .opal_engine_object(e, likelihood_objective, silent = TRUE)
   obj$fn()
   parameters <- obj$env$parList()

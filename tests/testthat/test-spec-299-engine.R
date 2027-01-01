@@ -850,7 +850,7 @@ test_that("dt = 1/4 with quarters as steps equals 0.2.0 with quarters as years",
   expect_equal(x$constants$log_init_F_f, log(1e-8))
   x$initial_removals <- x$initial_removals[0, ]
   p <- x$parameters
-  p$rdev_y <- 0.3 * sin(1:8)
+  p$rdev_est <- 0.3 * sin(1:8)
   r <- s299_engine(x, parameters = p)
 
   M <- rep(0.2, 4)
@@ -863,7 +863,7 @@ test_that("dt = 1/4 with quarters as steps equals 0.2.0 with quarters as years",
   old <- do_dynamics(
     data = list(first_yr = 1, first_yr_catch = 1, n_year = 8, n_season = 1, n_fishery = 1,
                 n_age = 4, catch_obs_ysf = array(10 * (1:8), c(8, 1, 1)), catch_units_f = 1),
-    parameters = list(rdev_y = p$rdev_y), B0 = B0, R0 = init$R0, alpha = init$alpha,
+    parameters = list(rdev_y = p$rdev_est), B0 = B0, R0 = init$R0, alpha = init$alpha,
     beta = init$beta, sigma_r = sigma, M_a = M, spawning_potential_a = sp,
     weight_fya = array(rep(1:4, each = 8), c(1, 8, 4)), init_number_a = init$Ninit,
     init_number0_a = init$Ninit0, sel_fya = array(rep(sel, each = 8), c(1, 8, 4)),
@@ -887,7 +887,7 @@ test_that("R50: Opakapaka under the legacy preset equals opal_model()", {
   perturbed$rdev_y <- perturbed$rdev_y + 0.1 * sin(seq_along(perturbed$rdev_y))
   for (point in list(src$parameters, perturbed)) {
     p <- x$parameters
-    for (name in c("log_B0", "log_cpue_q", "rdev_y")) p[[name]][] <- point[[name]]
+    for (name in c("log_B0", "log_cpue_q", "rdev_y")) p[[engine_vector(name)]][] <- point[[name]]
     free <- obj$par
     for (name in c("log_B0", "log_cpue_q", "rdev_y")) {
       at <- names(free) == name
@@ -1042,13 +1042,13 @@ test_that("#232: a Laplace value does not depend on earlier evaluations", {
   x <- s299_full()
   objective <- function(p, x) {
     # The density of the deviations comes before the walk (4.2).
-    nll <- -sum(RTMB::dnorm(p$rdev_y, 0, exp(p$log_sigma_r), log = TRUE))
+    nll <- -sum(RTMB::dnorm(p$rdev_est, 0, exp(p$log_sigma_r), log = TRUE))
     e <- s299_engine(x, keep_history = FALSE, parameters = p)
     nll + sum((log(e$vulnerable) - 6)^2) / (2 * 0.2^2) + e$penalty
   }
-  map <- lapply(x$parameters[setdiff(names(x$parameters), c("log_B0", "rdev_y"))],
+  map <- lapply(x$parameters[setdiff(names(x$parameters), c("log_B0", "rdev_est"))],
                 function(v) factor(rep(NA, length(v))))
-  make <- function() s299_tape(x, objective, map = map, random = "rdev_y", silent = TRUE)
+  make <- function() s299_tape(x, objective, map = map, random = "rdev_est", silent = TRUE)
   obj <- make()
   value <- obj$fn(obj$par)
   expect_true(is.finite(value))

@@ -96,8 +96,8 @@ test_that("a random fit's report is at its modes", {
   cfg <- s301_config(estimate = c("B0", "catchability", "recruitment_deviation"), rec_lambda = 1)
   cfg <- s301_random(s301_lognormal(cfg, "B0", 800, 0.5))
   fit <- s301_fit(cfg, newton_steps = 0L)
-  walk <- s301_walk(log_B0 = s301_par(fit, "log_B0"), rdev = fit$fit$parameters$rdev_y, b = rep(1, 5))
-  expect_gt(max(abs(fit$fit$parameters$rdev_y)), 0.01)
+  walk <- s301_walk(log_B0 = s301_par(fit, "log_B0"), rdev = fit$fit$parameters$rdev_est, b = rep(1, 5))
+  expect_gt(max(abs(fit$fit$parameters$rdev_est)), 0.01)
   expect_equal(unname(t(opal_report(fit)$numbers[1:5, , 1])), do.call(cbind, walk$N), tolerance = 1e-9)
 })
 
@@ -300,7 +300,7 @@ test_that("get_bounds() of a runtime gives each element the bounds of 0.2.0", {
     x <- engine_quiet(opal_obj(opal_setup(walk_config("opakapaka"), engine = engine)))
     object <- opal_rtmb(x)
     b <- get_bounds(object, x$parameters)
-    b[order(.opal_expand_parameter_names(names(object$par))), ]
+    b[order(.opal_expand_parameter_names(engine_vector(names(object$par)))), ]
   })
   expect_identical(bounds[[1]]$lower, bounds[[2]]$lower)
   expect_identical(bounds[[1]]$upper, bounds[[2]]$upper)
@@ -383,7 +383,7 @@ test_that("the bias adjustment of a deviation is that of its own step", {
   # Both, and a step 1 without a deviation.
   changed <- inputs
   changed$settlement$deviation <- c(2L, 3L, 1L, 5L, 4L)
-  changed$parameters$rdev_y <- numeric(4)
+  changed$parameters$rdev_est <- numeric(4)
   changed$deviation_map$entries <- data.frame(row = c(1L, 3:5), column = 1:4, weight = 1)
   expect_identical(adjustment(changed), c(3, 2, 5, 4) / 10)
 })
@@ -783,7 +783,7 @@ test_that("a fixed deviation that is not 0 acts with a bias adjustment of 1", {
 # `b` in the order of `a`, by name and element.
 v7_like <- function(a, b) {
   names(a) <- .opal_expand_parameter_names(names(a))
-  names(b) <- .opal_expand_parameter_names(names(b))
+  names(b) <- .opal_expand_parameter_names(engine_vector(names(b)))
   expect_setequal(names(a), names(b))
   b[names(a)]
 }
@@ -813,7 +813,7 @@ test_that("Opakapaka: both engines fit to the same point, with and without phase
   skip_on_cran()
   new <- expect_same_fit("opakapaka")
   x <- engine_quiet(opal_obj(opal_setup(walk_config("opakapaka"), engine = "event_walk")))
-  x <- opal_update(x, phases = opal_phases(x, par_sel = 2, rdev_y = 3))
+  x <- opal_update(x, phases = opal_phases(x, par_sel = 2, rdev_est = 3))
   phased <- engine_quiet(opal_fit(x, newton_steps = 5L))
   expect_equal(nrow(opal_phase_records(phased)), 3L)
   expect_lt(abs(new$fit$fit$opt$objective - phased$fit$opt$objective), 1e-7)

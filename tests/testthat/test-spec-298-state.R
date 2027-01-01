@@ -232,8 +232,8 @@ test_that("R19: table values are converted to the estimation scale", {
   expect_equal(value("length_weight", "base", "lw_a"), 1e-5)
   expect_equal(value("length_weight", "base", "lw_b"), 3)
   expect_equal(unname(p$cpue_creep), 0)
-  expect_true(any(abs(p$rdev_y - 0.05) < 1e-12))
-  expect_equal(sum(p$rdev_y != 0), 1L)
+  expect_true(any(abs(p$rdev_est - 0.05) < 1e-12))
+  expect_equal(sum(p$rdev_est != 0), 1L)
   expect_true(all(vapply(p, function(v) is.double(v) && is.null(dim(v)), logical(1))))
   # Values 0.2.0 holds as data are constants.
   expect_false(any(c("M", "A1", "A2", "maturity", "lw_a") %in% names(p)))

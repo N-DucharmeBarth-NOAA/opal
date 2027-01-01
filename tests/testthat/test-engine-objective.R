@@ -35,16 +35,16 @@ objective_cells <- function(e, i) {
 }
 # Random recruitment deviations, of which the map fixes `fixed`.
 objective_random <- function(e, fixed = 3L) {
-  n <- length(e$parameters$rdev_y)
-  e$map$rdev_y <- factor(replace(seq_len(n), fixed, NA))
-  e$random <- "rdev_y"
+  n <- length(e$parameters$rdev_est)
+  e$map$rdev_est <- factor(replace(seq_len(n), fixed, NA))
+  e$random <- "rdev_est"
   e
 }
 
 test_that("the objective is the sum of the seven reported terms, each by its records", {
   e <- objective_inputs()
   p <- e$parameters
-  p$rdev_y <- c(0.3, -0.2, 0.5, 0, -0.4)
+  p$rdev_est <- c(0.3, -0.2, 0.5, 0, -0.4)
   # A catch of 0.99 of the stock and more, so that there is a penalty.
   p$log_B0 <- log(60)
   obj <- objective_object(e, p)
@@ -60,7 +60,7 @@ test_that("the objective is the sum of the seven reported terms, each by its rec
   weight <- e$composition_records$type == "weight"
   expect_equal(terms[["length_composition"]], sum(each[!weight]), tolerance = 1e-12)
   expect_equal(terms[["weight_composition"]], sum(each[weight]), tolerance = 1e-12)
-  expect_equal(terms[["recruitment"]], -sum(stats::dnorm(p$rdev_y, 0, 0.6, log = TRUE)),
+  expect_equal(terms[["recruitment"]], -sum(stats::dnorm(p$rdev_est, 0, 0.6, log = TRUE)),
                tolerance = 1e-12)
   # The weights of the four that have no records.
   names <- c("recruitment", "initial_recruitment", "prior", "penalty")
@@ -98,18 +98,18 @@ test_that("simulate() draws the deviations first, and the data from the stock th
   e$options$lambda_recruitment <- 4
   p <- e$parameters
   # Built at another value of the fixed deviation than the configuration's.
-  p$rdev_y[3] <- 0.7
+  p$rdev_est[3] <- 0.7
   obj <- objective_object(e, p)
   set.seed(1)
   x <- lapply(1:300, function(i) obj$simulate())
-  z <- vapply(x, `[[`, numeric(5), "rdev_y")
+  z <- vapply(x, `[[`, numeric(5), "rdev_est")
   expect_identical(z[3, ], rep(0.7, 300))
   # sigma_r of 0.6 with a weight of 4: SD 0.3, within five standard errors.
   expect_lt(abs(stats::sd(z[-3, ]) / 0.3 - 1), 5 / sqrt(2 * 1200))
   expect_lt(abs(mean(z[-3, ])), 5 * 0.3 / sqrt(1200))
   for (i in 1:3) {
     q <- p
-    q$rdev_y <- z[, i]
+    q$rdev_est <- z[, i]
     pred <- .opal_index_expected(.opal_engine(q, e)$vulnerable, q, e)$mean
     expect_true(all(abs(x[[i]]$index_obs - pred) < 1e-5))
   }
@@ -122,7 +122,7 @@ test_that("simulate() draws the deviations first, and the data from the stock th
 
 test_that("Opakapaka simulates with random recruitment and initial deviations", {
   e <- walk_both(walk_config("opakapaka"))$e
-  e$random <- c("rdev_y", "init_rdev_a")
+  e$random <- c("rdev_est", "init_rdev_a")
   # Its priors on the initial deviations, if any, would stop simulate().
   e$priors <- e$priors[!e$priors$parameter %in% e$random, ]
   n <- length(e$parameters$init_rdev_a)
@@ -135,9 +135,9 @@ test_that("Opakapaka simulates with random recruitment and initial deviations", 
   x <- suppressWarnings(lapply(1:40, function(i) obj$simulate()))
   z <- vapply(x, `[[`, numeric(n), "init_rdev_a")
   expect_identical(z[n, ], rep(0.4, 40))
-  drawn <- c(z[-n, ], vapply(x, `[[`, numeric(length(p$rdev_y)), "rdev_y"))
+  drawn <- c(z[-n, ], vapply(x, `[[`, numeric(length(p$rdev_est)), "rdev_est"))
   expect_lt(abs(stats::sd(drawn) / exp(p$log_sigma_r) - 1), 5 / sqrt(2 * length(drawn)))
-  p[c("rdev_y", "init_rdev_a")] <- x[[1]][c("rdev_y", "init_rdev_a")]
+  p[c("rdev_est", "init_rdev_a")] <- x[[1]][c("rdev_est", "init_rdev_a")]
   extra <- exp(p$log_cpue_tau[e$index_records$extra_sd])
   extra[is.na(extra)] <- 0
   pred <- .opal_index_expected(.opal_engine(p, e)$vulnerable, p, e)$mean
@@ -147,23 +147,23 @@ test_that("Opakapaka simulates with random recruitment and initial deviations", 
 test_that("simulate() stops where the draws would be wrong, and says why", {
   e <- objective_random(objective_inputs())
   prior <- e$priors[1, ]
-  prior[c("parameter", "distribution")] <- c("rdev_y", "normal")
+  prior[c("parameter", "distribution")] <- c("rdev_est", "normal")
   prior[c("position", "par1", "par2", "lambda", "use")] <- list(1L, 0, 1, 1, TRUE)
   with_prior <- e
   with_prior$priors <- prior
   obj <- objective_object(with_prior)
   expect_true(is.finite(obj$fn()))
-  expect_error(obj$simulate(), "cannot draw 'rdev_y', random effects that have a prior")
+  expect_error(obj$simulate(), "cannot draw 'rdev_est', random effects that have a prior")
   shared <- e
-  shared$map$rdev_y <- factor(c(1, 1, 2, 3, 4))
-  expect_error(objective_object(shared)$simulate(), "'rdev_y': some share one value")
+  shared$map$rdev_est <- factor(c(1, 1, 2, 3, 4))
+  expect_error(objective_object(shared)$simulate(), "'rdev_est': some share one value")
 })
 
 test_that("a weight of 0 on deviations: drawn without it, with a warning", {
   e <- objective_random(objective_inputs())
   e$options$lambda_recruitment <- 0
   obj <- objective_object(e)
-  expect_warning(obj$simulate(), "'rdev_y' are simulated without their weight \\(lambda\\) of 0")
+  expect_warning(obj$simulate(), "'rdev_est' are simulated without their weight \\(lambda\\) of 0")
 })
 
 test_that("two indices with their own catchability, creep, hyperstability and extra SD", {
@@ -223,7 +223,7 @@ test_that("index residuals through the engine: the SD of the weight, the choice,
   # With random recruitment of almost no variance: the same, at weights of 0.25 and 0.
   e$parameters$log_sigma_r <- log(1e-5)
   exact <- residuals(e, years = c(2001:2002, 2004:2005))
-  e$random <- "rdev_y"
+  e$random <- "rdev_est"
   random <- residuals(e, years = c(2001:2002, 2004:2005))
   expect_equal(random, exact, tolerance = 1e-4)
   expect_identical(random$reason, c("", "", "not calculated", "lambda = 0", ""))
@@ -263,7 +263,7 @@ test_that("index residuals through the engine: the SD of the weight, the choice,
 test_that("index residuals with random effects are given the SD that the weight implies", {
   cfg <- objective_config()
   e <- engine_quiet(.opal_engine_inputs(cfg))
-  e$random <- "rdev_y"
+  e$random <- "rdev_est"
   e$index_records$sd_log <- c(0.1, 0.2, 0.3, 0.4, 0.5)
   e$index_records$lambda <- c(1, 0.25, 4, 0, 1)
   e$index_records <- e$index_records[c(4, 1, 5, 3, 2), ]
@@ -542,7 +542,7 @@ test_that("exact residuals of the two Dirichlet distributions, through the engin
   }
   p$log_sigma_r <- log(1e-5)
   exact <- again(e)
-  e$random <- "rdev_y"
+  e$random <- "rdev_est"
   random <- again(e)
   expect_identical(random$reason, exact$reason)
   expect_equal(random$residual, exact$residual, tolerance = 1e-4)
@@ -600,7 +600,8 @@ expect_equal_objective <- function(model) {
     for (name in names(both$positions)) {
       at <- factor(both$positions[[name]])
       sums <- as.numeric(tapply(as.numeric(before[[name]]), at, sum))
-      expect_lt(max(0, abs(g[[name]][as.integer(levels(at))] - sums)) / max(abs(unlist(before))),
+      expect_length(g[[engine_vector(name)]], nlevels(at))
+      expect_lt(max(0, abs(g[[engine_vector(name)]][as.integer(levels(at))] - sums)) / max(abs(unlist(before))),
                 1e-13)
     }
     expect_gt(sum(unlist(g) != 0), 100)
@@ -625,7 +626,7 @@ test_that("the random effects given to the composition residuals are only a star
     p$log_sigma_r <- log(0.6)
     k <- which(r$fleet == "a" & (is.null(years) | r$year %in% years))
     share <- function(rdev) {
-      p$rdev_y <- rdev
+      p$rdev_est <- rdev
       min(vapply(.opal_composition_expected(r, .opal_engine(p, e), e)[k], function(x) min(x$p), 1))
     }
     # The two starts are on different sides of a concentration of 1e-4 in some bin.
@@ -633,7 +634,7 @@ test_that("the random effects given to the composition residuals are only a star
     expect_gt(low[2] / low[1], 1.2)
     p$log_lf_tau[r$dispersion[k[1]]] <- log(1e-4 / (sqrt(prod(low)) * min(r$n[k])))
     run <- function(rdev) {
-      p$rdev_y <- rdev
+      p$rdev_est <- rdev
       set.seed(4)
       suppressWarnings(.opal_engine_composition_residuals(e, .opal_engine_objective, p,
                                                           fleets = "a", years = years))

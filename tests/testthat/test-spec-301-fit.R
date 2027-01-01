@@ -95,7 +95,7 @@ test_that("a penalised fit of B0, q and the deviations is that of the hand model
   by_hand <- s301_optimum(s301_tape(joint))
   expect_within(fit$fit$opt$objective, by_hand$objective, tolerance = 1e-8)
   for (name in c("log_B0", "log_cpue_q", "rdev_y")) {
-    expect_within(s301_par(fit, name), unname(by_hand$par[names(by_hand$par) == name]),
+    expect_within(s301_par(fit, engine_vector(name)), unname(by_hand$par[names(by_hand$par) == name]),
                   tolerance = 1e-5, info = name)
   }
   # A model without the bias adjustment has another optimum, so the test above sees it.
@@ -117,7 +117,7 @@ test_that("deviations that no data touch integrate to 1 (Laplace, closed form)",
   expect_named(fit$fit$opt$par, "log_cpue_q")
   expect_within(s301_par(fit, "log_cpue_q"), by_hand$log_q, tolerance = 1e-5)
   expect_within(fit$fit$opt$objective, by_hand$total, tolerance = 1e-8)
-  expect_within(fit$fit$parameters$rdev_y, rep(0, 5), tolerance = 1e-6)
+  expect_within(fit$fit$parameters$rdev_est, rep(0, 5), tolerance = 1e-6)
   # Penalised, the density at 0 stays: five times log(0.6) + log(2 pi) / 2.
   penalised <- s301_fit(cfg)
   expect_within(penalised$fit$opt$objective,
@@ -187,7 +187,7 @@ test_that("with data on the deviations the marginal likelihood is that of a bare
   expect_within(s301_par(fit, "log_cpue_q"), by_hand$par[["log_cpue_q"]], tolerance = 1e-3)
   # The deviations that are stored are the modes at the estimates.
   tape$fn(s301_named(fit$fit$opt$par, tape$par))
-  expect_within(fit$fit$parameters$rdev_y,
+  expect_within(fit$fit$parameters$rdev_est,
                 unname(tape$env$last.par[names(tape$env$last.par) == "rdev_y"]),
                 tolerance = 1e-5)
   # Penalised, the same model gives another B0, so the test sees what is integrated.

@@ -185,6 +185,7 @@ opal_jitter <- function(x, n, scale = 0.1, parameters = NULL,
     stop("`start` must be a named numeric vector matching opal_rtmb(x)$par.",
          call. = FALSE)
   }
+  if (.opal_is_new_runtime(object)) names(start) <- .opal_vector_name(names(start))
   if (length(start) != length(object$par) ||
       !identical(names(start), names(object$par))) {
     stop("`start` must have the names and length of opal_rtmb(x)$par.", call. = FALSE)

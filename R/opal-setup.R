@@ -146,7 +146,8 @@ opal_setup <- function(cfg, engine = c("0.2.0", "event_walk")) {
                            .opal_setup_message_dispersion_unused))
   phase("phases", list(.opal_setup_check_phases))
   phase("engine", c(.opal_setup_stage_checks,
-                    if (!new) list(.opal_setup_message_new_engine_only),
+                    if (new) list(.opal_stage_check_new_outputs) else
+                      list(.opal_stage_check_outputs, .opal_setup_message_new_engine_only),
                     list(.opal_setup_message_catchability,
                          .opal_setup_message_versions_without_data)))
   # `inputs` are those of the 0.2.0 engine: NULL for a model that only the new engine can
@@ -158,6 +159,8 @@ opal_setup <- function(cfg, engine = c("0.2.0", "event_walk")) {
   phase("inputs", list(.opal_setup_check_fleet_selectivity))
   phase("inputs", if (new) list(function(cfg, issue) {
     engine_inputs <<- .opal_engine_inputs(cfg)
+  }, function(cfg, issue) {
+    if (!is.null(engine_inputs)) .opal_setup_check_outputs(cfg, engine_inputs, issue)
   }) else list(function(cfg, issue) {
     if (length(.opal_adapter_limits(cfg))) return(invisible(NULL))
     inputs <<- .opal_setup_inputs(cfg, rebinned = any(state$messages$id == "setup_bins_rebinned"),
@@ -215,7 +218,7 @@ opal_setup <- function(cfg, engine = c("0.2.0", "event_walk")) {
 # adapter's message for the 0.2.0 engine.
 .opal_setup_message_random_bounds <- function(inputs) {
   for (name in inputs$random) {
-    spec <- .opal_legacy_spec(name)
+    spec <- .opal_legacy_spec(.opal_vector_name(name, "0.2.0"))
     r <- inputs$bounds[inputs$bounds$parameter == name, , drop = FALSE]
     if (any(r$lower != spec$engine_lower | r$upper != spec$engine_upper)) {
       .opal_inform("setup_legacy_random_bounds", sprintf(
