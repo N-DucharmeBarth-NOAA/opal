@@ -35,6 +35,9 @@
 #' their rates, added over the removals of a step and divided by the length of the step in
 #' years. Averages over ages are not calculated.
 #'
+#' `get_recruitment()` and `get_selectivity()` were other functions before opal 0.3.0: steps of the
+#' calculation of the engine of 0.2.0, which users did not need to call.
+#'
 #' **Selectivity** is as the model uses it, without scaling it to a largest value of 1. A model
 #' with selectivity at length has the curve at length and the one at age that follows from it. A
 #' curve that holds for several steps is given once, at the first of them.

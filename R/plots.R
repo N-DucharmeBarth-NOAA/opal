@@ -105,7 +105,12 @@
 #' @export
 #'
 plot_catch <- function(data, obj = NULL, plot_resid = FALSE, weight_units = NULL) {
-  .opal_gate("plot_catch", list(data, obj))
+  .opal_refuse_new_objective(data, obj)
+  if (.opal_is_v7(data)) {
+    .opal_plot_model(data, obj)
+    return(.opal_draw_catch(.opal_plot_catch_frame(data, weight_units), plot_resid) +
+             facet_wrap(~fishery, scales = "free_y"))
+  }
   input <- .opal_model_input(data, obj)
   data <- input$data
   obj <- input$object
@@ -168,6 +173,13 @@ plot_catch <- function(data, obj = NULL, plot_resid = FALSE, weight_units = NULL
       fishery = factor(.data$fishery, levels = fisheries)
     )
 
+  p <- .opal_draw_catch(df_pred, plot_resid)
+  if (!is.null(meta)) return(p + facet_wrap(~fishery, scales = "free_y"))
+  p + facet_wrap(season ~ fishery, scales = "free_y")
+}
+
+# `df_pred` has a row for each observed catch: `year`, `obs`, `pred`, `resid`, `Type`.
+.opal_draw_catch <- function(df_pred, plot_resid) {
   message(
     "The maximum absolute catch difference was: ",
     max(abs(df_pred$resid))
@@ -189,9 +201,7 @@ plot_catch <- function(data, obj = NULL, plot_resid = FALSE, weight_units = NULL
       )
   }
 
-  p <- p + .opal_theme()
-  if (!is.null(meta)) return(p + facet_wrap(~fishery, scales = "free_y"))
-  p + facet_wrap(season ~ fishery, scales = "free_y")
+  p + .opal_theme()
 }
 
 # Each panel (index and season) gets one divisor, the mean of its observed
@@ -561,6 +571,10 @@ plot_cpue <- function(data, object = NULL, labels = NULL, relative = NULL, colou
 #'   time (the configuration's start year and `dt`). Objects of opal 0.2.0 (and
 #'   legacy fits) plot as before, with the engine's steps as years.
 #'
+#'   A model of the new engine has a band, the 95% interval, when its object has the standard
+#'   errors. They are calculated with `x <- opal_update(x, outputs = x$config$outputs)`. The
+#'   interval is that of a lognormal distribution.
+#'
 #' @param data_list An Opal object, list of Opal objects, or list of model data lists.
 #' @param object_list Omit for Opal objects. For legacy calls, a list of RTMB objectives.
 #' @param relative Logical; plot spawning biomass relative to unfished biomass.
@@ -572,6 +586,8 @@ plot_cpue <- function(data, object = NULL, labels = NULL, relative = NULL, colou
 #'   configured models that share one, the biomass unit of their mass and count
 #'   units (e.g. `"t"`).
 #' @param scale Positive divisor for absolute spawning output, default one.
+#' @param source For models of the new engine: `"fit"`, or `"mcmc"` for the median of the draws
+#'   of [opal_mcmc()] with their central 95%.
 #' @return A \code{ggplot2} object.
 #' @import ggplot2
 #' @import dplyr
@@ -584,47 +600,36 @@ plot_cpue <- function(data, object = NULL, labels = NULL, relative = NULL, colou
 #'
 plot_biomass_spawning <- function(data_list, object_list = NULL, relative = TRUE,
                                   labels = NULL, units = "model units", scale = 1,
-                                  colours = NULL) {
-  .opal_gate("plot_biomass_spawning", list(data_list, object_list))
+                                  colours = NULL, source = "fit") {
+  .opal_refuse_new_objective(data_list, object_list)
+  source <- .opal_plot_source(source)
   if (length(scale) != 1L || !is.finite(scale) || scale <= 0) {
     stop("`scale` must be a positive finite scalar.", call. = FALSE)
   }
   if (inherits(data_list, c("opal_obj", "opal_fit"))) data_list <- list(data_list)
   if (!length(data_list)) stop("Supply at least one model.", call. = FALSE)
-  metas <- NULL
   if (is.null(object_list)) {
-    inputs <- lapply(data_list, .opal_model_input)
-    data_list <- lapply(inputs, `[[`, "data")
-    object_list <- lapply(inputs, `[[`, "object")
-    metas <- lapply(inputs, `[[`, "meta")
-    .opal_plot_check_kinds(metas)
+    models <- lapply(data_list, .opal_plot_model)
+    .opal_plot_check_kinds(lapply(models, `[[`, "meta"))
+  } else {
+    if (length(data_list) != length(object_list)) stop("Data and objective lists must have equal lengths.")
+    models <- Map(function(data, object) list(new = FALSE, data = data, object = object),
+                  data_list, object_list)
   }
-  if (is.null(metas)) metas <- vector("list", length(data_list))
-  if (length(data_list) != length(object_list)) stop("Data and objective lists must have equal lengths.")
+  metas <- lapply(models, `[[`, "meta")
 
-  n_model <- length(data_list)
+  n_model <- length(models)
   labels <- .opal_plot_labels(labels, n_model)
 
-  model_data <- vector("list", n_model)
-  for (j in seq_len(n_model)) {
-    years <- data_list[[j]]$first_yr:(data_list[[j]]$last_yr + 1)
-    if (!is.null(metas[[j]])) years <- .opal_plot_time(metas[[j]], length(years))
-    report <- .opal_plot_report(object_list[[j]])
-    model_data[[j]] <- data.frame(
-      Model = labels[j],
-      year = years,
-      B0 = report$B0,
-      value = report$spawning_biomass_y
-    )
-  }
-  df <- bind_rows(model_data) %>%
-    mutate(Model = factor(.data$Model, levels = labels))
+  df <- do.call(rbind, lapply(seq_len(n_model), function(j) {
+    cbind(Model = labels[j], .opal_plot_spawning_frame(models[[j]], relative, source))
+  }))
+  df$Model <- factor(df$Model, levels = labels)
 
   if (relative) {
-    df <- df %>% mutate(value = .data$value / .data$B0)
     ylab <- "Relative spawning output"
   } else {
-    df <- df %>% mutate(value = .data$value / scale)
+    df[c("value", "low", "high")] <- df[c("value", "low", "high")] / scale
     # Configured models share a biomass unit (mass x count units), when it is
     # the same for all of them; otherwise, and for 0.2.0 models, "model units".
     if (missing(units) && !any(vapply(metas, is.null, logical(1)))) {
@@ -641,6 +646,7 @@ plot_biomass_spawning <- function(data_list, object_list = NULL, relative = TRUE
     color = .data$Model,
     linewidth = .data$Model
   )) +
+    .opal_plot_band(df, labels, colours) +
     geom_line() +
     .opal_scale_linewidth_labels(labels) +
     scale_x_continuous(breaks = pretty_breaks()) +
@@ -672,8 +678,16 @@ plot_biomass_spawning <- function(data_list, object_list = NULL, relative = TRUE
 #' @export
 #'
 plot_initial_numbers <- function(data, object = NULL) {
-  .opal_gate("plot_initial_numbers", list(data, object))
-  input <- .opal_model_input(data, object)
+  .opal_refuse_new_objective(data, object)
+  input <- .opal_plot_model(data, object)
+  if (input$new) {
+    d <- get_numbers(data)
+    d <- d[d$step == d$step[1L], , drop = FALSE]
+    initial_numbers <- data.frame(age = d$age, value = d$value * input$meta$count_factor / 1e6,
+                                  partition = d$partition)
+    return(.opal_draw_initial_numbers(initial_numbers, "Age (years)") +
+             .opal_plot_by_partition(initial_numbers))
+  }
   data <- input$data
   object <- input$object
 
@@ -685,10 +699,13 @@ plot_initial_numbers <- function(data, object = NULL) {
   # default), the others in the data's own units, as before.
   factor <- if (is.null(input$meta)) 1 else input$meta$count_factor
   initial_numbers <- data.frame(age = ages, value = number_ysa[1, 1, ] * factor / 1e6)
+  .opal_draw_initial_numbers(initial_numbers, if (is.null(input$meta)) "Age" else "Age (years)")
+}
 
+.opal_draw_initial_numbers <- function(initial_numbers, xlab) {
   ggplot(initial_numbers, aes(x = .data$age, y = .data$value)) +
     geom_line(linetype = "dashed") +
-    labs(x = if (is.null(input$meta)) "Age" else "Age (years)", y = "Initial numbers (millions)") +
+    labs(x = xlab, y = "Initial numbers (millions)") +
     .opal_theme() +
     scale_x_continuous(
       limits = c(0, NA),
@@ -724,8 +741,13 @@ plot_initial_numbers <- function(data, object = NULL) {
 #' @export
 #'
 plot_hrate <- function(data, object = NULL, years = NULL, ...) {
-  .opal_gate("plot_hrate", list(data, object))
-  input <- .opal_model_input(data, object)
+  .opal_refuse_new_objective(data, object)
+  input <- .opal_plot_model(data, object)
+  if (input$new) {
+    df <- .opal_plot_hrate_frame(data)
+    if (!is.null(years)) df <- df[floor(df$year + 1e-9) %in% years, , drop = FALSE]
+    return(.opal_draw_hrate(df, "Age (years)", ...) + .opal_plot_by_partition(df))
+  }
   data <- input$data
   object <- input$object
 
@@ -757,6 +779,11 @@ plot_hrate <- function(data, object = NULL, years = NULL, ...) {
     filter(if (is.null(meta) || !years_given) .data$year %in% years else floor(.data$year + 1e-9) %in% years,
            .data$year >= first_catch_time)
 
+  p <- .opal_draw_hrate(df, if (is.null(meta)) "Age" else "Age (years)", ...)
+  if (is.null(meta)) p + facet_wrap(season ~ .) else p
+}
+
+.opal_draw_hrate <- function(df, xlab, ...) {
   ggplot(df, aes(
     x = .data$age,
     y = .data$year,
@@ -772,8 +799,7 @@ plot_hrate <- function(data, object = NULL, years = NULL, ...) {
       ...
     ) +
     .opal_theme() +
-    {if (is.null(meta)) facet_wrap(season ~ .)} +
-    labs(x = if (is.null(meta)) "Age" else "Age (years)", y = "Year") +
+    labs(x = xlab, y = "Year") +
     scale_x_continuous(
       limits = c(0, NA),
       expand = expansion(mult = c(0, 0.05))
@@ -789,6 +815,10 @@ plot_hrate <- function(data, object = NULL, years = NULL, ...) {
 #'   time (the configuration's start year and `dt`). Objects of opal 0.2.0 (and
 #'   legacy fits) plot as before, with the engine's steps as years.
 #'
+#'   The dotted line is the recruitment of the unfished stock, for `source = "fit"`. A model of
+#'   the new engine has the 95% interval as a band, as in [plot_biomass_spawning()], when
+#'   the quantity `"recruitment"` is reported in its table `outputs`.
+#'
 #' @param data An `opal_obj`, legacy `opal_fit`, or model data list; or a list
 #'   of `opal_obj`s or fits to compare (with `labels`).
 #' @param object Optional for Opal objects. The AD object created using \code{MakeADFun}.
@@ -797,37 +827,32 @@ plot_hrate <- function(data, object = NULL, years = NULL, ...) {
 #'   model the same colour as in [plot_biomass_spawning()].
 #' @param colours Optional named vector of colours, labels to colours (see
 #'   [plot_cpue()]).
+#' @param source For models of the new engine: `"fit"`, or `"mcmc"` for the median of the draws
+#'   of [opal_mcmc()] with their central 95%.
 #' @return A \code{ggplot2} object.
 #' @import ggplot2
 #' @export
 #'
-plot_recruitment <- function(data, object = NULL, labels = NULL, colours = NULL) {
-  .opal_gate("plot_recruitment", list(data, object))
+plot_recruitment <- function(data, object = NULL, labels = NULL, colours = NULL, source = "fit") {
+  .opal_refuse_new_objective(data, object)
+  source <- .opal_plot_source(source)
   if (is.list(data) && !inherits(data, c("opal_obj", "opal_fit")) && !length(data)) {
     stop("Supply at least one model.", call. = FALSE)
   }
   multi <- .opal_plot_is_model_list(data)
   data_list <- if (multi) data else list(data)
-  inputs <- lapply(data_list, function(d) .opal_model_input(d, if (multi) NULL else object))
-  labels <- .opal_plot_labels(labels, length(inputs))
-  .opal_plot_check_kinds(lapply(inputs, `[[`, "meta"))
-
-  frames <- lapply(seq_along(inputs), function(j) {
-    object <- inputs[[j]]$object
-    data <- inputs[[j]]$data
-    report <- .opal_plot_report(object)
-    years <- data$first_yr:(data$last_yr + 1)
-    if (!is.null(inputs[[j]]$meta)) years <- .opal_plot_time(inputs[[j]]$meta, length(years))
-    # Millions of fish: a configured model counts in its count units.
-    factor <- if (is.null(inputs[[j]]$meta)) 1 else inputs[[j]]$meta$count_factor
-    data.frame(Model = labels[j], year = years, value = report$number_ysa[, 1, 1] * factor / 1e6,
-               R0 = report$R0 * factor / 1e6)
-  })
-  df <- do.call(rbind, frames)
+  models <- lapply(data_list, function(d) .opal_plot_model(d, if (multi) NULL else object))
+  labels <- .opal_plot_labels(labels, length(models))
+  .opal_plot_check_kinds(lapply(models, `[[`, "meta"))
+  df <- do.call(rbind, lapply(seq_along(models), function(j) {
+    cbind(Model = labels[j], .opal_plot_recruitment_frame(models[[j]], source))
+  }))
   df$Model <- factor(df$Model, levels = labels)
 
   p <- ggplot(df, aes(x = .data$year, y = .data$value, colour = .data$Model)) +
-    geom_hline(aes(yintercept = .data$R0, colour = .data$Model), linetype = "dotted") +
+    geom_hline(aes(yintercept = .data$R0, colour = .data$Model), linetype = "dotted",
+               na.rm = TRUE) +
+    .opal_plot_band(df, labels, colours) +
     geom_line(aes(linewidth = .data$Model)) +
     .opal_scale_linewidth_labels(labels) +
     .opal_scale_colour_labels(labels, colours = colours) +
@@ -838,6 +863,6 @@ plot_recruitment <- function(data, object = NULL, labels = NULL, colours = NULL)
       expand = expansion(mult = c(0, 0.05))
     ) +
     .opal_theme()
-  if (length(inputs) == 1L) p <- p + theme(legend.position = "none")
+  if (length(models) == 1L) p <- p + theme(legend.position = "none")
   p
 }

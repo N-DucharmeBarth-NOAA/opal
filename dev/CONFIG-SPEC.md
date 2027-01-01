@@ -2772,8 +2772,9 @@ likelihood reads them (step 12.5 is step 12).
 | `catchability_argument` | E | `opal_catchability()`: `x` is not a fitted `opal_obj` |
 | `catchability_no_index` | E | `opal_catchability()`: the model has no index rows |
 | `plot_model_mix` | E | plots of a list of models: configured models and 0.2.0 models are mixed |
-| `new_engine_only` | E | *(proposed, #311)* `get_composition_fit()`, `get_index_fit()`, `get_mean_size_fit()`: `x` is not an object of the new engine. For one of 0.2.0's engine it names `opal_report()` and the plots |
-| `plot_runtime` | E | *(proposed, #311)* `plot_cpue()`, `plot_composition()`, `plot_mean_size()`: the RTMB objective of a model of the new engine in place of its object |
+| `new_engine_only` | E | *(proposed, #311)* `get_composition_fit()`, `get_index_fit()`, `get_mean_size_fit()` and the tables of the stock: `x` is not an object of the new engine. For one of 0.2.0's engine it names `opal_report()` and the plots |
+| `table_source` | E | *(proposed, #311)* `get_ssb()` and the other tables of the stock: `source` is not "fit" or "mcmc", or `draws` was given without "mcmc" |
+| `plot_runtime` | E | *(proposed, #311)* the plots of a fitted model: the RTMB objective of a model of the new engine in place of its object |
 | `plot_no_composition` | E | *(proposed, #311)* `plot_composition()`, `plot_mean_size()`: no sample matches the selection |
 | `plot_no_cpue` | E | `plot_cpue()`: a model has no index observations used in the likelihood |
 | `plot_dt_mismatch` | E | `plot_cpue()`: the models have different step lengths |

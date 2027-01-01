@@ -1742,8 +1742,8 @@ between the reference ages `A1` and `A2`. Outside them:
 All six functions are **new** (#311) and return a long `data.frame` from the
 numeric pass (R25), at the fit or per MCMC draw. *(proposed, #311)* Each is
 called as `get_ssb(x, by = "step", source = "fit")`: `by` is `"step"` or
-`"year"`, and `source` is `"fit"`, `"mcmc"` (a column `draw`) or the name of a
-stored projection (R46).
+`"year"`, and `source` is `"fit"`, `"mcmc"` (a column `draw`) or, from #310 on, the name of a
+stored projection (R46). `draws` chooses draws. `get_selectivity()` has no `by`.
 
 **R61. Partition columns.** *(proposed, #301)* Every public table or report of a value at age or
 at length has these columns from its first version, also while every model has one partition, so
@@ -1758,9 +1758,16 @@ that a model with sexes changes no layout:
 
 **R44.** *(proposed, #311)* Common columns first: `year` (model year), `step`,
 `t` (calendar time of the value), the partition columns of R61, then the
-columns below, then `value`; `draw` is added for draws. The table of reported
+columns below, `units` where the values have one, then `value`; `draw` is added for draws. The table of reported
 quantities (R45) has the same order, with `se` after `value` *(proposed, #303)*. Partitions add rows,
-not columns.
+not columns: `get_numbers()`, `get_f()`, `get_selectivity()` and the catch at age have rows by
+partition, the others are sums.
+
+*(decided 2026-12-30)* The functions of 0.2.0's engine that had the names `get_recruitment()` and
+`get_selectivity()` are internal, `.opal_v6_recruitment()` and `.opal_v6_selectivity()`, until #309.
+
+*(proposed, #311)* `plot_biomass_spawning()` and `plot_recruitment()` have a 95% band: from the standard
+errors that the fit stores (R45), lognormal, or with `source = "mcmc"` the quantiles of the draws.
 
 | Function | Further columns | Kind | By year |
 |---|---|---|---|
@@ -1782,7 +1789,10 @@ fraction removed by each removal, and `"fishing_mortality"`: for each removal,
 `-log(1 - H)` with H its total harvest rate at age after the cap (`H * cap` in
 section 5), divided among fleets in proportion to their rates (0 where H is
 0); summed over the removals of a step, divided by `dt`, and averaged over the
-steps of a year. The harvest rate has no annual form. `get_recruitment()`
+steps of a year, those without a removal counting as 0. The harvest rate has no annual form, and
+with several removals in a step a row for each. `get_catch()` adds those of a step; with
+`by_age = TRUE` it also has the numbers at age by partition. `get_selectivity()` gives a curve once,
+at the first step for which it holds. `get_recruitment()`
 gives recruits at the time they enter the population (deviation s at step s +
 1), with the spawning step in the column `spawning_step`; age class 1 of the
 initial state is the first row, with `spawning_step` NA. Average and apical F

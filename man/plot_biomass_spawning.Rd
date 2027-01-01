@@ -11,7 +11,8 @@ plot_biomass_spawning(
   labels = NULL,
   units = "model units",
   scale = 1,
-  colours = NULL
+  colours = NULL,
+  source = "fit"
 )
 }
 \arguments{
@@ -32,6 +33,9 @@ units (e.g. \code{"t"}).}
 
 \item{colours}{Optional named vector of colours, labels to colours (see
 \code{\link[=plot_cpue]{plot_cpue()}}), to keep each model's colour when plotting a subset.}
+
+\item{source}{For models of the new engine: \code{"fit"}, or \code{"mcmc"} for the median of the draws
+of \code{\link[=opal_mcmc]{opal_mcmc()}} with their central 95\%.}
 }
 \value{
 A \code{ggplot2} object.
@@ -44,6 +48,10 @@ model runs.
 For a model built with \code{\link[=opal_setup]{opal_setup()}} the time axis is calendar
 time (the configuration's start year and \code{dt}). Objects of opal 0.2.0 (and
 legacy fits) plot as before, with the engine's steps as years.
+
+A model of the new engine has a band, the 95\% interval, when its object has the standard
+errors. They are calculated with \code{x <- opal_update(x, outputs = x$config$outputs)}. The
+interval is that of a lognormal distribution.
 }
 \examples{
 assessment <- opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
