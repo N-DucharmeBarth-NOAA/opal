@@ -1666,7 +1666,8 @@ effects `u`, and the marginal likelihood integrates over `u` with one of the two
 of stock, `u` and log q they are one (a shift of log q, Jacobian 1), so MCMC
 with a flat prior on log q gives one posterior, and so does a fit that integrates q too. In simulations
 of a small model the centred unit had the smaller errors of B0, nearly those of q
-integrated. With a prior the
+integrated. Decided on 2026-12-31, to come in an issue of its own after #302: with random effects opal
+integrates an uncentred q by default, with a setting to switch it off. With a prior the
 objective differs by the movement of the centre, so a conversion of the default
 preset, which has one, would move its results: the user makes it, with `setting()`.
 
@@ -2084,6 +2085,7 @@ Decided, with the row of DESIGN.md section 9 or the invariant (section 6):
 | 2026-12-30 (#377) | `opal_tune_sigma_r()`: no reliable value is an error, also when the approximate standard error of `log(sigma_r)` is above 0.5; `"ss3"` returns its value also where Stock Synthesis, which keeps b during a run, would have no estimate, without a warning; it counts deviations fixed at a value other than 0; the search covers 0.05 to 3 and starts at the value of the fit, or at 0.6; a message gives the answer with its interval, and `opal_fit()` says when `sigma_r` is estimated with penalised deviations | R35 |
 | 2026-12-30 (#304) | The default preset accumulates the tails of length at age (`length_grid_tails`), from the change of the default engine on; the legacy preset renormalises | 9.1, R49 |
 | 2026-12-31 (#302) | Under `"uncentred"` hyperstability is relative to the unfished stock, on the condition that the estimated results do not change | section 8 |
+| 2026-12-31 (#302, to come after it) | With random effects an uncentred q is integrated by default, with a setting to switch it off | R41 |
 | 2026-12-31 (#302) | The SD of 5 of the default prior on the uncentred q is final, after the trial on real models | section 8 |
 
 Earlier rows of section 9 (D1 to D3, #239) cover R10, R14, R18 and R20;

@@ -200,7 +200,9 @@ catchability gives the same posterior in both. Catchability can be
 integrated out too, with \code{TRUE} in the column \code{random} of all its rows; without
 a prior on it both units then give the same fit. Its bounds are not used
 then, every index needs observations, and the objective cannot be compared with
-that of a fit that estimates it outside the integral;
+that of a fit that estimates it outside the integral. A later version of opal will
+do this by default for \code{"uncentred"} in models with random effects, with a
+setting to switch it off;
 \item when a value is fixed, or used by several indices: only
 \code{"uncentred"} then says something about the size of the stock.
 }

@@ -255,7 +255,9 @@
 #'   integrated out too, with `TRUE` in the column `random` of all its rows; without
 #'   a prior on it both units then give the same fit. Its bounds are not used
 #'   then, every index needs observations, and the objective cannot be compared with
-#'   that of a fit that estimates it outside the integral;
+#'   that of a fit that estimates it outside the integral. A later version of opal will
+#'   do this by default for `"uncentred"` in models with random effects, with a
+#'   setting to switch it off;
 #' * when a value is fixed, or used by several indices: only
 #'   `"uncentred"` then says something about the size of the stock.
 #'
