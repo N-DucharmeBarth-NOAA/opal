@@ -13,8 +13,10 @@
 #' draws in rows and named variables in columns; arrays use iteration, chain,
 #' and variable dimensions. Use [opal_mcmc()] to run a new sampler.
 #' @details
-#' A failed or unchecked import does not replace a previously checked, passing
-#' posterior; inspect `x$mcmc_history` for unselected attempts. Parameter-only
+#' A failed or unchecked import does not replace a posterior that passed its
+#' check, if that one also passes the limits that the import was checked with.
+#' A warning says which draws the object has; the others are in
+#' `x$mcmc_history`. Parameter-only
 #' imports lack sampler diagnostics, so a passing MCMC check requires richer
 #' sampler output. Full joint draws are required for random-effect projections.
 #'
@@ -55,16 +57,20 @@ opal_attach_mcmc <- function(x, mcmc, settings = list(), check = TRUE,
   # What was made from the fit stays: outputs, profiles. What was made from other draws goes.
   x$derived <- Filter(function(record) identical(record$scope, "fit"), x$derived)
   if (check) x <- .opal_run_check(x, "mcmc", check_args)
-  # Never replace a checked, passing posterior with a failed or unchecked run.
-  old_passed <- !is.null(old$mcmc) && isTRUE(old$validation$mcmc$passes) &&
-    .opal_validation_current(old, "mcmc")
-  rejected <- old_passed && !isTRUE(x$validation$mcmc$passes)
+  # A failed or unchecked run does not replace draws that passed, if they pass its limits too.
+  failed <- !isTRUE(x$validation$mcmc$passes)
+  judged <- if (failed) .opal_draws_judged(old, x$validation$mcmc$settings)
+  rejected <- isTRUE(judged$passes)
+  before <- old
+  # A check that was made again for this stays with the draws.
+  if (!is.null(judged$validation)) old$validation$mcmc <- judged$validation
   archived <- if (rejected) x else old
   selected <- if (rejected) old else x
   if (!is.null(archived$mcmc)) {
     selected$mcmc_history <- c(old$mcmc_history, list(list(
       status = if (rejected) "not_selected" else "previous",
       mcmc = archived$mcmc, validation = archived$validation$mcmc)))
+    if (failed) .opal_warn_draws_chosen(judged, before, checked = check)
   }
   .opal_obj_seal(selected)
 }
@@ -91,14 +97,18 @@ opal_attach_mcmc <- function(x, mcmc, settings = list(), check = TRUE,
 #' @param check Run posterior diagnostics.
 #' @param check_args Arguments passed to [opal_check()].
 #' @param ... Named sampler settings, including seed, chains, cores,
-#'   num_samples, and num_warmup. The obj, globals, lower, and upper arguments are reserved.
+#'   num_samples, num_warmup, adapt_delta and max_treedepth. The last two can also
+#'   be given in `control`, as [SparseNUTS::sample_snuts()] takes them. A setting
+#'   that it does not have is an error. The obj, globals, lower, and upper
+#'   arguments are reserved.
 #' @return An updated `opal_obj`, including portable samples and attempt history.
 #' @details
 #' Defaults are four chains, four cores, 1,000 warm-up iterations, and 500
 #' retained iterations per chain. Set `seed` and choose effort appropriate to
 #' the assessment. After sampling, inspect `x$validation$mcmc` and
-#' `x$mcmc_history`; a failed or unchecked attempt cannot replace a previously
-#' checked, passing posterior. [opal_as_tmbfit()] exposes the selected samples
+#' `x$mcmc_history`. A failed or unchecked attempt does not replace a posterior
+#' that passed its check, if that one also passes the limits of the new check; a
+#' warning says which draws the object has. [opal_as_tmbfit()] exposes the selected samples
 #'   to SparseNUTS plotting and diagnostic tools. Non-unit likelihood or prior
 #'   lambdas temper the posterior and are reported with a warning.
 #'
@@ -164,11 +174,12 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
   fun <- if (is.function(sampler)) sampler else if (identical(sampler, "snuts")) {
     SparseNUTS::sample_snuts
   } else stop("Unknown sampler; supply 'snuts' or a function.", call. = FALSE)
+  snuts <- !is.function(sampler)
+  if (snuts) supplied <- .opal_snuts_arguments(supplied)
   args <- utils::modifyList(list(
     init = init, metric = "stan", skip_optimization = TRUE, laplace = FALSE,
     num_samples = 500L, num_warmup = 1000L, chains = 4L, cores = 4L), supplied)
   # Everything that can be refused comes before the runtime, whose Hessian can need much memory.
-  snuts <- !is.function(sampler)
   if (snuts) {
     args <- .opal_snuts_counts(args)
     .opal_check_snuts_limits(args$control)
@@ -274,6 +285,49 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
     return(.opal_obj_seal(x))
   }
   .opal_muffle_init_note(opal_attach_mcmc(x, result, settings, check, check_args), warned)
+}
+
+# What `control` can have: SparseNUTS reads these and drops all others, without a message.
+.opal_snuts_control <- c("adapt_delta", "max_treedepth", "metric", "adapt_window",
+                         "adapt_init_buffer", "adapt_term_buffer")
+
+# The arguments that the user gave for SparseNUTS, with `adapt_delta` and `max_treedepth` in `control`,
+# where it takes them. It drops an argument that it does not have without a message, so one is an
+# error here.
+.opal_snuts_arguments <- function(supplied) {
+  stop_for <- function(text, ...) {
+    .opal_abort("mcmc_argument", paste0("opal_mcmc(): ", sprintf(text, ...)))
+  }
+  control <- supplied[["control"]] %||% list()
+  .opal_validate_named_list(control, "control")
+  for (name in intersect(c("adapt_delta", "max_treedepth"), names(supplied))) {
+    value <- supplied[[name]]
+    supplied[[name]] <- NULL
+    # NULL is as not given.
+    if (is.null(value)) next
+    if (!is.null(control[[name]]) && !isTRUE(all.equal(control[[name]], value))) {
+      stop_for("`%s` is %s as an argument and %s in `control`. Give it once.", name, format(value),
+               format(control[[name]]))
+    }
+    control[[name]] <- value
+  }
+  if (length(control)) supplied$control <- control
+  known <- setdiff(names(formals(SparseNUTS::sample_snuts)), "...")
+  unknown <- setdiff(names(supplied), known)
+  if (length(unknown)) {
+    stop_for("the sampler has no argument %s. Its arguments are in ?SparseNUTS::sample_snuts.",
+             .opal_enumerate(unknown, quote = TRUE))
+  }
+  unknown <- setdiff(names(control), .opal_snuts_control)
+  if (length(unknown)) {
+    stop_for("`control` has no element %s. The sampler takes %s.",
+             .opal_enumerate(unknown, quote = TRUE),
+             .opal_enumerate(.opal_snuts_control, 10L, quote = TRUE))
+  }
+  if ("warmup" %in% names(supplied) && !"iter" %in% names(supplied)) {
+    stop_for("`warmup` alone has no effect. Use `num_warmup`.")
+  }
+  supplied
 }
 
 # `args` with the numbers of samples, chains and so on, and the seed, as integers for SparseNUTS. Stan
