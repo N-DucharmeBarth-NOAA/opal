@@ -282,6 +282,9 @@ test_that("opal_setup() says that it averages, and its advice switches it off", 
   seen <- ac_ids(ac_config())
   text <- seen$text[seen$class == "opal_setup_average_catchability"]
   expect_match(text, "averages over catchability of 'cpue'", fixed = TRUE)
+  expect_match(text, "(average_catchability = \"auto\")", fixed = TRUE)
+  yes <- ac_ids(ac_config("centred", "yes"))$text
+  expect_match(yes[1], "(average_catchability = \"yes\")", fixed = TRUE)
   off <- ac_advice(text, ac_config())
   expect_identical(ac_inputs(off)$random, "rdev_est")
   for (quiet in list(off, ac_config("centred"), ac_set(s301_config(estimate = ac_free)))) {
@@ -376,6 +379,9 @@ test_that("phases with several values, one shared and one fixed, keep the places
   expect_named(model$par, c("log_B0", "log_cpue_q", "log_cpue_q"))
   level <- as.integer(x$map$log_cpue_q)
   expect_equal(unname(model$par[-1]), log(c(0.003, 0.007))[order(level[1:2])], tolerance = 1e-9)
+  # It starts where opal_fit() is told to, not at the start of the object.
+  expect_equal(.opal_phase_model(x, object, object$par + 0.3)$par[["log_B0"]], log(900) + 0.3,
+               tolerance = 1e-12)
   # B0 keeps its bounds, q has none.
   expect_identical(unname(model$x$bounds$lower), c(unname(x$bounds$lower), -Inf, -Inf))
   expect_identical(unname(model$x$bounds$upper), c(unname(x$bounds$upper), Inf, Inf))
