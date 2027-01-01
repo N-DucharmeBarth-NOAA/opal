@@ -327,6 +327,42 @@ test_that("draws are sampled and evaluated with the full adjustment, and the use
   expect_false("opal_mcmc_bias_adjustment" %in% said$class)
 })
 
+test_that("laplace = TRUE samples with the full adjustment of a block that the fit penalised", {
+  ages <- function(b) function(cfg) {
+    cfg <- parameter_values(initial_state(cfg, deviations = TRUE), "initial_deviation",
+                            estimate = TRUE)
+    cfg <- parameter_values(cfg, "initial_bias_adjustment", init = b)
+    random_recruitment(cfg)
+  }
+  x <- s301_object(deviation_config(ages(0.3)))
+  full <- opal_rtmb(s301_object(deviation_config(ages(1))), fresh = TRUE)
+  for (save in c(TRUE, FALSE)) {
+    old <- options(opal.save_memory = save)
+    seen <- NULL
+    sampler <- function(obj, init, chains, ...) {
+      seen <<- c(obj$fn(obj$par), obj$fn(obj$par + 0.01))
+      stop("seen")
+    }
+    said <- tryCatch(s301_conditions(opal_mcmc(x, sampler = sampler, seed = 1, laplace = TRUE,
+                                               metric = "unit")), finally = options(old))
+    expect_match(said$text[said$class == "opal_mcmc_bias_adjustment"],
+                 "the initial-age deviations are sampled", fixed = TRUE)
+    expect_equal(seen, c(full$fn(full$par), full$fn(full$par + 0.01)), tolerance = 1e-8)
+  }
+})
+
+test_that("draws keep their adjustment, and it is in their checksum", {
+  cfg <- s301_config(estimate = c("catchability", "recruitment_deviation"), rec_lambda = 1)
+  cfg <- engine_quiet(parameter_values(cfg, "recruitment_bias_adjustment", init = 1:5 / 10))
+  x <- s301_attach(cfg)
+  y <- s301_quiet(opal_mcmc(x, sampler = mock_opal_sampler, seed = 1, check = FALSE))
+  again <- s301_quiet(opal_attach_mcmc(x, y$mcmc, check = FALSE))
+  expect_equal(again$mcmc$bias_adjustment$recruitment, rep(1, 5))
+  changed <- y$mcmc
+  changed$bias_adjustment$recruitment <- rep(0.5, 5)
+  expect_error(opal_attach_mcmc(x, changed, check = FALSE), class = "opal_mcmc_changed")
+})
+
 test_that("deviations with a weight of 0 are not sampled", {
   x <- s301_object(s301_config(estimate = c("catchability", "recruitment_deviation"),
                                rec_lambda = 0))
