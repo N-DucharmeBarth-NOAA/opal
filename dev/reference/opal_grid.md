@@ -25,7 +25,9 @@ opal_grid(x, scenarios, directory = NULL, resume = TRUE, fit_args = list())
 
 - directory:
 
-  Optional directory for per-scenario portable checkpoints.
+  Optional directory for per-scenario portable checkpoints. With
+  `resume`, one in which nothing can be written is enough if it has the
+  checkpoints of all scenarios.
 
 - resume:
 
