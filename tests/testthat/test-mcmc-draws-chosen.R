@@ -63,7 +63,7 @@ test_that("earlier draws stay in place of a failed run only if they pass its lim
   m <- y$validation$mcmc$metrics
   expect_lt(smallest(m$parameters), smallest(m$quantities))
   local({
-    local_mocked_bindings(.opal_check_draws = function(...) stop("judged again"), .package = "opal")
+    local_mocked_bindings(opal_check = function(...) stop("judged again"), .package = "opal")
     expect_false(judge(y, min_ess = between(m))$passes)
     expect_false(judge(mcmc_checked_before(y), min_ess = between(m), catch_tolerance = 1)$passes)
     expect_false(judge(first, min_ess = 400, catch_tolerance = 1)$passes)

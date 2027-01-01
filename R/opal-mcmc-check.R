@@ -3,8 +3,9 @@
 # draw are in opal-validation.R.
 
 # R-hat and the bulk and tail effective sample size of each variable of `draws`, an array of
-# iterations by chains by variables. The posterior package gives no R-hat for some chains that do not
-# move but stand at different values, two at two, say: it is infinite, as for the others of that kind.
+# iterations by chains by variables. The posterior package gives no R-hat for some chains that do
+# not move but stand at different values, two at two, say: it is infinite, as for the others of that
+# kind.
 .opal_draw_diagnostics <- function(draws) {
   table <- as.data.frame(posterior::summarise_draws(posterior::as_draws_array(draws),
                                                     "rhat", "ess_bulk", "ess_tail"))
@@ -74,9 +75,9 @@
     })
 }
 
-# The table of R-hat and effective sample sizes of these quantities: `keys`, `finite`, whether it is so
-# in every draw, and the numbers, from `values` with a row for each draw, those of a chain after each
-# other. A quantity that is the same in every draw, such as the static depletion before any fishing,
+# The table of R-hat and effective sample sizes of these quantities: `keys`, `finite`, whether it is
+# so in every draw, and the numbers, from `values` with a row for each draw, those of a chain after
+# each other. A quantity that is the same in every draw, such as the static depletion before any fishing,
 # was not sampled, so it is left out, as is one that the model does not have (NA).
 .opal_quantity_diagnostics <- function(keys, values, chains) {
   sampled <- vapply(seq_len(ncol(values)), function(k) {
@@ -134,8 +135,8 @@
 # What the check of the draws of `x` would say with the limits `settings` of another check (NULL: of
 # no check): `passes`, the draws passed their check and would pass that one too; and `validation`,
 # their check, which is a new one when the stored numbers do not say so: with other tolerances of
-# biology, or from an earlier version, without the quantities. That evaluates every draw, so what the
-# stored numbers rule out comes first.
+# biology, or from an earlier version, without the quantities. That evaluates every draw, so what
+# the stored numbers rule out comes first.
 .opal_draws_judged <- function(x, settings = NULL) {
   record <- x$validation$mcmc
   judged <- function(passes, validation = record) list(passes = passes, validation = validation)
@@ -187,8 +188,8 @@
   paste(format(n, scientific = FALSE), if (n == 1) one else several)
 }
 
-# Why the check `record` of the draws of `x` failed, for its message: the chains, the draws, and what
-# to do next.
+# Why the check `record` of the draws of `x` failed, for its message: the chains, the draws, and
+# what to do next.
 .opal_mcmc_failed_text <- function(x, record) {
   if (is.null(record$metrics$parameters)) return("")
   paste0(.opal_mcmc_reasons(x, record), .opal_chains_advice(x, record))
@@ -278,9 +279,11 @@
 
 .opal_mcmc_summary_print <- function(s) {
   if (is.null(s)) return(invisible())
-  cat(sprintf("Smallest effective sample size: %s ('%s'), limit %s\n", .opal_ess_text(s$min_ess, s$limits$min_ess),
+  cat(sprintf("Smallest effective sample size: %s ('%s'), limit %s\n",
+              .opal_ess_text(s$min_ess, s$limits$min_ess),
               s$min_ess_of, s$limits$min_ess))
-  cat(sprintf("Largest R-hat: %s ('%s'), limit %s\n", .opal_rhat_text(s$max_rhat, s$limits$max_rhat), s$max_rhat_of,
+  cat(sprintf("Largest R-hat: %s ('%s'), limit %s\n",
+              .opal_rhat_text(s$max_rhat, s$limits$max_rhat), s$max_rhat_of,
               s$limits$max_rhat))
   if (s$parameters_only) {
     cat("These are of the parameters only, not of spawning biomass and depletion.\n")
