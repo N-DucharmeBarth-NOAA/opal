@@ -111,7 +111,9 @@ test_that("a plot by component has the change from the lowest value of each line
   index <- r$components$objective[r$components$component == "index"]
   expect_equal(d$change[d$line == "Indices"], index - min(index), tolerance = 1e-10)
   expect_identical(p$labels$x, "B0")
-  expect_match(p$labels$y, "negative log-likelihood, priors and penalties")
+  # Short, so that it is whole in a small plot; the caption says what it is.
+  expect_identical(p$labels$y, "Change in objective")
+  expect_match(p$labels$caption, "negative log-likelihood with the priors and penalties")
   # At the estimate of the fit, in each form of the names.
   at <- function(p) p$layers[[1]]$data$xintercept
   estimate <- names_estimates(x)
@@ -330,8 +332,11 @@ test_that("numbers of the axis are readable, small and large", {
   expect_identical(.opal_axis_numbers(c(-0.5, 0, 0.5)), c("-0.5", "0.0", "0.5"))
   expect_identical(.opal_axis_numbers(c(900, 1000)), c("900", "1,000"))
   # The plot has them.
-  labels <- plot_opal_profile(plots_profile(), type = "components")$scales$get_scales("x")$labels
-  expect_identical(labels(c(1.1e-8, 1.2e-8)), c("1.1e-08", "1.2e-08"))
+  for (type in c("total", "components", "fleets")) {
+    labels <- plot_opal_profile(plots_profile(), type = type)$scales$get_scales("x")$labels
+    expect_identical(labels(c(1.1e-8, 1.2e-8)), c("1.1e-08", "1.2e-08"))
+    expect_identical(labels(c(0, 2e6)), c("0", "2,000,000"))
+  }
 })
 
 test_that("a table that a profile does not have stays away, by either name", {
@@ -405,7 +410,11 @@ test_that("a value that was not fitted is a gap, and a failed check a cross", {
     drawn <- ggplot2::layer_data(p, 2L)
     drawn <- drawn[order(drawn$PANEL, drawn$group, drawn$x), ]
     expect_true(all(is.na(drawn$y[seq(2, nrow(drawn), by = 3)])))
-    crosses <- ggplot2::layer_data(p, 5L)
+    crosses <- ggplot2::layer_data(p, 6L)
+    halo <- ggplot2::layer_data(p, 5L)
+    expect_identical(unique(halo$colour), "white")
+    expect_identical(halo[c("x", "y", "shape")], crosses[c("x", "y", "shape")])
+    expect_gt(min(halo$stroke), max(crosses$stroke))
     expect_identical(unique(crosses$shape), 4)
     expect_identical(unique(crosses$x), value[3])
     points <- ggplot2::layer_data(p, 4L)

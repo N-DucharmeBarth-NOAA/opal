@@ -215,7 +215,8 @@
     ggplot2::geom_line(data = d[rows, ], linewidth = width, na.rm = TRUE)
   }
   panels <- length(unique(d$panel)) > 1L
-  caption <- c("Vertical line: the estimate of the fit.",
+  caption <- c("The objective is the negative log-likelihood with the priors and penalties.",
+               "Vertical line: the estimate of the fit.",
                if (panels) "Each panel has its own axis.",
                if (any(failed)) "Crosses: points that did not pass the checks.",
                if (n_fitted == 1L) "Only one value was fitted." else if (max(d$change[fitted]) <= 1e-8) {
@@ -228,14 +229,16 @@
                                           linetype = .data$line, shape = .data$line)) +
     .opal_estimate_line(x, result) +
     (if (line) list(layer(d$sum, 1.3), layer(!d$sum, 0.6))) +
-    ggplot2::geom_point(data = d[if (any(passed)) passed else failed, ], size = 2) +
-    ggplot2::geom_point(data = d[failed, ], size = 2, shape = 4, show.legend = FALSE) +
+    ggplot2::geom_point(data = d[passed, ], size = 2) +
+    # On white, so that a cross can be seen on the thick line.
+    ggplot2::geom_point(data = d[failed, ], size = 3, shape = 4, stroke = 2.5, colour = "white",
+                        show.legend = FALSE) +
+    ggplot2::geom_point(data = d[failed, ], size = 3, shape = 4, stroke = 0.9, show.legend = FALSE) +
     ggplot2::scale_colour_manual(values = both("black", looks$colour), breaks = shown, limits = shown) +
     ggplot2::scale_linetype_manual(values = both("solid", looks$type), breaks = shown, limits = shown) +
     ggplot2::scale_shape_manual(values = shape, breaks = shown, limits = shown) +
-    ggplot2::scale_x_continuous(breaks = scales::breaks_extended(4), labels = .opal_axis_numbers,
-                                guide = ggplot2::guide_axis(check.overlap = TRUE)) +
-    ggplot2::labs(x = .opal_profile_axis(result), y = "Change in objective\n(negative log-likelihood, priors and penalties)",
+    .opal_profile_scale_x() +
+    ggplot2::labs(x = .opal_profile_axis(result), y = "Change in objective",
                   colour = NULL, linetype = NULL, shape = NULL, caption = paste(strwrap(caption, 100), collapse = "\n")) +
     .opal_theme()
   if (any(nzchar(lines$panel))) {
@@ -266,6 +269,11 @@
   data.frame(colour = unname(.opal_label_colours(lines))[at],
              type = types[(at - 1L) %% length(types) + 1L],
              shape = points[(at - 1L) %% length(points) + 1L])
+}
+
+.opal_profile_scale_x <- function() {
+  ggplot2::scale_x_continuous(breaks = scales::breaks_extended(4), labels = .opal_axis_numbers,
+                              guide = ggplot2::guide_axis(check.overlap = TRUE))
 }
 
 # Numbers of an axis: with commas where they are large, else as ggplot2 writes them.
@@ -415,6 +423,7 @@ plot_opal_profile <- function(x, name = "profile", names = NULL,
     (if (line && sum(!is.na(result$table$objective)) > 1L) ggplot2::geom_line(linewidth = 0.6, na.rm = TRUE)) +
     ggplot2::geom_point(ggplot2::aes(shape = .data$passes), size = 2.5, na.rm = TRUE) +
     ggplot2::scale_shape_manual(values = c(`FALSE` = 4, `TRUE` = 16)) +
+    .opal_profile_scale_x() +
     ggplot2::labs(x = .opal_profile_axis(result),
       y = "Change in penalised objective", shape = "Checks pass",
       subtitle = if (!is.null(result$labels) && nothing) "No value could be fitted.",
