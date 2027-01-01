@@ -262,7 +262,7 @@ test_that("a class shorter than the length bins is named", {
   # 4.97 cm at age 0, with an SD of 0.45.
   expect_match(said(config(10, min_age = 0)), paste(
     "The model length grid starts at 10 cm, above all fish of age 0 years (mean length 4.97 cm):",
-    "their weight and selectivity at length are 0."), fixed = TRUE)
+    "what they get from values at length, such as weight and selectivity, is too low, down to 0."), fixed = TRUE)
   expect_message(suppressWarnings(opal_setup(config(10, min_age = 0), engine = "event_walk")),
                  "Start the grid lower", class = "opal_setup_bins_grid_start")
   expect_length(said(config(0, min_age = 0)), 0)

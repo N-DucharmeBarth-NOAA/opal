@@ -108,9 +108,11 @@
     v <- inputs$version_values
     v[v$version == version & v$parameter == name, , drop = FALSE]
   }
-  # Each growth curve with the variability that goes with it.
+  # Each growth curve with the variability that goes with it. An unfinished configuration given to
+  # init_from() can lack one of them.
   used <- unique(inputs$biology[c("growth", "growth_variability")])
-  used <- used[inputs$versions$form[used$growth_variability] == "cv", , drop = FALSE]
+  used <- used[!is.na(used$growth) &
+                 inputs$versions$form[used$growth_variability] %in% "cv", , drop = FALSE]
   outside <- vapply(used$growth, function(growth) {
     place <- function(name) {
       inputs$constants[[name]][rows(growth, name)$position] - o$first_growth_age + 1

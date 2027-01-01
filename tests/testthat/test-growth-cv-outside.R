@@ -311,3 +311,32 @@ test_that("setup reads the SD from the versions in use", {
   more$parameters <- rbind(unused, cfg$parameters)
   expect_identical(sd(more), sd(cfg))
 })
+
+test_that("init_from() takes an unfinished configuration", {
+  fit <- cvo_fit(cvo_config("legacy"))
+  for (quantity in c("growth", "growth_variability")) for (table in c("version_map", "versions")) {
+    cfg <- cvo_config()
+    cfg$version_map <- cfg$version_map[cfg$version_map$quantity != quantity, ]
+    if (table == "versions") cfg$versions <- cfg$versions[cfg$versions$quantity != quantity, ]
+    expect_s3_class(engine_quiet(init_from(cfg, fit)), "opal_config")
+  }
+})
+
+test_that("a fit of one rule is never taken for one of the other", {
+  # The rule is in what says which model an object is, on both engines.
+  setup <- engine_quiet(opal_setup(cvo_config()))
+  line <- setup
+  line$inputs$data$growth_cv_hold <- NULL
+  new <- engine_quiet(opal_setup(cvo_config(), engine = "event_walk"))
+  new_line <- new
+  new_line$engine_inputs$options$growth_cv_outside <- "line"
+  target <- function(setup) .opal_obj_identity(engine_quiet(opal_obj(setup)))$target
+  expect_false(target(setup) == target(line))
+  expect_false(target(new) == target(new_line))
+  # And a fit without the field, as opal made it before, keeps its rule and its value.
+  value <- function(setup) {
+    obj <- engine_quiet(opal_rtmb(opal_obj(setup)))
+    obj$fn(obj$par)
+  }
+  expect_gt(abs(value(setup) - value(line)), 1e-6)
+})

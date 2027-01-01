@@ -2532,8 +2532,9 @@ print.opal_setup <- function(x, ...) {
   invisible(NULL)
 }
 
-# Age classes with no fish on the length bins because they are shorter: under "renormalise" they
-# get weight and selectivity 0 from what is given at length. A class of age 0 often is one.
+# Age classes with almost no fish on the length bins because they are shorter: under "renormalise"
+# the key divides by their share plus 1e-12, so what they get from values at length is too low, and
+# 0 from about 8 SDs below the bins on. A class of age 0 often is one.
 .opal_setup_message_grid_start <- function(cfg, engine) {
   if (is.null(engine$length_bins) || engine$options$length_grid_tails == "accumulate") {
     return(invisible(NULL))
@@ -2551,7 +2552,7 @@ print.opal_setup <- function(x, ...) {
     if (!length(k)) next
     ages <- (engine$options$first_age + k - 1) * .opal_setting(cfg, "dt")
     .opal_inform("setup_bins_grid_start", sprintf(
-      "The model length grid starts at %s %s, above all fish of age %s years (mean length %s %s): their weight and selectivity at length are 0. Start the grid lower with opal_config(length_bins = ).",
+      "The model length grid starts at %s %s, above all fish of age %s years (mean length %s %s): what they get from values at length, such as weight and selectivity, is too low, down to 0. Start the grid lower with opal_config(length_bins = ).",
       format(start), units, .opal_enumerate(vapply(ages, format, "", digits = 6)),
       .opal_enumerate(vapply(on_bins$length[k], format, "", digits = 3)), units))
   }
