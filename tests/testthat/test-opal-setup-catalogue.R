@@ -32,6 +32,9 @@ setup_catalogue_tested <- c(
   "setup_legacy_import", "setup_growth_ages", "setup_growth_length", "setup_growth_sd", "setup_bins_grid_start",
   # added by #435
   "setup_default_fecundity", "setup_fecundity_part_default", "setup_fecundity_not_weight",
+  # added by #302
+  "setup_catchability_unit", "setup_catchability_start", "setup_config_migrated",
+  "setup_catchability_mixed",
   # 9.5
   "stage_catch_method", "stage_catch_timing", "stage_catch_interval",
   "stage_observation_timing", "stage_composition_form", "stage_biology_timing",
@@ -77,7 +80,11 @@ setup_catalogue_elsewhere <- c(
   setup_bins_grid_start = "test-min-age-imports.R",
   setup_default_fecundity = "test-default-fecundity.R",
   setup_fecundity_not_weight = "test-default-fecundity.R",
-  setup_fecundity_part_default = "test-default-fecundity.R")
+  setup_fecundity_part_default = "test-default-fecundity.R",
+  setup_catchability_unit = "test-catchability-unit.R",
+  setup_catchability_start = "test-catchability-unit.R",
+  setup_config_migrated = "test-catchability-unit.R",
+  setup_catchability_mixed = "test-catchability-unit.R")
 
 # The source tree: OPAL_SOURCE_ROOT (set in CI, where R CMD check and covr
 # run the tests from the installed package), else the checkout the tests run

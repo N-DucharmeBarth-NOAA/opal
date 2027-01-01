@@ -180,7 +180,7 @@ test_that("two indices with their own catchability, creep, hyperstability and ex
   p <- list(cpue_creep = 0.5, log_cpue_omega = log(2), log_cpue_tau = c(9, log(0.3)),
             log_cpue_q = log(c(3, 10)))
   V <- c(1, 2, 3, 4, 5)
-  got <- .opal_index_expected(V, p, tables)
+  got <- .opal_index_expected(V, p, tables, rep(1, 5))
   # x: q 10, creep 0.5 per step, no other; y: q 3, V squared.
   expect_equal(exp(got$mean), c(10, 10 * 1.5 * 2, 3 * 9, 10 * 2 * 4, 3 * 25), tolerance = 1e-14)
   expect_equal(got$sd, c(0.1, 0.2, sqrt(0.09 + 0.09), 0.4, sqrt(0.25 + 0.09)), tolerance = 1e-14)
@@ -188,7 +188,7 @@ test_that("two indices with their own catchability, creep, hyperstability and ex
   tables$options$catchability_unit <- "centred"
   x <- c(1, 3, 8)
   y <- c(9, 25)
-  expect_equal(exp(.opal_index_expected(V, p, tables)$mean),
+  expect_equal(exp(.opal_index_expected(V, p, tables, rep(1, 5))$mean),
                c(10 * x / mean(x), 3 * y / mean(y))[c(1, 2, 4, 3, 5)], tolerance = 1e-14)
 })
 
