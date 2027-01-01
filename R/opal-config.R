@@ -285,25 +285,28 @@
 #' catchability of its own. Held at one value for all of them, as with `"no"`, it
 #' gives weight to the deviations that suit that value. In simulations of a small model
 #' with a known `sigma_r` B0 was then less accurate, clearly so when the index covered only
-#' the last years; with `sigma_r` estimated too there was little difference.
+#' the last years. With `sigma_r` estimated too the errors differed little, but more fits
+#' found no estimate without averaging.
 #' With averaging, and without a prior on catchability, both units give the same B0 with
 #' the same standard error.
 #'
 #' In a model that averages over catchability
-#' * it is still estimated: [opal_estimates()] and [opal_catchability()] give it, with
-#'   its standard error, and a prior on it counts. A fixed value stays fixed, and a
-#'   value for several indices or with a `share` label is averaged over once;
-#' * its bounds have no effect. [opal_setup()] says so for bounds that you gave;
-#'   a prior keeps it in a range;
+#' * its bounds have no effect in the fit. [opal_setup()] says so for bounds that you gave;
+#'   a prior keeps catchability in a range. For example, for an index "cpue":
+#'   `cfg <- priors(cfg, "catchability", version = "cpue", prior = "lognormal",
+#'   par1 = 0.002, par2 = 0.5)`;
+#' * [opal_mcmc()] samples catchability with everything else, within its bounds, so the
+#'   posterior is the same whatever the setting. Only `opal_mcmc(x, laplace = TRUE)`
+#'   averages as the fit does, without the bounds;
+#' * catchability is still estimated: [opal_estimates()] and [opal_catchability()] give
+#'   it, with its standard error, and a prior on it counts. A fixed value stays fixed, and
+#'   a value for several indices or with a `share` label is averaged over once;
 #' * a value that no observation and no prior says anything about is held at its
 #'   start, with a message;
 #' * with phases, catchability is estimated like B0 in the phases before the last, and the last
 #'   phase starts from there;
-#' * it has no [opal_profile()] and no jittered starts ([opal_jitter()]), and the
+#' * catchability has no [opal_profile()] and no jittered starts ([opal_jitter()]), and the
 #'   objective cannot be compared with that of a fit that does not average;
-#' * `opal_mcmc(x, laplace = TRUE)` averages too. The default, `laplace = FALSE`, samples
-#'   catchability with everything else, whatever the setting, but without its
-#'   bounds when the model averages;
 #' * simulated data ([opal_rtmb()]) keep its value.
 #'
 #' The column `random` of `cfg$parameters` is another way to say that catchability is

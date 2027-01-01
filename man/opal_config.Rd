@@ -229,26 +229,28 @@ catchability goes up when the stock goes down, so each set of deviations has a b
 catchability of its own. Held at one value for all of them, as with \code{"no"}, it
 gives weight to the deviations that suit that value. In simulations of a small model
 with a known \code{sigma_r} B0 was then less accurate, clearly so when the index covered only
-the last years; with \code{sigma_r} estimated too there was little difference.
+the last years. With \code{sigma_r} estimated too the errors differed little, but more fits
+found no estimate without averaging.
 With averaging, and without a prior on catchability, both units give the same B0 with
 the same standard error.
 
 In a model that averages over catchability
 \itemize{
-\item it is still estimated: \code{\link[=opal_estimates]{opal_estimates()}} and \code{\link[=opal_catchability]{opal_catchability()}} give it, with
-its standard error, and a prior on it counts. A fixed value stays fixed, and a
-value for several indices or with a \code{share} label is averaged over once;
-\item its bounds have no effect. \code{\link[=opal_setup]{opal_setup()}} says so for bounds that you gave;
-a prior keeps it in a range;
+\item its bounds have no effect in the fit. \code{\link[=opal_setup]{opal_setup()}} says so for bounds that you gave;
+a prior keeps catchability in a range. For example, for an index "cpue":
+\code{cfg <- priors(cfg, "catchability", version = "cpue", prior = "lognormal", par1 = 0.002, par2 = 0.5)};
+\item \code{\link[=opal_mcmc]{opal_mcmc()}} samples catchability with everything else, within its bounds, so the
+posterior is the same whatever the setting. Only \code{opal_mcmc(x, laplace = TRUE)}
+averages as the fit does, without the bounds;
+\item catchability is still estimated: \code{\link[=opal_estimates]{opal_estimates()}} and \code{\link[=opal_catchability]{opal_catchability()}} give
+it, with its standard error, and a prior on it counts. A fixed value stays fixed, and
+a value for several indices or with a \code{share} label is averaged over once;
 \item a value that no observation and no prior says anything about is held at its
 start, with a message;
 \item with phases, catchability is estimated like B0 in the phases before the last, and the last
 phase starts from there;
-\item it has no \code{\link[=opal_profile]{opal_profile()}} and no jittered starts (\code{\link[=opal_jitter]{opal_jitter()}}), and the
+\item catchability has no \code{\link[=opal_profile]{opal_profile()}} and no jittered starts (\code{\link[=opal_jitter]{opal_jitter()}}), and the
 objective cannot be compared with that of a fit that does not average;
-\item \code{opal_mcmc(x, laplace = TRUE)} averages too. The default, \code{laplace = FALSE}, samples
-catchability with everything else, whatever the setting, but without its
-bounds when the model averages;
 \item simulated data (\code{\link[=opal_rtmb]{opal_rtmb()}}) keep its value.
 }
 

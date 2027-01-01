@@ -65,6 +65,9 @@ ac_three <- function(unit = "uncentred", average = "auto") {
   new$parameters$init[new$parameters$parameter == "B0"] <- 900
   ac_set(s301_random(new), unit, average)
 }
+opal_mcmc_quiet_warnings <- function(x) {
+  suppressWarnings(opal_mcmc(x, sampler = function(...) stop("enough"), seed = 1))
+}
 ac_row <- function(x, label) {
   e <- opal_estimates(x)
   e[match(label, e$label), ]
@@ -302,7 +305,7 @@ test_that("default bounds are silently unused; for bounds of the user a message 
   own <- ac_edit(default, upper = ac_q(default)$init * 2)
   seen <- ac_ids(own)
   text <- seen$text[seen$class == id]
-  expect_match(text, "bounds of catchability of 'cpue' have no effect", fixed = TRUE)
+  expect_match(text, "bounds of catchability of 'cpue' have no effect in the fit", fixed = TRUE)
   expect_message(ac_inputs_aloud(own), class = "opal_setup_average_catchability_bounds")
   # They are not in the object, and do not hold the value.
   expect_named(s301_object(own)$bounds$upper, "log_B0")
@@ -310,6 +313,24 @@ test_that("default bounds are silently unused; for bounds of the user a message 
   expect_identical(ac_q(prior)$prior, "lognormal")
   expect_equal(ac_q(prior)$prior_par1, ac_q(own)$init, tolerance = 1e-3)
   expect_identical(ac_inputs(ac_advice(text, own, 2L))$random, "rdev_est")
+  # The advice that was followed is not given again.
+  again <- ac_ids(prior)
+  again <- again$text[again$class == id]
+  expect_false(grepl("priors(", again, fixed = TRUE))
+  expect_identical(ac_inputs(ac_advice(again, prior))$random, "rdev_est")
+  # One call for each version, none for the one with a prior that counts.
+  three <- ac_edit(ac_three(), lower = 1e-4, upper = 1)
+  three <- s301_lognormal(three, "catchability", 0.01, 1, version = "b")
+  text <- ac_ids(three)
+  text <- text$text[text$class == id]
+  done <- ac_advice(text, ac_advice(text, three, 1L), 2L)
+  expect_identical(ac_q(done)$prior, rep("lognormal", 3L))
+  expect_equal(ac_q(done)$prior_par1, c(ac_q(three)$init[1], 0.01, ac_q(three)$init[3]),
+               tolerance = 1e-3)
+  # A prior without weight is none.
+  three$parameters$prior_lambda[three$parameters$parameter == "catchability"] <- 0
+  text <- ac_ids(three)
+  expect_length(gregexpr("priors(", text$text[text$class == id], fixed = TRUE)[[1]], 3L)
   # The message about the bounds of other random effects does not say it a second time.
   expect_false("opal_setup_legacy_random_bounds" %in%
                  s301_conditions(opal_setup(own, engine = "event_walk"))$class)
@@ -475,6 +496,69 @@ test_that("joint sampling has the density of a fit that does not average", {
     c(r$fn(r$par), r$fn(r$par + 0.05))
   }
   expect_identical(density("auto"), density("no"))
+})
+
+test_that("joint sampling has the bounds of q and the posterior of a model that does not average", {
+  given <- function(cfg) mcmc_given(s301_object(cfg))
+  q <- ac_edit(ac_three(), lower = c(1e-5, 2e-5, 3e-5), upper = c(0.1, 0.2, 0.3))
+  # The order of the tape is that of the map: one value for the first and last index.
+  shared <- ac_edit(ac_share(q, c(1L, 3L)), init = 0.007, rows = 2L)
+  for (cfg in list(q, shared, ac_edit(q, estimate = FALSE, rows = 2L))) {
+    auto <- given(cfg)
+    no <- given(ac_set(cfg, average = "no"))
+    expect_identical(names(auto$obj$par), names(no$obj$par))
+    expect_identical(auto[c("lower", "upper")], no[c("lower", "upper")])
+    expect_identical(auto$obj$fn(auto$obj$par), no$obj$fn(no$obj$par))
+  }
+  expect_true(any(abs(given(q)$upper - log(0.3)) < 1e-12))
+  # With laplace = TRUE there are none of q.
+  x <- s301_object(ac_edit(ac_config(), lower = 0.001, upper = 0.01))
+  expect_length(mcmc_given(x, laplace = TRUE, metric = "unit")$lower, 1L)
+  # A draw outside them fails the check of the draws, as without averaging.
+  check <- function(average) {
+    y <- s301_quiet(opal_build(s301_object(ac_edit(ac_config(average = average), lower = 0.001,
+                                                   upper = 0.01))))
+    draws <- mcmc_draws(y, n = 3L, sd = 0)
+    draws[2L, "log_cpue_q"] <- log(0.011)
+    .opal_check_draws(mcmc_attach(y, draws), 1e-6, 1e-3)$failures
+  }
+  expect_match(check("auto")$reason, "bounds")
+  expect_identical(check("auto")$reason, check("no")$reason)
+})
+
+test_that("chains start inside bounds that leave out the fitted q, with a message", {
+  bounded <- function(lower, upper) {
+    ac_edit(ac_config(), lower = lower, upper = upper, init = min(2 * lower, upper))
+  }
+  start <- function(lower, upper) {
+    x <- ac_fit(bounded(lower, upper))
+    seen <- s301_conditions(opal_mcmc(x, sampler = function(obj, ...) {
+      at <<- obj$env$last.par.best
+      stop("enough")
+    }, seed = 1))
+    list(q = at[["log_cpue_q"]], fit = x$fit$last_par_best[["log_cpue_q"]],
+         said = "opal_mcmc_averaged_start" %in% seen$class)
+  }
+  at <- NULL
+  high <- start(1e-5, 1e-3)
+  expect_equal(high$q, log(1e-3) - 0.01 * log(100), tolerance = 1e-12)
+  expect_gt(high$fit, log(1e-3))
+  expect_true(high$said)
+  expect_equal(start(0.01, 0.1)$q, log(0.01) + 0.01 * log(10), tolerance = 1e-12)
+  expect_equal(start(0.01, Inf)$q, log(0.01) + 0.01, tolerance = 1e-12)
+  inside <- start(1e-5, 1)
+  expect_identical(inside$q, inside$fit)
+  expect_false(inside$said)
+  x <- ac_fit(bounded(1e-5, 1e-3))
+  expect_message(opal_mcmc_quiet_warnings(x), class = "opal_mcmc_averaged_start")
+  # The chains themselves run there, and stay inside.
+  skip_if_not_installed("SparseNUTS")
+  cfg <- s301_lognormal(bounded(1e-5, 1e-3), "B0", 900, 0.5)
+  y <- mcmc_quiet(ac_fit(cfg), seed = 1, chains = 1, cores = 1, num_warmup = 100,
+                  num_samples = 50, check = FALSE)
+  q <- y$mcmc$samples[, 1, "log_cpue_q"]
+  expect_gt(stats::sd(q), 0)
+  expect_true(all(q >= log(1e-5) & q <= log(1e-3)))
 })
 
 test_that("with laplace = TRUE the chain is on the fixed effects, with the density of the fit", {
