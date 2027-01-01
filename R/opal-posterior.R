@@ -264,6 +264,7 @@ plot_composition <- function(x, type = c("length", "weight", "lf", "wf"), fisher
       yend = .data$observed), alpha = 0.5) +
     ggplot2::facet_wrap(.opal_plot_composition_facets(df, by)) +
     ggplot2::scale_x_continuous(guide = ggplot2::guide_axis(check.overlap = TRUE)) +
+    ggplot2::scale_y_continuous(limits = c(0, NA)) +
     ggplot2::labs(x = paste0(if (type == "lf") "Length" else "Weight",
                              if (length(units)) sprintf(" (%s)", units)),
       y = if (scale == "density") "Density" else "Proportion", caption = caption) + .opal_theme()
