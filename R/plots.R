@@ -474,7 +474,7 @@ plot_cpue <- function(data, object = NULL, labels = NULL, relative = NULL, colou
     .opal_scale_linewidth_labels(labels) +
     .opal_scale_colour_labels(labels, extra = c(Observed = .opal_colours[["truth"]]), colours = colours) +
     labs(x = "Year", y = if (relative) "CPUE (relative to series mean)" else "CPUE", colour = "Model",
-         caption = paste0("Points: observed, with the 95% interval of their likelihood",
+         caption = paste0("Points: observed, with the\n95% interval of their likelihood",
                           if (any(obs$lambda == 0)) ".\nOpen points: not fitted (weight 0)")) +
     scale_x_continuous(breaks = pretty_breaks(), guide = guide_axis(check.overlap = TRUE)) +
     scale_y_continuous(
