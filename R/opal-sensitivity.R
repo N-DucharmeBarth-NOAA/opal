@@ -516,10 +516,8 @@ opal_grid <- function(x, scenarios, directory = NULL, resume = TRUE, fit_args = 
       # key only when set, so checkpoints of unphased scenarios keep their keys.
       key <- list(identity = candidate$identity,
         control = if (v7) candidate$control %||% .opal_default_control else candidate$control,
-        fit_args = .opal_grid_key_args(fit_args), validation = .opal_validation_version)
+        fit_args = .opal_grid_key_args(fit_args, v7), validation = .opal_validation_version)
       if (!is.null(candidate$phases)) key$phases <- candidate$phases
-      # A checkpoint from before opal took the last steps by itself is another fit.
-      if (v7 && is.null(fit_args[["newton_steps"]])) key$newton_steps <- "automatic"
       # Also outside the identity of an object of the new engine.
       if (v7) key$outputs <- candidate$configuration$outputs_id
       key <- .opal_obj_hash(key)
@@ -675,8 +673,10 @@ print.opal_grid <- function(x, ...) {
     text, .opal_enumerate(names(scenarios)[!fits], 5L, quote = TRUE), ", which cannot be fitted."))
 }
 
-# What of `fit_args` can change a fit: not how much is printed.
-.opal_grid_key_args <- function(fit_args) {
+# What of `fit_args` can change a fit: not how much is printed. On the new engine opal takes the last
+# steps of a fit by itself, and a checkpoint from before it did is another fit.
+.opal_grid_key_args <- function(fit_args, v7 = FALSE) {
+  if (v7 && is.null(fit_args[["newton_steps"]])) fit_args$newton_steps <- "automatic"
   if (is.null(fit_args[["verbose"]])) return(fit_args)
   fit_args$verbose <- NULL
   if (length(fit_args)) fit_args else list()

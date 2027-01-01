@@ -150,7 +150,11 @@ test_that("profiles, grids and several starts go the same way, and say it once",
   first <- grid()
   expect_true(steps_record(first$models$a)$automatic)
   expect_true(grid()$summary$reused)
-  # A checkpoint without the steps is another fit.
+  # A checkpoint without the steps is another fit, also one from before they were automatic.
+  expect_identical(.opal_grid_key_args(list(n_passes = 1L), TRUE),
+                   list(n_passes = 1L, newton_steps = "automatic"))
+  expect_identical(.opal_grid_key_args(list(newton_steps = 0), TRUE), list(newton_steps = 0))
+  expect_identical(.opal_grid_key_args(list(n_passes = 1L)), list(n_passes = 1L))
   expect_false(grid(list(newton_steps = 0))$summary$reused)
   x <- s301_object(cfg)
   said <- s301_said(starts <- opal_multistart(x, opal_jitter(x, n = 3, seed = 1), n_passes = 1L,
