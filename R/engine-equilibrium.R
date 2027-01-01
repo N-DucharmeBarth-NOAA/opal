@@ -1,10 +1,12 @@
 # The equilibrium of the new engine under fixed harvest rates (#312) ---------------------
 #
-# For opal_msy(). The model year `year` is repeated for ever: its events in the order of the walk, with
-# its biology, selectivity and settlement, recruitment from the stock-recruit curve without
-# deviations, and each removal at a harvest rate instead of a known catch. So whatever the walk does
-# within a year (pulses, seasons, spawning and settlement at their times, partitions) is in the
-# equilibrium too.
+# For opal_msy(). One model year is repeated for ever: removals at a harvest rate in place of a known
+# catch, recruitment from the stock-recruit curve without deviations, and everything else as the walk
+# has it within a year (pulses, seasons, spawning and settlement at their times, partitions).
+#
+# The year is an average over steps of the model, for each season over its own steps (decided by the
+# project lead, 2027-01-01): harvest rates at age over the steps `fished`, natural mortality, weight and
+# spawning output over the steps `living`, mostly the same ones.
 #
 # Given the rates every event but recruitment is linear in the numbers. So the numbers at one recruit
 # a year from each row of `settlement` are found first, exactly, also in the plus group, and then the
@@ -12,55 +14,140 @@
 # initial state (.opal_survivorship(), R24); tests compare the two, and the whole with a long run of
 # .opal_walk().
 
-# What does not depend on the rates: `operations`, the events of the year as what they do to the
-# numbers; `removals`, the rows of `inputs$removals` in it; the `settlement` rows with the position of
-# their spawning `record` among the year's, and the `share` of each partition; and the stock-recruit
-# curve. `dimension` is [age, partition].
-.opal_equilibrium_setup <- function(parameters, inputs, year = max(inputs$steps$year)) {
-  steps <- inputs$steps$step[inputs$steps$year == year]
-  events <- inputs$events[inputs$events$step %in% steps, , drop = FALSE]
-  removals <- inputs$removals[inputs$removals$event %in% events$event, , drop = FALSE]
-  # Yield is in weight for every fleet, also for one with its catch in numbers.
-  wanted <- inputs
-  wanted$removals$in_weight[inputs$removals$event %in% events$event] <- TRUE
-  curves <- .opal_engine_curves(parameters, wanted)
+# What does not depend on the size of the harvest rates:
+# * `operations`, the events of the year as what they do to the numbers;
+# * `removals`, a row for each season, time in it and fleet that fishes in `fished`, with its average
+#   harvest `rate` where selectivity is 1;
+# * the `settlement` rows, with the position of their spawning `record` among the year's, and the
+#   `share` of each partition; the stock-recruit curve; `dimension`, [age, partition].
+# `harvest_rate` is by row of `inputs$removals`, as .opal_engine(keep_history = TRUE) gives it.
+.opal_equilibrium_setup <- function(parameters, inputs, harvest_rate, fished, living = fished) {
+  steps <- inputs$steps
+  slot_of <- function(step) steps$step_in_year[match(step, steps$step)]
+  events <- inputs$events
+  # The latest step of each season says when its fish spawn, settle and age.
+  slots <- sort(unique(slot_of(fished)))
+  latest <- vapply(slots, function(s) max(fished[slot_of(fished) == s]), fished[1L])
+  number_of_steps <- table(factor(slot_of(fished), slots))
+
+  r <- inputs$removals
+  e <- match(r$event, events$event)
+  r <- data.frame(row = seq_len(nrow(r)), slot = slot_of(events$step[e]), fraction = events$fraction[e],
+                  step = events$step[e], fleet = r$fleet, selectivity = r$selectivity,
+                  biology = events$biology[e], rate = harvest_rate)[events$step[e] %in% fished, ]
+  biology_in <- lapply(slots, function(s) {
+    .opal_biology_of_steps(inputs, living[slot_of(living) == s])
+  })
+  # The fish that a fleet takes are those of the steps `living`: a curve at length is applied to
+  # their growth. Without a choice of their own each removal keeps the biology of its own step.
+  own <- identical(sort(fished), sort(living))
+  pairs <- unique(do.call(rbind, c(list(r[c("biology", "selectivity")]), if (!own) {
+    lapply(seq_along(slots), function(k) {
+      expand.grid(biology = biology_in[[k]]$biology,
+                  selectivity = unique(r$selectivity[r$slot == slots[k]]))
+    })
+  })))
+  curves <- .opal_equilibrium_curves(parameters, inputs, pairs)
+  # A curve by row of `r`: [age, partition], in numbers or times weight.
+  curve <- function(what, k, i) {
+    if (own) return(curves[[what]][[r$biology[i]]][[r$selectivity[i]]])
+    b <- biology_in[[k]]
+    Reduce(`+`, Map(function(biology, weight) {
+      weight * curves[[what]][[biology]][[r$selectivity[i]]]
+    }, b$biology, b$weight))
+  }
+  mean_of <- function(what, k) {
+    Reduce(`+`, Map(function(biology, weight) weight * curves$biology[[biology]][[what]],
+                    biology_in[[k]]$biology, biology_in[[k]]$weight))
+  }
+
+  spawnings <- events[events$kind == "spawning" & events$step %in% latest, , drop = FALSE]
+  settlement <- inputs$settlement[
+    inputs$settlement$event %in% events$event[events$step %in% latest], , drop = FALSE]
   n_partition <- nrow(inputs$partitions)
-  dimension <- c(inputs$options$n_age, n_partition)
-
-  spawnings <- events[events$kind == "spawning", , drop = FALSE]
-  settlement <- inputs$settlement[inputs$settlement$event %in% events$event, , drop = FALSE]
-  record <- .opal_record_in_year(settlement$spawning_record, inputs, steps)
-  share <- lapply(seq_len(nrow(settlement)), function(i) {
-    .opal_settling_share(settlement[i, ], inputs$partition_sets, n_partition)
-  })
-
-  operations <- lapply(seq_len(nrow(events)), function(e) {
-    biology <- if (!is.na(events$biology[e])) curves$biology[[events$biology[e]]]
-    switch(events$kind[e],
-      spawning = list(kind = "spawning", at = match(events$event[e], spawnings$event),
-                      potential = biology$spawning_potential),
-      removal = {
-        k <- which(removals$event == events$event[e])
-        b <- events$biology[e]
-        list(kind = "removal", at = k,
-             selectivity = curves$selectivity[[b]][removals$selectivity[k]],
-             weight = curves$selected_weight[[b]][removals$selectivity[k]])
-      },
-      survival = list(kind = "survival", factor = exp(
-        -biology$natural_mortality * (events$fraction_end[e] - events$fraction[e]))),
-      ageing = list(kind = "ageing"),
-      settlement = list(kind = "settlement", at = which(settlement$event == events$event[e])),
-      NULL)
-  })
-  list(operations = operations[!vapply(operations, is.null, NA)], removals = removals,
-       settlement = settlement, record = record, share = share, dimension = dimension,
-       n_spawning = nrow(spawnings), n_step = length(steps), year = year,
+  removals <- list()
+  operations <- list()
+  add <- function(...) operations[[length(operations) + 1L]] <<- list(...)
+  for (k in seq_along(slots)) {
+    here <- events[events$step == latest[k] & events$kind %in% c("spawning", "settlement", "ageing"), ]
+    of_slot <- which(r$slot == slots[k])
+    time <- signif(r$fraction[of_slot], 12)
+    M <- mean_of("natural_mortality", k)
+    potential <- mean_of("spawning_potential", k)
+    now <- 0
+    for (at in sort(unique(c(time, here$fraction, 1)))) {
+      if (at > now) add(kind = "survival", factor = exp(-M * (at - now)))
+      now <- at
+      order <- .opal_engine_event_order[[if (at == 1) "end" else "within"]]
+      for (kind in order) {
+        if (kind == "removal") {
+          taken <- of_slot[time == at]
+          for (fleet in unique(r$fleet[taken])) {
+            i <- taken[r$fleet[taken] == fleet]
+            rate <- sum(r$rate[i]) / number_of_steps[[k]]
+            # The mean harvest rate at age, as a curve times the mean rate. With no catch at all the
+            # curves count alike.
+            share <- if (rate > 0) r$rate[i] / sum(r$rate[i]) else rep(1 / length(i), length(i))
+            average <- function(what) Reduce(`+`, Map(function(i, w) w * curve(what, k, i), i, share))
+            removals[[length(removals) + 1L]] <- list(
+              slot = slots[k], fraction = at, fleet = fleet, rate = rate,
+              selectivity = average("selectivity"), weight = average("selected_weight"))
+          }
+          if (length(taken)) {
+            add(kind = "removal", at = length(removals) + 1L - rev(seq_along(unique(r$fleet[taken]))))
+          }
+        }
+        for (e in which(here$kind == kind & here$fraction == at)) {
+          switch(kind,
+            spawning = add(kind = kind, at = match(here$event[e], spawnings$event), potential = potential),
+            settlement = add(kind = kind, at = which(settlement$event == here$event[e])),
+            ageing = add(kind = kind))
+        }
+      }
+    }
+  }
+  column <- function(name, type) vapply(removals, `[[`, type, name)
+  list(operations = operations,
+       removals = .opal_data_frame(list(
+         slot = column("slot", 1L), fraction = column("fraction", 1), fleet = column("fleet", ""),
+         rate = column("rate", 1)), length(removals)),
+       selectivity = lapply(removals, `[[`, "selectivity"), weight = lapply(removals, `[[`, "weight"),
+       settlement = settlement, record = .opal_record_in_year(settlement$spawning_record, inputs, latest),
+       share = lapply(seq_len(nrow(settlement)), function(i) {
+         .opal_settling_share(settlement[i, ], inputs$partition_sets, n_partition)
+       }),
+       dimension = c(inputs$options$n_age, n_partition), n_spawning = nrow(spawnings),
+       n_step = length(slots),
        stock_recruit = .opal_initial_state(parameters, inputs, curves)$stock_recruit)
 }
 
-# The place of each spawning record among those of the model year `steps`. One of an earlier year is
-# that of the same step in the year and the same order within the step.
-.opal_record_in_year <- function(record, inputs, steps) {
+# The numbers of `biology` in `steps` and the part of the steps that has each.
+.opal_biology_of_steps <- function(inputs, steps) {
+  e <- inputs$events[inputs$events$kind == "survival" & inputs$events$step %in% steps, , drop = FALSE]
+  number <- e$biology[!duplicated(e$step)]
+  n <- table(number)
+  list(biology = as.integer(names(n)), weight = as.numeric(n) / sum(n))
+}
+
+# The curves for the `pairs` of numbers of `biology` and `selectivity`, also times weight: yield is in
+# weight for every fleet, also for one with its catch in numbers. With those of the initial state.
+.opal_equilibrium_curves <- function(parameters, inputs, pairs) {
+  first <- inputs$events[inputs$events$kind == "spawning", , drop = FALSE][1L, ]
+  n <- nrow(pairs)
+  id <- max(inputs$events$event) + seq_len(n)
+  event <- first[rep(1L, n), , drop = FALSE]
+  event$event <- id
+  event$kind <- rep("removal", n)
+  event$biology <- pairs$biology
+  inputs$events <- rbind(first, event)
+  inputs$removals <- data.frame(event = id, selectivity = pairs$selectivity, in_weight = rep(TRUE, n))
+  inputs$index_records <- inputs$index_records[0L, , drop = FALSE]
+  .opal_engine_curves(parameters, inputs)
+}
+
+# The place of each spawning record among those of the model year that has the steps `latest`, one for
+# each season. One of another year is that of the same season and the same order within the step.
+.opal_record_in_year <- function(record, inputs, latest) {
   e <- inputs$events[inputs$events$kind == "spawning", , drop = FALSE]
   slot <- inputs$steps$step_in_year[match(e$step, inputs$steps$step)]
   order <- stats::ave(seq_len(nrow(e)), e$step, FUN = seq_along)
@@ -70,7 +157,7 @@
   slot[initial] <- (inputs$steps$step_in_year[1L] - 2L) %% n + 1L
   order[initial] <- 1L
   key <- .opal_key(slot, order)
-  out <- match(key[match(record, e$ref)], key[e$step %in% steps])
+  out <- match(key[match(record, e$ref)], key[e$step %in% latest])
   if (anyNA(out)) {
     stop("internal: a settlement of the year has a spawning that the year does not have.", call. = FALSE)
   }
@@ -92,8 +179,8 @@
         H <- 0
         for (i in seq_along(o$at)) {
           u <- rates[o$at[i]]
-          yield[o$at[i]] <- u * sum(N * o$weight[[i]])
-          H <- H + u * o$selectivity[[i]]
+          yield[o$at[i]] <- u * sum(N * setup$weight[[o$at[i]]])
+          H <- H + u * setup$selectivity[[o$at[i]]]
         }
         largest <- max(largest, H)
         N <- N * (1 - H)
