@@ -284,3 +284,17 @@ test_that("only objects of the new engine are taken", {
     expect_error(f(old), "opal_report(x)", fixed = TRUE, class = "opal_new_engine_only")
   }
 })
+
+test_that("the expected index with an uncentred catchability and hyperstability", {
+  cfg <- s301_config()
+  cfg <- s301_quiet(setting(cfg, "catchability_unit", "uncentred"))
+  cfg <- s301_quiet(parameter_values(cfg, "catchability", init = 0.004))
+  cfg <- s301_quiet(parameter_values(cfg, "index_hyperstability", init = 0.7))
+  x <- s301_object(cfg)
+  # Relative to the unfished stock of 280 fish (ENGINE-SPEC R37).
+  V <- s301_walk(cap = TRUE)$V
+  fit <- get_index_fit(x)
+  expect_equal(fit$expected, 0.004 * 280 * (V / 280)^0.7, tolerance = 1e-7)
+  expect_equal(-sum(dnorm(log(fit$observed), log(fit$expected), fit$sd_log_total, log = TRUE)),
+               opal_report(x)$objective_terms[["index"]], tolerance = 1e-10)
+})
