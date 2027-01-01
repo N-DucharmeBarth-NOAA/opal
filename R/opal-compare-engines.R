@@ -88,11 +88,27 @@
   rules <- c(names(.opal_rules_v6), "growth_plus_group")
   # Rules on the length bins say nothing of a model without them.
   if (is.null(inputs$length_bins)) rules <- setdiff(rules, c("length_grid_tails", "length_within_age"))
-  v <- inputs$versions
-  form <- v[v$quantity %in% c("growth", "growth_variability", "selectivity_length",
-                              "selectivity_age") & v$form != "none", ]
+  forms <- .opal_curve_forms(fit)
   c(unlist(inputs$options[rules]), .opal_named_cv_rule(fit),
-    stats::setNames(form$form, .opal_form_label(form)))
+    stats::setNames(forms$form, .opal_form_label(forms)))
+}
+
+# The growth and selectivity curves: `quantity`, the `name` of the version and its `form`.
+.opal_curve_forms <- function(x) {
+  v <- x[["engine_inputs"]]$versions
+  v <- v[v$quantity %in% c("growth", "growth_variability", "selectivity_length",
+                           "selectivity_age") & v$form != "none", c("quantity", "name", "form")]
+  row.names(v) <- NULL
+  v
+}
+
+# These as one line: "growth von_bertalanffy; selectivity length logistic ('a' and 'b')".
+.opal_forms_text <- function(forms) {
+  what <- paste(gsub("_", " ", forms$quantity), forms$form)
+  who <- vapply(split(forms$name, factor(what, unique(what))), .opal_enumerate, "", quote = TRUE)
+  named <- forms$quantity[match(names(who), what)] %in%
+    c(forms$quantity[duplicated(forms$quantity)], "selectivity_length", "selectivity_age")
+  paste0(names(who), ifelse(named, paste0(" (", who, ")"), ""), collapse = "; ")
 }
 
 # "growth" for the only version of a quantity, else "growth of 'female'"; that of a fleet or
