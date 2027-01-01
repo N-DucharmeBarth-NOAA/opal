@@ -21,6 +21,10 @@ ac_edit <- function(cfg, ..., rows = TRUE) {
   for (name in names(new)) cfg$parameters[[name]][k] <- new[[name]]
   cfg
 }
+# The catchability of `rows` as one value, which needs one start and the same bounds.
+ac_share <- function(cfg, rows, init = 0.003) {
+  ac_edit(cfg, share = "one", init = init, lower = 1e-6, upper = 1, rows = rows)
+}
 ac_fit <- function(x, ..., n_passes = 3L) s301_fit(x, newton_steps = 0L, n_passes = n_passes, ...)
 ac_ids <- function(cfg) {
   seen <- s301_conditions(opal_setup(cfg, engine = "event_walk"))
@@ -147,8 +151,6 @@ test_that("the fit is that of the integral over q and the deviations, by hand", 
   for (log_B0 in log(c(700, 1500, 4000))) {
     expect_within(as.numeric(r$fn(log_B0)), as.numeric(tape$fn(log_B0)), tolerance = 1e-7)
   }
-  # The integral over q alone by quadrature, at deviations that are as good as 0: with the
-  # uncentred q the value of the index term is the same function of q minus its mean.
 })
 
 test_that("B0 and its standard error are the same in both units, and differ with \"no\"", {
@@ -209,7 +211,7 @@ test_that("a fixed value stays fixed, a shared one counts once, and others are a
   none <- ac_edit(cfg, estimate = FALSE)
   expect_false(free(none)$random)
   expect_null(ac_inputs(none)$averaged)
-  shared <- ac_edit(ac_edit(cfg, share = "one", rows = 1:2), init = 0.003)
+  shared <- ac_share(cfg, 1:2)
   expect_true(free(shared)$random)
   expect_identical(nlevels(free(shared)$map), 2L)
   r <- opal_rtmb(s301_quiet(opal_build(s301_object(shared))))
@@ -238,7 +240,7 @@ test_that("a value that nothing informs is held, with a message", {
     # But not with one that does not count.
     expect_identical(held(weights(prior, "prior", lambda = 0)), c(FALSE, FALSE, TRUE))
     # A value shared with an index that is used is informed by that.
-    shared <- ac_edit(ac_edit(cfg, share = "one", rows = 2:3), init = 0.003, rows = 2:3)
+    shared <- ac_share(cfg, 2:3)
     expect_identical(held(shared), rep(FALSE, 3L), info = name)
   }
   expect_false(any(ac_ids(ac_three())$class == "opal_setup_average_catchability_held"))
@@ -328,7 +330,8 @@ test_that("a catchability that the user made random is random whatever the setti
 # Phases ----------------------------------------------------------------------------------------
 
 test_that("the phases before the last estimate q, and the last starts from there", {
-  cfg <- s301_quiet(parameter_values(ac_config(), "recruitment_deviation", phase = 2))
+  cfg <- ac_edit(ac_config(), init = 0.002)
+  cfg <- s301_quiet(parameter_values(cfg, "recruitment_deviation", phase = 2))
   x <- s301_object(cfg)
   starts <- list()
   passes <- .opal_optimise_passes
@@ -357,8 +360,7 @@ test_that("the phases before the last estimate q, and the last starts from there
 })
 
 test_that("phases with several values, one shared and one fixed, keep the places", {
-  cfg <- ac_edit(ac_edit(ac_three(), share = "one", rows = c(1L, 3L)), init = 0.003, rows = c(1, 3))
-  cfg <- ac_edit(cfg, init = 0.007, rows = 2L)
+  cfg <- ac_edit(ac_share(ac_three(), c(1L, 3L)), init = 0.007, rows = 2L)
   x <- s301_object(s301_quiet(parameter_values(cfg, "recruitment_deviation", phase = 2)))
   x <- s301_quiet(opal_build(x))
   object <- opal_rtmb(x)
@@ -402,10 +404,11 @@ test_that("tables and functions take q as a random effect with its value and sta
   at <- rownames(joint) == "log_cpue_q"
   expect_equal(q$se / q$estimate, sqrt(joint[at, at]), tolerance = 1e-4)
   expect_equal(opal_catchability(x)$q, q$estimate, tolerance = 1e-10)
-  names <- opal_parameter_names(x)
-  expect_true(any(grepl("log_cpue_q", unlist(names))))
-  # Jitter has the fixed effects only.
-  expect_identical(names(opal_rtmb(x)$par), "log_B0")
+  # Jitter moves the fixed effects only, and every start comes to this fit.
+  starts <- s301_quiet(opal_jitter(x, 2, seed = 1))
+  for (start in starts) expect_named(start, "log_B0")
+  many <- s301_quiet(opal_multistart(x, starts))
+  expect_lt(diff(range(many$table$objective)), 1e-5)
   # A profile says how to get one.
   error <- expect_error(opal_profile(x, "cpue:catchability", 0.002),
                         class = "opal_profile_parameter")
@@ -461,14 +464,17 @@ test_that("joint sampling has the density of a fit that does not average", {
   expect_identical(density("auto"), density("no"))
 })
 
-test_that("with laplace = TRUE the chain is on the fixed effects of the fit", {
-  x <- ac_fit(ac_config())
-  seen <- NULL
-  sampler <- function(obj, ...) {
-    seen <<- list(par = obj$par, value = obj$fn(x$fit$opt$par))
-    stop("enough")
-  }
-  try(s301_quiet(opal_mcmc(x, sampler = sampler, laplace = TRUE)), silent = TRUE)
-  expect_named(seen$par, "log_B0")
-  expect_equal(as.numeric(seen$value), x$fit$opt$objective, tolerance = 1e-8)
+test_that("with laplace = TRUE the chain is on the fixed effects, with the density of the fit", {
+  skip_if_not_installed("SparseNUTS")
+  cfg <- s301_lognormal(ac_config(), "B0", 900, 0.5)
+  cfg$parameters$lower[cfg$parameters$parameter == "B0"] <- 0
+  cfg$parameters$upper[cfg$parameters$parameter == "B0"] <- Inf
+  x <- ac_fit(cfg)
+  y <- mcmc_quiet(x, laplace = TRUE, metric = "unit", seed = 2, chains = 1, cores = 1,
+                  num_warmup = 30, num_samples = 10, check = FALSE)
+  expect_identical(y$mcmc$par_names, "log_B0")
+  i <- c(33, 38)
+  f <- s301_quiet(opal_rtmb(x, fresh = TRUE))
+  lp <- vapply(i, function(k) -f$fn(y$mcmc$samples[k, 1, "log_B0"]), 1)
+  expect_equal(diff(lp), unname(diff(y$mcmc$samples[i, 1, "lp__"])), tolerance = 1e-3)
 })
