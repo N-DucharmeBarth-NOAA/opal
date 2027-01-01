@@ -248,3 +248,39 @@ test_that("a failed check of the draws ends with what to do next, by what failed
   expect_identical(mcmc_given(x, control = list(adapt_delta = 0.95))$control,
                    list(adapt_delta = 0.95))
 })
+
+test_that("with stop_on_failure the error has the object with the new draws", {
+  for (engine in c("event_walk", "0.2.0")) {
+    x <- s301_object(mcmc_config(), engine = engine)
+    error <- expect_error(
+      s301_quiet(opal_mcmc(x, sampler = mock_opal_sampler, seed = 3, num_samples = 20L,
+                           check_args = list(stop_on_failure = TRUE))),
+      "check failed, and `stop_on_failure` is TRUE. The chains: ", class = "opal_check_failed")
+    expect_match(conditionMessage(error), "x <- rlang::last_error()$object", fixed = TRUE)
+    y <- error$object
+    expect_silent(validate_opal_obj(y, results = TRUE))
+    expect_identical(y$mcmc$iter, 20L)
+    expect_identical(summary(y)$checks$mcmc, "failed")
+  }
+  # A grid keeps them beside those of the others.
+  cfg <- mcmc_config()
+  grid <- s301_quiet(opal_grid(s301_object(cfg), list(a = cfg, b = cfg),
+                               fit_args = list(newton_steps = 5L)))
+  called <- 0L
+  sampler <- function(...) {
+    called <<- called + 1L
+    do.call(mock_opal_sampler,
+            utils::modifyList(list(...), list(num_samples = c(300L, 20L)[called])))
+  }
+  said <- s301_said(sampled <- opal_grid_mcmc(
+    grid, sampler = sampler, seed = 3, check_args = list(stop_on_failure = TRUE)),
+    "grid_mcmc_failed")
+  expect_match(said, "the draws of scenario 'b' failed their check. They are kept: see", fixed = TRUE)
+  expect_identical(sampled$summary$mcmc_passes, c(TRUE, FALSE))
+  expect_identical(sampled$models$b$mcmc$iter, 20L)
+  # The error of a fit, which the tables of a grid show, does not speak of draws.
+  error <- expect_error(opal_check(grid$models$a, gradient_tolerance = 1e-300,
+                                   stop_on_failure = TRUE), class = "opal_check_failed")
+  expect_no_match(conditionMessage(error), "draws")
+  expect_identical(summary(error$object)$checks$fit, "failed")
+})

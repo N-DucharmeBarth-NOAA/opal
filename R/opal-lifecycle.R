@@ -945,6 +945,15 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   list(target = x$identity$target, posterior = x$mcmc$payload_id)
 }
 
+# The error of a failed check with `stop_on_failure`. It has the object `x`, whose fit or draws can have
+# taken hours and would be lost. rlang keeps the last error of a session, which stop() does not. The
+# message says so of draws: that of a fit is also shown in the tables of grids and starts.
+.opal_abort_check_failed <- function(message, x, scope) {
+  rlang::abort(paste0(message, if (scope == "mcmc") paste(
+    " The object with the draws is in this error: x <- rlang::last_error()$object")),
+               class = c("opal_check_failed", "opal_condition"), object = x, call = NULL)
+}
+
 # opal_check()'s rules for its thresholds, shared with opal_bias_adjust().
 .opal_check_thresholds <- function(gradient_tolerance, max_rhat, min_ess,
                                    stop_on_failure) {
@@ -981,7 +990,10 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 #'   recommended for results that advice is based on (Vehtari et al. 2021;
 #'   Monnahan 2024). A smaller one, such as 100, is fine while you explore a
 #'   model, not for its final run.
-#' @param stop_on_failure Stop rather than warn when a check fails.
+#' @param stop_on_failure Stop rather than warn when a check fails. The error, of
+#'   class `opal_check_failed`, has the object with its results, such as new
+#'   draws: `rlang::last_error()$object`, or in a script
+#'   `tryCatch(..., opal_check_failed = function(e) e$object)`.
 #' @param penalty_tolerance,catch_tolerance Biological thresholds as in [opal_diagnose()].
 #' @return The object with an attached validation record.
 #' @details
@@ -1273,7 +1285,9 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
             call. = FALSE)
   }
   if (!record$passes) {
-    message <- paste0("The ", scope, " check failed; results are retained.",
+    message <- paste0("The ", scope, " check failed",
+                      if (stop_on_failure) ", and `stop_on_failure` is TRUE." else
+                        "; results are retained.",
                       if (scope == "mcmc") .opal_mcmc_failed_text(x, record),
                       if (!is.null(record$error)) paste0(" ", record$error),
                       if (!is.null(record$metrics$hessian_error)) {
@@ -1286,7 +1300,7 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
                         paste0("\nThe BLAS check itself failed, so a faulty BLAS ",
                                "library could not be ruled out.")
                       })
-    if (stop_on_failure) stop(message, call. = FALSE)
+    if (stop_on_failure) .opal_abort_check_failed(message, x, scope)
     warning(message, call. = FALSE)
   }
   x

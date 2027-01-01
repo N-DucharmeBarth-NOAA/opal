@@ -30,7 +30,10 @@ recommended for results that advice is based on (Vehtari et al. 2021;
 Monnahan 2024). A smaller one, such as 100, is fine while you explore a
 model, not for its final run.}
 
-\item{stop_on_failure}{Stop rather than warn when a check fails.}
+\item{stop_on_failure}{Stop rather than warn when a check fails. The error, of
+class \code{opal_check_failed}, has the object with its results, such as new
+draws: \code{rlang::last_error()$object}, or in a script
+\code{tryCatch(..., opal_check_failed = function(e) e$object)}.}
 
 \item{penalty_tolerance, catch_tolerance}{Biological thresholds as in \code{\link[=opal_diagnose]{opal_diagnose()}}.}
 }

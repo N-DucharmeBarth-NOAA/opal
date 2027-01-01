@@ -755,6 +755,13 @@ opal_grid_mcmc <- function(grid, ...) {
         "and is not sampled."), label))
       next
     }
+    if (inherits(sampled, "opal_check_failed") && any_sampled) {
+      # With stop_on_failure: its draws are kept as those of the others, with the check that failed.
+      .opal_warn("grid_mcmc_failed", sprintf(paste(
+        "opal_grid_mcmc(): the draws of scenario '%s' failed their check. They are kept:",
+        "see summary(grid$models[[\"%s\"]])."), label, label))
+      sampled <- sampled$object
+    }
     if (inherits(sampled, "error")) {
       # Nothing is lost yet: a wrong argument, say, is the same for every member.
       if (!any_sampled) stop(sampled)
