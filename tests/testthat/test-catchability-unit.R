@@ -1035,6 +1035,49 @@ test_that("init_from() keeps or replaces a fixed q of the other unit as `fixed` 
   }
 })
 
+test_that("init_from() gives a shared q one value in the other unit, whatever the fit had", {
+  own <- cu_two()
+  own <- s301_free(own, c("B0", "catchability"))
+  # Versions of one value: 3 observations of "early", 2 of "late".
+  one <- function(cfg) {
+    k <- cfg$parameters$parameter == "catchability"
+    first <- cu_rows(cfg)[1, ]
+    for (name in c("init", "lower", "upper", "prior_par1", "prior_par2")) {
+      cfg$parameters[[name]][k] <- first[[name]]
+    }
+    cfg$parameters$share[k] <- "one"
+    cfg
+  }
+  configs <- list(centred = one(own), uncentred = one(cu_unit(own)))
+  weight <- c(3, 2) / 5
+  for (unit in names(configs)) {
+    target <- configs[[setdiff(names(configs), unit)]]
+    # A fit that shares q as well, and one with a value for each index.
+    for (fit in list(s301_fit(configs[[unit]]), s301_fit(cu_unit(own, unit)))) {
+      said <- s301_said(start <- init_from(target, fit), "init_from_catchability")
+      expect_match(said, "In `cfg` 'early' and 'late' share a value", fixed = TRUE)
+      q <- opal_catchability(fit)
+      q <- if (unit == "centred") log(q$q) else q$log_q_centred
+      expect_gt(abs(diff(q)), 0.01)
+      expect_equal(log(cu_rows(start)$init), rep(sum(weight * q), 2), tolerance = 1e-10)
+    }
+  }
+  # The fit has observations of one of them only: both take its value.
+  fit <- s301_fit(own)
+  few <- .opal_converted_catchability(c(early = 2, late = 3), data.frame(
+    version = "early", rows = 3L, centre = log(4)), cu_rows(configs$uncentred), "uncentred")
+  expect_identical(few$version, c("early", "late"))
+  expect_equal(few$q, c(0.5, 0.5))
+  # A parameter list with a value for each index, which is converted in `cfg`.
+  old <- s301_quiet(opal_fit(s301_object(own, engine = "0.2.0"), newton_steps = 3))
+  start <- s301_quiet(init_from(configs$uncentred, old$fit$parameters))
+  expect_equal(cu_rows(start)$init, rep(exp(sum(weight * log(opal_catchability(old)$q))), 2),
+               tolerance = 1e-6)
+  # Without a share each keeps its own.
+  start <- s301_quiet(init_from(cu_unit(own), fit))
+  expect_equal(cu_rows(start)$init, opal_catchability(fit)$q, tolerance = 1e-10)
+})
+
 test_that("a fit without index observations leaves the value of the configuration", {
   cfg <- s301_config(estimate = "B0")
   cfg$data$indices$year <- cfg$data$indices$year - 10L
