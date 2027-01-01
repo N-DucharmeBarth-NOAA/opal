@@ -98,9 +98,12 @@ for a while. On an object set up with `engine = "event_walk"` the error
 `opal_mcmc_installed_opal` says when the opal that is loaded is not the
 installed one, as after
 [`devtools::load_all()`](https://devtools.r-lib.org/reference/load_all.html);
-`cores = 1` works always. There `laplace = TRUE` also uses TMB's
-compression of the Hessian of the random effects in these processes,
-which saves most of their memory.
+`cores = 1` works always. There `laplace = TRUE` also saves memory in
+these processes, as described in
+[`opal_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_fit.md)
+("Memory with random effects"): with `options(opal.save_memory = FALSE)`
+the session and each of them need the full memory. Sampling with
+`laplace = FALSE` does not use that option.
 
 With a bound on one side only a chain can fail to start, above all for a
 parameter whose value on the engine's scale is not near 0, such as

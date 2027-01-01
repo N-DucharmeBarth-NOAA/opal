@@ -381,17 +381,35 @@ and simulation tests. Its `memory` job runs on every pull request to
 `dev` or `main`, weekly against `dev`, and on manual dispatch. The PR
 `timing-ab` job installs the exact PR BASE and HEAD in separate
 libraries outside the checkouts and measures them interleaved on the
-same runner. PR timing uses five paired rounds of six indicative cases:
-objectives and gradients for Opakapaka and IO YFT, and
+same runner. PR timing uses five paired rounds of nine indicative cases:
+objectives and gradients for Opakapaka and IO YFT,
 [`opal_setup()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md)
-for both (`opaka_setup`, `io_yft_setup`). BET timing, tape construction,
-reports, repeated fits, trajectories and Hessians remain in the full
-weekly suite and the memory suite (26 cases, 172 baseline rows with the
-R-side cases). In hosted validation the PR timing measurement step took
-11–16 minutes (7–11 before the setup cases; the range is runner speed,
-since the setup cases add about 40% to it), within its 30-minute PR
+for both (`opaka_setup`, `io_yft_setup`), and three cases of the new
+engine (below). BET timing, tape construction, reports, repeated fits,
+trajectories and Hessians remain in the full weekly suite and the memory
+suite (43 cases, 292 baseline rows). In hosted validation the PR timing
+measurement step took 13–22 minutes (the range is runner speed; the
+three cases of the new engine are 3–7 of them), within its 30-minute PR
 timeout (raised from 20 minutes in \#319, since slow runners reached 16
 minutes); setup and uncached dependency restoration add to the job time.
+
+**The new engine** (`opal_setup(cfg, engine = "event_walk")`, \#301) is
+measured beside that of opal 0.2.0: `<model>_walk_<operation>` is the
+case `<model>_<operation>` on the new engine, with the same inputs.
+`opaka_random_walk_*` is Opakapaka with random recruitment deviations,
+the only model with random effects: its build includes the tape of their
+Hessian. Each measured call starts from the best random effects of a
+point 1e-10 away, so the inner optimisation takes few steps: a slower
+search for them would hardly show, a more expensive Hessian or joint
+gradient does. On pull requests `opaka_walk_gr`, `io_yft_walk_gr` and
+`opaka_random_walk_gr` are timed. Left out there: the objectives (a
+gradient contains its objective), the set-up of the new engine
+([`opal_setup()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md)
+makes its inputs for either engine, so the `*_setup` cases cover it),
+the build (see “Known limitations”) and BET. The full profile and the
+`memory` job have all 17 cases, and the instruction counts the objective
+and gradient of `opaka_walk` and `io_yft_walk`. A BASE without the
+engine skips the cases. The cases of the 0.2.0 engine go with it (#309).
 
 The R-side pipeline before `MakeADFun()` has its own cases (#319):
 `io_yft_{data,config,legacy,setup,build}` and
@@ -456,17 +474,17 @@ table is in the artifact (`fit-starts.csv`) and the job summary.
 failures. `opaka_fit`‘s `mem_alloc_bytes` comes from the start-0 fit, so
 it scales with that fit’s calls: it is reported, not gated. Allocation
 per evaluation is gated through `opaka_fn` and `opaka_gr`. The full
-profile also compares `bet_fit` and `io_yft_fit_evals` (one fit each),
-but only warns. The committed baseline records these metrics as trends
-(Opakapaka counts as medians over the eight starts); it still gates the
-fit cases’ peak RSS (at +20%, below) and structural size, which do not
-depend on the path. `bet_fit` is not a fit to convergence: the bundled
-bigeye parameters are the estimates, so it starts from a fixed point
-away from them and stops after 40
-[`nlminb()`](https://rdrr.io/r/stats/nlminb.html) iterations
+profile also compares `bet_fit`, `io_yft_fit_evals`, `opaka_walk_fit`
+and `bet_walk_fit` (one fit each), but only warns. The committed
+baseline records these metrics as trends (Opakapaka counts as medians
+over the eight starts); it still gates the fit cases’ peak RSS (at +20%,
+below) and structural size, which do not depend on the path. `bet_fit`
+is not a fit to convergence: the bundled bigeye parameters are the
+estimates, so it starts from a fixed point away from them and stops
+after 40 [`nlminb()`](https://rdrr.io/r/stats/nlminb.html) iterations
 (`benchmark_fit_bounded()`), and fails if it stops earlier.
 
-Weekly `timing-ab` retains the full 25-case, ten-round suite, comparing
+Weekly `timing-ab` retains the full 42-case, ten-round suite, comparing
 two separately installed copies of the same exact `dev` SHA. This checks
 same-runner stability, not cumulative timing creep; daily instruction
 counts provide the committed-baseline creep gate. Manual dispatch also
@@ -613,7 +631,7 @@ Rscript dev/combine-benchmark-baseline.R \
   https://github.com/N-DucharmeBarth-NOAA/opal/actions/runs/<run>/artifacts/<id>
 ```
 
-The script requires all four instruction cases and every memory, timing
+The script requires all eight instruction cases and every memory, timing
 and fit-count metric. A partial artifact cannot replace layer-wide
 provenance.
 
@@ -738,6 +756,25 @@ memory job on AMD EPYC 7763). Against the baseline before it:
   That is the runner: on one machine, opal 0.1.5 (eee199ae) and ca85ff29
   both take 13 to 17 s.
 
+#### The cases of the new engine (#301, 2026-12-31)
+
+Validation ran in the fork through a temporary push trigger
+([53008333713](https://github.com/N-DucharmeBarth/opal/actions/runs/53008333713)),
+with one library installed twice. In six runs on five types of processor
+every case passed, with ratios from 0.97 to 1.03. With an engine whose
+tape has some 14% more operations, only the cases of the new engine
+failed, with ratios of 1.31 to 1.40; the case with random effects failed
+on the size of its tape alone. Its time is that of the Hessian of the
+random effects: with the same operations on the recruitment deviations
+it failed too, at 1.21
+([53015814074](https://github.com/N-DucharmeBarth/opal/actions/runs/53015814074),
+which also passed the PR profile on equal code and the `memory` job
+against the new rows). The rows of these cases in the baseline are from
+the same run (memory: Intel Xeon 8370C), with the instruction counts of
+all eight cases. The row of `opaka_setup` is from
+[53028550196](https://github.com/N-DucharmeBarth/opal/actions/runs/53028550196):
+checks added to set-up since ca85ff29 had raised its allocation by 9.5%.
+
 #### Known limitations
 
 - **PR timing sensitivity.** Timing fails only when the lower interval
@@ -747,8 +784,8 @@ memory job on AMD EPYC 7763). Against the baseline before it:
   about 30%: still short of reliable 15% detection for IO YFT, and over
   the 30-minute PR step limit. Smaller slowdowns of the `fn` and `gr`
   cases are caught by the instruction counts, which run daily (below).
-  The instruction counts cover only those four cases, not the setup
-  cases: creep in
+  The instruction counts cover only the `fn` and `gr` cases of Opakapaka
+  and IO YFT on either engine, not the setup cases: creep in
   [`opal_setup()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md)
   shows only at a baseline refresh or in a manual `base_ref` A/B run.
   `io_yft_setup` has seven rounds in `timing-ab` (not five): with five,
@@ -759,8 +796,11 @@ memory job on AMD EPYC 7763). Against the baseline before it:
   all five rounds (interval 0.865 to 0.888). A process builds this tape
   in one of two times about 12% apart, so the check could fail a pull
   request that changes nothing. A new case for the smoke profile first
-  has to pass several hosted runs on equal code. What grows with the
-  work of a build is gated in the `memory` job for all three models:
+  has to pass several hosted runs on equal code. `io_yft_walk_makeadfun`
+  and `opaka_walk_makeadfun` passed six such runs (#301, 2026-12-31),
+  but the intervals of the first reached from 0.88 to 1.10, and it adds
+  3 to 5 minutes: it stays in the full profile. What grows with the work
+  of a build is gated in the `memory` job for all three models:
   allocation and the sizes of the tape.
 - **Peak RSS against the committed baseline.** Peak RSS of the same tree
   differs by about ±10% between hosted runners (the IO YFT cases, about
