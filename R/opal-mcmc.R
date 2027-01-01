@@ -445,10 +445,21 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
   # Those in a fit of the class of 0.2.0 do not name their model, but are of its engine.
   own <- if (.opal_is_v7(x)) of_new_engine && identical(mcmc$target_id, x$identity$target) else
     !of_new_engine
-  if (own) return(invisible())
-  .opal_abort("mcmc_other_model", paste(
-    "opal_attach_mcmc(): these draws were sampled from another model: its data, configuration,",
-    "estimated parameters or bounds differ from those of `x`. Sample `x` with opal_mcmc(x)."))
+  if (!own) {
+    .opal_abort("mcmc_other_model", paste(
+      "opal_attach_mcmc(): these draws were sampled from another model: its data, configuration,",
+      "estimated parameters or bounds differ from those of `x`. Sample `x` with opal_mcmc(x)."))
+  }
+  # A fit of the class of 0.2.0 has no checksum of its draws.
+  if (is.null(mcmc$payload_id) && !of_new_engine) return(invisible())
+  if (.opal_obj_hash_matches(mcmc$payload_id, mcmc[setdiff(names(mcmc), "payload_id")])) {
+    return(invisible())
+  }
+  .opal_abort("mcmc_changed", paste(
+    "opal_attach_mcmc(): these draws, or what is stored with them, were changed after opal stored",
+    "them. Give them as they were, or give draws of your own as a list:",
+    "opal_attach_mcmc(x, list(samples = mcmc$samples, warmup = mcmc$warmup)), with `mcmc` the",
+    "changed ones."))
 }
 
 # What the names of draws are compared with, as in a runtime of `x`: the names of the estimated
