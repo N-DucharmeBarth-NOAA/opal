@@ -16,7 +16,8 @@
 #'
 #' **The lower panel** has the spawning output that the same fit gives without any fishing, relative to
 #' B0. Without deviations it would stay at 1. It shows what the deviations do to the stock, for
-#' instance that the stock would have grown by half without the catches.
+#' instance that the stock would have grown by half without the catches. It has a 95% interval for
+#' draws only: a fit stores no standard error of this ratio.
 #'
 #' **The test** is the t-test of the slope. In simulations of 30 years in which recruitment had no
 #' trend it gave p below 0.1 in 12.5% of the data sets. It found a catchability that grows by 3% a year in
@@ -80,7 +81,7 @@ plot_recruitment_trend <- function(x, source = "fit", labels = NULL) {
   one <- length(parts) == 1L
   text <- vapply(parts, function(p) .opal_trend_text(p$trend), "")
   above <- "Recruitment deviations"
-  below <- "Unfished spawning output\nwith them, relative to B0"
+  below <- "Unfished spawning output\nwith these deviations / B0"
   # A model of a list has its numbers in its strip, a single one below the title of the plot.
   strip <- paste0(labels, "\n", text)
   bind <- function(name, panel) do.call(rbind, lapply(seq_along(parts), function(j) {
