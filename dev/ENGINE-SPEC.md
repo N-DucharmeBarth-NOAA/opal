@@ -330,7 +330,7 @@ biomass in their product, rates per step, ages in steps.
 | `partitions`, `partition_sets` | partition, sorted by name; and the row numbers of the partitions of each group, a list by name: `"all"`, the other groups sorted by name, then the sets that only `biology`, `selectivity` or the samples of a sex need (section 3.3) |
 | `length_bins` | length bin: `lower`, `upper`, `mid`; NULL without a length grid |
 | `versions`, `version_index` | version of a quantity that a target uses, with the `"none"` versions of selectivity; and the version of each target, step and partition (section 3.3) |
-| `version_values` | value of a version: its `index` (slot, age class or bin), and the `parameter` and `position` that hold it, in `parameters` or `constants`. The `index` of a K multiplier counts from the model's first age: its age in steps is `index + first_age - 1` (`options`), while the ages of growth start at `first_growth_age` |
+| `version_values` | value of a version: its `index` (slot, age class or bin), and the `parameter` and `position` that hold it, in `parameters` or `constants`. The `index` of a K multiplier is the number of the age class: its age of growth in steps is `index + first_growth_age - 1` (`options`) |
 | `biology` | distinct biology and set of partitions that has it (section 3.3) |
 | `selectivity` | distinct selectivity of a fleet and set of partitions that has it (section 3.3) |
 | `not_run` | (a vector of texts) what the configuration asks for that these tables do not carry; the engine stops on it (section 3.3) |
@@ -1673,7 +1673,9 @@ The walk does not read it.
   Under cessation growth, whose curve starts at age 0, the shift by hand is a
   `growth_age_offset` one step lower. `growth_plus_group = "ss3_approximation"` is not a
   function of age differences: it reads the age of the oldest class, as Stock Synthesis does
-  with its accumulator age, so the length of the plus group differs *(proposed, #360)*.
+  with its accumulator age, so the length of the plus group differs *(proposed, #360)*. So does, a little, age-based
+  double normal selectivity: Stock Synthesis's formula takes 0.99 of the oldest age for the end
+  of its plateau.
 * The first age of growth stands in one function, `.opal_first_growth_age()`, which
   `options$first_growth_age` and what setup calculates with a growth curve read
   *(proposed, #360)*.

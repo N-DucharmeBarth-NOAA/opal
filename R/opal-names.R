@@ -49,8 +49,7 @@
   p <- cfg$parameters
   rows <- which(p$parameter == name)
   keep <- vapply(rows, function(i) {
-    used <- .opal_versions_in_use(cfg, p$quantity[i])
-    !length(used) || p$version[i] %in% used
+    is.na(p$version[i]) || p$version[i] %in% .opal_versions_in_use(cfg, p$quantity[i])
   }, logical(1))
   rows <- rows[keep]
   rows[order(p$index[rows])]
@@ -224,7 +223,8 @@
     ages <- ctx$k_mult_ages
     if (length(ages) != n) return(.opal_engine_elements(n))
     out$version <- record$base_version[["growth"]] %||% "base"
-    out$index <- as.integer(round(ages - ctx$min_age + 1))
+    # Ages of growth, which 0.2.0 counts from 1: the numbers of the age classes.
+    out$index <- as.integer(round(ages))
     out$age <- (ctx$min_age + out$index - 1L) * ctx$dt
     out$label <- paste0(parameter, .opal_age_suffix(out$age))
   } else {

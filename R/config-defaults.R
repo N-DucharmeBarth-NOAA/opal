@@ -418,7 +418,7 @@
   k <- rows[rows$parameter == "growth_k_multiplier", , drop = FALSE]
   k <- k[order(k$index), , drop = FALSE]
   c(if (nrow(k)) list(log_k_mult = log(k$init),
-                      k_mult_ages = .opal_k_multiplier_ages(k$index, .opal_first_age(cfg))),
+                      k_mult_ages = .opal_k_multiplier_ages(k$index, .opal_first_growth_age(cfg))),
     list(plus_group_adjust =
            identical(.opal_setting(cfg, "growth_plus_group"), "ss3_approximation")))
 }
@@ -561,8 +561,8 @@
   dt <- .opal_setting(cfg, "dt")
   p <- cfg$parameters
   value <- function(parameter) {
-    r <- p[p$parameter == parameter, , drop = FALSE]
-    if (nrow(r)) r$init[1] else NULL
+    rows <- .opal_rows_in_use(cfg, parameter)
+    if (length(rows)) p$init[rows[1]] else NULL
   }
   v <- cfg$versions
   form_of <- function(quantity) {
@@ -570,7 +570,7 @@
     v$form[v$quantity == quantity & v$version %in% used][1]
   }
   # The reference ages as places among the age classes, which get_sd_at_age() counts from 1.
-  A <- c(value("growth_ref_age_1"), value("growth_ref_age_2")) / dt -
+  A <- .opal_whole_steps(c(value("growth_ref_age_1"), value("growth_ref_age_2")) / dt) -
     .opal_first_growth_age(cfg) + 1
   if (length(A) != 2L) return(NULL)
   if (identical(form_of("growth"), "cessation")) {

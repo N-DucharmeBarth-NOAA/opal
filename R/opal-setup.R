@@ -1563,6 +1563,10 @@ print.opal_setup <- function(x, ...) {
         "Growth version '%s' has the same reference age twice (growth_ref_age_1 = growth_ref_age_2 = %s); %s divides by their difference, so give two different ages.",
         version, format(a1),
         if (v$form[k] == "cessation") "the spread of length at age" else "the curve"))
+    } else if (!is.na(a1) && !is.na(a2) && steps(a1) > steps(a2)) {
+      issue("setup_parameter_value", sprintf(
+        "Growth version '%s' has growth_ref_age_1 = %s years after growth_ref_age_2 = %s years; the first reference age has to be the younger one.",
+        version, format(a1), format(a2)))
     }
     if (identical(v$form[k], "richards")) {
       b <- value(version, "growth_richards_b")
@@ -1611,15 +1615,6 @@ print.opal_setup <- function(x, ...) {
       issue("setup_parameter_value", sprintf(
         "Growth version '%s' has K multipliers and growth_ref_age_1 = %s years, which is not %s (%s); the curve is built class by class from that age. %s",
         version, format(first), class_age, ages, advice))
-    }
-    index <- sort(pt$index[multipliers])
-    at <- .opal_k_multiplier_ages(index, options$first_age)
-    outside <- !(at %in% classes)
-    if (v$form[k] == "von_bertalanffy" && any(outside)) {
-      issue("setup_parameter_value", sprintf(
-        "Growth version '%s' has growth_k_multiplier rows at index %s (age %s years), but the growth curve has the ages %s only. Remove these rows.",
-        version, .opal_enumerate(index[outside]),
-        .opal_enumerate(years(at[outside])), ages))
     }
     if (v$form[k] == "cessation") {
       for (parameter in c("growth_ref_age_1", "growth_ref_age_2")) {
@@ -2519,18 +2514,21 @@ print.opal_setup <- function(x, ...) {
   }
   # Nothing at length: the start of the bins does not matter.
   v <- engine$versions
+  b <- engine$biology
   if (!any(v$basis %in% "length" | (v$quantity == "selectivity_length" & v$form != "none")) &&
-        !is.na(engine$biology$weight[1L])) return(invisible(NULL))
-  on_bins <- .opal_engine_share_on_bins(engine$biology[1L, ], engine)
+        !anyNA(b$weight)) return(invisible(NULL))
   start <- min(engine$length_bins$lower)
-  k <- which(on_bins$share < 1e-9 & on_bins$length < start)
-  if (!length(k)) return(invisible(NULL))
   units <- .opal_setting(cfg, "length_units", "cm")
-  ages <- (engine$options$first_age + k - 1) * .opal_setting(cfg, "dt")
-  .opal_inform("setup_bins_grid_start", sprintf(
-    "The model length grid starts at %s %s, above all fish of age %s years (mean length %s %s): their weight and selectivity at length are 0. Start the grid lower with opal_config(length_bins = ).",
-    format(start), units, .opal_enumerate(vapply(ages, format, "", digits = 6)),
-    .opal_enumerate(vapply(on_bins$length[k], format, "", digits = 3)), units))
+  for (row in which(!duplicated(b[c("growth", "growth_variability")]))) {
+    on_bins <- .opal_engine_share_on_bins(b[row, ], engine)
+    k <- which(on_bins$share < 1e-9 & on_bins$length < start)
+    if (!length(k)) next
+    ages <- (engine$options$first_age + k - 1) * .opal_setting(cfg, "dt")
+    .opal_inform("setup_bins_grid_start", sprintf(
+      "The model length grid starts at %s %s, above all fish of age %s years (mean length %s %s): their weight and selectivity at length are 0. Start the grid lower with opal_config(length_bins = ).",
+      format(start), units, .opal_enumerate(vapply(ages, format, "", digits = 6)),
+      .opal_enumerate(vapply(on_bins$length[k], format, "", digits = 3)), units))
+  }
 }
 
 # A `length_grid_tails` that is not the preset's (ENGINE-SPEC 9.1, #304).

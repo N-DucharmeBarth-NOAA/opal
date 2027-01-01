@@ -32,7 +32,7 @@ parameter_values(
 parameters); \code{NULL} matches any.}
 
 \item{init}{Starting (or fixed) value. For \code{"fecundity"}, \code{NA} restores the
-default, the weight of the fish (see \code{\link[=biology]{biology()}}).}
+default, the weight of the fish (see \code{\link[=biology]{biology()}}), at the elements that have it.}
 
 \item{lower, upper}{Bounds (\code{-Inf}, \code{Inf} for none).}
 

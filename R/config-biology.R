@@ -587,7 +587,7 @@ print.opal_biology <- function(x, ...) {
   if (length(version) != 1L || !is.null(cfg$legacy) ||
         length(.opal_rows_in_use(cfg, "spawning_potential")) ||
         !all(p$origin[rows] %in% c("default", "preset"))) return("other")
-  if (all(.opal_is_default_fecundity(cfg)[rows])) return("default")
+  if (all(is.na(p$init[rows]) & !is.nan(p$init[rows]))) return("default")
   weight <- if (!anyNA(p$init[rows])) .opal_weight_as_fecundity(cfg, version)
   if (is.null(weight)) return("other")
   if (isTRUE(all.equal(p$init[rows], weight, tolerance = 1e-8))) "still the weight" else

@@ -515,7 +515,8 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     out$index <- as.integer((seq_len(n) - 1L) %/% ctx$n_fishery + 1L)
   } else if (p == "growth_k_multiplier") {
     out$version <- rep(ctx$base_version[["growth"]] %||% "base", n)
-    out$index <- as.integer(ctx$k_mult_ages - ctx$min_age + 1L)
+    # 0.2.0 counts the ages of growth from 1, whatever `min_age` is: they number the classes.
+    out$index <- as.integer(ctx$k_mult_ages)
   } else {
     out$version <- rep(ctx$base_version[[q]] %||% "base", n)
     out$index <- seq_len(n)
@@ -1222,8 +1223,8 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   }
   n_age <- .opal_setting(cfg, "n_age")
   min_age <- .opal_first_age(cfg)
-  km <- cfg$parameters[cfg$parameters$parameter == "growth_k_multiplier", , drop = FALSE]
-  k_mult_ages <- if (nrow(km)) .opal_k_multiplier_ages(sort(km$index), min_age) else NULL
+  km <- cfg$parameters$index[.opal_rows_in_use(cfg, "growth_k_multiplier")]
+  k_mult_ages <- if (length(km)) .opal_k_multiplier_ages(km, .opal_first_growth_age(cfg))
   list(fleets = fleets, n_fishery = length(fleets), indices = indices,
        index_split = split, index_of_step = index_of_step,
        sel_quantity = sel_quantity, sel_version = sel_version, sel_form = sel_form,
@@ -2196,7 +2197,7 @@ init_from <- function(cfg, fit) {
   if (!is.null(named)) {
     .opal_init_check_units(cfg, fit)
     to <- .opal_init_rows(cfg)
-    .opal_init_inform_reference_ages(cfg, fit, named, to)
+    .opal_init_inform_reference_ages(cfg, fit, named)
   }
   if (.opal_is_v7(fit)) return(.opal_init_by_name(cfg, fit, named, to))
   ctx <- tryCatch(.opal_adapter_context(cfg), error = identity)

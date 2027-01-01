@@ -654,11 +654,11 @@
 
 # Checks at the start values -----------------------------------------------------------
 
-# The age, in steps, of the K multiplier with this `index`: it counts from the model's
-# first age (CONFIG-SPEC section 8.2), also in an import, whose growth can start at another
-# (.opal_first_growth_age()). The adapter uses it too.
-.opal_k_multiplier_ages <- function(index, first_age) {
-  .opal_whole_steps(index + first_age - 1)
+# The age of growth, in steps, of the K multiplier with this `index`, which is the number of the
+# age class. `first` is the age of the first class for growth (.opal_first_growth_age()): the
+# multipliers belong to the growth curve, in an import too. The adapter uses it as well.
+.opal_k_multiplier_ages <- function(index, first) {
+  .opal_whole_steps(index + first - 1)
 }
 
 # Mean length and SD at age of one row of `biology` at the start values, for

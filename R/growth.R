@@ -432,7 +432,7 @@ get_growth <- function(n_age, A1, A2, L1 = NULL, L2 = NULL, log_k = NULL,
 #' @param log_SD2 Numeric. Log SD at \code{L2} (may be AD). Used by
 #'   \code{"sd"}.
 #' @param A1,A2 Integer (data). Optional positions in \code{mu_a} of the
-#'   reference ages. When both are supplied, the CV (\code{"cv"}) or the SD
+#'   reference ages, both or none, with \code{A1} < \code{A2}. When supplied, the CV (\code{"cv"}) or the SD
 #'   (\code{"sd"}) at positions below \code{A1} is held at its value at
 #'   \code{L1}, and at positions \code{A2} and above at its value at
 #'   \code{L2}. (opal 0.2.4 and earlier held the SD under \code{"cv"} too.)
@@ -480,6 +480,13 @@ get_sd_at_age <- function(mu_a, L1, L2, log_CV1 = NULL, log_CV2 = NULL,
   if (!.is_growth_sd_model(sd_model)) {
     stop("`sd_model` must be \"cv\" or \"sd\".", call. = FALSE)
   }
+  if (!is.null(A1) || !is.null(A2)) {
+    one <- function(A) is.numeric(A) && length(A) == 1L && is.finite(A)
+    if (!one(A1) || !one(A2) || A1 >= A2) {
+      stop("`A1` and `A2` must be given together, as two numbers with `A1` < `A2`.",
+           call. = FALSE)
+    }
+  }
   if (identical(sd_model, "cv")) {
     if (is.null(log_CV1) || is.null(log_CV2)) {
       stop("`sd_model = \"cv\"` requires `log_CV1` and `log_CV2`.", call. = FALSE)
@@ -501,14 +508,18 @@ get_sd_at_age <- function(mu_a, L1, L2, log_CV1 = NULL, log_CV2 = NULL,
 }
 
 # `x` at age with the value `young` below position A1 and `old` from position A2 on, as Stock
-# Synthesis (SS_ALK.tpl, SS_Label_Info_16.5.3); unchanged without A1 or A2. Arithmetic weights
-# keep the result AD-safe.
+# Synthesis (SS_ALK.tpl, SS_Label_Info_16.5.3); unchanged without A1 and A2.
 .hold_outside <- function(x, young, old, A1, A2) {
-  if (is.null(A1) || is.null(A2)) return(x)
+  if (is.null(A1)) return(x)
+  "[<-" <- ADoverload("[<-")
   idx <- seq_along(x)
   lo <- as.numeric(idx < A1)
   hi <- as.numeric(idx >= A2)
-  (1 - lo - hi) * x + lo * young + hi * old
+  out <- lo * young + hi * old
+  # Not 0 times `x` outside, which is NaN when L1 and L2 are equal.
+  inside <- which(idx >= A1 & idx < A2)
+  out[inside] <- x[inside]
+  out
 }
 
 #' Compute weight at each length bin midpoint

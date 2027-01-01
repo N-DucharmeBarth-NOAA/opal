@@ -47,16 +47,16 @@ test_that("growth, its SD and K multipliers equal the hand calculation", {
     list(age = 0:4, reference_age = list(1, 3), reference_length = list(20, 80)))[c(1, 4, 5)],
     c(2, 8, 8), tolerance = 1e-12)
 
-  # K doubles from the age of the multiplier with index 2: 2 when the first age is 1, and 1
-  # when it is 0. Linf comes from the K of the oldest age.
+  # K doubles from the second class on, the one of the multiplier with index 2: age 2 when the
+  # first age of growth is 1. Linf comes from the K of the oldest age.
   k <- c(growth_values, list(log_k_mult = log(2)))
   Linf <- 20 + 60 / (1 - 1 / 16)
   options$index <- list(log_k_mult = 2)
   expect_equal(vb(1:3, k, options)$length,
                c(20, Linf - (Linf - 20) / 2, Linf - (Linf - 20) / 2 / 4), tolerance = 1e-12)
-  options$first_age <- 0
-  expect_equal(vb(1:3, k, options)$length,
-               c(20, Linf - (Linf - 20) / 4, Linf - (Linf - 20) / 16), tolerance = 1e-12)
+  # And age 1 when it is 0: K is the old one from age 0 to 1, by the curve without multipliers.
+  expect_equal(vb(0:2, k, options)$length,
+               c(Linf + (20 - Linf) * 2, 20, Linf - (Linf - 20) / 4), tolerance = 1e-12)
 })
 
 test_that("Richards, cessation and the plus-group length are get_growth()'s", {

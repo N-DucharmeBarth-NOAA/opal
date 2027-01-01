@@ -34,7 +34,7 @@
   L1 <- exp(par$log_L1)
   L2 <- exp(par$log_L2)
   multiplier_ages <- if (length(par$log_k_mult)) {
-    .opal_k_multiplier_ages(options$index$log_k_mult, options$first_age)
+    .opal_k_multiplier_ages(options$index$log_k_mult, x[1])
   }
   list(length = .growth_vb(length(x), par$A1, par$A2, L1, L2, par$log_k, min_age = x[1],
                            log_k_mult = par$log_k_mult, k_mult_ages = multiplier_ages,
@@ -198,7 +198,7 @@
   o <- inputs$options
   once(paste("growth", row$growth), .opal_engine_curve(
     row$growth, o$first_growth_age + seq_len(o$n_age) - 1, parameters, inputs,
-    list(first_age = o$first_age, plus_group = o$growth_plus_group)))
+    list(plus_group = o$growth_plus_group)))
 }
 
 # Mean length and SD at age of a biology row.

@@ -1299,7 +1299,7 @@ priors <- function(cfg, parameter, target = NULL, version = NULL, prior, par1 = 
 #'
 #' @inheritParams priors
 #' @param init Starting (or fixed) value. For `"fecundity"`, `NA` restores the
-#'   default, the weight of the fish (see [biology()]).
+#'   default, the weight of the fish (see [biology()]), at the elements that have it.
 #' @param lower,upper Bounds (`-Inf`, `Inf` for none).
 #' @param estimate `TRUE` to estimate, `FALSE` to fix at `init`.
 #' @param phase First phase in which the element is free (`NA` is phase 1).
@@ -1350,11 +1350,13 @@ parameter_values <- function(cfg, parameter, target = NULL, version = NULL, init
   if (is.null(init) && is.null(lower) && is.null(upper) && is.null(estimate) && is.null(phase)) {
     .opal_verb_value(verb, "...", "at least one of init, lower, upper, estimate or phase")
   }
-  # NA restores the default fecundity, which opal_setup() calculates.
-  restore <- identical(parameter, "fecundity") && length(init) %in% c(1L, n) &&
-    all(is.na(init)) && !any(is.nan(as.numeric(init))) && is.null(cfg$legacy)
-  init <- if (restore) NA_real_ else
-    .opal_verb_numeric(verb, init, "init", n, rule = "a finite number")
+  # NA restores the default fecundity, which opal_setup() calculates, at each element with it.
+  takes_na <- identical(parameter, "fecundity") && is.null(cfg$legacy) &&
+    (is.numeric(init) || is.logical(init))
+  restore <- if (takes_na) is.na(init) & !is.nan(init) else FALSE
+  init <- .opal_verb_numeric(verb, if (any(restore)) replace(init, restore, 0) else init, "init",
+                             n, rule = "a finite number")
+  if (any(restore)) init[restore] <- NA
   lower <- .opal_verb_numeric(verb, lower, "lower", n, finite = FALSE, rule = "a number (-Inf for none)")
   upper <- .opal_verb_numeric(verb, upper, "upper", n, finite = FALSE, rule = "a number (Inf for none)")
   estimate <- .opal_verb_logical(verb, estimate, "estimate", n)
@@ -1383,7 +1385,7 @@ parameter_values <- function(cfg, parameter, target = NULL, version = NULL, init
     }
   }
   if (any(p$lower[i] > p$upper[i])) .opal_verb_value(verb, "lower", "at most upper")
-  if (restore) p$origin[i] <- .opal_default_origin(cfg)
+  if (any(restore)) p$origin[i][is.na(p$init[i])] <- .opal_default_origin(cfg)
   p$origin[i] <- .opal_origin_by_user(p[i, ], valued = !is.null(init))
   if (!is.null(init) || !is.null(estimate)) p <- .opal_verb_deviation_bias(cfg, p, old, i)
   cfg$parameters <- p

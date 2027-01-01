@@ -104,10 +104,20 @@
 # The rule for the CV outside the reference ages as text, NULL where there is nothing for it.
 .opal_cv_rule_v7 <- function(inputs) {
   o <- inputs$options
-  places <- function(name) inputs$constants[[name]] - o$first_growth_age + 1
-  if (!("cv" %in% inputs$versions$form) || !length(places("A1"))) return(NULL)
-  outside <- mapply(.opal_growth_has_outside, places("A1"), places("A2"), o$n_age,
-                    o$growth_plus_group, sum(inputs$version_values$parameter == "log_k_mult"))
+  rows <- function(version, name) {
+    v <- inputs$version_values
+    v[v$version == version & v$parameter == name, , drop = FALSE]
+  }
+  # Each growth curve with the variability that goes with it.
+  used <- unique(inputs$biology[c("growth", "growth_variability")])
+  used <- used[inputs$versions$form[used$growth_variability] == "cv", , drop = FALSE]
+  outside <- vapply(used$growth, function(growth) {
+    place <- function(name) {
+      inputs$constants[[name]][rows(growth, name)$position] - o$first_growth_age + 1
+    }
+    .opal_growth_has_outside(place("A1"), place("A2"), o$n_age, o$growth_plus_group,
+                             nrow(rows(growth, "log_k_mult")))
+  }, NA)
   if (any(outside)) o$growth_cv_outside
 }
 .opal_cv_rule_v6 <- function(data) {

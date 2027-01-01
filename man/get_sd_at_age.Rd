@@ -41,7 +41,7 @@ See Details.}
 \code{"sd"}.}
 
 \item{A1, A2}{Integer (data). Optional positions in \code{mu_a} of the
-reference ages. When both are supplied, the CV (\code{"cv"}) or the SD
+reference ages, both or none, with \code{A1} < \code{A2}. When supplied, the CV (\code{"cv"}) or the SD
 (\code{"sd"}) at positions below \code{A1} is held at its value at
 \code{L1}, and at positions \code{A2} and above at its value at
 \code{L2}. (opal 0.2.4 and earlier held the SD under \code{"cv"} too.)

@@ -81,46 +81,64 @@
   ages + (.opal_first_age(cfg) - .opal_first_growth_age(cfg)) * .opal_setting(cfg, "dt")
 }
 
+# Whether all growth curves in use take the lengths L1 and L2, which cessation growth does not.
+.opal_growth_by_lengths <- function(cfg) {
+  v <- cfg$versions
+  form <- v$form[v$quantity == "growth" & v$version %in% .opal_versions_in_use(cfg, "growth")]
+  length(form) > 0L && all(vapply(form, function(f) {
+    "growth_L1" %in% .opal_form_required("growth", f)
+  }, NA))
+}
+
 # The lengths L1 and L2 of a fit are those at its reference ages. Says so where `cfg` has them at
 # other ages: growth is then another curve.
-.opal_init_inform_reference_ages <- function(cfg, fit, named, to) {
-  moves <- "growth_L1" %in% named$elements$parameter && "growth_L1" %in% to$parameter
+.opal_init_inform_reference_ages <- function(cfg, fit, named) {
+  new <- .opal_is_v7(fit)
+  d <- if (!new) .opal_data_of(fit)
+  by_lengths <- if (new) .opal_growth_by_lengths(fit[["config"]]) else
+    !identical(d$growth_model, "cessation")
   own <- .opal_init_reference_ages(cfg)
-  theirs <- if (.opal_is_v7(fit)) .opal_init_reference_ages(fit[["config"]]) else {
-    d <- .opal_data_of(fit)
+  theirs <- if (new) .opal_init_reference_ages(fit[["config"]]) else
     # 0.2.0 counts the ages of growth from 1.
     (c(d$A1, d$A2) + (d$min_age %||% 1) - 1) * named$dt
-  }
-  if (!moves || is.null(own) || length(theirs) != 2L ||
+  if (!by_lengths || !.opal_growth_by_lengths(cfg) || is.null(own) || length(theirs) != 2L ||
         all(abs(own - theirs) < 1e-8)) return(invisible())
-  shift <- (.opal_first_growth_age(cfg) - .opal_first_age(cfg)) * .opal_setting(cfg, "dt")
-  years <- function(x) vapply(x, format, "", digits = 6)
+  years <- function(x) paste(vapply(x, format, "", digits = 6), collapse = " and ")
   .opal_inform("init_from_reference_ages", sprintf(paste(
     "init_from(): the lengths growth_L1 and growth_L2 of the fit are at the ages %s years, those",
-    "of `cfg` at %s years, so growth is another curve than in the fit. To have that of the fit:",
-    "cfg <- parameter_values(cfg, \"growth_ref_age_1\", init = %s);",
+    "of `cfg` at %s years, so growth is another curve than in the fit. %s"),
+    years(theirs), years(own), .opal_init_ages_advice(cfg, theirs)))
+}
+
+# The calls that give `cfg` the reference ages `ages` of a fit, or why it cannot have them: with K
+# multipliers the curve is built class by class from the first one.
+.opal_init_ages_advice <- function(cfg, ages) {
+  dt <- .opal_setting(cfg, "dt")
+  first <- .opal_first_growth_age(cfg)
+  ages <- ages + (first - .opal_first_age(cfg)) * dt
+  class <- .opal_whole_steps(ages[1] / dt) - first + 1
+  if (length(.opal_rows_in_use(cfg, "growth_k_multiplier")) &&
+        !(class %in% seq_len(.opal_setting(cfg, "n_age")))) {
+    return(paste(
+      "`cfg` cannot have those of the fit: with K multipliers the first one has to be the age of",
+      "one of its age classes. Build `cfg` with the first age class of the fit, or give it",
+      "growth_L1 and growth_L2 at its own ages."))
+  }
+  sprintf(paste(
+    "To have that of the fit: cfg <- parameter_values(cfg, \"growth_ref_age_1\", init = %s);",
     "cfg <- parameter_values(cfg, \"growth_ref_age_2\", init = %s)."),
-    paste(years(theirs), collapse = " and "), paste(years(own), collapse = " and "),
-    years(theirs[1] + shift), years(theirs[2] + shift)))
+    format(ages[1], digits = 15), format(ages[2], digits = 15))
 }
 
 # The rule for the CV of length outside the reference ages of a configuration, as .opal_cv_rule()
-# gives that of a fit.
+# gives that of a fit: from the same tables of the new engine.
 .opal_init_cv_rule <- function(cfg) {
-  v <- cfg$versions
-  used <- .opal_versions_in_use(cfg, "growth_variability")
-  form <- v$form[v$quantity == "growth_variability" & v$version %in% used]
-  age <- function(name) {
-    cfg$parameters$init[.opal_rows_in_use(cfg, name)] / .opal_setting(cfg, "dt") -
-      .opal_first_growth_age(cfg) + 1
-  }
-  A1 <- age("growth_ref_age_1")
-  A2 <- age("growth_ref_age_2")
-  if (!("cv" %in% form) || !length(A1) || length(A1) != length(A2)) return(NULL)
-  outside <- mapply(.opal_growth_has_outside, A1, A2, .opal_setting(cfg, "n_age"),
-                    .opal_setting(cfg, "growth_plus_group", "none"),
-                    length(.opal_rows_in_use(cfg, "growth_k_multiplier")))
-  if (any(outside)) .opal_growth_cv_outside(cfg)
+  versions <- .opal_engine_versions(cfg)
+  values <- .opal_engine_parameters(cfg, versions)
+  .opal_cv_rule_v7(list(
+    options = .opal_engine_options(cfg), versions = versions,
+    version_values = values$version_values, constants = values$constants,
+    biology = .opal_engine_biology(cfg, versions, .opal_engine_version_index(cfg, versions))$biology))
 }
 
 # Says so where the CV of length outside the reference ages goes by one rule in the fit and by

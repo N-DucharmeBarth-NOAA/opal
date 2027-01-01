@@ -47,9 +47,6 @@ engine_source <- function(cfg, first) {
   shift <- first - source$data$min_age
   source$data$min_age <- first
   source$data$age_a <- source$data$age_a + shift
-  if (!is.null(source$data$k_mult_ages)) {
-    source$data$k_mult_ages <- as.integer(source$data$k_mult_ages + shift)
-  }
   source
 }
 engine_import <- function(cfg, first, source = engine_source(cfg, first)) {

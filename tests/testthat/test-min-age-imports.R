@@ -54,8 +54,8 @@ test_that("an import keeps its growth, counted from one step, and setup says so"
                    source$data[c("A1", "A2", "min_age")])
   gc <- engine_quiet(form(imported, "growth", form = "cessation"))
   expect_equal(gc$parameters$init[gc$parameters$parameter == "growth_t50"], 3.5)
-  # K multipliers at the ages 1 to 3 of the model, index 2 to 4: growth has them at 1 to 3 too.
-  k <- 0.3 * cumprod(c(0.9, 1.1, 1.2, 1, 1))
+  # K multipliers at the classes 2 to 4, which growth counts from 1 on.
+  k <- 0.3 * cumprod(c(1, 0.9, 1.1, 1.2, 1))
   linf <- 20 + 60 / (1 - exp(-k[5] * 4))
   e <- age0_setup(engine_import(engine_multipliers(cfg), 0))$engine_inputs
   expect_equal(.opal_engine_growth_at_start(e)$mean, linf + (20 - linf) * exp(-c(0, cumsum(k))),
@@ -330,4 +330,81 @@ test_that("init_from() says when the lengths of growth are at other ages", {
     other$parameters$init[other$parameters$parameter == "growth_ref_age_2"] <- 6
     expect_length(said(advice(other), fit), 0)
   }
+})
+
+# A fit of `cfg` at its starting values, and what init_from() says of its reference ages.
+ages_fit <- function(cfg, engine = "event_walk") {
+  x <- engine_quiet(opal_obj(opal_setup(cfg, engine = engine)))
+  par <- opal_rtmb(x)$par
+  engine_quiet(opal_attach_fit(x, list(par = par, objective = as.numeric(opal_rtmb(x)$fn(par)),
+                                       convergence = 0L), check = FALSE))
+}
+ages_said <- function(cfg, fit, id = "init_from_reference_ages") {
+  m <- character()
+  withCallingHandlers(init_from(cfg, fit), message = function(c) {
+    if (inherits(c, paste0("opal_", id))) m <<- c(m, conditionMessage(c))
+    invokeRestart("muffleMessage")
+  })
+  trimws(m)
+}
+
+test_that("init_from() in months: the calls give the ages of the fit exactly", {
+  config <- function(min_age, A) engine_config(
+    engine_biology(growth = c(L1 = 40, L2 = 80, k = 0.3, A1 = A[1], A2 = A[2]), n_age = 24),
+    engine_data(compositions = FALSE), dt = 1 / 12, min_age = min_age)
+  fit <- ages_fit(config(0, c(1, 13) / 12))
+  cfg <- config(1 / 12, c(2, 14) / 12)
+  said <- ages_said(cfg, fit)
+  expect_match(said, "at the ages 0.0833333 and 1.08333 years, those of `cfg` at 0.166667",
+               fixed = TRUE)
+  done <- follow_growth_advice(cfg, said)
+  expect_length(ages_said(done, fit), 0)
+  e <- engine_quiet(.opal_engine_inputs(done))
+  expect_identical(c(e$constants$A1, e$constants$A2), c(1, 13))
+})
+
+test_that("init_from() says nothing of reference ages for cessation growth", {
+  fit <- ages_fit(age0_config(0, form = "cessation"))
+  expect_length(ages_said(age0_config(1, form = "cessation"), fit), 0)
+  expect_length(ages_said(age0_config(1), fit), 0)
+  expect_length(ages_said(age0_config(1), ages_fit(age0_config(0))), 1)
+})
+
+test_that("init_from() gives no calls that setup refuses", {
+  bio <- function(A1) engine_biology(growth = c(L1 = 40, L2 = 80, k = 0.3, A1 = A1, A2 = A1 + 4))
+  fit <- ages_fit(engine_config(bio(0), min_age = 0))
+  cfg <- engine_multipliers(engine_config(bio(1)))
+  said <- ages_said(cfg, fit)
+  expect_match(said, "`cfg` cannot have those of the fit: with K multipliers", fixed = TRUE)
+  expect_no_match(said, "parameter_values(", fixed = TRUE)
+  # Without multipliers, or from age 0 on, the calls work.
+  for (cfg in list(engine_config(bio(1)), engine_multipliers(engine_config(bio(1), min_age = 0)))) {
+    done <- follow_growth_advice(cfg, ages_said(cfg, fit))
+    expect_s3_class(age0_setup(done), "opal_setup")
+    expect_length(ages_said(done, fit), 0)
+  }
+})
+
+test_that("setup refuses a first reference age after the second", {
+  cfg <- engine_quiet(parameter_values(engine_config(), "growth_ref_age_1", init = 6))
+  expect_match(conditionMessage(setup_error(cfg)),
+               "growth_ref_age_1 = 6 years after growth_ref_age_2 = 5 years", fixed = TRUE)
+})
+
+test_that("the message on the start of the grid reads every growth", {
+  bio <- engine_biology(growth = c(L1 = 45, L2 = 80, k = 0.3, A1 = 1, A2 = 5))
+  cfg <- engine_config(bio, engine_data(compositions = FALSE), min_age = 0,
+                       length_bins = c(start = 10, width = 5, count = 20))
+  late <- engine_late("growth", c(30, 80, 0.3, 1, 5), cfg = cfg)
+  said <- function(cfg) {
+    e <- engine_quiet(.opal_engine_inputs(cfg))
+    m <- character()
+    withCallingHandlers(.opal_setup_message_grid_start(cfg, e), message = function(c) {
+      m <<- c(m, conditionMessage(c))
+      invokeRestart("muffleMessage")
+    })
+    m
+  }
+  expect_length(said(cfg), 0)
+  expect_match(said(late), "age 0 years (mean length 4.97 cm)", fixed = TRUE)
 })

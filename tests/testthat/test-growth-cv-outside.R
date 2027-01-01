@@ -231,3 +231,71 @@ test_that("init_from() says when the rules differ and matter", {
     expect_length(said(cvo_config(), cvo_fit(equal, engine)), 0)
   }
 })
+
+test_that("setup and the engines have one SD at every reference age in months", {
+  # k * dt / dt is not always k: 7 / 12 by steps of 1 / 12 is above 7, and 7 * (1 / 12) below.
+  for (per_year in c(12, 6, 3)) {
+    dt <- 1 / per_year
+    expect_false(all((1:24 / per_year) / dt == 1:24) && all((1:24 * dt) / dt == 1:24))
+    cfg <- engine_config(engine_biology(growth = c(L1 = 30, L2 = 80, k = 0.3, A1 = dt, A2 = 1),
+                                        growth_cv = c(0.05, 0.3), n_age = 24),
+                         engine_data(compositions = FALSE), dt = dt)
+    at <- function(name) which(cfg$parameters$parameter == name)
+    for (k in 2:23) for (age in c(k / per_year, k * dt)) {
+      cfg$parameters$init[at("growth_ref_age_2")] <- age
+      e <- engine_quiet(.opal_engine_inputs(cfg))
+      expect_identical(e$constants$A2, as.numeric(k))
+      expect_equal(.opal_config_sd_at_age(cfg, .opal_config_growth_curve(cfg)),
+                   .opal_engine_growth_at_start(e)$sd, tolerance = 1e-12)
+    }
+  }
+  # No class lies outside 1 and 24 steps, however these are written in years.
+  for (age in c(24 / 12, 24 * (1 / 12))) {
+    cfg <- engine_config(engine_biology(growth = c(L1 = 30, L2 = 80, k = 0.3, A1 = 1 / 12,
+                                                   A2 = age), n_age = 24),
+                         engine_data(compositions = FALSE), dt = 1 / 12)
+    expect_null(.opal_init_cv_rule(cfg))
+  }
+  cfg <- engine_config(engine_biology(growth = c(L1 = 30, L2 = 80, k = 0.3, A1 = 1 / 12,
+                                                 A2 = 7 * (1 / 12)), n_age = 7),
+                       engine_data(compositions = FALSE), dt = 1 / 12)
+  expect_null(.opal_init_cv_rule(cfg))
+})
+
+test_that("the rule is asked of each growth with its own variability", {
+  # "base": the SD on a line, K multipliers. "late": the CV, no multipliers. No class outside.
+  two <- function(cfg) engine_late("growth", c(30, 80, 0.3, 1, 6), cfg = engine_late(
+    "growth_variability", c(0.1, 0.2), cfg = cfg))
+  bio <- engine_biology(growth = c(L1 = 30, L2 = 80, k = 0.3, A1 = 1, A2 = 6))
+  cfg <- two(engine_config(bio))
+  # The form of "base" becomes "sd", and it gets the multipliers.
+  sd <- engine_quiet(form(engine_config(bio), "growth_variability", form = "sd"))
+  base <- cfg$versions$quantity == "growth_variability" & cfg$versions$version == "base"
+  cfg$versions$form[base] <- "sd"
+  p <- sd$parameters[grepl("^growth_sd", sd$parameters$parameter), ]
+  rule <- function(cfg) c(.opal_init_cv_rule(cfg),
+                          .opal_cv_rule_v7(engine_quiet(.opal_engine_inputs(cfg))))
+  mixed <- engine_multipliers(cfg)
+  mixed$parameters <- rbind(mixed$parameters, p)
+  expect_null(rule(mixed))
+  # With a class outside in "late" both say so.
+  mixed$parameters$init[mixed$parameters$parameter == "growth_ref_age_2" &
+                          mixed$parameters$version == "late"] <- 5
+  expect_identical(rule(mixed), c("held", "held"))
+})
+
+test_that("reference ages are given together, in order, and may have one length", {
+  length <- seq(20, 90, length.out = 8)
+  sd <- function(...) get_sd_at_age(length, 40, 70, log(0.1), log(0.2), ...)
+  for (bad in list(list(A1 = 6, A2 = 3), list(A1 = 3, A2 = 3), list(A1 = 3), list(A2 = 3),
+                   list(A1 = NA_real_, A2 = 3), list(A1 = 1:2, A2 = 3))) {
+    expect_error(do.call(sd, bad), "given together, as two numbers", fixed = TRUE)
+  }
+  # Equal lengths at both: the value between them is not defined, those outside are.
+  for (model in c("cv", "sd")) {
+    x <- get_sd_at_age(rep(50, 5), 50, 50, log(0.1), log(0.2), sd_model = model,
+                       log_SD1 = log(5), log_SD2 = log(10), A1 = 2, A2 = 4)
+    expect_equal(x[c(1, 4, 5)], c(5, 10, 10))
+    expect_true(all(is.nan(x[2:3])))
+  }
+})

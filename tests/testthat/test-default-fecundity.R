@@ -409,3 +409,41 @@ test_that("the start of B0 reads the default", {
   b0 <- function(cfg) cfg$parameters$init[cfg$parameters$parameter == "B0"]
   expect_gt(b0(fec_config()), 1)
 })
+
+test_that("in months the default is the weight of every class", {
+  # The case of Gemini's review: seven classes and bins, L2 at 7 / 12 years, which is a little
+  # more than 7 steps of 1 / 12. The oldest class had 8.0 in place of 14.5.
+  bio <- engine_biology(fecundity = NULL, n_age = 7, growth_cv = c(0.05, 0.3),
+                        growth = c(L1 = 30, L2 = 80, k = 0.3, A1 = 1 / 12, A2 = 7 / 12),
+                        maturity = c(age_50 = 3 / 12, age_95 = 5 / 12))
+  for (min_age in c(0, 1 / 12)) for (plus in c("none", "ss3_approximation")) {
+    cfg <- engine_config(bio, engine_data(compositions = FALSE), dt = 1 / 12, min_age = min_age,
+                         length_bins = c(start = 0, width = 20, count = 7))
+    expect_identical(cfg$versions$basis[cfg$versions$quantity == "fecundity"], "age")
+    cfg <- engine_quiet(setting(cfg, "growth_plus_group", plus))
+    ratio <- fec_ratio(cfg)
+    expect_length(ratio, 7)
+    expect_equal(ratio, rep(1, 7), tolerance = 1e-10)
+  }
+  expect_equal(fec_new(cfg)[7], 14.50020, tolerance = 1e-6)
+})
+
+test_that("values and NA in one call", {
+  cfg <- engine_quiet(parameter_values(fec_config(), "fecundity", init = c(0, rep(NA, 5))))
+  expect_equal(fec_new(cfg), c(0, fec_weight()[-1]), tolerance = 1e-10)
+  expect_identical(fec_rows(cfg)$origin, c("user", rep("default", 5)))
+  for (bad in list(c(0, NaN, rep(NA, 4)), c(Inf, rep(NA, 5)), c(0, NA), "a", TRUE)) {
+    expect_error(parameter_values(fec_config(), "fecundity", init = bad), "finite number")
+  }
+})
+
+test_that("rows of a quantity that no version_map row uses do not count", {
+  cfg <- fec_config()
+  cfg$parameters <- rbind(cfg$parameters, .opal_parameter_rows(
+    "spawning_potential", "spawning_potential", 1:6, 1, version = "base", index = 1:6))
+  expect_length(.opal_rows_in_use(cfg, "spawning_potential"), 0)
+  expect_true(.opal_spawning_is_biomass(cfg))
+  expect_output(print(cfg), "Fecundity: the weight of the fish", fixed = TRUE)
+  # A parameter without versions is in use.
+  expect_gt(length(.opal_rows_in_use(cfg, "recruitment_deviation")), 0)
+})
