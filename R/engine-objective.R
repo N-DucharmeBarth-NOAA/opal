@@ -34,8 +34,10 @@
 # The log prediction and the SD of each row of `index_records`; `vulnerable` is the walk's.
 # Under `catchability_unit` "centred" the log of the mean prediction of the rows of an index
 # that use one version of catchability is taken off before q is added (R37); two indices that
-# share a version are centred apart.
-.opal_index_expected <- function(vulnerable, parameters, inputs) {
+# share a version are centred apart. Under "uncentred" hyperstability is relative to `unfished`,
+# what the index would see of the unfished stock, one number for each index (R37):
+#   log(unfished) + omega * log(vulnerable / unfished).
+.opal_index_expected <- function(vulnerable, parameters, inputs, unfished = NULL) {
   "[<-" <- ADoverload("[<-")
   r <- inputs$index_records
   # The value of a parameter by row, `none` for the rows that have no such parameter.
@@ -49,26 +51,38 @@
   omega <- value("log_cpue_omega", r$hyperstability, 1)
   tau <- value("log_cpue_tau", r$extra_sd, 0)
   log_pred <- log(1 + creep * r$creep_step) + omega * log(vulnerable)
-  centred <- identical(inputs$options$catchability_unit, "centred")
+  unit <- inputs$options$catchability_unit
+  if (!isTRUE(unit %in% c("centred", "uncentred"))) {
+    stop("internal: the option catchability_unit is missing or unknown.", call. = FALSE)
+  }
+  power <- which(!is.na(r$hyperstability))
+  if (unit == "uncentred" && length(power)) {
+    if (length(unfished) != nrow(r)) {
+      stop("internal: hyperstability needs what the index sees of the unfished stock.",
+           call. = FALSE)
+    }
+    # Written like this it is exactly 0 where omega is 1.
+    log_pred[power] <- log_pred[power] + (1 - omega[power]) * log(unfished[power])
+  }
   group <- .opal_key(r$index, r$catchability)
   for (g in unique(group)) {
     k <- which(group == g)
     log_q <- .opal_engine_version_values(r$catchability[k[1L]], parameters, inputs)$par$log_cpue_q
-    if (centred) log_pred[k] <- log_pred[k] - log(mean(exp(log_pred[k])))
+    if (unit == "centred") log_pred[k] <- log_pred[k] - log(mean(exp(log_pred[k])))
     log_pred[k] <- log_pred[k] + log_q
   }
   list(mean = log_pred, sd = sqrt(r$sd_log^2 + tau^2))
 }
 
 # The weighted term of each row of `index_records`; `index_obs` is marked by the objective.
-.opal_index_terms <- function(index_obs, vulnerable, parameters, inputs) {
+.opal_index_terms <- function(index_obs, vulnerable, parameters, inputs, unfished = NULL) {
   r <- inputs$index_records
   if (!nrow(r)) return(0)
   if (inherits(index_obs, "simref") && any(r$lambda == 0)) {
     warning("Index values are simulated without the weight (lambda) of 0 of ",
             .opal_enumerate(r$index[r$lambda == 0], 10L), ".", call. = FALSE)
   }
-  expected <- .opal_index_expected(vulnerable, parameters, inputs)
+  expected <- .opal_index_expected(vulnerable, parameters, inputs, unfished)
   # Residuals: .opal_predict_index() gives RTMB the shifted observations.
   shift <- if (inherits(index_obs, "osa")) .opal_index_shift else 0
   .opal_normal_terms(index_obs[r$obs], expected$mean + shift, expected$sd, r$lambda)
@@ -81,8 +95,8 @@
 .opal_index_residuals <- function(inputs, parameters, indices, fleets = NULL, years = NULL,
                                   objective = .opal_engine_objective) {
   r <- inputs$index_records
-  expected <- .opal_index_expected(.opal_engine(parameters, inputs)$vulnerable, parameters,
-                                   inputs)
+  walk <- .opal_engine(parameters, inputs)
+  expected <- .opal_index_expected(walk$vulnerable, parameters, inputs, walk$vulnerable_unfished)
   d <- indices[r$row, , drop = FALSE]
   chosen <- (is.null(fleets) | d$fleet %in% fleets) & (is.null(years) | d$year %in% years)
   observed <- inputs$index_obs[r$obs]
@@ -168,7 +182,8 @@
 .opal_sum_terms <- function(walk, index_obs, comp_obs, parameters, inputs, terms) {
   lambda <- inputs$options$lambda_penalty
   terms$penalty <- if (lambda == 0) 0 else lambda * walk$penalty
-  terms$index <- sum(.opal_index_terms(index_obs, walk$vulnerable, parameters, inputs))
+  terms$index <- sum(.opal_index_terms(index_obs, walk$vulnerable, parameters, inputs,
+                                       walk$vulnerable_unfished))
   compositions <- .opal_composition_terms(comp_obs, walk, parameters, inputs)
   type <- inputs$composition_records$type
   for (name in c("length", "weight")) {
