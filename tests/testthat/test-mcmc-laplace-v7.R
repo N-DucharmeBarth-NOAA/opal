@@ -36,8 +36,8 @@ test_that("the marginal is evaluated under the compression, which is put back (#
   runtime <- s301_quiet(opal_rtmb(opal_build(x), fresh = TRUE))
   before <- TMB::config(DLL = "RTMB")
   now <- function(...) TMB::config(DLL = "RTMB")$tmbad.sparse_hessian_compress
-  expect_equal(.opal_compressed(now)(), 1)
-  expect_error(.opal_compressed(function(...) stop("no"))(), "no")
+  expect_equal(.opal_in_tape_settings(now)(), 1)
+  expect_error(.opal_in_tape_settings(function(...) stop("no"))(), "no")
   expect_identical(TMB::config(DLL = "RTMB"), before)
   run <- .opal_laplace_run(x, runtime, list(laplace = TRUE, metric = "unit",
                                             skip_optimization = TRUE))
