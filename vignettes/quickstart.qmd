@@ -168,8 +168,9 @@ summary(fit)
 ```
 
 Failed checks retain the samples. A failed or unchecked new run does not
-replace a previously checked, passing posterior; inspect `fit$mcmc_history`
-for earlier and unselected attempts. Refitting the same target preserves its
+replace a posterior that passed its check, if that one also passes the limits of
+the new check. A warning says which draws the object has; the others are in
+`fit$mcmc_history`. Refitting the same target preserves its
 posterior and records which optimisation originally supplied it.
 
 Use `opal_update()` for changes. Updating data, priors, parameters, maps,

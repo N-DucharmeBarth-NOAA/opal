@@ -25,7 +25,10 @@ opal_mcmc(
 \item{check_args}{Arguments passed to \code{\link[=opal_check]{opal_check()}}.}
 
 \item{...}{Named sampler settings, including seed, chains, cores,
-num_samples, and num_warmup. The obj, globals, lower, and upper arguments are reserved.}
+num_samples, num_warmup, adapt_delta and max_treedepth. The last two can also
+be given in \code{control}, as \code{\link[SparseNUTS:sample_snuts]{SparseNUTS::sample_snuts()}} takes them. A setting
+that it does not have is an error. The obj, globals, lower, and upper
+arguments are reserved.}
 }
 \value{
 An updated \code{opal_obj}, including portable samples and attempt history.
@@ -50,8 +53,9 @@ passes, and the others stop.
 Defaults are four chains, four cores, 1,000 warm-up iterations, and 500
 retained iterations per chain. Set \code{seed} and choose effort appropriate to
 the assessment. After sampling, inspect \code{x$validation$mcmc} and
-\code{x$mcmc_history}; a failed or unchecked attempt cannot replace a previously
-checked, passing posterior. \code{\link[=opal_as_tmbfit]{opal_as_tmbfit()}} exposes the selected samples
+\code{x$mcmc_history}. A failed or unchecked attempt does not replace a posterior
+that passed its check, if that one also passes the limits of the new check; a
+warning says which draws the object has. \code{\link[=opal_as_tmbfit]{opal_as_tmbfit()}} exposes the selected samples
 to SparseNUTS plotting and diagnostic tools. Non-unit likelihood or prior
 lambdas temper the posterior and are reported with a warning.
 
