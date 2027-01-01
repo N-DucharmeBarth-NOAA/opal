@@ -95,15 +95,14 @@ next generation of tuna stock assessment software**.
   `opal_fit(verbose = , start = , newton_steps = )` fits from the
   supplied or a chosen start and polishes the optimum with Newton steps:
   on request or, for a model of the new engine, by itself when the
-  gradient asks for it; `opal_jitter()` and
-  `opal_multistart()` refit from jittered starts to look for multiple
-  minima. Phased estimation (`opal_phases()`, `opal_update(phases = )`)
-  brings parameters in step by step; `opal_compare()` tabulates fits of
-  the same model side by side, `opal_phase_records()` returns the
-  per-phase records and `opal_par_index()` converts between printed
-  parameter names and array notation. Optimisation diagnostics (elapsed
-  times, final-point gradients, Newton and phase records) are stored on
-  the fit.
+  gradient asks for it; `opal_jitter()` and `opal_multistart()` refit
+  from jittered starts to look for multiple minima. Phased estimation
+  (`opal_phases()`, `opal_update(phases = )`) brings parameters in step
+  by step; `opal_compare()` tabulates fits of the same model side by
+  side, `opal_phase_records()` returns the per-phase records and
+  `opal_par_index()` converts between printed parameter names and array
+  notation. Optimisation diagnostics (elapsed times, final-point
+  gradients, Newton and phase records) are stored on the fit.
 - **Estimation and diagnostics**: Fit an `opal_obj` with `opal_fit()`
   and check it with `opal_check()`; estimability checks,
   correlated-parameter detection, and parameter tables
