@@ -433,8 +433,31 @@ test_that("an object from before the rename is named by the member that it is (#
   former <- names_former(fit)
   grid <- structure(list(models = list(now = fit, then = former),
                          summary = data.frame(model = c("now", "then"))), class = "opal_grid")
+  said <- s301_said(sampled <- opal_grid_mcmc(grid, sampler = mock_opal_sampler), "grid_mcmc_failed")
+  expect_match(said, "scenario 'then': This object was made", fixed = TRUE)
+  expect_false(is.null(sampled$models$now$mcmc))
+  grid$models <- grid$models["then"]
   expect_error(s301_quiet(opal_grid_mcmc(grid, sampler = mock_opal_sampler)),
                "scenario 'then': This object was made", class = "opal_engine_inputs_changed")
   expect_error(opal_compare(now = fit, then = former), "`then`: This object was made",
                class = "opal_engine_inputs_changed")
+})
+
+test_that("outputs of a model with random effects only have standard errors (#301, #303)", {
+  cfg <- s301_random(s301_config(estimate = "recruitment_deviation", rec_lambda = 1))
+  cfg$outputs <- outputs_table(cfg)
+  said <- s301_said(grid <- opal_grid(s301_object(cfg), list(a = cfg)), "outputs_no_se")
+  expect_length(said, 0L)
+  x <- grid$models$a
+  out <- opal_derived(x, "outputs")
+  # By hand: the modes, and the covariance of the deviations from the joint density.
+  joint <- RTMB::MakeADFun(s301_joint(b = rep(1, 5)),
+                           list(log_B0 = log(660), log_cpue_q = 0, rdev_y = x$fit$parameters$rdev_est),
+                           map = list(log_B0 = factor(NA), log_cpue_q = factor(NA)), silent = TRUE)
+  f <- function(rdev) unname(outputs_by_hand(log(660), rdev))
+  se <- outputs_se(f, joint$par, solve(joint$he(joint$par)))
+  expect_equal(out$value, f(joint$par), tolerance = 1e-9)
+  moved <- se > 1e-8
+  expect_equal(out$se[moved], se[moved], tolerance = 1e-5)
+  expect_true(all(is.na(out$se[!moved])))
 })

@@ -246,20 +246,23 @@
       "The reported quantities have no standard errors: %s. %s", why, advice))
     none
   }
-  if (!length(x$fit$opt$par)) {
+  # With random effects only, the covariance is that of these.
+  no_fixed <- !length(x$fit$opt$par)
+  if (no_fixed && !.opal_obj_has_random(x)) {
     return(say("nothing is estimated in this model", "Its values are those at the starting values."))
   }
   if (!is.null(failure)) {
     return(say(paste0("the Hessian could not be calculated (", trimws(failure), ")"),
                "Check the fit with opal_check()."))
   }
-  if (!.opal_hessian_usable(x)) {
+  if (!no_fixed && !.opal_hessian_usable(x)) {
     problems <- .opal_hessian_problems(x)
     return(say(problems$why, problems$advice))
   }
+  hessian <- if (no_fixed) matrix(0, 0L, 0L) else record$hessian
   started <- proc.time()[["elapsed"]]
   se <- tryCatch(suppressWarnings(.opal_at_fit(x, function(object) {
-    RTMB::sdreport(object, par.fixed = x$fit$opt$par, hessian.fixed = record$hessian)$sd
+    RTMB::sdreport(object, par.fixed = x$fit$opt$par, hessian.fixed = hessian)$sd
   })), error = function(e) conditionMessage(e))
   if (is.character(se)) {
     return(say(paste0("RTMB::sdreport() failed (", trimws(se), ")"),

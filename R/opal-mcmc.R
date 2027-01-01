@@ -123,7 +123,9 @@ opal_attach_mcmc <- function(x, mcmc, settings = list(), check = TRUE,
 #' starting values on another scale, so the chains start away from the fit and
 #' the warm-up has to bring them back (#406). Use a long warm-up.
 #'
-#' **Parallel chains.** With `cores` above 1 each chain runs in an R process of
+#' **Parallel chains.** They need the packages \pkg{callr} and \pkg{future}; the
+#' error `opal_mcmc_parallel_packages` says when one is missing. With `cores`
+#' above 1 each chain runs in an R process of
 #' its own, which loads the installed opal and reads the `.Rprofile` of the
 #' working directory. When one of them fails, the draws of all are lost, with a
 #' warning of class `opal_mcmc_chains_failed`. After an interrupt the processes
@@ -183,8 +185,9 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
     args <- .opal_snuts_counts(args)
     # One chain, say, needs no process of its own.
     if (!"cores" %in% names(supplied)) args$cores <- min(args$cores, args$chains)
+    if (.opal_is_v7(x)) .opal_check_installed(args$cores)
+    .opal_check_parallel_packages(args$cores)
   }
-  if (snuts && .opal_is_v7(x)) .opal_check_installed(args$cores)
   # Not length(x$random): a random vector can have only fixed elements.
   random <- .opal_obj_has_random(x)
   if (!length(object$env$last.par.best)) {
@@ -248,9 +251,18 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
   run <- if (snuts && isTRUE(args$laplace)) .opal_laplace_run(x, object, args) else
     c(list(obj = object), args)
   started <- FALSE
+  said <- character()
+  processes <- snuts && args$cores > 1L
+  if (processes) {
+    reasons <- tempfile("opal-mcmc-", fileext = ".txt")
+    on.exit(unlink(reasons), add = TRUE)
+    run$obj[c("fn", "gr")] <- lapply(run$obj[c("fn", "gr")], .opal_write_first_failure, reasons)
+  }
   result <- tryCatch(withCallingHandlers(
     do.call(fun, c(run, list(globals = opal_globals()))),
     message = function(m) {
+      # After this come what the processes wrote before they ended.
+      if (started) said <<- c(said, conditionMessage(m))
       if (grepl("Starting MCMC sampling", conditionMessage(m), fixed = TRUE)) started <<- TRUE
     }), error = identity)
   if (inherits(result, "error")) {
@@ -258,7 +270,9 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
       message = conditionMessage(result), settings = settings, mcmc = NULL,
       target_id = x$identity$target, fit_id = x$identity$fit)))
     advice <- if (snuts) .opal_one_bound_advice(x, bounds)
-    if (snuts && started && args$cores > 1L) .opal_warn_chains_failed(result, advice) else
+    if (processes && started) {
+      .opal_warn_chains_failed(result, advice, .opal_process_reasons(reasons, said))
+    } else
       warning("MCMC failed; previous results retained: ", conditionMessage(result), advice,
               call. = FALSE)
     return(.opal_obj_seal(x))
@@ -401,16 +415,49 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
 
 # When the processes of parallel chains ran and SparseNUTS then stopped. Its usual text only asks for
 # an argument that opal_mcmc() does not have, so that one is left out.
-.opal_warn_chains_failed <- function(error, advice = "") {
+.opal_warn_chains_failed <- function(error, advice = "", reasons = character()) {
   said <- conditionMessage(error)
   .opal_warn("mcmc_chains_failed", sprintf(paste(
     "MCMC failed; previous results retained. A chain, which runs in an R process of its own, did",
-    "not start or ended early, so the draws of all chains of this run are lost. Known causes: too",
+    "not start or ended early, so the draws of all chains of this run are lost.%s Known causes: too",
     "little memory for that many processes, a `.Rprofile` in the working directory (%s) that",
     "stops or, as that of renv, sets another library, and a sampler setting that Stan refuses. Try",
     "again with cores = 1, or fewer cores.%s%s"),
+    if (length(reasons)) paste0(" It said: ", paste(reasons, collapse = "; "), ".") else
+      " It gave no reason.",
     getwd(), if (grepl("Failed to run parallel chains", said, fixed = TRUE)) "" else
       paste0(" (SparseNUTS: ", said, ")"), advice))
+}
+
+# In the process of a chain Stan takes an error of the density for an impossible value, and only says
+# that the chain could not start. So `f`, the density or its gradient, writes the first error, or that
+# its first value is not finite, to `file`, which the session reads when the run has failed.
+.opal_write_first_failure <- function(f, file) {
+  force(f)
+  # The process that has evaluated it before: the session does, to check the starting values.
+  evaluated <- Sys.getpid()
+  note <- function(text) {
+    if (Sys.getpid() != evaluated) cat(text, "\n", sep = "", file = file, append = TRUE)
+    evaluated <<- Sys.getpid()
+  }
+  function(...) {
+    value <- withCallingHandlers(f(...), error = function(e) {
+      note(gsub("[[:space:]]+", " ", conditionMessage(e)))
+    })
+    if (!all(is.finite(value))) note("the density or its gradient is not finite at the start")
+    evaluated <<- Sys.getpid()
+    value
+  }
+}
+
+# These reasons, or without one what the processes wrote before they ended.
+.opal_process_reasons <- function(file, said) {
+  reasons <- if (file.exists(file)) readLines(file, warn = FALSE)
+  if (!length(reasons)) {
+    said <- trimws(gsub("[[:space:]]+", " ", said))
+    reasons <- said[nzchar(said) & !startsWith(said, "Preparing parallel workspace")]
+  }
+  sub("[.]$", "", utils::head(unique(substr(reasons, 1L, 300L)), 3L))
 }
 
 # What SparseNUTS::sample_snuts() gets to sample the marginal density of `x`, whose runtime is
@@ -436,6 +483,23 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
   force(f)
   function(...) .opal_with_tape_settings(f(...))
 }
+
+# StanEstimators starts the processes of parallel chains with two packages that it only suggests, and
+# SparseNUTS does not pass on its text when one is missing.
+.opal_check_parallel_packages <- function(cores) {
+  if (cores < 2L) return(invisible())
+  needed <- c("callr", "future")
+  missing <- needed[!vapply(needed, .opal_has_package, NA)]
+  if (!length(missing)) return(invisible())
+  .opal_abort("mcmc_parallel_packages", sprintf(paste(
+    "opal_mcmc(): parallel chains (cores above 1, as by default with several chains) need the",
+    "%s %s, not installed here. Run install.packages(%s), or sample with cores = 1."),
+    if (length(missing) == 1L) "package" else "packages", .opal_enumerate(missing, quote = TRUE),
+    if (length(missing) == 1L) sprintf("\"%s\"", missing) else
+      sprintf("c(%s)", paste(sprintf("\"%s\"", missing), collapse = ", "))))
+}
+
+.opal_has_package <- function(name) requireNamespace(name, quietly = TRUE)
 
 # With more than one core each chain runs in an R process of its own, which loads the opal that is
 # installed. After devtools::load_all(), say, that is another one than the loaded one: it would

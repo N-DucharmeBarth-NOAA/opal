@@ -80,3 +80,30 @@ test_that("a failed check of the chains says why, on both engines (#301)", {
     expect_match(why(function(m) { m$sampler_params <- NULL; m }), "are not known", fixed = TRUE)
   }
 })
+
+test_that("a member that cannot be read or sampled does not cost the others (#301)", {
+  cfg <- mcmc_config()
+  grid <- s301_quiet(opal_grid(s301_object(cfg), list(a = cfg, b = cfg),
+                               fit_args = list(newton_steps = 5L)))
+  run <- function(grid, sampler = mock_opal_sampler) opal_grid_mcmc(grid, sampler = sampler, seed = 3)
+  changed <- grid
+  changed$models$b$parameters$log_h <- 0
+  said <- s301_said(sampled <- run(changed), "grid_mcmc_failed")
+  expect_match(said, "scenario 'b' was not sampled: Model state was modified", fixed = TRUE)
+  expect_false(is.null(sampled$models$a$mcmc))
+  # As long as no member has draws, an error stops: a failed sampler gives none.
+  expect_error(s301_quiet(run(changed, function(...) stop("fails"))), "modified directly")
+  none <- s301_quiet(run(grid, function(...) stop("fails")))
+  expect_identical(none$summary$mcmc_passes, c(FALSE, FALSE))
+  expect_null(none$models$a$mcmc)
+})
+
+test_that("the members after one that did not pass its check of the fit are sampled (#301)", {
+  cfg <- mcmc_config()
+  grid <- s301_quiet(opal_grid(s301_object(cfg), list(a = cfg, b = cfg),
+                               fit_args = list(newton_steps = 5L)))
+  grid$models$a <- s301_object(cfg)
+  grid <- s301_quiet(opal_grid_mcmc(grid, sampler = mock_opal_sampler, seed = 3))
+  expect_null(grid$models$a$mcmc)
+  expect_false(is.null(grid$models$b$mcmc))
+})
