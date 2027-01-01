@@ -30,6 +30,8 @@ test_that("the table of all parameters is that of the package, by hand for some"
   expect_identical(row("growth_k"), c("1/yr", "log, per step", "log_k", "log_k"))
   expect_identical(row("growth_t50"), c("yr", "in steps", "t50_gc", "t50_gc"))
   expect_identical(row("natural_mortality"), c("1/yr", "per step", "M", "M"))
+  # Only a form of a later stage has it.
+  expect_identical(row("selectivity_at_age"), c(NA, "none", NA, "sel_fa_external"))
   expect_identical(row("weight"), c("kg", "none", "weight", "weight"))
   expect_identical(row("selectivity"), c(NA, "by slot", "par_sel", "par_sel"))
   expect_identical(row("selectivity", "peak"),
@@ -73,7 +75,35 @@ test_that("the scales are those of the conversion", {
                       eval(parse(text = text)))
     expect_equal(.opal_sel_to_engine(value, kind, m, s), by_hand, info = kind)
   }
+  # Each slot has the scale of its kind.
+  for (form in .opal_forms$selectivity_length$forms) {
+    slots <- form$slots[form$slots$kind != "unused", ]
+    for (name in c("slot", "age")) {
+      expect_identical(all$scale[match(slots[[name]], all$slot)], unname(.opal_slot_scales[slots$kind]))
+    }
+  }
   expect_setequal(names(.opal_slot_scales), setdiff(names(.opal_sel_kinds), "unused"))
+})
+
+test_that("what is said of the slots is what the curves do", {
+  x <- seq(1, 200, by = 2)
+  m <- mean(x)
+  s <- stats::sd(x)
+  engine <- function(value, kind) .opal_sel_to_engine(value, kind, m, s)
+  at <- function(curve, where) stats::approx(x, curve, where)$y
+  logistic <- sel_logistic(x, c(engine(80, "loc"), engine(20, "width")))
+  expect_equal(at(logistic, c(80, 100)), c(0.5, 0.95), tolerance = 1e-3)
+  # Half of each normal curve, which is that of the selectivity far from the ends of the lengths.
+  normal <- sel_double_normal(x, c(engine(80, "loc"), engine(1e-6, "prob"), engine(c(15, 20), "dnwidth"),
+                                   engine(c(1e-6, 1e-6), "prob")))
+  expect_equal(at(normal, c(80 - 15, 80 + 2 + 20)), c(0.5, 0.5), tolerance = 0.02)
+  ends <- sel_double_normal(x, c(engine(80, "loc"), engine(1e-6, "prob"), engine(c(15, 20), "dnwidth"),
+                                 engine(c(0.1, 0.6), "prob")))
+  expect_equal(ends[c(1, length(x))], c(0.1, 0.6), tolerance = 1e-3)
+  # The two sides of the double Richards, each where the other is 1, with shapes of 1.
+  richards <- sel_double_richards(x, c(engine(50, "loc"), engine(10, "width"), 0, engine(90, "width"),
+                                       engine(12, "width"), 0))
+  expect_equal(at(richards, c(50, 60, 140, 152)), c(0.5, 0.95, 0.5, 0.05), tolerance = 0.01)
 })
 
 test_that("the help page has the table of the function", {
@@ -143,6 +173,25 @@ test_that("the table works for 0.2.0's engine, and says what it needs", {
     expect_error(opal_parameter_names(wrong), "must be a configuration",
                  class = "opal_parameter_names_model")
   }
+})
+
+test_that("every key is that of opal_estimates(), with half years, slots, fleets and ages", {
+  cfg <- s301_quiet(form(
+    engine_config(engine_biology(n_age = 12), dt = 0.5), "selectivity_length", "a", "double_normal"))
+  cfg <- s301_quiet(initial_state(cfg, initial_f = c(a = 0.1, b = 0.2), deviations = rep(0.1, 12)))
+  p <- cfg$parameters
+  p$estimate[p$parameter %in% c("initial_deviation", "initial_f", "length_comp_theta")] <- TRUE
+  cfg$parameters <- p
+  fit <- names_attach(cfg)
+  e <- names_estimates(fit)
+  same <- c("label", "quantity", "parameter", "version", "target", "group", "index", "slot",
+            "year", "step_in_year", "age", "unit", "shared", "engine_name")
+  # Each key differs somewhere.
+  for (key in c("version", "target", "slot", "year", "step_in_year", "age", "unit")) {
+    expect_gt(length(unique(e[[key]])), 1L, label = key)
+  }
+  all <- opal_parameter_names(fit)
+  expect_equal(all[match(e$label, all$label), same], e[same], ignore_attr = TRUE)
 })
 
 # opal_profile() ------------------------------------------------------------------------------
@@ -249,6 +298,24 @@ test_that("an internal name comes with the place in the vector, and messages are
                "names = \"internal\"", fixed = TRUE)
 })
 
+test_that("two internal values that are one in the unit stay two", {
+  cfg <- s301_quiet(form(
+    engine_config(engine_biology(n_age = 12), dt = 0.5), "selectivity_length", "a", "double_normal"))
+  cfg <- s301_quiet(parameter_values(cfg, "selectivity", version = "a", slot = "plateau_fraction",
+                                     lower = 0, upper = 1))
+  fit <- names_attach(cfg)
+  at <- c(15 - 1e-10, 3, 15)
+  expect_identical(stats::plogis(at[1]), stats::plogis(at[3]))
+  held <- .opal_profile_estimate(fit, "par_sel", at, 2, "internal")
+  # The second could not be fitted, so it has no components.
+  result <- list(table = data.frame(value = held$values, error = c(NA, "no fit", NA)),
+                 components = data.frame(value = rep(held$values[c(1, 3)], each = 2), component = c("a", "b")),
+                 labels = held$labels, unit = held$unit, names = "internal", internal = held$internal)
+  shown <- .opal_profile_shown(result)
+  expect_identical(shown$table$value, at)
+  expect_identical(shown$components$value, at[c(1, 1, 3, 3)])
+})
+
 test_that("a rate and a slot are converted between the two scales", {
   cfg <- s301_quiet(form(
     engine_config(engine_biology(n_age = 12), dt = 0.5), "selectivity_length", "a", "double_normal"))
@@ -279,6 +346,11 @@ test_that("phases by readable name are those by internal name", {
   one$rdev_est[3] <- 1L
   expect_output(print(one), "  1: recruitment_deviation\n", fixed = TRUE)
   expect_output(print(phases["log_B0"]), "$log_B0", fixed = TRUE)
+  # Changed by hand: as many numbers as before, of other vectors, or the vectors in another order.
+  for (edit in list(function(p) { p$log_B0 <- NULL; p$log_cpue_q <- 2L; p },
+                    function(p) { p[1:2] <- unclass(p)[2:1]; names(p) <- names(p)[2:1]; p })) {
+    expect_output(print(edit(phases)), "$rdev_est\n[1] NA  2  2  2  2", fixed = TRUE)
+  }
   expect_identical(lapply(summary(opal_update(fit, phases = one))$phases$changes, `[[`, "freed"),
                    list(c("B0", "recruitment_deviation", "catchability")))
   stored <- opal_update(fit, phases = phases)$phases
@@ -352,28 +424,10 @@ test_that("phases by a wrong name, twice, or of random effects too early are err
   text <- names_said(opal_phases(fit, recruitment_deviation = 2, "recruitment_deviation[2003]" = 3),
                      "opal_parameter_twice")
   expect_match(text, "both mean 'recruitment_deviation[2003]'", fixed = TRUE)
-  # The calls that it gives work when copied.
-  run <- function(text, x) {
-    s301_quiet(eval(parse(text = sub("[.]\\s*$", "", sub("^.*later call counts: ", "", text)))))
-    x$phases
-  }
-  expect_identical(run(text, fit)$rdev_est, c(NA, 2L, 3L, 2L, 2L))
-  # Not for one that shares its value: a call for one of its rows would not be right.
-  text <- names_said(opal_phases(fit, recruitment_deviation = 2, "recruitment_deviation[2004]" = 3),
-                     "opal_parameter_twice")
-  expect_no_match(text, "parameter_values")
-  cfg <- fit$config
-  # Both fleets, so that the call has to name one.
-  k <- cfg$parameters$parameter == "selectivity" & cfg$parameters$index <= 2
-  cfg$parameters$estimate[k] <- TRUE
-  cfg$parameters[k, c("lower", "upper")] <- list(c(-30, 0.1, -30, 0.1), c(0, 9, 0, 9))
-  x <- s301_object(cfg)
-  text <- names_said(opal_phases(x, selectivity_age = 2, "a:a50" = 3), "opal_parameter_twice")
-  number <- run(text, x)$par_sel
-  expect_identical(number[!is.na(number)], c(3L, 2L, 2L, 2L))
+  expect_match(text, "Name each estimate once, or give the phases in the configuration", fixed = TRUE)
   # A year that the model does not have.
   expect_match(phase("recruitment_deviation[1990]"),
-               "go from 'recruitment_deviation[2001]' to 'recruitment_deviation[2005]'", fixed = TRUE)
+               "The estimates go from 'recruitment_deviation[2002]' to 'recruitment_deviation[2005]'", fixed = TRUE)
   expect_silent(opal_phases(fit, recruitment_deviation = 2, "recruitment_deviation[2003]" = 2))
   expect_error(opal_phases(fit, B0 = 1.5), "whole numbers")
   expect_error(opal_phases(fit, B0 = 3), "contiguous")
@@ -388,6 +442,63 @@ test_that("phases by a wrong name, twice, or of random effects too early are err
   expect_match(names_said(opal_phases(random, "cpue:catchability" = 2), "opal_phases_random"),
                "Use opal_phases(x, \"cpue:catchability\" = 2, recruitment_deviation = 2).",
                fixed = TRUE)
+})
+
+test_that("internal names of phases are checked as readable ones are", {
+  fit <- names_fit()
+  point <- opal_derived(profile_quiet(fit, "B0", 800), "profile")$fits[[1]]
+  expect_match(names_said(opal_phases(fit, log_h = 2, names = "internal")),
+               "'log_h' is not estimated in this model", fixed = TRUE)
+  expect_match(names_said(opal_phases(point, log_B0 = 2, names = "internal")),
+               "'log_B0' is held by this point", fixed = TRUE)
+  phases <- opal_phases(fit, rdev_est = 2, log_B0 = 3, names = "internal")
+  expect_identical(phases, list(rdev_est = c(NA, 2L, 2L, 2L, 2L), log_B0 = 3L))
+  # One of a vector is held, and the others are fixed.
+  cfg <- fit$config
+  k <- which(cfg$parameters$parameter == "selectivity" & cfg$parameters$version == "a")[1]
+  cfg$parameters$estimate[k] <- TRUE
+  cfg$parameters[k, c("lower", "upper")] <- list(-30, 0)
+  fit <- names_attach(cfg)
+  point <- s301_quiet(.opal_pin(fit, .opal_profile_estimate(fit, "a:a50", -20), 1L))
+  expect_match(names_said(opal_phases(point, selectivity = 2)), "'selectivity' is held by this point",
+               fixed = TRUE)
+  expect_match(names_said(opal_phases(point, par_sel = 2)), "held by this point", fixed = TRUE)
+})
+
+test_that("a fixed element beside random ones is fixed, and no hint leads to a random one", {
+  x <- s301_fit(s301_object(profile_config(random = TRUE)), newton_steps = 0L)
+  fixed <- deviation(2001)
+  profile <- function(...) names_said(opal_profile(x, ...), "opal_profile_parameter")
+  jitter <- function(...) names_said(opal_jitter(x, 1, ...))
+  one <- stats::setNames(list(2), fixed)
+  expect_match(names_said(do.call(opal_phases, c(list(x), one))), "not estimated in this model")
+  expect_match(jitter(parameters = fixed), "not estimated in this model")
+  expect_match(profile(fixed, 0), "not estimated in this fit")
+  expect_match(profile("rdev_est", 0, element = 1, names = "internal"), "not estimated in this fit")
+  expect_match(profile("rdev_y[1]", 0), "not estimated in this fit")
+  expect_match(profile("rdev_y[2]", 0), "random effects, which have no profile")
+  text <- jitter(parameters = "rdev_est")
+  expect_match(text, "random effects, which are not starting values", fixed = TRUE)
+  expect_no_match(text, "For internal names")
+  for (name in c("foo", "recruitment_dev", deviation(1990))) {
+    expect_match(jitter(parameters = name), "There are 'B0' and 'catchability'.", fixed = TRUE)
+    expect_no_match(profile(name, 0), "There are[^.]*recruitment|begin with it|go from")
+  }
+  expect_match(names_said(do.call(opal_phases, c(list(x), stats::setNames(list(2), deviation(1990))))),
+               "go from 'recruitment_deviation[2002]' to 'recruitment_deviation[2005]'", fixed = TRUE)
+})
+
+test_that("the last example of opal_phases() puts one deviation in a phase of its own", {
+  root <- spec338_root()
+  page <- if (is.null(root)) tools::Rd_db("opal")[["opal_phases.Rd"]] else
+    tools::parse_Rd(file.path(root, "man", "opal_phases.Rd"))
+  file <- withr::local_tempfile(fileext = ".R")
+  tools::Rd2ex(page, file)
+  code <- new.env(parent = globalenv())
+  capture.output(s301_quiet(sys.source(file, code)))
+  expected <- rep(2L, 75)
+  expected[3] <- 3L
+  expect_identical(code$assessment$phases$rdev_est, expected)
 })
 
 # opal_jitter() -------------------------------------------------------------------------------

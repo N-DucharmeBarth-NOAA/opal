@@ -46,7 +46,13 @@ With \code{names = "internal"} a name is that of a whole vector of the engine
 (\verb{par_sel = 2, rdev_est = 3}). The list that is returned and stored has the
 internal names in both cases, because it has a value for each element of a vector;
 it prints with readable names when these were given, and so do the phases in
-\code{summary()} of an object.
+\code{summary()} of an object. The progress of \code{\link[=opal_fit]{opal_fit()}} (\code{verbose = 1}) and
+\code{\link[=opal_phase_records]{opal_phase_records()}} have the internal names.
+
+A name cannot be given to one estimate beside that of its parameter with another
+phase. For all of a parameter in one phase and a part of it in another, give the
+phases in the configuration, where a later call of \code{\link[=parameter_values]{parameter_values()}} counts; see
+the last example.
 
 For phases that hold part of a parameter, or hold a parameter again in a
 later phase, give \code{phases} in its explicit form (see \code{\link[=opal_obj]{opal_obj()}}).
@@ -64,6 +70,11 @@ cfg <- opal_from_legacy(inputs$data, list(first_year = 1, dt = 1), inputs$parame
 assessment <- opal_obj(opal_setup(cfg, engine = "event_walk"))
 phases <- opal_phases(assessment, selectivity = 2, recruitment_deviation = 2)
 summary(opal_update(assessment, phases = phases))
+# All recruitment deviations in phase 2, but that of model year 3 in phase 3.
+cfg <- parameter_values(cfg, "recruitment_deviation", phase = 2)
+cfg <- parameter_values(cfg, "recruitment_deviation", years = 3, phase = 3)
+assessment <- opal_obj(opal_setup(cfg, engine = "event_walk"))
+summary(assessment)
 }
 }
 \seealso{

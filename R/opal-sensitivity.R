@@ -237,7 +237,7 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
   start <- match(e$block[k], e$block) - 1L
   # The names in all texts.
   own <- if (readable) e$label else .opal_place_names(e)
-  if (e$random[k]) problem("'", own[k], "' is a random effect; only fixed effects have a profile.")
+  if (e$random[k] && !is.na(e$position[k])) problem("'", own[k], "' is a random effect; only fixed effects have a profile.")
   if (!estimated[k]) {
     at <- held[held$parameter %in% e$block[k] & held$position %in% (k - start), , drop = FALSE]
     problem("'", own[k], if (NROW(at)) sprintf(
@@ -273,10 +273,13 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
   internal <- result$internal
   result[c("names", "internal")] <- NULL
   if (names == "readable") return(result)
-  readable <- result$table$value
   result$table$value <- internal$values
-  if (!is.null(result$components)) {
-    result$components$value <- internal$values[match(result$components$value, readable)]
+  # By place, because two internal values can have the same natural one. Every point that was fitted
+  # has all the components.
+  fitted <- which(is.na(result$table$error))
+  if (length(fitted)) {
+    result$components$value <- rep(internal$values[fitted],
+                                   each = nrow(result$components) / length(fitted))
   }
   result$unit <- NA_character_
   shown <- c("parameter", "element", "mapped_elements", "labels")
@@ -718,14 +721,19 @@ opal_grid_mcmc <- function(grid, ...) {
     model <- grid$models[[i]]
     label <- names(grid$models)[i]
     if (is.null(model)) next
-    checks <- .opal_name_member(summary(model)$checks, sprintf("scenario '%s'", label))
-    if (!identical(checks$fit, "passed")) next
-    if (.opal_is_v7(model)) {
-      .opal_inform("grid_mcmc_scenario", sprintf("opal_grid_mcmc(): scenario '%s' (%d of %d)",
-                                                 label, i, length(grid$models)))
-    }
+    # NULL for a member that did not pass its check. One that cannot be read is an error here too.
+    sampled <- tryCatch({
+      checks <- .opal_name_member(summary(model)$checks, sprintf("scenario '%s'", label))
+      if (identical(checks$fit, "passed")) {
+        if (.opal_is_v7(model)) {
+          .opal_inform("grid_mcmc_scenario", sprintf("opal_grid_mcmc(): scenario '%s' (%d of %d)",
+                                                     label, i, length(grid$models)))
+        }
+        .opal_say_once(opal_mcmc(model, ...), said)
+      }
+    }, error = identity)
+    if (is.null(sampled)) next
     # A member of a grid on the new engine can have been evaluated only.
-    sampled <- tryCatch(.opal_say_once(opal_mcmc(model, ...), said), error = identity)
     if (inherits(sampled, "opal_mcmc_nothing_estimated")) {
       .opal_inform("grid_mcmc_fixed", sprintf(paste(
         "opal_grid_mcmc(): nothing is estimated in the scenario '%s', so it has no posterior",
@@ -739,7 +747,8 @@ opal_grid_mcmc <- function(grid, ...) {
         "opal_grid_mcmc(): scenario '%s' was not sampled: %s", label, conditionMessage(sampled)))
       next
     }
-    any_sampled <- TRUE
+    # Without draws when the sampler failed.
+    any_sampled <- any_sampled || !is.null(sampled$mcmc)
     grid$models[[i]] <- sampled
     grid$summary$mcmc_passes[i] <- identical(summary(grid$models[[i]])$checks$mcmc, "passed")
   }

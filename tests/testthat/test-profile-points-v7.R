@@ -177,7 +177,7 @@ test_that("small things of a profile (#301)", {
   expect_silent(validate_opal_obj(whole))
   for (call in list(function() opal_jitter(fit, 1, parameters = "rdev_y", names = "internal"),
                     function() opal_jitter(fit, 1, scale = c(rdev_y = 0.1), names = "internal"))) {
-    expect_error(call(), "On the new engine `rdev_y` is `rdev_est`", fixed = TRUE)
+    expect_error(call(), "on the new engine `rdev_y` is `rdev_est`", fixed = TRUE)
   }
   # The arguments of the fits are checked before the values, as before.
   old <- s301_fit(s301_object(profile_config(), engine = "0.2.0"))

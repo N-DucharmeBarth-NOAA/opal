@@ -86,7 +86,7 @@ test_that("an unknown name in an import is an error, not left out", {
 test_that("phases with the former name are an error that names the present one", {
   x <- s301_quiet(opal_build(s301_object(rdev_config())))
   hint <- "On the new engine `rdev_y` is `rdev_est`."
-  expect_error(opal_phases(x, rdev_y = 2, names = "internal"), hint, fixed = TRUE)
+  expect_error(opal_phases(x, rdev_y = 2, names = "internal"), sub("On", "on", hint), fixed = TRUE)
   expect_error(opal_update(x, phases = list(rdev_y = rep(2L, 5))), hint, fixed = TRUE)
   expect_error(opal_update(x, phases = list(list(rdev_y = rep(FALSE, 5)), list())), hint,
                fixed = TRUE)

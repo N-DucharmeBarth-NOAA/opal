@@ -26,7 +26,9 @@ and on that of opal 0.2.0.
 
 With \code{x} one row for each element of the vectors of that model, with
 \itemize{
-\item \code{label}: the readable name, as in \code{\link[=opal_estimates]{opal_estimates()}};
+\item \code{label}: the readable name, as in \code{\link[=opal_estimates]{opal_estimates()}}. An element that cannot
+be named, in a model made from a data list, has its internal name, with
+\code{place} as its number (\code{\link[=opal_estimates]{opal_estimates()}} numbers the estimates);
 \item \code{quantity}, \code{parameter}, \code{version}, \code{target}, \code{group}, \code{index}, \code{slot},
 \code{year}, \code{step_in_year}, \code{age} and \code{unit}, as there;
 \item \code{status}: \code{"estimated"}, \code{"random"} (a random effect), \code{"fixed"}, or
@@ -39,8 +41,7 @@ is \code{element} of \code{\link[=opal_profile]{opal_profile()}};
 }
 
 Values that the engine holds as data, such as natural mortality, are only in the
-first table. An element that cannot be named, in a model made from a data
-list, has its internal name as \code{label}.
+first table.
 }
 \description{
 A parameter has two names. The \strong{readable} name is that of the configuration
@@ -77,24 +78,24 @@ Readable name \tab Meaning \tab Unit \tab Scale \tab Internal, new engine \tab I
 \code{selectivity} \tab Selectivity of a fleet: one value for each slot of its form \tab  \tab by slot \tab \code{par_sel} \tab \code{par_sel} \cr
 slot \code{l50} \tab Logistic: length at which half are selected \tab cm \tab (value - m) / s \tab \code{par_sel} \tab \code{par_sel} \cr
 slot \code{l95_minus_l50} \tab Logistic: from 50\% to 95\% selected \tab cm \tab log(value / s) \tab \code{par_sel} \tab \code{par_sel} \cr
-slot \code{peak} \tab Double normal: length at the peak, where the plateau begins \tab cm or yr \tab (value - m) / s \tab \code{par_sel} \tab \code{par_sel} \cr
+slot \code{peak} \tab Double normal: length or age at the peak, where the plateau begins \tab cm or yr \tab (value - m) / s \tab \code{par_sel} \tab \code{par_sel} \cr
 slot \code{plateau_fraction} \tab Double normal: width of the plateau, as a share of the room above the peak \tab  \tab logit \tab \code{par_sel} \tab \code{par_sel} \cr
-slot \code{ascending_width} \tab Double normal: width of the ascending side, from half to full selection \tab cm or yr \tab log(value^2 / (s^2 * log(2))) \tab \code{par_sel} \tab \code{par_sel} \cr
-slot \code{descending_width} \tab Double normal: width of the descending side, from full to half selection \tab cm or yr \tab log(value^2 / (s^2 * log(2))) \tab \code{par_sel} \tab \code{par_sel} \cr
-slot \code{start} \tab Double normal: selectivity at the first length \tab  \tab logit \tab \code{par_sel} \tab \code{par_sel} \cr
-slot \code{end} \tab Double normal: selectivity at the last length \tab  \tab logit \tab \code{par_sel} \tab \code{par_sel} \cr
+slot \code{ascending_width} \tab Double normal: half-width of the ascending normal curve, at half its height \tab cm or yr \tab log(value^2 / (s^2 * log(2))) \tab \code{par_sel} \tab \code{par_sel} \cr
+slot \code{descending_width} \tab Double normal: half-width of the descending normal curve, at half its height \tab cm or yr \tab log(value^2 / (s^2 * log(2))) \tab \code{par_sel} \tab \code{par_sel} \cr
+slot \code{start} \tab Double normal: selectivity at the first length or age \tab  \tab logit \tab \code{par_sel} \tab \code{par_sel} \cr
+slot \code{end} \tab Double normal: selectivity at the last length or age \tab  \tab logit \tab \code{par_sel} \tab \code{par_sel} \cr
 slot \code{ascending_l50} \tab Double Richards: length at which half are selected, ascending side \tab cm \tab (value - m) / s \tab \code{par_sel} \tab \code{par_sel} \cr
-slot \code{ascending_l95_minus_l50} \tab Double Richards: from 50\% to about 95\% selected, ascending side \tab cm \tab log(value / s) \tab \code{par_sel} \tab \code{par_sel} \cr
+slot \code{ascending_l95_minus_l50} \tab Double Richards: from 50\% to 95\% of the ascending side, when its shape is 1 \tab cm \tab log(value / s) \tab \code{par_sel} \tab \code{par_sel} \cr
 slot \code{ascending_shape} \tab Double Richards: shape of the ascending side \tab  \tab log \tab \code{par_sel} \tab \code{par_sel} \cr
-slot \code{descending_offset} \tab Double Richards: from the ascending to the descending 50\% length \tab cm or yr \tab log(value / s) \tab \code{par_sel} \tab \code{par_sel} \cr
-slot \code{descending_l05_minus_l50} \tab Double Richards: from 50\% to about 5\% selected, descending side \tab cm \tab log(value / s) \tab \code{par_sel} \tab \code{par_sel} \cr
+slot \code{descending_offset} \tab Double Richards: from the 50\% point of the ascending side to that of the descending one \tab cm or yr \tab log(value / s) \tab \code{par_sel} \tab \code{par_sel} \cr
+slot \code{descending_l05_minus_l50} \tab Double Richards: from 50\% to 5\% of the descending side, when its shape is 1 \tab cm \tab log(value / s) \tab \code{par_sel} \tab \code{par_sel} \cr
 slot \code{descending_shape} \tab Double Richards: shape of the descending side \tab  \tab log \tab \code{par_sel} \tab \code{par_sel} \cr
 slot \code{a50} \tab Logistic: age at which half are selected \tab yr \tab (value - m) / s \tab \code{par_sel} \tab \code{par_sel} \cr
 slot \code{a95_minus_a50} \tab Logistic: from 50\% to 95\% selected \tab yr \tab log(value / s) \tab \code{par_sel} \tab \code{par_sel} \cr
 slot \code{ascending_a50} \tab Double Richards: age at which half are selected, ascending side \tab yr \tab (value - m) / s \tab \code{par_sel} \tab \code{par_sel} \cr
-slot \code{ascending_a95_minus_a50} \tab Double Richards: from 50\% to about 95\% selected, ascending side \tab yr \tab log(value / s) \tab \code{par_sel} \tab \code{par_sel} \cr
-slot \code{descending_a05_minus_a50} \tab Double Richards: from 50\% to about 5\% selected, descending side \tab yr \tab log(value / s) \tab \code{par_sel} \tab \code{par_sel} \cr
-\code{selectivity_at_age} \tab Fixed selectivity of a fleet at an age \tab  \tab none \tab \code{sel_fa_external} \tab \code{sel_fa_external} \cr
+slot \code{ascending_a95_minus_a50} \tab Double Richards: from 50\% to 95\% of the ascending side, when its shape is 1 \tab yr \tab log(value / s) \tab \code{par_sel} \tab \code{par_sel} \cr
+slot \code{descending_a05_minus_a50} \tab Double Richards: from 50\% to 5\% of the descending side, when its shape is 1 \tab yr \tab log(value / s) \tab \code{par_sel} \tab \code{par_sel} \cr
+\code{selectivity_at_age} \tab Fixed selectivity of a fleet at an age \tab  \tab none \tab  \tab \code{sel_fa_external} \cr
 \code{growth_L1} \tab Mean length at the first reference age \tab cm \tab log \tab \code{log_L1} \tab \code{log_L1} \cr
 \code{growth_L2} \tab Mean length at the second reference age \tab cm \tab log \tab \code{log_L2} \tab \code{log_L2} \cr
 \code{growth_L0} \tab Mean length at age 0, for growth with cessation \tab cm \tab log \tab \code{log_L0} \tab \code{log_L0} \cr

@@ -452,7 +452,13 @@
 #' (`par_sel = 2, rdev_est = 3`). The list that is returned and stored has the
 #' internal names in both cases, because it has a value for each element of a vector;
 #' it prints with readable names when these were given, and so do the phases in
-#' `summary()` of an object.
+#' `summary()` of an object. The progress of [opal_fit()] (`verbose = 1`) and
+#' [opal_phase_records()] have the internal names.
+#'
+#' A name cannot be given to one estimate beside that of its parameter with another
+#' phase. For all of a parameter in one phase and a part of it in another, give the
+#' phases in the configuration, where a later call of [parameter_values()] counts; see
+#' the last example.
 #'
 #' For phases that hold part of a parameter, or hold a parameter again in a
 #' later phase, give `phases` in its explicit form (see [opal_obj()]).
@@ -471,6 +477,11 @@
 #' assessment <- opal_obj(opal_setup(cfg, engine = "event_walk"))
 #' phases <- opal_phases(assessment, selectivity = 2, recruitment_deviation = 2)
 #' summary(opal_update(assessment, phases = phases))
+#' # All recruitment deviations in phase 2, but that of model year 3 in phase 3.
+#' cfg <- parameter_values(cfg, "recruitment_deviation", phase = 2)
+#' cfg <- parameter_values(cfg, "recruitment_deviation", years = 3, phase = 3)
+#' assessment <- opal_obj(opal_setup(cfg, engine = "event_walk"))
+#' summary(assessment)
 #' }
 #' @export
 opal_phases <- function(x, ..., names = c("readable", "internal")) {
@@ -490,12 +501,8 @@ opal_phases <- function(x, ..., names = c("readable", "internal")) {
     stop("Phases must be single whole numbers of at least 1: ",
          paste(names(phases)[bad], collapse = ", "), ".", call. = FALSE)
   }
-  if (names == "readable") return(.opal_phases_readable(x, phases))
+  if (.opal_is_v7(x)) return(.opal_phases_named(x, phases, names))
   unknown <- setdiff(names(phases), names(x$parameters))
-  if (length(unknown) && .opal_is_v7(x)) {
-    .opal_abort("parameter_name", paste0("opal_phases(): ", .opal_no_internal_text(
-      unknown[1L], .opal_fit_elements(x, .opal_names_context_v7(x)))))
-  }
   if (length(unknown)) {
     stop("Unknown parameters: ", paste(unknown, collapse = ", "), ".",
          .opal_former_name_text(unknown, names(x$parameters)), call. = FALSE)
@@ -514,15 +521,16 @@ opal_phases <- function(x, ..., names = c("readable", "internal")) {
   out
 }
 
-# opal_phases() by readable names: `phases` has a number for each name.
-.opal_phases_readable <- function(x, phases) {
+# opal_phases() on the new engine: `phases` has a number for each name, of the form `names`.
+.opal_phases_named <- function(x, phases, names) {
   e <- .opal_fit_elements(x, .opal_names_context_v7(x))
-  given <- .opal_values_by_estimate("opal_phases", phases, e, "readable", x[["pinned"]]$at)
+  given <- .opal_values_by_estimate("opal_phases", phases, e, names, x[["pinned"]]$at)
   number <- ifelse(is.na(e$position), NA_real_, ifelse(is.na(given), 1, given))
-  .opal_phases_check_random(phases, e, number)
+  if (names == "readable") .opal_phases_check_random(phases, e, number)
   out <- lapply(split(as.integer(number), factor(e$block, unique(e$block))), unname)
   out <- out[unique(e$block[!is.na(given)])]
   .opal_phase_sets(out, x$parameters, x$map, x$random)
+  if (names == "internal") return(out[names(phases)])
   k <- e$block %in% names(out)
   by <- function(text) split(text[k], factor(e$block[k], names(out)))
   structure(out, class = "opal_phases", words = by(.opal_parameter_words(e)), labels = by(e$label))
@@ -547,11 +555,16 @@ opal_phases <- function(x, ..., names = c("readable", "internal")) {
 
 #' @export
 print.opal_phases <- function(x, ...) {
+  plain <- .opal_phases_plain(x)
+  # After a change by hand the readable names can be those of other elements.
+  same <- identical(lengths(plain), lengths(attr(x, "words"))) && all(vapply(plain, is.numeric, NA))
+  if (!same) {
+    print(plain)
+    return(invisible(x))
+  }
   words <- unlist(attr(x, "words"), use.names = FALSE)
   labels <- unlist(attr(x, "labels"), use.names = FALSE)
-  number <- unlist(.opal_phases_plain(x), use.names = FALSE)
-  # A list that was taken apart since has lost these names.
-  if (length(words) != length(number)) return(invisible(print(.opal_phases_plain(x))))
+  number <- unlist(plain, use.names = FALSE)
   cat("Phases of the parameters named (the others are in phase 1):\n")
   for (phase in sort(unique(number))) {
     text <- .opal_words_text(number %in% phase, !is.na(number), words, labels)
