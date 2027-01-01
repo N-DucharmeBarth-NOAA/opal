@@ -559,9 +559,10 @@ test_that("3.4: creep_step follows time within a step", {
   cfg <- engine_series(rows)
   r <- .opal_engine_inputs(cfg)$index_records
   expect_equal(r$creep_step[order(r$row)], c(1, 0, 3, 2))
-  # The 0.2.0 inputs count creep in the order November, first quarter (not changed before #301).
+  # The 0.2.0 inputs are in the same order since #301: first quarter, November.
   data <- setup_quiet(cfg)$inputs$data
-  expect_equal(data$cpue_data$month, c(11, NA, 11, NA))
+  expect_equal(data$cpue_data$month, c(NA, 11, NA, 11))
+  expect_equal(data$cpue_data$ts, c(1, 1, 2, 2))
 })
 
 # Compositions -------------------------------------------------------------------------
