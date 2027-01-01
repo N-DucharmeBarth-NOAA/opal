@@ -9,7 +9,7 @@ opal_check(
   scope = c("fit", "mcmc"),
   gradient_tolerance = 0.001,
   max_rhat = 1.01,
-  min_ess = 100,
+  min_ess = 400,
   stop_on_failure = FALSE,
   penalty_tolerance = 1e-10,
   catch_tolerance = 1e-06
@@ -25,7 +25,10 @@ not held at a bound (see Details).}
 
 \item{max_rhat}{Maximum rank-normalised R-hat.}
 
-\item{min_ess}{Minimum bulk and tail effective sample sizes.}
+\item{min_ess}{Minimum bulk and tail effective sample sizes, 400 by default as
+recommended for results that advice is based on (Vehtari et al. 2021;
+Monnahan 2024). A smaller one, such as 100, is fine while you explore a
+model, not for its final run.}
 
 \item{stop_on_failure}{Stop rather than warn when a check fails.}
 
@@ -57,6 +60,20 @@ prevent a passing MCMC check, even if imported parameter draws are usable.
 For a model set up with \code{opal_setup(engine = "event_walk")} the table
 \code{metrics$parameters} also has the \code{label} of each parameter in
 \code{\link[=opal_estimates]{opal_estimates()}}.
+
+\strong{Quantities of interest.} The limits on R-hat and effective sample size
+apply also to spawning biomass and to static and dynamic depletion at every
+time step, since these can mix worse than every parameter. The table
+\code{metrics$quantities} has the numbers. It says how well a quantity was sampled,
+not what its value is; for that see \code{\link[=opal_posterior]{opal_posterior()}}. A quantity that is
+the same in every draw, such as static depletion before any fishing, is left
+out. With \code{opal_mcmc(laplace = TRUE)} there is no such table, because the
+quantities need the random effects.
+
+\code{summary()} of a sampled model shows the smallest effective sample size, the
+largest R-hat, the divergences and the iterations at the largest tree depth,
+also of a check that passed. Report the first three with the results
+(Monnahan 2024).
 
 \strong{Convergence at bounds.} A parameter is held at a bound when it lies
 within a small tolerance of the bound (\code{1e-6} of the bound range, or
@@ -125,6 +142,10 @@ assessment <- opal_check(assessment, scope = "fit")
 assessment$validation$fit$metrics
 }
 \references{
+Monnahan, C.C. 2024. Toward good practices for Bayesian data-rich
+fisheries stock assessments using a modern statistical workflow. Fisheries
+Research 275: 107024. \doi{10.1016/j.fishres.2024.107024}
+
 Vehtari, A., Gelman, A., Simpson, D., Carpenter, B. and Bürkner,
 P.-C. 2021. Rank-normalization, folding, and localization: An improved
 R-hat for assessing convergence of MCMC (with discussion). Bayesian

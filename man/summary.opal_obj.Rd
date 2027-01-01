@@ -31,6 +31,11 @@ found at a bound (empty when none, or when the check is missing or stale).
 For an object made from a configuration (\code{opal_obj(opal_setup(cfg))}),
 \code{at_bounds_labelled} names each parameter at its bound by its label (as in
 \code{\link[=opal_estimates]{opal_estimates()}}) with its value in table units (\verb{fleet_3:peak 195.3 cm (par_sel[3])}, \verb{B0 8444 t (log_B0)}); \code{at_bounds} keeps the engine names.
+Of a sampled model with a current check of its draws, \code{mcmc$diagnostics} has
+the smallest effective sample size and the largest R-hat, each with its
+parameter or quantity, the divergences, the iterations at the largest tree
+depth and the limits of the check, and \code{print()} shows them (see
+\code{\link[=opal_check]{opal_check()}}).
 Of a point of a profile (see \code{\link[=opal_profile]{opal_profile()}}) \code{held} says what it holds.
 Print methods return invisibly.
 }

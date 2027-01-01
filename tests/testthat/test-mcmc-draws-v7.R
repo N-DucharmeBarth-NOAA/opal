@@ -29,8 +29,10 @@ test_that("each draw is judged as by the numeric pass (#301)", {
       expect_lt(max(abs(report$catch_not_taken - by_report$catch_not_taken) /
                       pmax(1, by_report$catch)), 1e-9)
       expect_equal(walk$records, pass$records, tolerance = 1e-11, info = name)
-      expect_equal(context$diagnose(draws[i, ], 1e-10, 1e-6),
-                   .opal_diagnose_pass(pass, p, .opal_object_inputs(x)), tolerance = 1e-8,
+      judged <- context$diagnose(draws[i, ], 1e-10, 1e-6)
+      expect_identical(judged$pass$records, walk$records)
+      judged$pass <- NULL
+      expect_equal(judged, .opal_diagnose_pass(pass, p, .opal_object_inputs(x)), tolerance = 1e-8,
                    info = name)
     }
   }
