@@ -67,7 +67,7 @@
   plot_hrate = "works", plot_initial_numbers = "works", plot_natural_mortality = "works",
   plot_recruitment = "works",
   opal_osa = "#312", plot_osa_residuals = "#312", plot_osa_sdnr = "#312", opal_msy = "#312",
-  plot_composition = "works", plot_prior_posterior = "#312",
+  plot_composition = "works", plot_prior_posterior = "works",
   opal_bias_adjust = "#361, #373", methot_taylor_ramp = "#361, #373",
   opal_tune_sigma_r = "#361, #373",
 

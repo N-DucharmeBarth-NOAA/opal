@@ -342,7 +342,10 @@ test_that("the functions that work are not stopped, and every row names an expor
     },
     opal_posterior = function() opal_posterior(sampled(fit)),
     opal_grid_mcmc = function() sampled_grid(),
-    opal_grid_draws = function() opal_grid_draws(sampled_grid(), 4))
+    opal_grid_draws = function() opal_grid_draws(sampled_grid(), 4),
+    plot_prior_posterior = function() {
+      plot_prior_posterior(mcmc_attach(s301_object(mcmc_config())))
+    })
   expect_setequal(names(calls), setdiff(names(.opal_engine_functions), gate_refused()))
   for (fn in names(calls)) expect_no_error(calls[[fn]]())
 })
