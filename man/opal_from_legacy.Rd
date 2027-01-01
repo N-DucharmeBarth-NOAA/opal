@@ -74,15 +74,19 @@ years; see \link{opal_config_parameters}); the map becomes \code{estimate} and
 \code{lower} and \code{upper} (opal 0.2.0's \code{\link[=get_bounds]{get_bounds()}} values when \code{bounds} is
 \code{NULL}), the phases \code{phase} (or the \code{phases} table for the explicit form),
 and the random effects \code{random}. Composition counts are the effective
-sample sizes times the proportions (\code{count = obs * n * var_adjust}).
+sample sizes times the proportions (\code{count = obs * n * var_adjust}). From a
+data list that has only the prepared counts, without the observed
+proportions (\code{lf_obs_in}, \code{wf_obs_in}), these are worked out, with a message;
+where that is not possible and the model fits them, the import stops
+(\code{opal_legacy_compositions_lost}).
 
 The object also keeps an internal record (\code{legacy}) of what the tables
 do not hold, such as the storage modes of the 0.2.0 lists, so the lists
 are reproduced bit for bit. When the tables are edited, the inputs that
 depend on the edited rows are recomputed from the tables, with a message.
 
-The import is silent apart from any warnings and three messages:
-\code{legacy_month_outside_step} (an index row whose month is outside its step),
+The import is silent apart from any warnings and these messages:
+\code{legacy_compositions_restored} (above), \code{legacy_month_outside_step} (an index row whose month is outside its step),
 \code{legacy_catch_negative} (catches below 0, which are left out) and
 \code{legacy_creep_order} (creep of an index whose rows are not in order of
 time, on which the two engines differ). The
