@@ -113,6 +113,9 @@
     vector <- .opal_vector_name(.opal_engine_name(d$target[k]))
     d$line[k] <- ifelse(is.na(vector), d$target[k], vector)
   }
+  # That is the name of the thick line.
+  k <- d$line == "Sum"
+  d$line[k] <- sprintf("Sum (%s)", d$target[k])
   do.call(rbind, lapply(intersect(component, d$component), function(one) {
     p <- d[d$component == one, ]
     out <- data.frame(panel = .opal_component_words[[one]], line = p$line, point = p$point,
@@ -135,19 +138,21 @@
   stats::setNames(label, meta$fleets)
 }
 
-# Each line as the change from its lowest value, and `left_out`: panel and name of the lines other
-# than sums whose largest change is below `min_fraction` of the largest one in their panel.
+# Each line as the change from its lowest value. Lines other than sums whose largest change is below
+# `min_fraction` of the largest one in their panel are left out, and those of them that change at all
+# are in `left_out` (panel and name). What does not change says nothing of the parameter: a
+# component that the model does not have, the prior of a fixed parameter. `flat`: nothing changes,
+# as with one value only; then all lines stay.
 .opal_profile_changes <- function(lines, min_fraction) {
   id <- .opal_key(lines$panel, lines$line)
   lines$change <- lines$objective - stats::ave(lines$objective, id, FUN = min)
   largest <- stats::ave(lines$change, id, FUN = max)
   of_panel <- stats::ave(lines$change, lines$panel, FUN = max)
-  out <- !lines$sum & (largest < min_fraction * of_panel | largest <= 1e-8)
-  left_out <- lines[out & !duplicated(id), c("panel", "line")]
-  lines <- lines[!out, , drop = FALSE]
-  # Nor a sum without a line.
-  alone <- lines$sum & nzchar(lines$panel) & !(lines$panel %in% lines$panel[!lines$sum])
-  list(lines = lines[!alone, , drop = FALSE], left_out = left_out)
+  none <- 1e-8
+  if (all(largest <= none)) return(list(lines = lines, left_out = lines[0L, ], flat = TRUE))
+  small <- !lines$sum & largest < min_fraction * of_panel
+  list(lines = lines[!small & largest > none | lines$sum & of_panel > none, , drop = FALSE],
+       left_out = lines[small & largest > none & !duplicated(id), c("panel", "line")], flat = FALSE)
 }
 
 # The estimate of the fit `x` for what its profile `result` holds, on the scale of its values.
@@ -180,33 +185,37 @@
   thin <- .opal_ordered_lines(unique(d$line[!d$sum]), .opal_profile_fleet_labels(x))
   thick <- unique(d$line[d$sum])
   shown <- c(thick, thin)
-  # Two of the first colours are blue, so more than three lines differ in their type too.
-  type <- if (length(thin) > 3L) c("solid", "42", "12") else "solid"
+  looks <- .opal_line_looks(thin)
+  both <- function(of_thick, of_thin) {
+    stats::setNames(c(rep(of_thick, length(thick)), of_thin), shown)
+  }
+  fitted <- is.finite(d$change)
+  failed <- fitted & !d$passes
   layer <- function(rows, width) {
     ggplot2::geom_line(data = d[rows, ], linewidth = width, na.rm = TRUE)
   }
   panels <- any(nzchar(lines$panel))
   caption <- c("Vertical line: the estimate of the fit.",
                if (panels) "Each panel has its own axis.",
+               if (any(failed)) "Crosses: points that did not pass the checks.",
+               if (changes$flat) "Nothing changes between the values that were fitted.",
                .opal_left_out_text(changes$left_out, min_fraction))
+  # A line needs two points.
+  line <- line && length(unique(d$point[fitted])) > 1L
   plot <- ggplot2::ggplot(d, ggplot2::aes(x = .data$value, y = .data$change, colour = .data$line,
-                                          linetype = .data$line)) +
+                                          linetype = .data$line, shape = .data$line)) +
     ggplot2::geom_vline(xintercept = .opal_profile_at_fit(x, result), linetype = "dashed",
                         colour = "grey50") +
     (if (line) list(layer(d$sum, 1.3), layer(!d$sum, 0.6))) +
-    ggplot2::geom_point(ggplot2::aes(shape = .data$passes), size = 2, na.rm = TRUE) +
-    ggplot2::scale_colour_manual(values = c(stats::setNames(rep("black", length(thick)), thick),
-                                            .opal_line_colours(thin)), breaks = shown) +
-    ggplot2::scale_linetype_manual(
-      values = c(stats::setNames(rep("solid", length(thick)), thick),
-                 stats::setNames(rep_len(type, length(thin)), thin)), breaks = shown) +
-    ggplot2::scale_shape_manual(values = c(`FALSE` = 4, `TRUE` = 16)) +
+    ggplot2::geom_point(data = d[fitted & d$passes, ], size = 2) +
+    ggplot2::geom_point(data = d[failed, ], size = 2, shape = 4, show.legend = FALSE) +
+    ggplot2::scale_colour_manual(values = both("black", looks$colour), breaks = shown) +
+    ggplot2::scale_linetype_manual(values = both("solid", looks$type), breaks = shown) +
+    ggplot2::scale_shape_manual(values = both(16, looks$shape), breaks = shown) +
     ggplot2::scale_x_continuous(breaks = scales::breaks_extended(4), labels = scales::label_comma(),
                                 guide = ggplot2::guide_axis(check.overlap = TRUE)) +
     ggplot2::labs(x = .opal_profile_axis(result), y = "Change in negative log-likelihood",
-                  colour = NULL, linetype = NULL, shape = "Checks pass",
-                  caption = paste(strwrap(caption, 100), collapse = "\n")) +
-    (if (all(d$passes[is.finite(d$change)])) ggplot2::guides(shape = "none")) +
+                  colour = NULL, linetype = NULL, shape = NULL, caption = paste(strwrap(caption, 100), collapse = "\n")) +
     .opal_theme()
   if (panels) {
     # Room for the long numbers at the ends of two axes side by side.
@@ -223,15 +232,20 @@
   lines
 }
 
-# The colours of .opal_label_colours(). Those of many lines are a sequence, from which neighbours take
-# distant ones.
-.opal_line_colours <- function(lines) {
-  colours <- .opal_label_colours(lines)
+# The colour, line type and point of each of `lines`. Many lines take their colours from a sequence,
+# neighbours distant ones; those with colours that are close to each other differ in the type or the
+# point. So do more than three lines, because two of the first colours are blue.
+.opal_line_looks <- function(lines) {
+  colour <- unname(.opal_label_colours(lines))
   n <- length(lines)
   if (n > length(.opal_discrete_colours)) {
-    colours[] <- colours[order((seq_len(n) - 1L) %% 4L, seq_len(n))]
+    colour <- colour[order((seq_len(n) - 1L) %% 4L, seq_len(n))]
   }
-  colours
+  several <- n > 3L
+  # Four types and five points: the same pair comes back after 20 lines.
+  data.frame(colour = colour,
+             type = rep_len(if (several) c("solid", "42", "12", "4212") else "solid", n),
+             shape = rep_len(if (several) c(16, 17, 15, 18, 6) else 16, n))
 }
 
 # The lines that a plot leaves out, for its caption.
@@ -315,7 +329,8 @@
 #'   `"length_composition"`, `"weight_composition"` and `"prior"`. By default all that
 #'   the model has.
 #' @param min_fraction Lines that change by less than this fraction of the largest change in their
-#'   panel are left out, and the caption names them. 0 keeps all that change.
+#'   panel are left out, and the caption names them. 0 keeps all that change. What does not change
+#'   at all, such as the prior of a fixed parameter, is left out without a word.
 #' @param line Whether lines join the points.
 #' @return A ggplot. Failed conditional fits are shown as crosses when their
 #'   objectives are available; errors remain in the stored table.
@@ -363,8 +378,8 @@ plot_opal_profile <- function(x, name = "profile", names = NULL,
   }
   ggplot2::ggplot(result$table, ggplot2::aes(x = .data$value, y = .data$delta)) +
     ggplot2::geom_hline(yintercept = 0, colour = "grey60") +
-    (if (line && !nothing) ggplot2::geom_line(linewidth = 0.6, na.rm = TRUE)) +
-    ggplot2::geom_point(ggplot2::aes(shape = .data$passes), size = 2.5) +
+    (if (line && sum(!is.na(result$table$objective)) > 1L) ggplot2::geom_line(linewidth = 0.6, na.rm = TRUE)) +
+    ggplot2::geom_point(ggplot2::aes(shape = .data$passes), size = 2.5, na.rm = TRUE) +
     ggplot2::scale_shape_manual(values = c(`FALSE` = 4, `TRUE` = 16)) +
     ggplot2::labs(x = .opal_profile_axis(result),
       y = "Change in penalised objective", shape = "Checks pass",

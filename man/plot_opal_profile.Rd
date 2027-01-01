@@ -30,7 +30,8 @@ needs a fit of the new engine (\code{opal_setup(engine = "event_walk")}).}
 the model has.}
 
 \item{min_fraction}{Lines that change by less than this fraction of the largest change in their
-panel are left out, and the caption names them. 0 keeps all that change.}
+panel are left out, and the caption names them. 0 keeps all that change. What does not change
+at all, such as the prior of a fixed parameter, is left out without a word.}
 
 \item{line}{Whether lines join the points.}
 }

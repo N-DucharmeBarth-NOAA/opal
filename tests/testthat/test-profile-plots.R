@@ -106,14 +106,24 @@ test_that("a plot by component has the change from the lowest value of each line
   internal <- plot_opal_profile(x, names = "internal", type = "components")
   expect_equal(at(internal), x$fit$parameters$log_B0[[1]], tolerance = 1e-12)
   expect_identical(internal$labels$x, "log_B0")
-  # Nothing is lost: a line that is left out is named.
+  # A line that changes and is left out is named; one that does not change is not.
   some <- plot_opal_profile(x, type = "components", min_fraction = 0.5)
-  words <- .opal_component_words
-  for (word in words) {
-    expect_true(word %in% some$data$line != grepl(word, gsub("\n", " ", some$labels$caption), fixed = TRUE))
-  }
-  largest <- tapply(d$change, d$line, max)
+  largest <- tapply(d$objective, d$line, function(y) max(y) - min(y))
   expect_setequal(unique(some$data$line), names(largest)[largest >= 0.5 * max(largest)])
+  caption <- gsub("\n", " ", some$labels$caption)
+  for (word in .opal_component_words) {
+    expect_identical(grepl(word, caption, fixed = TRUE),
+                     word %in% names(largest)[largest < 0.5 * max(largest)], info = word)
+  }
+  expect_false("Weight compositions" %in% d$line)
+  expect_no_match(p$labels$caption, "Left out")
+  # The thick line is the total.
+  widths <- function(p) {
+    lines <- Filter(function(l) inherits(l$geom, "GeomLine"), p$layers)
+    vapply(lines, function(l) l$aes_params$linewidth, 1)
+  }
+  expect_identical(unique(p$layers[[2]]$data$line), "Total")
+  expect_gt(widths(p)[1], 1.5 * widths(p)[2])
   # The default plot has the change from the fit.
   expect_equal(plot_opal_profile(x)$data$delta, r$table$delta)
 })
@@ -162,6 +172,10 @@ test_that("fleets have their labels, and one label of two fleets stays two lines
   out <- lines(c(a = "Longline", b = "Troll", c = "Net"))
   expect_setequal(out$line, c("Sum", "Longline", "Troll", "Net"))
   expect_identical(out$objective[out$sum], c(6, 14))
+  # A fleet of that name is not the sum.
+  out <- lines(c(a = "Sum", b = "Troll", c = "Net"))
+  expect_setequal(out$line, c("Sum", "Sum (a)", "Troll", "Net"))
+  expect_identical(out$objective[out$line == "Sum"], c(6, 14))
   x <- plots_profile()
   setup <- x$configuration$setup
   n <- length(setup$fleets)
@@ -173,19 +187,76 @@ test_that("fleets have their labels, and one label of two fleets stays two lines
                    c(setup$fleets[1], paste("Fleet", seq_len(n)[-1])))
 })
 
-test_that("lines have the order of the fleets and colours of their own", {
+test_that("lines have the order of the fleets, and each can be told from the others", {
   labels <- c(a = "First", b = "Second", c = "Third")
   expect_identical(.opal_ordered_lines(c("cpue", "Third", "First", "B0"), labels),
                    c("cpue", "First", "Third", "B0"))
-  for (n in c(1, 6, 7, 25)) {
-    colours <- .opal_line_colours(paste("line", seq_len(n)))
-    expect_named(colours, paste("line", seq_len(n)))
-    expect_identical(anyDuplicated(colours), 0L)
-    expect_setequal(colours, .opal_label_colours(paste("line", seq_len(n))))
+  for (n in c(1, 3, 6, 7, 12, 22, 30)) {
+    lines <- paste("line", seq_len(n))
+    looks <- .opal_line_looks(lines)
+    expect_identical(anyDuplicated(looks$colour), 0L)
+    expect_false(4 %in% looks$shape)
+    if (n <= 6) next
+    # Two lines with colours that are next to each other in the sequence, or next but one.
+    at <- match(looks$colour, .opal_label_colours(lines))
+    close <- which(abs(outer(at, at, "-")) %in% 1:2, arr.ind = FALSE)
+    pair <- arrayInd(close, c(n, n))
+    same <- looks$type[pair[, 1]] == looks$type[pair[, 2]] &
+      looks$shape[pair[, 1]] == looks$shape[pair[, 2]]
+    expect_false(any(same), info = paste(n, "lines"))
   }
-  # Neighbours are not neighbours in the sequence.
-  at <- match(colours, .opal_label_colours(names(colours)))
-  expect_gt(min(abs(diff(at))), 1)
+})
+
+test_that("the fraction is that of the panel, and a panel of small parts keeps its sum", {
+  lines <- data.frame(panel = rep(c("A", "B"), c(9, 4)),
+                      line = c(rep(c("Sum", "a", "b"), each = 3), rep(c("c", "d"), each = 2)),
+                      point = c(rep(1:3, 3), 1, 2, 1, 2),
+                      objective = c(0, 100, 200, 0, 50, 100, 0, 50, 100, 0, 1, 0, 0.005),
+                      sum = rep(c(TRUE, FALSE), c(3, 10)))
+  kept <- function(fraction) unique(.opal_profile_changes(lines, fraction)$lines$line)
+  # `c` is small beside panel A and the largest of panel B.
+  expect_identical(kept(0.01), c("Sum", "a", "b", "c"))
+  expect_identical(.opal_profile_changes(lines, 0.01)$left_out$line, "d")
+  expect_identical(kept(0.6), c("Sum", "c"))
+  expect_identical(.opal_profile_changes(lines, 0.6)$left_out$line, c("a", "b", "d"))
+  expect_identical(nrow(.opal_profile_changes(lines, 0)$left_out), 0L)
+})
+
+test_that("one fitted value is drawn as points, in each plot and without messages of ggplot2", {
+  x <- plots_profile()
+  result <- x$derived$profile$result
+  first <- result$table$value[1]
+  one <- result
+  one$table <- one$table[1, ]
+  one$components <- one$components[one$components$value == first, ]
+  one$fleets <- one$fleets[one$fleets$value == first, ]
+  gap <- one
+  gap$table <- result$table[1:2, ]
+  gap$table[2, c("objective", "delta")] <- NA
+  gap$table$error[2] <- "no fit"
+  file <- withr::local_tempfile(fileext = ".png")
+  for (r in list(one, gap)) {
+    y <- .opal_store_derived(x, "profile", r, "fit", list())
+    for (type in c("total", "components", "fleets")) {
+      p <- plot_opal_profile(y, type = type)
+      expect_silent(ggplot2::ggsave(file, p, width = 5, height = 4, dpi = 50))
+      if (type == "total") next
+      expect_true(all(p$data$change[!is.na(p$data$change)] == 0))
+      expect_match(p$labels$caption, "Nothing changes between the values", fixed = TRUE)
+    }
+  }
+})
+
+test_that("the vertical line is at the estimate of what was profiled", {
+  x <- plots_profile()
+  estimates <- names_estimates(x)
+  label <- "recruitment_deviation[2003]"
+  at <- estimates$estimate[estimates$label == label]
+  y <- s301_quiet(opal_profile(x, label, at + c(-0.1, 0.1), name = "deviation"))
+  line <- function(...) plot_opal_profile(y, "deviation", type = "components", ...)$layers[[1]]$data$xintercept
+  expect_equal(line(), at, tolerance = 1e-12)
+  expect_equal(line(names = "internal"), at, tolerance = 1e-12)
+  expect_gt(abs(at - estimates$estimate[estimates$label == "recruitment_deviation[2002]"]), 1e-6)
 })
 
 test_that("a value that was not fitted is a gap, and a failed check a cross", {
@@ -209,9 +280,14 @@ test_that("a value that was not fitted is a gap, and a failed check a cross", {
     drawn <- ggplot2::layer_data(p, 2L)
     drawn <- drawn[order(drawn$PANEL, drawn$group, drawn$x), ]
     expect_true(all(is.na(drawn$y[seq(2, nrow(drawn), by = 3)])))
-    shape <- ggplot2::layer_data(p, 4L)
-    expect_identical(unique(shape$shape[shape$x == value[3]]), 4)
-    expect_identical(unique(shape$shape[shape$x == value[1]]), 16)
+    crosses <- ggplot2::layer_data(p, 5L)
+    expect_identical(unique(crosses$shape), 4)
+    expect_identical(unique(crosses$x), value[3])
+    points <- ggplot2::layer_data(p, 4L)
+    expect_identical(unique(points$x), value[1])
+    expect_false(4 %in% points$shape)
+    expect_match(gsub("\n", " ", p$labels$caption), "Crosses: points that did not pass the checks.")
+    expect_no_match(plot_opal_profile(x, type = type)$labels$caption, "Crosses")
   }
   result$table$objective <- result$table$delta <- NA_real_
   result$table$error <- "no fit"
