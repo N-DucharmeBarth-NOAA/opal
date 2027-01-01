@@ -41,8 +41,8 @@
 
 # The parameter of the configuration that each of the engine's `vectors` has.
 .opal_parameter_of_vector <- function(vectors) {
-  spec <- .opal_parameter_spec
-  name <- spec$parameter[match(.opal_vector_name(vectors, "0.2.0"), spec[["engine"]])]
+  name <- .opal_parameter_spec$parameter[match(.opal_vector_name(vectors, "0.2.0"),
+                                               .opal_parameter_spec$engine)]
   # A vector without a name of its own has the parameter's.
   ifelse(is.na(name), vectors, name)
 }
