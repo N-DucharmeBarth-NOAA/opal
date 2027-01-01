@@ -158,6 +158,7 @@ test_that("a sample without a prediction or an interval is a point alone", {
 
 test_that("single samples draw without a message, and each sex has a panel", {
   x <- s301_object(fit_config(fit_samples(c(2001, 2005), counts), distribution = "multinomial"))
+  withr::local_pdf(NULL)
   expect_no_message(ggplot2::ggplotGrob(plot_mean_size(x)))
   df <- data.frame(fleet = "a", sex = rep(c("female", "male"), each = 3), row = 1:6, time = 1:3,
                    observed = 50, expected = 51, sd = 2, lambda = 1, flat = FALSE)
