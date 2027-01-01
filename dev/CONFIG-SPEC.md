@@ -2742,6 +2742,7 @@ likelihood reads them (step 12.5 is step 12).
 | `osa_sample_below_one` | M | composition residuals on the new engine: multinomial or Dirichlet-multinomial samples with n below 1 (#300; ENGINE-SPEC R56); once per call, with their number by type and their part of the sample size |
 | `osa_steps_unreadable` | W | residuals of indices and counts of a model with random effects on the new engine: the installed TMB does not print the steps of its calculation as expected, so failures cannot be seen (#300; ENGINE-SPEC R7); no such residuals are given |
 | `osa_argument` | E | *(proposed, #312)* `opal_osa()`: no fit, no observations, `fleets` or `years` that the data do not have or that are given for the 0.2.0 engine, or a `max_hours` that is not one number above 0 |
+| `osa_no_prior` | E | *(proposed, #312)* `opal_osa()` on the new engine: a random effect other than catchability has neither a distribution nor a prior with a weight, so observations have no predictive distribution. Names them |
 | `osa_expected_time` | M | *(proposed, #312)* `opal_osa()` on the new engine of a model with random effects, when it expects more than 30 seconds, before the long part: the number of residuals, the expected time, and `fleets` and `years` |
 | `osa_too_long` | E | *(proposed, #312)* the same when it expects more than `max_hours` (24 by default). Nothing was calculated |
 | `osa_progress` | M | *(proposed, #312)* the same at most once a minute: the part that is done and the time left |

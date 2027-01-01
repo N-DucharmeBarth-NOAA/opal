@@ -19,7 +19,9 @@
   integral = "could not be calculated: an extreme outlier, or a failure of the integration",
   steps = "could not be calculated: it depends on the steps of the calculation",
   mode = "could not be calculated: the random effects given the observations before were not found",
-  catchability = "informs catchability: the first value of one without an informative prior",
+  catchability = paste0(
+    "informs catchability: the first value of one without an informative prior; if the next ones are ",
+    "all off on one side, look at this one"),
   empty = "expected share almost zero: residual cannot be calculated")
 
 .opal_reason_outlier <- function(above) {
@@ -246,7 +248,7 @@
   for (i in k) {
     # TMB gives no finite value if the inner optimisation fails.
     value <- object$fn(as.numeric(seq_len(n) < table$cell[i]))
-    .opal_clock_add(clock, 1)
+    .opal_clock_before(clock)
     if (!is.finite(value)) next
     at <- expected(object$env$parList(par = object$env$last.par)[names(parameters)])
     p[[j[i]]][, table$bin[i]] <- at$p[[j[i]]]

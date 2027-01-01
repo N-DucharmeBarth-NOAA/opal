@@ -296,9 +296,10 @@ choice of fleets or years or because they are of the other kind, split a call.
 * All residuals are calculated by default; `opal_osa()` (#312) gives the
   expected time before it starts and shows its progress. *(proposed, #312)*
   Above `max_hours`, 24 by default, it stops before the calculation. The time is
-  that of one evaluation near the fit times the expected number of them: for a
-  count the values whose probability at the fit is within exp(25) of the
-  observed one.
+  taken from four residuals of each kind, calculated first, and the expected
+  number of evaluations: for a count the values whose probability at the fit is
+  within exp(25) of the observed one, for an index value 63. Where the time of one
+  evaluation near the fit already gives more than `max_hours`, it stops there.
 * **Averaged catchability** (#444, #312). Without a prior the first value that
   counts of each catchability in the random set has no predictive density, and
   before it is known the density of every other value has no finite integral.

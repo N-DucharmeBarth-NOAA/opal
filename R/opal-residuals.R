@@ -317,7 +317,10 @@
 #'   `x$config$data$indices` and `sample` the number of the composition sample; `year` is the year of
 #'   the data, `step` the model's time step and `t` the time in years. `observed` and `predicted`
 #'   are index values, or proportions as the likelihood has them; `n` is the sample size in the
-#'   likelihood and `fish` the whole fish in the bin that the residual is calculated with.
+#'   likelihood and `fish` the whole fish in the bin that the residual is calculated with. In a model
+#'   with random effects `predicted` is the value at the fit, with the random effects that all data
+#'   together make most likely. An exact residual compares `observed` with another value, the
+#'   prediction from the observations before it, so it cannot be worked out from these columns.
 #' * **Order.** Observations are in order of time, the values of all indices together. With random
 #'   effects and several indices the residuals of an index therefore differ from those of the engine of
 #'   opal 0.2.0, which takes the rows as they stand in the data: each is given other values before it.
@@ -336,7 +339,8 @@
 #' * **Averaged catchability.** Where catchability is a random effect without a prior, or with the wide
 #'   one that opal gives by default, the first value of each catchability has no residual, with the
 #'   reason `"informs catchability: ..."`: the model does not say where to expect it. All other values
-#'   are compared with their prediction given this one.
+#'   are compared with their prediction given this one. So an outlier in the first value shows in the
+#'   next ones: when these are all far off on one side, look at the first value, not at them.
 #' * **Other reasons** for a missing residual: `"not used in the fit (use = FALSE)"`, `"outside the
 #'   model years"`, `"no fish in the size range, or a sample size of 0"`, `"sample size below 1"`,
 #'   `"concentration below 1e-4"` (a Dirichlet bin that is expected to be empty) and

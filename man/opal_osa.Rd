@@ -177,7 +177,10 @@ that the fit does not use. \code{dataset}, \code{type} (\code{"index"}, \code{"l
 \code{x$config$data$indices} and \code{sample} the number of the composition sample; \code{year} is the year of
 the data, \code{step} the model's time step and \code{t} the time in years. \code{observed} and \code{predicted}
 are index values, or proportions as the likelihood has them; \code{n} is the sample size in the
-likelihood and \code{fish} the whole fish in the bin that the residual is calculated with.
+likelihood and \code{fish} the whole fish in the bin that the residual is calculated with. In a model
+with random effects \code{predicted} is the value at the fit, with the random effects that all data
+together make most likely. An exact residual compares \code{observed} with another value, the
+prediction from the observations before it, so it cannot be worked out from these columns.
 \item \strong{Order.} Observations are in order of time, the values of all indices together. With random
 effects and several indices the residuals of an index therefore differ from those of the engine of
 opal 0.2.0, which takes the rows as they stand in the data: each is given other values before it.
@@ -196,7 +199,8 @@ several R sessions at the same time, with the same numbers.
 \item \strong{Averaged catchability.} Where catchability is a random effect without a prior, or with the wide
 one that opal gives by default, the first value of each catchability has no residual, with the
 reason \code{"informs catchability: ..."}: the model does not say where to expect it. All other values
-are compared with their prediction given this one.
+are compared with their prediction given this one. So an outlier in the first value shows in the
+next ones: when these are all far off on one side, look at the first value, not at them.
 \item \strong{Other reasons} for a missing residual: \code{"not used in the fit (use = FALSE)"}, \code{"outside the model years"}, \code{"no fish in the size range, or a sample size of 0"}, \code{"sample size below 1"},
 \code{"concentration below 1e-4"} (a Dirichlet bin that is expected to be empty) and
 \code{"could not be calculated: ..."}, which says what failed. A residual that may be wrong because a
