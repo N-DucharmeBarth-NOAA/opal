@@ -131,6 +131,7 @@ test_that("draws without an R-hat or an effective sample size get the reason", {
   m$samples[, , "log_cpue_q"] <- 0
   m$samples[c(40, 90), , "log_cpue_q"] <- -0.01
   y <- s301_quiet(opal_attach_mcmc(x0, m, check_args = list(min_ess = 100, max_rhat = 1.05)))
+  expect_identical(y$validation$mcmc$passes, FALSE)
   table <- y$validation$mcmc$metrics$parameters
   expect_identical(is.na(table$ess_tail), table$label == "cpue:catchability")
   expect_true(all(table$rhat < 1.05) && all(table$ess_bulk > 100) && m$iter == 200L)
