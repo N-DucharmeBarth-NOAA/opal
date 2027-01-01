@@ -71,7 +71,9 @@ set these with \code{\link[=setting]{setting()}}. Catchability is converted wher
 \code{catchability_unit} of the fit is another than that of \code{cfg}: at the estimates of
 the fit, with a message (\code{opal_init_from_catchability}). That of a bare list, of a
 fit without a configuration and of a fit of opal 0.2.0 with hyperstability is
-converted in \code{cfg}, when it has the other values. Bounds and priors of \code{cfg} stay.
+converted in \code{cfg}, when it has the other values. Versions that share one
+value in \code{cfg} get the mean over their observations, on the log scale.
+Bounds and priors of \code{cfg} stay.
 
 \strong{By position.} The values of a bare list, and of a fit without a
 configuration, are placed by their position. So are those of a fit of
