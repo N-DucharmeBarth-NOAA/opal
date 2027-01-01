@@ -28,7 +28,7 @@ test_that("MSY of three ages is that worked out by hand, with the status of the 
   expect_true(d$resolved)
   expect_identical(r$probability_below_bmsy, as.numeric(d$terminal_b_bmsy < 1))
   expect_identical(r$period$year, 2005L)
-  expect_match(r$units, "^Yield: t a year")
+  expect_match(r$units, "^Yield: t per year")
   # A limit on the rate below the best one.
   low <- msy_of(x, u_max = 0.05)$draws
   expect_equal(low$u_msy, 0.05, tolerance = 1e-5)
@@ -93,15 +93,38 @@ test_that("in a model with seasons each season has its own steps and the fleets 
   expect_identical(setup$removals$fleet, c("a", "b", "a", "b"))
   expect_equal(given$row$msy, sum(both$yield), tolerance = 1e-8)
   expect_equal(given$fleets$share, c(0.5, 0.5))
-  # Times with decimals: from the middle of 2004 on, which has one first and two second halves.
-  some <- msy_of(x, period = c(2004.5, 2006))
-  expect_identical(some$period$t_start, c(2004.5, 2005, 2005.5))
-  expect_error(opal_msy(x, period = c(2004.5, 2005)), class = "opal_msy_period", "no step of season 1")
+  # Times with decimals stand for the step that holds them, both ends included.
+  used <- function(period) msy_of(x, period = period)$period[c("year", "step_in_year")]
+  expect_equal(used(c(2003.5, 2005.5)), data.frame(year = c(2003L, 2004L, 2004L, 2005L, 2005L),
+                                                   step_in_year = c(2L, 1L, 2L, 1L, 2L)), ignore_attr = TRUE)
+  expect_equal(used(c(2003.5, 2004)), used(c(2003.9, 2004.1)))
+  expect_equal(used(c(2003.5, 2004)), data.frame(year = 2003:2004, step_in_year = 2:1), ignore_attr = TRUE)
+  expect_equal(used(list(2003.5, 2005)), data.frame(year = c(2003L, 2005L, 2005L), step_in_year = c(2L, 1L, 2L)),
+               ignore_attr = TRUE)
+  # A table of steps, such as that of a result.
+  expect_equal(used(used(c(2003.5, 2005.5))), used(c(2003.5, 2005.5)))
+  expect_error(opal_msy(x, period = data.frame(year = 2004, step_in_year = 3)), class = "opal_msy_period",
+               "year 2004 step 3")
+  expect_error(opal_msy(x, period = c(2004.5, 2004.9)), class = "opal_msy_period", "no step of season 1")
   # A period of its own for the biology.
   expect_identical(msy_of(x, biology_period = 2001)$biology_period$year, c(2001L, 2001L))
-  for (bad in list(1990, c(2004, 2099), c(2005, 2001), "2004", 2004.5, NA_real_, list())) {
+  for (bad in list(1990, c(2004, 2099), c(2005, 2001), "2004", 2004.5, c(2004.5, 2006.5), c(1999.5, 2004), NA_real_, list())) {
     expect_error(opal_msy(x, period = bad), class = "opal_msy_period")
   }
+})
+
+test_that("the result prints the steps that were used and its units", {
+  steps <- data.frame(step = 1:16, year = rep(2015:2018, each = 4), step_in_year = rep(1:4, 4))
+  # The example of the help: a quarterly model.
+  quarters <- data.frame(steps, t_start = 2015 + (0:15) / 4, dt = 0.25)
+  k <- .opal_period_steps(c(2015.5, 2018.25), quarters, "period")
+  expect_length(k, 12L)
+  expect_identical(.opal_period_text(steps[k, ]), "2015 step 3 to 2018 step 2")
+  expect_identical(.opal_period_text(steps[c(1:4, 9:16), ]), "2015, 2017 to 2018")
+  expect_identical(.opal_period_text(steps[c(4:6, 11), ]), "2015 step 4 to 2016 step 2, 2017 step 3")
+  x <- s301_attach(s301_config(estimate = "B0", units = "t"))
+  expect_output(print(msy_of(x, period = c(2004, 2005), biology_period = 2003)),
+                "Period: 2004 to 2005.*biology: 2003.*MSY: [0-9.]+ t per year.*times those of the period")
 })
 
 test_that("opal says which fleets have no part and what changes within the period", {

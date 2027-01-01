@@ -43,9 +43,10 @@ age.}
 
 \item{period, biology_period}{Only for \code{engine = "event_walk"}: the time over which the mix of
 fleets and selectivity, and over which natural mortality, weight and spawning output are averaged.
-One model year, \code{2020}; the first and the last of several, \code{c(2015, 2022)}; a stretch from one time
-to another with decimals, \code{c(2015.5, 2018.25)}; or a list of these. By default \code{period} is the last
-model year and \code{biology_period} the same as \code{period}.}
+One model year, \code{2020}; the first and the last of several, \code{c(2015, 2022)}; two times with decimals
+for parts of years, \code{c(2015.5, 2018.25)}; a table with the columns \code{year} and \code{step_in_year}, a row
+for each step; or a list of these. Both ends are always included. By default \code{period} is the last
+model year and \code{biology_period} the same as \code{period}. See "Which steps a period takes".}
 }
 \value{
 An updated object. \code{\link[=opal_derived]{opal_derived()}} returns in \code{draws}, for the fit or each draw, MSY
@@ -59,7 +60,7 @@ With \code{engine = "event_walk"}, \code{draws} also has \code{f_multiplier}, th
 year, and \code{u_msy} is the harvest rate of a step where selectivity is 1, added over the fleets and
 averaged over the steps of a year. \code{fleets} has each fleet's mean \code{harvest_rate} in the period, its
 \code{share} in the mix and its part of MSY, \code{yield}, the median over the draws; \code{period} and
-\code{biology_period} have the steps that were used.
+\code{biology_period} have the steps that were used. Printed, it names them and the units.
 }
 \description{
 Calculates MSY under a fixed mix of fleets, selectivity, and biology.
@@ -99,7 +100,19 @@ just below 1 and has a penalty for catch that it cannot take. MSY is calculated 
 rates, at most \code{u_max} at any age, so neither is needed. But if the fit could not take the catch of
 the period, its harvest rates, and with them the mix, are those after the limit.
 \item \strong{Yield} is in weight for every fleet, also for one with its catch in numbers.
+\item \strong{Per year.} MSY is the yield of a whole year. The engine of opal 0.2.0 gives that of a step: in a
+quarterly model its MSY is that of a quarter, about a fourth of this one.
 }
+}
+
+\section{Which steps a period takes}{
+
+Whole numbers are model years with all their steps. With decimals each of the two numbers stands for
+the step that holds this time, and both are included. In a quarterly model whose years start in
+January the steps of 2015 start at 2015.00, 2015.25, 2015.50 and 2015.75. So
+\code{c(2015.5, 2018.25)} goes from the third quarter of 2015 to the second of 2018, 12 steps, three of
+each season, and \code{c(2015, 2018)} takes the 16 quarters of four years. In decimals \code{2016.0} is the first
+quarter of 2016 only. The printed result names the steps: \verb{2015 step 3 to 2018 step 2}.
 }
 
 \examples{
@@ -109,8 +122,8 @@ cfg <- opal_from_legacy(inputs$data, list(first_year = 1949, dt = 1), inputs$par
                         inputs$map)
 x <- opal_fit(opal_obj(opal_setup(cfg, engine = "event_walk")))
 x <- opal_msy(x, period = c(2019, 2023))
+opal_derived(x, "msy")
 opal_derived(x, "msy")$draws
-opal_derived(x, "msy")$fleets
 }
 }
 \concept{assessment reference points}

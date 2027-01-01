@@ -67,10 +67,54 @@
     fleets = fleets, fleet_weights = stats::setNames(fleets$share, fleets$fleet),
     period = steps(fished), biology_period = steps(living), uncertainty = uncertainty,
     validation = summary(x)$checks[[uncertainty]],
-    units = sprintf("Yield: %s a year; spawning output: that of the model", mass))
+    units = sprintf("Yield: %s per year; spawning output: that of the model", mass),
+    yield_unit = paste(mass, "per year"))
+  class(result) <- c("opal_msy_result", "list")
   .opal_store_derived(x, name, result, uncertainty, list(
     fleet_weights = fleet_weights, period = period, biology_period = biology_period, draws = draws,
     u_max = u_max, grid_size = grid_size))
+}
+
+# The steps of a period as text: "2019 to 2023" where they are whole years, else
+# "2015 step 3 to 2018 step 2"; several stretches with commas.
+.opal_period_text <- function(steps) {
+  per_year <- length(unique(steps$step_in_year))
+  steps <- steps[order(steps$step), , drop = FALSE]
+  stretch <- cumsum(c(TRUE, diff(steps$step) != 1L))
+  whole <- all(table(steps$year) == per_year)
+  paste(vapply(split(seq_len(nrow(steps)), stretch), function(k) {
+    ends <- unique(range(k))
+    name <- if (whole) unique(steps$year[ends]) else
+      sprintf("%d step %d", steps$year[ends], steps$step_in_year[ends])
+    paste(name, collapse = " to ")
+  }, ""), collapse = ", ")
+}
+
+#' @export
+print.opal_msy_result <- function(x, ...) {
+  d <- x$draws
+  shown <- function(v) format(signif(v, 4), big.mark = ",")
+  value <- function(name) {
+    v <- d[[name]]
+    if (length(v) == 1L || anyNA(v)) return(shown(stats::median(v)))
+    q <- shown(stats::quantile(v, c(0.5, 0.025, 0.975), names = FALSE))
+    sprintf("%s (%s to %s)", q[1L], q[2L], q[3L])
+  }
+  cat("MSY", if (nrow(d) > 1L) sprintf(" (median and 95%% interval of %d draws)", nrow(d)), "\n", sep = "")
+  cat("Period:", .opal_period_text(x$period), "\n")
+  if (!identical(x$period$step, x$biology_period$step)) {
+    cat("Period of the biology:", .opal_period_text(x$biology_period), "\n")
+  }
+  cat("MSY:", value("msy"), x$yield_unit, "\n")
+  cat("Spawning output at MSY:", value("b_msy"), "| of the unfished one:", value("depletion_msy"),
+      "| terminal over it:", value("terminal_b_bmsy"), "\n")
+  cat("Harvest rates at MSY are", value("f_multiplier"), "times those of the period\n")
+  if (any(!d$resolved)) cat("Not resolved in", sum(!d$resolved), "of", nrow(d), "\n")
+  f <- x$fleets
+  f[c("harvest_rate", "share", "yield")] <- lapply(f[c("harvest_rate", "share", "yield")], signif, 3)
+  cat("Fleets (harvest rate of a step in the period; yield at MSY):\n")
+  print(f, row.names = FALSE)
+  invisible(x)
 }
 
 # MSY at `parameters`, of which `pass` is the numeric pass.
@@ -111,27 +155,39 @@
       length(weights$fleet)))
 }
 
-# The steps of `period`: model years where it has whole numbers, else the steps that start from the
-# first time on and before the second.
+# The steps of `period`: whole model years, or from the step that holds the first time to the one that
+# holds the last, both included; or the rows of a table with `year` and `step_in_year`.
 .opal_period_steps <- function(period, steps, argument) {
   wrong <- function(...) .opal_abort("msy_period", paste0("opal_msy(): ", sprintf(...)))
   if (is.null(period)) return(steps$step[steps$year == max(steps$year)])
-  stretches <- if (is.list(period)) period else list(period)
+  stretches <- if (is.list(period) && !is.data.frame(period)) period else list(period)
   found <- lapply(stretches, function(s) {
-    whole <- is.numeric(s) && length(s) %in% 1:2 && all(is.finite(s)) && all(s == floor(s))
-    times <- is.numeric(s) && length(s) == 2L && all(is.finite(s)) && !whole
-    if (!whole && !times || is.unsorted(s)) {
-      wrong(paste("`%s` must be a model year (2020), the first and last of several (c(2015, 2022)),",
-                  "two times with decimals, the earlier one first (c(2015.5, 2018.25)), or a list of",
-                  "these."), argument)
+    if (is.data.frame(s) && all(c("year", "step_in_year") %in% names(s)) && nrow(s)) {
+      k <- match(.opal_key(s$year, s$step_in_year), .opal_key(steps$year, steps$step_in_year))
+      if (anyNA(k)) {
+        wrong("`%s` has year %s step %s, which the model does not have.", argument,
+              format(s$year[is.na(k)][1L]), format(s$step_in_year[is.na(k)][1L]))
+      }
+      return(steps$step[k])
     }
-    k <- if (whole) steps$year >= s[1L] & steps$year <= s[length(s)] else
-      steps$t_start >= s[1L] - 1e-6 & steps$t_start < s[2L] - 1e-6
-    outside <- if (whole) s[1L] < min(steps$year) || s[length(s)] > max(steps$year) else
-      s[1L] < min(steps$t_start) - 1e-6 || s[2L] > max(steps$t_start + steps$dt) + 1e-6
-    if (!any(k) || outside) {
+    if (!is.numeric(s) || !length(s) %in% 1:2 || any(!is.finite(s)) || is.unsorted(s)) {
+      wrong(paste("`%s` must be a model year (2020), the first and last of several (c(2015, 2022)),",
+                  "two times with decimals, the earlier one first (c(2015.5, 2018.25)), a table with",
+                  "`year` and `step_in_year`, or a list of these."), argument)
+    }
+    ends <- range(s)
+    if (all(s == floor(s))) {
+      k <- which(steps$year >= ends[1L] & steps$year <= ends[2L])
+      outside <- ends[1L] < min(steps$year) || ends[2L] > max(steps$year)
+    } else {
+      # The step that holds a time starts at it or before; 1e-6 for thirds of a year and the like.
+      at <- findInterval(ends + 1e-6, steps$t_start)
+      outside <- at[1L] == 0L || ends[2L] > max(steps$t_start + steps$dt) - 1e-6
+      k <- seq(max(1L, at[1L]), max(1L, at[2L]))
+    }
+    if (outside) {
       wrong("`%s` has %s, and the model runs from %s to %s.", argument,
-            paste(format(s, trim = TRUE), collapse = " to "), min(steps$year), max(steps$year))
+            paste(unique(format(s, trim = TRUE)), collapse = " to "), min(steps$year), max(steps$year))
     }
     steps$step[k]
   })

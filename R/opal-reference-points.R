@@ -19,9 +19,10 @@
 #' @param name Name of the stored result.
 #' @param period,biology_period Only for `engine = "event_walk"`: the time over which the mix of
 #'   fleets and selectivity, and over which natural mortality, weight and spawning output are averaged.
-#'   One model year, `2020`; the first and the last of several, `c(2015, 2022)`; a stretch from one time
-#'   to another with decimals, `c(2015.5, 2018.25)`; or a list of these. By default `period` is the last
-#'   model year and `biology_period` the same as `period`.
+#'   One model year, `2020`; the first and the last of several, `c(2015, 2022)`; two times with decimals
+#'   for parts of years, `c(2015.5, 2018.25)`; a table with the columns `year` and `step_in_year`, a row
+#'   for each step; or a list of these. Both ends are always included. By default `period` is the last
+#'   model year and `biology_period` the same as `period`. See "Which steps a period takes".
 #' @return An updated object. [opal_derived()] returns in `draws`, for the fit or each draw, MSY
 #'   (`msy`), spawning output (`b_msy`), recruitment (`r_msy`) and harvest rate (`u_msy`) at MSY, `b_msy`
 #'   over the unfished spawning output (`depletion_msy`), terminal spawning output over `b_msy`
@@ -33,7 +34,7 @@
 #'   year, and `u_msy` is the harvest rate of a step where selectivity is 1, added over the fleets and
 #'   averaged over the steps of a year. `fleets` has each fleet's mean `harvest_rate` in the period, its
 #'   `share` in the mix and its part of MSY, `yield`, the median over the draws; `period` and
-#'   `biology_period` have the steps that were used.
+#'   `biology_period` have the steps that were used. Printed, it names them and the units.
 #' @details For the engine of opal 0.2.0, fleet harvest fractions are
 #'   `u * fleet_weights[f] * selectivity[f,a]`.
 #'   Natural mortality follows seasonal fishing, matching historical dynamics.
@@ -65,6 +66,16 @@
 #'   rates, at most `u_max` at any age, so neither is needed. But if the fit could not take the catch of
 #'   the period, its harvest rates, and with them the mix, are those after the limit.
 #' * **Yield** is in weight for every fleet, also for one with its catch in numbers.
+#' * **Per year.** MSY is the yield of a whole year. The engine of opal 0.2.0 gives that of a step: in a
+#'   quarterly model its MSY is that of a quarter, about a fourth of this one.
+#'
+#' @section Which steps a period takes:
+#' Whole numbers are model years with all their steps. With decimals each of the two numbers stands for
+#' the step that holds this time, and both are included. In a quarterly model whose years start in
+#' January the steps of 2015 start at 2015.00, 2015.25, 2015.50 and 2015.75. So
+#' `c(2015.5, 2018.25)` goes from the third quarter of 2015 to the second of 2018, 12 steps, three of
+#' each season, and `c(2015, 2018)` takes the 16 quarters of four years. In decimals `2016.0` is the first
+#' quarter of 2016 only. The printed result names the steps: `2015 step 3 to 2018 step 2`.
 #' @examples
 #' \donttest{
 #' inputs <- opaka_quickstart_inputs()
@@ -72,8 +83,8 @@
 #'                         inputs$map)
 #' x <- opal_fit(opal_obj(opal_setup(cfg, engine = "event_walk")))
 #' x <- opal_msy(x, period = c(2019, 2023))
+#' opal_derived(x, "msy")
 #' opal_derived(x, "msy")$draws
-#' opal_derived(x, "msy")$fleets
 #' }
 #' @family assessment reference points
 #' @export
