@@ -1012,6 +1012,22 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 #' out. With `opal_mcmc(laplace = TRUE)` there is no such table, because the
 #' quantities need the random effects.
 #'
+#' **When the check of the draws fails**, the warning says what failed and what
+#' to try. All are arguments of [opal_mcmc()].
+#' * R-hat above, or effective sample size below its limit: run longer chains,
+#'   with a larger `num_warmup` and `num_samples`. If one parameter or quantity
+#'   stays far behind the others, look at its prior, its bounds and the data that
+#'   inform it.
+#' * Divergences: `control = list(adapt_delta = 0.95)`, or closer to 1, which
+#'   takes smaller steps. Longer chains do not remove them. If some remain, the
+#'   posterior has a shape that the sampler cannot follow: a more informative
+#'   prior or fewer parameters can help.
+#' * Iterations at the largest tree depth: a larger `max_treedepth`, such as
+#'   `control = list(max_treedepth = 12)`. Each step deeper can double the time.
+#' * Draws that fail the checks of biology or bounds: they are in
+#'   `metrics$biology$failures` with their reasons. Such values are possible under
+#'   the priors and the data, so look at these.
+#'
 #' `summary()` of a sampled model shows the smallest effective sample size, the
 #' largest R-hat, the divergences and the iterations at the largest tree depth,
 #' also of a check that passed. Report the first three with the results

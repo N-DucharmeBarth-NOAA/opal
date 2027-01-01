@@ -70,6 +70,24 @@ the same in every draw, such as static depletion before any fishing, is left
 out. With \code{opal_mcmc(laplace = TRUE)} there is no such table, because the
 quantities need the random effects.
 
+\strong{When the check of the draws fails}, the warning says what failed and what
+to try. All are arguments of \code{\link[=opal_mcmc]{opal_mcmc()}}.
+\itemize{
+\item R-hat above, or effective sample size below its limit: run longer chains,
+with a larger \code{num_warmup} and \code{num_samples}. If one parameter or quantity
+stays far behind the others, look at its prior, its bounds and the data that
+inform it.
+\item Divergences: \code{control = list(adapt_delta = 0.95)}, or closer to 1, which
+takes smaller steps. Longer chains do not remove them. If some remain, the
+posterior has a shape that the sampler cannot follow: a more informative
+prior or fewer parameters can help.
+\item Iterations at the largest tree depth: a larger \code{max_treedepth}, such as
+\code{control = list(max_treedepth = 12)}. Each step deeper can double the time.
+\item Draws that fail the checks of biology or bounds: they are in
+\code{metrics$biology$failures} with their reasons. Such values are possible under
+the priors and the data, so look at these.
+}
+
 \code{summary()} of a sampled model shows the smallest effective sample size, the
 largest R-hat, the divergences and the iterations at the largest tree depth,
 also of a check that passed. Report the first three with the results

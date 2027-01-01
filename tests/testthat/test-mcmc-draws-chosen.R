@@ -86,3 +86,36 @@ test_that("a parameter that never moves is named as such", {
   expect_output(print(s301_quiet(opal_attach_mcmc(x, one))),
                 "MCMC: 1 chain; 20 retained iterations", fixed = TRUE)
 })
+
+test_that("a failed check of the draws ends with what to do next, by what failed", {
+  x <- s301_object(mcmc_config())
+  good <- mock_opal_sampler(s301_quiet(opal_rtmb(x)), num_samples = 50L)
+  ending <- function(m, ...) {
+    text <- s301_conditions(opal_attach_mcmc(x, m, check_args = list(max_rhat = 2, ...)))$text
+    sub(".*?( Sample again| See )", "\\1", grep("check failed", text, value = TRUE), perl = TRUE)
+  }
+  see <- " See \"When the check of the draws fails\" in ?opal_check."
+  longer <- "longer chains (larger num_warmup and num_samples)"
+  set <- function(m, name, value) { m$sampler_params[[1]][30, name] <- value; m }
+  divergent <- set(good, "divergent__", 1)
+  deep <- set(good, "treedepth__", 10)
+  expect_identical(ending(good, min_ess = 400), paste0(" Sample again with ", longer, ".", see))
+  # Longer chains do not remove divergences.
+  expect_identical(ending(divergent, min_ess = 1), paste0(
+    " Sample again with control = list(adapt_delta = 0.95), or a higher value.", see))
+  expect_identical(ending(deep, min_ess = 1), paste0(
+    " Sample again with control = list(max_treedepth = 12), or a higher value.", see))
+  both <- set(deep, "divergent__", 1)
+  expect_identical(ending(both, min_ess = 400), paste0(
+    " Sample again with ", longer,
+    " and control = list(adapt_delta = 0.95, max_treedepth = 12), or a higher value.", see))
+  one <- mock_opal_sampler(s301_quiet(opal_rtmb(x)), chains = 1L, num_samples = 50L)
+  expect_identical(ending(one, min_ess = 1), paste0(" Sample again with chains = 4.", see))
+  # Only the biology of a draw: nothing about the chains.
+  invalid <- good
+  invalid$samples[30, 1, "log_B0"] <- log(1)
+  expect_identical(ending(invalid, min_ess = 1), see)
+  # opal_mcmc() passes `control` on to the sampler.
+  expect_identical(mcmc_given(x, control = list(adapt_delta = 0.95))$control,
+                   list(adapt_delta = 0.95))
+})

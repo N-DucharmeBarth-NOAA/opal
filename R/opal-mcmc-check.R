@@ -181,7 +181,21 @@
     },
     if (length(broken)) sprintf("'%s' is not finite in every draw", broken[1L]))
   paste0(if (length(why)) paste0(" The chains: ", paste(why, collapse = "; "), "."),
-         .opal_draws_failed_text(m$biology))
+         .opal_draws_failed_text(m$biology), .opal_chains_advice(x, m, worst, limits))
+}
+
+# What to do next about the chains, by what failed: an argument of opal_mcmc() for each.
+.opal_chains_advice <- function(x, metrics, worst, limits) {
+  short <- isTRUE(worst$max_rhat > limits$max_rhat) || isTRUE(worst$min_ess < limits$min_ess)
+  control <- c(if (isTRUE(metrics$divergences > 0)) "adapt_delta = 0.95",
+               if (isTRUE(metrics$treedepth_hits > 0)) "max_treedepth = 12")
+  again <- c(
+    if (x$mcmc$chains < 2L) "chains = 4",
+    if (short) "longer chains (larger num_warmup and num_samples)",
+    if (length(control)) sprintf("control = list(%s), or a higher value",
+                                 paste(control, collapse = ", ")))
+  paste0(if (length(again)) paste0(" Sample again with ", .opal_enumerate(again), "."),
+         " See \"When the check of the draws fails\" in ?opal_check.")
 }
 
 # For summary(): what the current check of the draws of `x` found of the chains, with its limits, or
