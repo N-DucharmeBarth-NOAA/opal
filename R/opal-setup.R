@@ -2096,10 +2096,9 @@ print.opal_setup <- function(x, ...) {
 # What the engine of 0.2.0 says of the columns `what` of `likelihood` that differ between fleets.
 .opal_one_value_text <- function(what) {
   sprintf(paste(
-    "%s %s one value per composition component on the engine of opal 0.2.0 (the fitted fleets",
-    "differ). Use one value for all fleets, or the new engine, which takes one for each:",
-    "opal_setup(cfg, engine = \"event_walk\")."),
-    .opal_enumerate(what), if (length(what) == 1L) "takes" else "take")
+    "the engine of opal 0.2.0 takes one value of %s for all fitted fleets of a component, and they",
+    "differ. Give them one value, or use the new engine, which takes one for each fleet:",
+    "opal_setup(cfg, engine = \"event_walk\")."), .opal_enumerate(what))
 }
 
 # The rows of `pt` (default `cfg$parameters`) that are estimated parameters of

@@ -107,9 +107,9 @@ test_that("the engine of 0.2.0 refuses, and names the new one", {
     expect_error(fleet_quiet(.opal_adapter(cfg)), what, fixed = TRUE, class = "opal_setup_likelihood")
   }
   expect_refused(fleet_weights(cfg, target = "a", distribution = "multinomial"),
-                 "distribution takes one value per composition component")
+                 "takes one value of distribution for all fitted fleets")
   expect_refused(fleet_weights(cfg, target = "a", n_cap = 3, add_to_comp = 0.01),
-                 "n_cap and add_to_comp take one value per composition component")
+                 "takes one value of n_cap and add_to_comp for all fitted fleets")
   # What does not run there is not sent there.
   x <- fleet_quiet(opal_obj(opal_setup(fleet_weights(cfg, target = "a", n_cap = 3),
                                        engine = "event_walk")))
