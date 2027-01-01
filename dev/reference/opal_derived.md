@@ -5,7 +5,7 @@ Retrieve a stored assessment analysis
 ## Usage
 
 ``` r
-opal_derived(x, name)
+opal_derived(x, name, names = NULL)
 ```
 
 ## Arguments
@@ -17,6 +17,16 @@ opal_derived(x, name)
 - name:
 
   Name of the analysis under `x$derived`.
+
+- names:
+
+  For a profile on the new engine: `"readable"` names with values in the
+  unit of
+  [`opal_estimates()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_estimates.md),
+  or `"internal"` ones with values on the scale of the engine. By
+  default those that
+  [`opal_profile()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_profile.md)
+  was called with; a profile has both.
 
 ## Value
 
@@ -45,6 +55,7 @@ Other assessment workflow:
 [`opal_multistart()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_multistart.md),
 [`opal_obj()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_obj.md),
 [`opal_par_index()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_par_index.md),
+[`opal_parameter_names()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_parameter_names.md),
 [`opal_phase_records()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_phase_records.md),
 [`opal_phases()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_phases.md),
 [`opal_posterior()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_posterior.md),

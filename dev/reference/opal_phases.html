@@ -65,7 +65,7 @@ phase 1.</p>
 
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">opal_phases</span><span class="op">(</span><span class="va">x</span>, <span class="va">...</span><span class="op">)</span></span></code></pre></div>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">opal_phases</span><span class="op">(</span><span class="va">x</span>, <span class="va">...</span>, names <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"readable"</span>, <span class="st">"internal"</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -79,7 +79,15 @@ phase 1.</p>
 
 <dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
 <dd><p>Named phase numbers, one whole number of at least 1 per
-parameter, e.g. <code>par_sel = 2, rdev_y = 3</code>.</p></dd>
+parameter, e.g. <code>par_sel = 2, rdev_y = 3</code>. On an object of the new engine
+(<code>opal_setup(engine = "event_walk")</code>) by readable name, e.g.
+<code>recruitment_deviation = 2</code>; see Details.</p></dd>
+
+
+<dt id="arg-names">names<a class="anchor" aria-label="anchor" href="#arg-names"></a></dt>
+<dd><p>For an object of the new engine: <code>"readable"</code>, the default, or
+<code>"internal"</code> names in <code>...</code>. <code><a href="opal_parameter_names.html">opal_parameter_names()</a></code> has both. An object of
+the engine of opal 0.2.0 has internal names only.</p></dd>
 
 </dl></div>
     <div class="section level2">
@@ -95,9 +103,22 @@ random effect's hyperparameters (such as <code>log_sigma_r</code> for <code>rdev
 the last phase with it: in an earlier phase they would be estimated from
 the deviations held at their starting values and whatever else uses them,
 not from the variability of the random effects (see <code><a href="opal_fit.html">opal_fit()</a></code>).</p>
-<p>On an object of the new engine (<code>opal_setup(engine = "event_walk")</code>) the
-recruitment deviations are <code>rdev_est</code>, not <code>rdev_y</code>.
-For phases that hold part of a parameter, or hold a parameter again in a
+<p><strong>Readable names</strong> (new engine) are the words of <code><a href="parameter_values.html">parameter_values()</a></code>, whose
+argument <code>phase</code> sets phases in the configuration: a parameter for all its
+estimates (<code>selectivity = 2</code>), a quantity where a parameter belongs to several
+(<code>selectivity_length = 2</code>), or the label of one estimate in <code><a href="opal_estimates.html">opal_estimates()</a></code>
+(<code>"longline:l50" = 2</code>). A label of a shared estimate means all that share it.
+With <code>names = "internal"</code> a name is that of a whole vector of the engine
+(<code>par_sel = 2, rdev_est = 3</code>). The list that is returned and stored has the
+internal names in both cases, because it has a value for each element of a vector;
+it prints with readable names when these were given, and so do the phases in
+<code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code> of an object. The progress of <code><a href="opal_fit.html">opal_fit()</a></code> (<code>verbose = 1</code>) and
+<code><a href="opal_phase_records.html">opal_phase_records()</a></code> have the internal names.</p>
+<p>A name cannot be given to one estimate beside that of its parameter with another
+phase. For all of a parameter in one phase and a part of it in another, give the
+phases in the configuration, where a later call of <code><a href="parameter_values.html">parameter_values()</a></code> counts; see
+the last example.</p>
+<p>For phases that hold part of a parameter, or hold a parameter again in a
 later phase, give <code>phases</code> in its explicit form (see <code><a href="opal_obj.html">opal_obj()</a></code>).</p>
     </div>
     <div class="section level2">
@@ -122,6 +143,7 @@ later phase, give <code>phases</code> in its explicit form (see <code><a href="o
 <code><a href="opal_multistart.html">opal_multistart()</a></code>,
 <code><a href="opal_obj.html">opal_obj()</a></code>,
 <code><a href="opal_par_index.html">opal_par_index()</a></code>,
+<code><a href="opal_parameter_names.html">opal_parameter_names()</a></code>,
 <code><a href="opal_phase_records.html">opal_phase_records()</a></code>,
 <code><a href="opal_posterior.html">opal_posterior()</a></code>,
 <code><a href="opal_project.html">opal_project()</a></code>,
@@ -144,6 +166,34 @@ later phase, give <code>phases</code> in its explicit form (see <code><a href="o
 <span class="r-out co"><span class="r-pr">#&gt;</span> Phases: 2 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   1: + log_B0, log_cpue_q, init_rdev_a</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   2: + par_sel, rdev_y</span>
+<span class="r-in"><span><span class="co"># \donttest{</span></span></span>
+<span class="r-in"><span><span class="co"># The new engine takes readable names.</span></span></span>
+<span class="r-in"><span><span class="va">cfg</span> <span class="op">&lt;-</span> <span class="fu"><a href="opal_from_legacy.html">opal_from_legacy</a></span><span class="op">(</span><span class="va">inputs</span><span class="op">$</span><span class="va">data</span>, <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>first_year <span class="op">=</span> <span class="fl">1</span>, dt <span class="op">=</span> <span class="fl">1</span><span class="op">)</span>, <span class="va">inputs</span><span class="op">$</span><span class="va">parameters</span>,</span></span>
+<span class="r-in"><span>                        <span class="va">inputs</span><span class="op">$</span><span class="va">map</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">assessment</span> <span class="op">&lt;-</span> <span class="fu"><a href="opal_obj.html">opal_obj</a></span><span class="op">(</span><span class="fu"><a href="opal_setup.html">opal_setup</a></span><span class="op">(</span><span class="va">cfg</span>, engine <span class="op">=</span> <span class="st">"event_walk"</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">phases</span> <span class="op">&lt;-</span> <span class="fu">opal_phases</span><span class="op">(</span><span class="va">assessment</span>, selectivity <span class="op">=</span> <span class="fl">2</span>, recruitment_deviation <span class="op">=</span> <span class="fl">2</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="fu"><a href="opal_update.html">opal_update</a></span><span class="op">(</span><span class="va">assessment</span>, phases <span class="op">=</span> <span class="va">phases</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;opal_obj&gt; configured</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Engine: event_walk (opal_model_contract_v7)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Active parameters: NA </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Fit check: not run  | MCMC check: not run </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Phases: 2 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   1: + B0, initial_deviation, catchability</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   2: + recruitment_deviation, selectivity</span>
+<span class="r-in"><span><span class="co"># All recruitment deviations in phase 2, but that of model year 3 in phase 3.</span></span></span>
+<span class="r-in"><span><span class="va">cfg</span> <span class="op">&lt;-</span> <span class="fu"><a href="parameter_values.html">parameter_values</a></span><span class="op">(</span><span class="va">cfg</span>, <span class="st">"recruitment_deviation"</span>, phase <span class="op">=</span> <span class="fl">2</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">cfg</span> <span class="op">&lt;-</span> <span class="fu"><a href="parameter_values.html">parameter_values</a></span><span class="op">(</span><span class="va">cfg</span>, <span class="st">"recruitment_deviation"</span>, years <span class="op">=</span> <span class="fl">3</span>, phase <span class="op">=</span> <span class="fl">3</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">assessment</span> <span class="op">&lt;-</span> <span class="fu"><a href="opal_obj.html">opal_obj</a></span><span class="op">(</span><span class="fu"><a href="opal_setup.html">opal_setup</a></span><span class="op">(</span><span class="va">cfg</span>, engine <span class="op">=</span> <span class="st">"event_walk"</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">assessment</span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;opal_obj&gt; configured</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Engine: event_walk (opal_model_contract_v7)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Active parameters: NA </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Fit check: not run  | MCMC check: not run </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Phases: 3 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   1: + B0, initial_deviation, catchability, selectivity</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   2: + recruitment_deviation[1], recruitment_deviation[2], recruitment_deviation[4], recruitment_deviation[5], recruitment_deviation[6] and 69 more</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   3: + recruitment_deviation[3]</span>
+<span class="r-in"><span><span class="co"># }</span></span></span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

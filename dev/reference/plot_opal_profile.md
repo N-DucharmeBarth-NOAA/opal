@@ -5,7 +5,7 @@ Plot an objective profile
 ## Usage
 
 ``` r
-plot_opal_profile(x, name = "profile")
+plot_opal_profile(x, name = "profile", names = NULL)
 ```
 
 ## Arguments
@@ -17,6 +17,13 @@ plot_opal_profile(x, name = "profile")
 - name:
 
   Name of the stored profile.
+
+- names:
+
+  `"readable"` or `"internal"` names and values of a profile on the new
+  engine; by default those that
+  [`opal_profile()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_profile.md)
+  was called with.
 
 ## Value
 

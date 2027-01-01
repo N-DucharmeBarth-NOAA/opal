@@ -327,6 +327,7 @@ Other assessment workflow:
 [`opal_multistart()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_multistart.md),
 [`opal_obj()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_obj.md),
 [`opal_par_index()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_par_index.md),
+[`opal_parameter_names()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_parameter_names.md),
 [`opal_phase_records()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_phase_records.md),
 [`opal_phases()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_phases.md),
 [`opal_posterior()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_posterior.md),
@@ -462,10 +463,10 @@ assessment$validation$fit
 #> 
 #> 
 #> $checked_at
-#> [1] "2027-01-01 11:05:57 UTC"
+#> [1] "2027-01-01 17:36:30 UTC"
 #> 
 #> $payload_id
-#> [1] "617eeb9461d1a8612faf87b5bef0306a"
+#> [1] "a52670c7cae18d1b4769bf9462e3834a"
 #> 
 # }
 ```

@@ -13,7 +13,8 @@ opal_profile(
   values,
   element = 1L,
   fit_args = list(),
-  name = "profile"
+  name = "profile",
+  names = c("readable", "internal")
 )
 ```
 
@@ -29,19 +30,23 @@ opal_profile(
   engine (`opal_setup(engine = "event_walk")`) the name of one estimate,
   its `label` in
   [`opal_estimates()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_estimates.md),
-  such as `"B0"`, `"recruitment_deviation[2003]"` or `"longline:l50"`.
+  such as `"B0"`, `"recruitment_deviation[2003]"` or `"longline:l50"`;
+  with `names = "internal"` the name of the engine's vector, such as
+  `"log_B0"`.
 
 - values:
 
   Distinct finite profile values on that scale. On the new engine in the
   unit that
   [`opal_estimates()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_estimates.md)
-  gives, such as tonnes.
+  gives, such as tonnes; with `names = "internal"` on the scale of the
+  engine, such as the logarithm.
 
 - element:
 
-  One-based element within the block, in R column order. Not used on the
-  new engine, where `parameter` names one estimate.
+  One-based element within the block, in R column order. On the new
+  engine only with `names = "internal"`: a readable name is that of one
+  estimate.
 
 - fit_args:
 
@@ -51,6 +56,20 @@ opal_profile(
 - name:
 
   Name of the stored result.
+
+- names:
+
+  For a fit of the new engine: `"readable"`, the default, or
+  `"internal"` names of parameters. The values belong to the name:
+  tonnes for `"B0"`, a logarithm for `"log_B0"`. It holds for what you
+  give, for the messages and for the results, but these can be shown
+  either way: see `names` of
+  [`opal_derived()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_derived.md)
+  and
+  [`plot_opal_profile()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/plot_opal_profile.md).
+  All names are in
+  [`opal_parameter_names()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_parameter_names.md).
+  A fit of the engine of opal 0.2.0 has internal names only.
 
 ## Value
 
@@ -128,5 +147,8 @@ opal_estimates(fit)[, c("label", "estimate", "unit")]
 fit <- opal_profile(fit, "B0", c(500, 600, 700))
 opal_derived(fit, "profile")$table
 plot_opal_profile(fit)
+# The same profile by internal name, and one that was asked for in this form.
+opal_derived(fit, "profile", names = "internal")$table
+fit <- opal_profile(fit, "rdev_est", c(-0.2, 0, 0.2), element = 3, names = "internal")
 } # }
 ```

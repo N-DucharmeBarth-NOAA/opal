@@ -384,6 +384,8 @@ Create, fit, sample, inspect, and save one portable assessment.
   : Convert between estimated-parameter names and array elements
 - [`opal_estimates()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_estimates.md)
   : Estimates by name and in table units
+- [`opal_parameter_names()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_parameter_names.md)
+  : Readable and internal names of parameters
 - [`opal_update()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_update.md)
   : Update an Opal model configuration
 - [`opal_attach_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_attach_fit.md)

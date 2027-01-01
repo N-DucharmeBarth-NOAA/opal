@@ -70,7 +70,8 @@ other minima or to start from poor values.</p>
 <span>  method <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"uniform"</span>, <span class="st">"normal"</span><span class="op">)</span>,</span>
 <span>  seed <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  include_start <span class="op">=</span> <span class="cn">TRUE</span>,</span>
-<span>  around <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"start"</span>, <span class="st">"fit"</span><span class="op">)</span></span>
+<span>  around <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"start"</span>, <span class="st">"fit"</span><span class="op">)</span>,</span>
+<span>  names <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"readable"</span>, <span class="st">"internal"</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -89,13 +90,20 @@ other minima or to start from poor values.</p>
 
 <dt id="arg-scale">scale<a class="anchor" aria-label="anchor" href="#arg-scale"></a></dt>
 <dd><p>Jitter scale: a positive number, or a vector named by
-parameter (e.g. <code>c(log_B0 = 0.5, par_sel = 0.2)</code>). With a named vector,
-parameters not named are not jittered.</p></dd>
+parameter (e.g. <code>c(log_B0 = 0.5, par_sel = 0.2)</code>, or on the new engine
+<code>c(B0 = 0.5, selectivity = 0.2)</code>). With a named vector, parameters not named
+are not jittered. The numbers are on the scale of the engine whatever the
+form of the names: 0.1 for <code>B0</code> is about 10%, because its logarithm is
+estimated (<code><a href="opal_parameter_names.html">opal_parameter_names()</a></code> has the scales).</p></dd>
 
 
 <dt id="arg-parameters">parameters<a class="anchor" aria-label="anchor" href="#arg-parameters"></a></dt>
-<dd><p>Optional names of the parameters to jitter (names of
-<code>opal_rtmb(x)$par</code>); the others keep their values.</p></dd>
+<dd><p>Optional names of the parameters to jitter; the others
+keep their values. On the new engine a readable name: a parameter for all its
+estimates (<code>"recruitment_deviation"</code>), a quantity (<code>"selectivity_length"</code>)
+or the label of one estimate in <code><a href="opal_estimates.html">opal_estimates()</a></code>
+(<code>"recruitment_deviation[2003]"</code>). With internal names, those of
+<code>opal_rtmb(x)$par</code>.</p></dd>
 
 
 <dt id="arg-method">method<a class="anchor" aria-label="anchor" href="#arg-method"></a></dt>
@@ -114,6 +122,15 @@ parameters in another order, so one seed gives them other starts.</p></dd>
 <dt id="arg-around">around<a class="anchor" aria-label="anchor" href="#arg-around"></a></dt>
 <dd><p>Centre on the object's starting values (<code>"start"</code>, from
 <code>x$parameters</code>) or on its fitted optimum (<code>"fit"</code>).</p></dd>
+
+
+<dt id="arg-names">names<a class="anchor" aria-label="anchor" href="#arg-names"></a></dt>
+<dd><p>For an object of the new engine
+(<code>opal_setup(engine = "event_walk")</code>): <code>"readable"</code>, the default, or
+<code>"internal"</code> names in <code>scale</code> and <code>parameters</code>. The starts have internal
+names in both cases, with their values on the engine's scale, as
+<code><a href="opal_fit.html">opal_fit()</a></code> takes them. An object of the engine of opal 0.2.0 has internal
+names only.</p></dd>
 
 </dl></div>
     <div class="section level2">
@@ -163,6 +180,7 @@ timing benchmark.</p>
 <code><a href="opal_multistart.html">opal_multistart()</a></code>,
 <code><a href="opal_obj.html">opal_obj()</a></code>,
 <code><a href="opal_par_index.html">opal_par_index()</a></code>,
+<code><a href="opal_parameter_names.html">opal_parameter_names()</a></code>,
 <code><a href="opal_phase_records.html">opal_phase_records()</a></code>,
 <code><a href="opal_phases.html">opal_phases()</a></code>,
 <code><a href="opal_posterior.html">opal_posterior()</a></code>,

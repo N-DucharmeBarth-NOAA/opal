@@ -17,7 +17,8 @@ opal_jitter(
   method = c("uniform", "normal"),
   seed = NULL,
   include_start = TRUE,
-  around = c("start", "fit")
+  around = c("start", "fit"),
+  names = c("readable", "internal")
 )
 ```
 
@@ -36,13 +37,23 @@ opal_jitter(
 - scale:
 
   Jitter scale: a positive number, or a vector named by parameter (e.g.
-  `c(log_B0 = 0.5, par_sel = 0.2)`). With a named vector, parameters not
-  named are not jittered.
+  `c(log_B0 = 0.5, par_sel = 0.2)`, or on the new engine
+  `c(B0 = 0.5, selectivity = 0.2)`). With a named vector, parameters not
+  named are not jittered. The numbers are on the scale of the engine
+  whatever the form of the names: 0.1 for `B0` is about 10%, because its
+  logarithm is estimated
+  ([`opal_parameter_names()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_parameter_names.md)
+  has the scales).
 
 - parameters:
 
-  Optional names of the parameters to jitter (names of
-  `opal_rtmb(x)$par`); the others keep their values.
+  Optional names of the parameters to jitter; the others keep their
+  values. On the new engine a readable name: a parameter for all its
+  estimates (`"recruitment_deviation"`), a quantity
+  (`"selectivity_length"`) or the label of one estimate in
+  [`opal_estimates()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_estimates.md)
+  (`"recruitment_deviation[2003]"`). With internal names, those of
+  `opal_rtmb(x)$par`.
 
 - method:
 
@@ -61,6 +72,16 @@ opal_jitter(
 
   Centre on the object's starting values (`"start"`, from
   `x$parameters`) or on its fitted optimum (`"fit"`).
+
+- names:
+
+  For an object of the new engine (`opal_setup(engine = "event_walk")`):
+  `"readable"`, the default, or `"internal"` names in `scale` and
+  `parameters`. The starts have internal names in both cases, with their
+  values on the engine's scale, as
+  [`opal_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_fit.md)
+  takes them. An object of the engine of opal 0.2.0 has internal names
+  only.
 
 ## Value
 
@@ -114,6 +135,7 @@ Other assessment workflow:
 [`opal_multistart()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_multistart.md),
 [`opal_obj()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_obj.md),
 [`opal_par_index()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_par_index.md),
+[`opal_parameter_names()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_parameter_names.md),
 [`opal_phase_records()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_phase_records.md),
 [`opal_phases()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_phases.md),
 [`opal_posterior()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_posterior.md),

@@ -65,7 +65,8 @@ then re-optimises the remaining parameters using the usual two-pass fit.</p>
 <span>  <span class="va">values</span>,</span>
 <span>  element <span class="op">=</span> <span class="fl">1L</span>,</span>
 <span>  fit_args <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="op">)</span>,</span>
-<span>  name <span class="op">=</span> <span class="st">"profile"</span></span>
+<span>  name <span class="op">=</span> <span class="st">"profile"</span>,</span>
+<span>  names <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"readable"</span>, <span class="st">"internal"</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -81,17 +82,18 @@ then re-optimises the remaining parameters using the usual two-pass fit.</p>
 <dd><p>Name of a parameter block, on its stored scale. For a fit of
 the new engine (<code>opal_setup(engine = "event_walk")</code>) the name of one
 estimate, its <code>label</code> in <code><a href="opal_estimates.html">opal_estimates()</a></code>, such as <code>"B0"</code>,
-<code>"recruitment_deviation[2003]"</code> or <code>"longline:l50"</code>.</p></dd>
+<code>"recruitment_deviation[2003]"</code> or <code>"longline:l50"</code>; with <code>names = "internal"</code> the name of the engine's vector, such as <code>"log_B0"</code>.</p></dd>
 
 
 <dt id="arg-values">values<a class="anchor" aria-label="anchor" href="#arg-values"></a></dt>
 <dd><p>Distinct finite profile values on that scale. On the new engine
-in the unit that <code><a href="opal_estimates.html">opal_estimates()</a></code> gives, such as tonnes.</p></dd>
+in the unit that <code><a href="opal_estimates.html">opal_estimates()</a></code> gives, such as tonnes; with <code>names = "internal"</code> on the scale of the engine, such as the logarithm.</p></dd>
 
 
 <dt id="arg-element">element<a class="anchor" aria-label="anchor" href="#arg-element"></a></dt>
-<dd><p>One-based element within the block, in R column order. Not
-used on the new engine, where <code>parameter</code> names one estimate.</p></dd>
+<dd><p>One-based element within the block, in R column order. On the
+new engine only with <code>names = "internal"</code>: a readable name is that of one
+estimate.</p></dd>
 
 
 <dt id="arg-fit-args">fit_args<a class="anchor" aria-label="anchor" href="#arg-fit-args"></a></dt>
@@ -100,6 +102,16 @@ used on the new engine, where <code>parameter</code> names one estimate.</p></dd
 
 <dt id="arg-name">name<a class="anchor" aria-label="anchor" href="#arg-name"></a></dt>
 <dd><p>Name of the stored result.</p></dd>
+
+
+<dt id="arg-names">names<a class="anchor" aria-label="anchor" href="#arg-names"></a></dt>
+<dd><p>For a fit of the new engine: <code>"readable"</code>, the default, or
+<code>"internal"</code> names of parameters. The values belong to the name: tonnes for
+<code>"B0"</code>, a logarithm for <code>"log_B0"</code>. It holds for what you give, for the
+messages and for the results, but these can be shown either way: see
+<code>names</code> of <code><a href="opal_derived.html">opal_derived()</a></code> and <code><a href="plot_opal_profile.html">plot_opal_profile()</a></code>. All names are in
+<code><a href="opal_parameter_names.html">opal_parameter_names()</a></code>. A fit of the engine of opal 0.2.0 has internal names
+only.</p></dd>
 
 </dl></div>
     <div class="section level2">
@@ -163,6 +175,9 @@ gradient in a model with many parameters; <code>fit_args = list(newton_steps = 5
 <span class="r-in"><span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu">opal_profile</span><span class="op">(</span><span class="va">fit</span>, <span class="st">"B0"</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">500</span>, <span class="fl">600</span>, <span class="fl">700</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="opal_derived.html">opal_derived</a></span><span class="op">(</span><span class="va">fit</span>, <span class="st">"profile"</span><span class="op">)</span><span class="op">$</span><span class="va">table</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="plot_opal_profile.html">plot_opal_profile</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="co"># The same profile by internal name, and one that was asked for in this form.</span></span></span>
+<span class="r-in"><span><span class="fu"><a href="opal_derived.html">opal_derived</a></span><span class="op">(</span><span class="va">fit</span>, <span class="st">"profile"</span>, names <span class="op">=</span> <span class="st">"internal"</span><span class="op">)</span><span class="op">$</span><span class="va">table</span></span></span>
+<span class="r-in"><span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu">opal_profile</span><span class="op">(</span><span class="va">fit</span>, <span class="st">"rdev_est"</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="op">-</span><span class="fl">0.2</span>, <span class="fl">0</span>, <span class="fl">0.2</span><span class="op">)</span>, element <span class="op">=</span> <span class="fl">3</span>, names <span class="op">=</span> <span class="st">"internal"</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="op">}</span> <span class="co"># }</span></span></span>
 </code></pre></div>
     </div>
