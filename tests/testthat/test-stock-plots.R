@@ -86,6 +86,23 @@ test_that("source = \"mcmc\" draws the median and the central 95% of the draws",
   expect_error(plot_biomass_spawning(old, source = "mcmc"), class = "opal_new_engine_only")
 })
 
+test_that("natural mortality is that of the fit", {
+  # A form that reads length, so that the estimated growth changes it: 10 over the length.
+  forms <- .opal_forms
+  forms$natural_mortality$forms$by_length <- .opal_form_entry(
+    "natural_mortality", engine = function(x, par, options) 10 / options$length)
+  local_mocked_bindings(.opal_forms = forms)
+  x <- engine_quiet(opal_obj(opal_setup(engine_config(), engine = "event_walk")))
+  e <- x$engine_inputs
+  x$engine_inputs$versions$form[e$biology$natural_mortality] <- "by_length"
+  start <- plot_natural_mortality(x)$data$value
+  x$fit$parameters <- x$parameters
+  x$fit$parameters$log_L1 <- x$parameters$log_L1 + log(1.2)
+  fitted <- plot_natural_mortality(x)$data$value
+  # The youngest class has the length L1.
+  expect_equal(fitted[1], start[1] / 1.2, tolerance = 1e-6)
+})
+
 test_that("natural mortality is a rate for a year, and years choose harvest rates", {
   d <- engine_data()
   bio <- engine_biology(n_age = 12, growth = c(L1 = 45, L2 = 100, k = 0.3, A1 = 1, A2 = 5))

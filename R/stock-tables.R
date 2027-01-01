@@ -58,7 +58,8 @@
 #'     `"dynamic_depletion"`), and `units`. [opal_derived()] has the standard errors of these;
 #'   * `get_numbers()`: `age`, and `units`, the count unit of the model;
 #'   * `get_catch()`: `fleet`, `age` (`NA` for all ages together) and `units`. The catch that the
-#'     model takes, in the unit of the data;
+#'     model takes, in the unit of the data. A step without catch of a fleet has no row, so a
+#'     mean over the rows is one of the steps with catch;
 #'   * `get_f()`: `fleet` (`NA` for all together), `age` and `quantity`;
 #'   * `get_recruitment()`: `pool`, `spawning_step` (`NA` for the youngest fish of the
 #'     initial state) and `units`. Recruits have the time at which they enter the population;
