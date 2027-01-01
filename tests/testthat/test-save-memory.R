@@ -323,7 +323,7 @@ test_that("what opal_mcmc() refuses is refused before the large Hessian is taped
   refused(fit, "use metric = 'unit'", cores = 1)
   refused(fixed, "no fixed effect is estimated", metric = "unit", cores = 1)
   refused(fit, "`chains` must be one whole number", metric = "unit", chains = 0)
-  refused(fit, "non-portable", metric = "unit", cores = 1, control = list(f = function(x) x))
+  refused(fit, "non-portable", metric = "unit", cores = 1, control = list(metric = function(x) x))
   # The numbers are still looked at before the metric.
   refused(fit, "`chains` must be one whole number", metric = "dense", chains = 0)
   local_mocked_bindings(.opal_has_package = function(name) FALSE,
@@ -344,10 +344,10 @@ test_that("chains that fail without the saving of memory say so", {
                         .opal_check_parallel_packages = function(cores) invisible())
   failed <- function(save, laplace = TRUE) {
     withr::local_options(opal.save_memory = save)
-    local_mocked_bindings(sample_snuts = function(...) {
+    local_mocked_bindings(sample_snuts = mcmc_as_snuts(function(...) {
       message("Starting MCMC sampling")
       stop("Failed to run parallel chains")
-    }, .package = "SparseNUTS")
+    }), .package = "SparseNUTS")
     s301_said(opal_mcmc(fit, laplace = laplace, metric = if (laplace) "unit" else "stan",
                         seed = 1, chains = 2, cores = 2), "mcmc_chains_failed")
   }

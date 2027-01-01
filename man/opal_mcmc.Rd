@@ -25,7 +25,10 @@ opal_mcmc(
 \item{check_args}{Arguments passed to \code{\link[=opal_check]{opal_check()}}.}
 
 \item{...}{Named sampler settings, including seed, chains, cores,
-num_samples, and num_warmup. The obj, globals, lower, and upper arguments are reserved.}
+num_samples, num_warmup, adapt_delta and max_treedepth. The last two can also
+be given in \code{control}, as \code{\link[SparseNUTS:sample_snuts]{SparseNUTS::sample_snuts()}} takes them. A setting
+that it does not have is an error. The obj, globals, lower, and upper
+arguments are reserved.}
 }
 \value{
 An updated \code{opal_obj}, including portable samples and attempt history.

@@ -284,7 +284,7 @@ To reproduce it yourself:
 ```{r}
 #| eval: false
 assessment <- opal_mcmc(assessment, seed = 927, chains = 4, cores = 1,
-                       num_warmup = 1000, num_samples = 1000, adapt_delta = 0.95)
+                       num_warmup = 1000, num_samples = 1000)
 assessment <- opal_check(assessment, "mcmc")
 opal_save(assessment, "simulated-assessment.rds")
 ```

@@ -29,6 +29,16 @@ mcmc_checked_before <- function(x) {
   x$validation$mcmc <- record
   .opal_obj_seal(x)
 }
+# `f` in place of SparseNUTS::sample_snuts(), with its arguments, against which opal_mcmc() checks.
+mcmc_as_snuts <- function(f, real = SparseNUTS::sample_snuts) {
+  out <- function() {
+    call <- match.call(expand.dots = TRUE)
+    call[[1L]] <- f
+    eval(call, parent.frame())
+  }
+  formals(out) <- formals(real)
+  out
+}
 # What opal_mcmc() gives to a sampler.
 mcmc_given <- function(x, ...) {
   given <- NULL

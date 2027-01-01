@@ -97,7 +97,10 @@ opal_attach_mcmc <- function(x, mcmc, settings = list(), check = TRUE,
 #' @param check Run posterior diagnostics.
 #' @param check_args Arguments passed to [opal_check()].
 #' @param ... Named sampler settings, including seed, chains, cores,
-#'   num_samples, and num_warmup. The obj, globals, lower, and upper arguments are reserved.
+#'   num_samples, num_warmup, adapt_delta and max_treedepth. The last two can also
+#'   be given in `control`, as [SparseNUTS::sample_snuts()] takes them. A setting
+#'   that it does not have is an error. The obj, globals, lower, and upper
+#'   arguments are reserved.
 #' @return An updated `opal_obj`, including portable samples and attempt history.
 #' @details
 #' Defaults are four chains, four cores, 1,000 warm-up iterations, and 500
@@ -171,11 +174,12 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
   fun <- if (is.function(sampler)) sampler else if (identical(sampler, "snuts")) {
     SparseNUTS::sample_snuts
   } else stop("Unknown sampler; supply 'snuts' or a function.", call. = FALSE)
+  snuts <- !is.function(sampler)
+  if (snuts) supplied <- .opal_snuts_arguments(supplied)
   args <- utils::modifyList(list(
     init = init, metric = "stan", skip_optimization = TRUE, laplace = FALSE,
     num_samples = 500L, num_warmup = 1000L, chains = 4L, cores = 4L), supplied)
   # Everything that can be refused comes before the runtime, whose Hessian can need much memory.
-  snuts <- !is.function(sampler)
   if (snuts) {
     args <- .opal_snuts_counts(args)
     # One chain, say, needs no process of its own.
@@ -280,6 +284,47 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
     return(.opal_obj_seal(x))
   }
   .opal_muffle_init_note(opal_attach_mcmc(x, result, settings, check, check_args), warned)
+}
+
+# What `control` can have: SparseNUTS reads these and drops all others, without a message.
+.opal_snuts_control <- c("adapt_delta", "max_treedepth", "metric", "adapt_window",
+                         "adapt_init_buffer", "adapt_term_buffer")
+
+# The arguments that the user gave for SparseNUTS, with `adapt_delta` and `max_treedepth` in `control`,
+# where it takes them. It drops an argument that it does not have without a message, so one is an
+# error here.
+.opal_snuts_arguments <- function(supplied) {
+  stop_for <- function(text, ...) {
+    .opal_abort("mcmc_argument", paste0("opal_mcmc(): ", sprintf(text, ...)))
+  }
+  control <- supplied[["control"]] %||% list()
+  .opal_validate_named_list(control, "control")
+  for (name in intersect(c("adapt_delta", "max_treedepth"), names(supplied))) {
+    value <- supplied[[name]]
+    if (!is.null(control[[name]]) && !isTRUE(all.equal(control[[name]], value))) {
+      stop_for("`%s` is %s as an argument and %s in `control`. Give it once.", name, format(value),
+               format(control[[name]]))
+    }
+    control[[name]] <- value
+    supplied[[name]] <- NULL
+  }
+  if (length(control)) supplied$control <- control
+  known <- setdiff(names(formals(SparseNUTS::sample_snuts)), "...")
+  unknown <- setdiff(names(supplied), known)
+  if (length(unknown)) {
+    stop_for("the sampler has no argument %s. Its arguments are in ?SparseNUTS::sample_snuts.",
+             .opal_enumerate(unknown, quote = TRUE))
+  }
+  unknown <- setdiff(names(control), .opal_snuts_control)
+  if (length(unknown)) {
+    stop_for("`control` has no element %s. The sampler takes %s.",
+             .opal_enumerate(unknown, quote = TRUE),
+             .opal_enumerate(.opal_snuts_control, 10L, quote = TRUE))
+  }
+  if ("warmup" %in% names(supplied) && !"iter" %in% names(supplied)) {
+    stop_for("`warmup` alone has no effect. Use `num_warmup`.")
+  }
+  supplied
 }
 
 # `args` with the numbers of samples, chains and so on, and the seed, as integers for SparseNUTS. Stan
