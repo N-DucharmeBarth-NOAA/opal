@@ -55,7 +55,8 @@ test_that("a run that was stopped goes on where it was, with the numbers of one 
   again <- cp_count()
   testthat::local_mocked_bindings(
     .opal_time_residuals = function(...) stop("timed again"),
-    .opal_time_evaluation = function(...) stop("timed again"), .package = "opal")
+    .opal_time_evaluation = function(...) stop("timed again"),
+    .opal_clock_before = function(...) stop("evaluated again"), .package = "opal")
   expect_identical(cp_table(cp_osa(x, directory = directory)), whole$table)
   expect_identical(again$calls, 0L)
   # Another seed gives other random points in the ranges of the counts, from the same files.
@@ -64,6 +65,17 @@ test_that("a run that was stopped goes on where it was, with the numbers of one 
   expect_false(identical(other$residual, whole$table$residual))
   expect_identical(other$residual[other$type == "index"],
                    whole$table$residual[whole$table$type == "index"])
+})
+
+test_that("one directory can hold several choices of data", {
+  x <- cp_fit("multinomial")
+  directory <- withr::local_tempdir()
+  cp_count()
+  one <- cp_table(cp_osa(x, directory = directory, years = 2001))
+  # The first calls start at the same bin and value, and are longer.
+  both <- cp_table(cp_osa(x, directory = directory))
+  expect_identical(both$residual, cp_table(cp_osa(x))$residual)
+  expect_equal(both$residual[both$year == 2001], one$residual[one$year == 2001], tolerance = 1e-6)
 })
 
 test_that("another fit, or a file that is broken, is calculated and not read", {
