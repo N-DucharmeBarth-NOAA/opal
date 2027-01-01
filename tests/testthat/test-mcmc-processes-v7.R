@@ -2,18 +2,21 @@
 
 test_that("parallel chains need the opal that is loaded (#301)", {
   x <- s301_object(mcmc_config())
-  elsewhere <- withr::local_tempdir()
-  paths <- .libPaths()
-  withr::defer(assign(".lib.loc", paths, envir = environment(.libPaths)))
-  assign(".lib.loc", c(elsewhere, .Library), envir = environment(.libPaths))
-  expect_error(opal_mcmc(x, seed = 1, cores = 2, chains = 2), "sample with cores = 1",
-               class = "opal_mcmc_installed_opal")
-  dir.create(file.path(elsewhere, "opal", "Meta"), recursive = TRUE)
-  writeLines(c("Package: opal", "Version: 0.2.0"), file.path(elsewhere, "opal", "DESCRIPTION"))
-  saveRDS(list(DESCRIPTION = c(Package = "opal", Version = "0.2.0")),
-          file.path(elsewhere, "opal", "Meta", "package.rds"))
-  expect_error(.opal_check_installed(2), "that is not the one loaded here",
-               class = "opal_mcmc_installed_opal")
+  # testthat may still have to load packages of its own, so the libraries change for these only.
+  local({
+    elsewhere <- withr::local_tempdir()
+    paths <- .libPaths()
+    withr::defer(assign(".lib.loc", paths, envir = environment(.libPaths)))
+    assign(".lib.loc", c(elsewhere, .Library), envir = environment(.libPaths))
+    expect_error(opal_mcmc(x, seed = 1, cores = 2, chains = 2), "sample with cores = 1",
+                 class = "opal_mcmc_installed_opal")
+    dir.create(file.path(elsewhere, "opal", "Meta"), recursive = TRUE)
+    writeLines(c("Package: opal", "Version: 0.2.0"), file.path(elsewhere, "opal", "DESCRIPTION"))
+    saveRDS(list(DESCRIPTION = c(Package = "opal", Version = "0.2.0")),
+            file.path(elsewhere, "opal", "Meta", "package.rds"))
+    expect_error(.opal_check_installed(2), "that is not the one loaded here",
+                 class = "opal_mcmc_installed_opal")
+  })
   # One core, and a sampler of the user, start no such process.
   expect_silent(.opal_check_installed(1))
   given <- mcmc_given(x, cores = 2)
@@ -64,4 +67,98 @@ test_that("the chains tape the objective without the reported quantities (#303)"
   }
   # opal's own runtime has them for its standard errors.
   expect_error(s301_quiet(opal_rtmb(s301_object(mcmc_config()), fresh = TRUE))$retape(), "outputs")
+})
+
+test_that("the packages that parallel chains need are asked for before sampling (#301)", {
+  local_mocked_bindings(.opal_has_package = function(name) name != "future", .package = "opal")
+  for (engine in c("event_walk", "0.2.0")) {
+    x <- s301_object(mcmc_config(), engine = engine)
+    # The default call: four chains on four cores.
+    error <- expect_error(s301_quiet(opal_mcmc(x, seed = 1)), class = "opal_mcmc_parallel_packages")
+    expect_match(conditionMessage(error), "need the package 'future', not installed here",
+                 fixed = TRUE)
+    expect_match(conditionMessage(error), "install.packages(\"future\")", fixed = TRUE)
+    # The ways without them.
+    y <- mcmc_quiet(x, seed = 1, chains = 1, num_warmup = 5, num_samples = 5, check = FALSE)
+    expect_false(is.null(y$mcmc))
+    expect_length(mcmc_given(x)$obj$par, 7L)
+  }
+  local_mocked_bindings(.opal_has_package = function(name) FALSE, .package = "opal")
+  expect_error(.opal_check_parallel_packages(2L), "packages 'callr' and 'future'")
+  expect_silent(.opal_check_parallel_packages(1L))
+  # opal asks for them where it is installed or checked.
+  suggested <- utils::packageDescription("opal")[c("Imports", "Suggests")]
+  for (name in c("callr", "future")) expect_match(paste(suggested, collapse = ","), name)
+})
+
+test_that("a failed process says what went wrong in it (#301)", {
+  installed <- tryCatch(.opal_check_installed(2), error = function(e) FALSE)
+  skip_if(identical(installed, FALSE), "The loaded opal is not the installed one.")
+  x <- s301_object(mcmc_config())
+  session <- Sys.getpid()
+  real <- SparseNUTS::sample_snuts
+  failed <- function(...) {
+    s301_said(utils::capture.output(y <- opal_mcmc(
+      x, seed = 1, chains = 2, cores = 2, num_warmup = 5, num_samples = 5, ...)),
+      "mcmc_chains_failed")
+  }
+  failing <- function(change, what = "fn") {
+    local_mocked_bindings(sample_snuts = function(obj, ...) {
+      # `change` acts in the processes only, below what opal gives to the sampler.
+      inner <- environment(obj[[what]])
+      expect_false(is.null(inner$evaluated))
+      before <- inner$f
+      inner$f <- change(before)
+      real(obj, ...)
+    }, .package = "SparseNUTS")
+    failed()
+  }
+  error <- failing(function(f) function(...) {
+    if (Sys.getpid() != session) stop("no such \n function")
+    f(...)
+  })
+  expect_match(error, "are lost. It said: no such function. Known causes", fixed = TRUE)
+  infinite <- failing(function(f) function(...) if (Sys.getpid() != session) NaN else f(...))
+  expect_match(infinite, "It said: the density or its gradient is not finite at the start.",
+               fixed = TRUE)
+  gradient <- failing(function(f) function(...) {
+    if (Sys.getpid() != session) stop("no gradient")
+    f(...)
+  }, "gr")
+  expect_match(gradient, "It said: no gradient. Known causes", fixed = TRUE)
+  silent <- failing(function(f) function(...) {
+    if (Sys.getpid() != session) quit("no")
+    f(...)
+  })
+  expect_match(silent, "are lost. It gave no reason. Known causes", fixed = TRUE)
+  # What Stan writes before the process ends.
+  expect_match(failed(control = list(adapt_delta = 2)), "It said: 2 is not a valid value for",
+               fixed = TRUE)
+  expect_length(list.files(tempdir(), "^opal-mcmc-"), 0L)
+})
+
+test_that("the first failure of a process is noted, once and in short (#301)", {
+  # Nothing is said of a run that works, in the session or in a process.
+  file <- withr::local_tempfile()
+  f <- .opal_write_first_failure(function(x) x, file)
+  f(NaN)
+  expect_false(file.exists(file))
+  # As in a process, which has not evaluated it: later in a chain such a value is usual.
+  in_process <- function() environment(f)$evaluated <- 0L
+  in_process()
+  f(1)
+  f(NaN)
+  expect_false(file.exists(file))
+  in_process()
+  f(NaN)
+  f(NaN)
+  expect_identical(.opal_process_reasons(file, "other"),
+                   "the density or its gradient is not finite at the start")
+  # A long reason is shortened, from the file or from what the process wrote.
+  long <- strrep("x", 1800)
+  writeLines(long, file)
+  expect_identical(.opal_process_reasons(file, character()), strrep("x", 300))
+  unlink(file)
+  expect_identical(.opal_process_reasons(file, long), strrep("x", 300))
+  expect_length(.opal_process_reasons(file, "Preparing parallel workspace"), 0L)
 })

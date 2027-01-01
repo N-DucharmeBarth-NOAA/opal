@@ -63,7 +63,9 @@ data, can set the lower limit of the posterior of \code{log_B0} (#351).
 starting values on another scale, so the chains start away from the fit and
 the warm-up has to bring them back (#406). Use a long warm-up.
 
-\strong{Parallel chains.} With \code{cores} above 1 each chain runs in an R process of
+\strong{Parallel chains.} They need the packages \pkg{callr} and \pkg{future}; the
+error \code{opal_mcmc_parallel_packages} says when one is missing. With \code{cores}
+above 1 each chain runs in an R process of
 its own, which loads the installed opal and reads the \code{.Rprofile} of the
 working directory. When one of them fails, the draws of all are lost, with a
 warning of class \code{opal_mcmc_chains_failed}. After an interrupt the processes
