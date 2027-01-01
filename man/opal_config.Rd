@@ -197,6 +197,48 @@ is.
 When the new engine becomes the default one, the default preset will change to
 \code{"accumulate"}; the legacy preset keeps \code{"renormalise"}.
 
+\strong{The unit of catchability.} The setting \code{catchability_unit} says what the
+\code{catchability} rows of \code{cfg$parameters} are, with their bounds and priors.
+\code{"centred"}, the value of both presets, is relative to the mean of the
+predictions of the index, as in opal 0.2.0. \code{"uncentred"} is the usual
+catchability: the prediction is that value times the vulnerable stock, in
+biomass (\code{mass_units} x \code{count_units}) for an index in weight, else in
+numbers (\code{count_units}). So with the default units a value of 0.002 for an
+index in numbers is 0.002 index units for every 1000 vulnerable fish. With
+\code{index_creep} it is the catchability at the first row of the index, which the
+creep then raises row by row. With \code{index_hyperstability} other than 1 the
+catchability changes with the stock, and the value is that of the unfished
+stock: the index per tonne (or per 1000 fish) when the stock is unfished. So
+estimated hyperstability, stock and predictions are those of \code{"centred"}, but
+for the prior; a value that is fixed or shared by several indices ties
+them at the unfished stock (with the selectivity and weight of the first
+observation of each index that is used). It needs the new engine
+(\code{opal_setup(cfg, engine = "event_walk")}). With one estimated value for
+each index, both give the same penalised fit but for the prior on it and for bounds
+that are reached. They are different models
+\itemize{
+\item with random effects (\code{random} in \code{cfg$parameters}, as random recruitment
+deviations), because the mean of the predictions depends on the effects that
+are integrated out, so B0 and the other estimates differ. In simulations of a small model
+\code{"centred"} had the smaller errors of B0. MCMC without a prior on
+catchability gives the same posterior in both. Catchability can be
+integrated out too, with \code{TRUE} in the column \code{random} of all its rows; without
+a prior on it both units then give the same fit. Its bounds are not used
+then, every index needs observations, and the objective cannot be compared with
+that of a fit that estimates it outside the integral. A later version of opal will
+do this by default for \code{"uncentred"} in models with random effects, with a
+setting to switch it off;
+\item when a value is fixed, or used by several indices: only
+\code{"uncentred"} then says something about the size of the stock.
+}
+
+So change it when
+catchability is known, when indices share it or when a prior on it is meant.
+\code{cfg <- setting(cfg, "catchability_unit", "uncentred")} converts the
+rows; an edit of \code{cfg$settings} does not. When the new engine becomes the
+default one, the default preset will change to \code{"uncentred"}; the legacy
+preset, and every configuration already written, keeps \code{"centred"}.
+
 \strong{Defaults from the data.} Each fleet's selectivity starts from its
 compositions (the mode and the lengths where the pooled composition is
 half the mode), each index's catchability from its scale (geometric
