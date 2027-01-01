@@ -67,6 +67,8 @@ setup_catalogue_elsewhere <- c(
   setup_dirichlet_empty = "test-engine-objective.R",
   setup_dirichlet_zero = "test-engine-objective.R",
   setup_outputs = "test-outputs-v7-fits.R",
+  setup_weight_of_selected = "test-messages-v7.R",
+  setup_prior_random = "test-messages-v7.R",
   setup_spawning_youngest = "test-engine-walk.R",
   setup_spawning_youngest_only = "test-engine-walk.R",
   setup_length_grid_tails = "test-length-grid-tails.R",
