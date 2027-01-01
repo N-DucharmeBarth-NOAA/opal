@@ -612,6 +612,24 @@ test_that("setup can say how much spawning output of the youngest class is left 
   setup <- setup_quiet(engine_config(engine_biology(maturity = 1)))
   expect_false(any(grepl("^setup_spawning_youngest", setup$messages$id)))
 
+  # The columns that are named are those of the biology of the initial state, here the first; the
+  # other one is given the other way.
+  two <- engine_youngest(c(1, 1, 2))
+  two$biology <- two$biology[c(1, 1), ]
+  two$biology$biology <- 1:2
+  text <- function(given, potential) {
+    two$biology$spawning_potential <- if (given) c(1L, NA) else c(NA, 1L)
+    local_mocked_bindings(.opal_engine_curves = function(...) {
+      list(biology = rep(list(list(natural_mortality = matrix(0.2, 3L),
+                                   spawning_potential = matrix(potential, 3L))), 2L))
+    })
+    conditionMessage(expect_error(.opal_engine_youngest_spawning(two)))
+  }
+  expect_match(text(TRUE, 0), "(`spawning_potential`)", fixed = TRUE)
+  expect_match(text(FALSE, 0), "Maturity, fecundity and the sex ratio", fixed = TRUE)
+  expect_match(text(TRUE, c(1, 0, 0)), "Check the spawning potential", fixed = TRUE)
+  expect_match(text(FALSE, c(1, 0, 0)), "Check maturity and fecundity", fixed = TRUE)
+
   only <- engine_youngest(c(1, 0, 0))
   expect_error(.opal_engine_spawning_message(only), "No age class but the youngest",
                class = "opal_setup_spawning_youngest_only")
