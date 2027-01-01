@@ -170,10 +170,9 @@
 # What to use for `name`, which is none of the parameters `known` of a configuration.
 .opal_right_parameter_text <- function(name, known) {
   engine <- sub("\\[[0-9]+\\]$", "", name)
-  spec <- .opal_parameter_spec
-  vectors <- spec[["engine"]]
-  own <- spec$parameter[!is.na(vectors) & (vectors == engine | .opal_vector_name(vectors) == engine)]
-  own <- intersect(own, known)
+  vectors <- .opal_parameter_spec$engine
+  own <- !is.na(vectors) & (vectors == engine | .opal_vector_name(vectors) == engine)
+  own <- intersect(.opal_parameter_spec$parameter[own], known)
   common <- intersect(.opal_common_names[tolower(name)], known)
   nearest <- .opal_nearest_name(name, known)
   # Of no use when it has little in common with the name.
