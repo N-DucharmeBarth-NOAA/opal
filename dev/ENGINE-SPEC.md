@@ -2215,6 +2215,7 @@ it in the code (`.github/CONTRIBUTING.md`).
 | R7, R52 | One-step-ahead residuals | Thygesen et al. (2017); for compositions, Trijoulet et al. (2023); a random point in the range of a count: Dunn and Smyth (1996) | RTMB's `oneStepPredict()` and `OBS()`; TMB's `tmbprofile()` (Kristensen et al. 2016) |
 | R7 (`simulate()`) | A gamma of shape a below 1 as one of shape a + 1 times U^(1 / a), on the log scale | Marsaglia and Tsang (2000) | |
 | 9.1 | Fish beyond the length grid put in the end bins | | Stock Synthesis |
+| R63 | Observed against expected mean size of a sample, with the variance of size over the sample size | Francis (2011), method TA1.8 | the paper; the factor for the two Dirichlet likelihoods follows from their variances |
 | R34 | Deviations indexed by spawning step | | Stock Synthesis, MULTIFAN-CL (Fournier, Hampton and Sibert 1998) and opal 0.2.0 |
 | 5, R12 (stage 10) | Catch equation of continuous F | Baranov (1918) | Stock Synthesis's hybrid method |
 
@@ -2230,6 +2231,8 @@ it in the code (`.github/CONTRIBUTING.md`).
   age-structured model for fisheries stock assessment, with application to South
   Pacific albacore, Thunnus alalunga. Canadian Journal of Fisheries and Aquatic
   Sciences 55, 2105-2116.
+* Francis, R.I.C.C. (2011). Data weighting in statistical fisheries stock assessment
+  models. Canadian Journal of Fisheries and Aquatic Sciences 68, 1124-1138.
 * Kim, K. (2026). Parameterisation and feasibility treatment in a Bayesian stock
   assessment model fitted with Hamiltonian Monte Carlo. Fisheries Research 303,
   107890. doi:10.1016/j.fishres.2026.107890.
