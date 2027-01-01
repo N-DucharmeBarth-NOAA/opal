@@ -193,6 +193,10 @@ prediction from the observations before it, so it cannot be worked out from thes
 \item \strong{Order.} Observations are in order of time, the values of all indices together. With random
 effects and several indices the residuals of an index therefore differ from those of the engine of
 opal 0.2.0, which takes the rows as they stand in the data: each is given other values before it.
+\item \strong{The summary} also has the \code{mean} of the residuals with its \code{mean_limit}: if the model is true the
+mean is between minus and plus this with the probability \code{conf}. For an index \code{mean_late} and
+\code{mean_late_limit} are the same for its last 20 years. A mean beyond its limit says that the model
+is off in one direction, as with a slow drift in catchability, which the SDNR hardly shows.
 \item \strong{Whole fish.} A multinomial or Dirichlet-multinomial sample is rounded to the nearest whole
 number of fish, which are divided over the bins so that they keep this total. A sample that
 counts as less than one fish (after \code{n_cap}, \code{var_adjust} and the weight) has no residual: such
@@ -247,8 +251,11 @@ random recruitment an index error twice as large as assumed was found in 83\% of
 by 6\% a year in only 14\% (65\%).
 
 \strong{Advice.} Use the fast residuals while you build the model. Before an assessment is final,
-calculate the exact ones, at least of the indices and of the later years:
-\code{opal_osa(x, method = "one_step", types = "index")}.
+calculate the exact ones, at least of the indices in the last 20 years:
+\code{opal_osa(x, name = "osa_exact", method = "one_step", types = "index", years = 2005:2024)}. Then
+look at their mean in the summary, not only at the SDNR. In simulations with catchability that grows by 2\% a
+year for 40 years, the mean of the exact residuals of the last 20 years showed it in every data set
+and the SDNR in about half of them; the mean of the fast ones in about a quarter.
 
 \code{opal_derived(x, "osa")$random_effects} has the draw: \code{value}, and for deviations \code{standard}, the
 value over its SD, which should look like a draw from a standard normal distribution too.

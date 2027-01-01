@@ -146,6 +146,31 @@ test_that("blank residuals are counted as failures and in one warning", {
   expect_warning(suppressMessages(opal_osa(x, method = "one_step")), class = "opal_osa_blank", "5 of 5")
 })
 
+test_that("the summary has the mean with its limit, for an index also of its last 20 years", {
+  year <- 1991:2020
+  z <- data.frame(dataset = "CPUE a", type = "index", distribution = "lognormal", source = "s",
+                  year = year, residual = ifelse(year > 2000, 0.5, -0.1), include = TRUE, reason = "")
+  z[z$year == 2005, c("residual", "include", "reason")] <- list(NA, FALSE, "not calculated")
+  comps <- transform(z, dataset = "LF a", type = "length")
+  s <- .opal_osa_summary(rbind(z, comps), 0.95)
+  expect_equal(s$mean, rep((19 * 0.5 - 10 * 0.1) / 29, 2))
+  expect_equal(s$mean_limit, rep(1.959964 / sqrt(29), 2), tolerance = 1e-6)
+  expect_equal(s$mean_late, c(0.5, NA))
+  expect_equal(s$mean_late_limit, c(1.959964 / sqrt(19), NA), tolerance = 1e-6)
+  none <- .opal_osa_summary(transform(z, residual = NA_real_, include = FALSE), 0.95)
+  expect_true(all(is.na(none[c("mean", "mean_limit", "mean_late", "mean_late_limit")])))
+})
+
+test_that("the message on a draw gives the call for the last 20 years of the indices", {
+  said <- function(years) {
+    cfg <- list(data = list(indices = data.frame(year = years)))
+    conditionMessage(tryCatch(.opal_inform_draw(cfg), message = identity))
+  }
+  expect_match(said(1950:2020), 'types = "index", years = 2001:2020)', fixed = TRUE)
+  expect_match(said(2010:2020), "years = 2010:2020)", fixed = TRUE)
+  expect_match(said(integer()), 'method = "one_step").', fixed = TRUE)
+})
+
 test_that("the first value informs by value of catchability, and the default prior counts as none", {
   cfg <- osa_random_q(osa_known_stock())
   inputs <- s301_setup(cfg)$engine_inputs

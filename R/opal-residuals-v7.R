@@ -55,7 +55,7 @@
   residuals$source <- source
   row.names(residuals) <- NULL
   .opal_osa_warn(residuals)
-  if (!is.null(drawn)) .opal_inform_draw()
+  if (!is.null(drawn)) .opal_inform_draw(x[["config"]])
   result <- list(residuals = residuals, summary = .opal_osa_summary(residuals, conf), conf = conf,
                  conditioning = if (is.null(drawn)) {
                    "Fitted parameters; other observation streams held observed"
@@ -66,12 +66,17 @@
 }
 
 # What the residuals at a draw are, in every call: they look like exact ones.
-.opal_inform_draw <- function() {
+.opal_inform_draw <- function(cfg) {
+  call <- "opal_osa(x, name = \"osa_exact\", method = \"one_step\""
+  last <- max(cfg$data$indices$year, -Inf)
+  call <- if (is.finite(last)) sprintf(
+    "those of the indices in the last %d years first: %s, types = \"index\", years = %d:%d)",
+    .opal_osa_late_years, call, max(last - .opal_osa_late_years + 1, min(cfg$data$indices$year)),
+    last) else paste0(call, ")")
   .opal_inform("osa_draw", paste(
     "opal_osa(): these residuals are taken at one draw of the random effects given all data. They are",
     "quick, but a slow change that the random effects can take up, above all in an index, may not",
-    "show in them. Before an assessment is final, calculate the exact ones with",
-    "opal_osa(x, method = \"one_step\"), for the indices alone with types = \"index\"."))
+    "show in them. Before an assessment is final, calculate the exact ones,", paste0(call, ".")))
 }
 
 # The random effects at the draw `parameters`: their `value` and, for the deviations, `standard`,
@@ -278,17 +283,30 @@
   out[order(out$type, match(out$fleet, meta$fleets), match(out$dataset, unique(out$dataset))), ]
 }
 
-# The SDNR and its interval by dataset, in the order of the table.
+# The SDNR and its interval by dataset, in the order of the table, and the mean with its `limit`:
+# by chance a mean is nearer to 0 than that with the probability `conf`. For an index also those of
+# its last 20 years: a slow drift of catchability shows there in the mean, and hardly in the SDNR
+# (#312).
 .opal_osa_summary <- function(residuals, conf) {
   groups <- split(residuals, factor(residuals$dataset, levels = unique(residuals$dataset)))
   out <- do.call(rbind, lapply(groups, function(z) {
     failed <- Reduce(`|`, lapply(.opal_osa_failures, function(text) startsWith(z$reason, text)))
     cbind(data.frame(dataset = z$dataset[1L], family = z$distribution[1L], source = z$source[1L],
                      excluded = sum(!z$include), failures = sum(failed)),
-          .opal_sdnr(z$residual, conf))
+          .opal_sdnr(z$residual, conf), .opal_osa_means(z, conf))
   }))
   row.names(out) <- NULL
   out
+}
+
+.opal_osa_late_years <- 20L
+.opal_osa_means <- function(z, conf) {
+  limit <- function(n) if (n > 0L) stats::qnorm((1 + conf) / 2) / sqrt(n) else NA_real_
+  late <- z$residual[z$include & z$type == "index" &
+                       z$year > max(z$year[z$include], -Inf) - .opal_osa_late_years]
+  data.frame(mean_limit = limit(sum(z$include)),
+             mean_late = if (length(late)) mean(late) else NA_real_,
+             mean_late_limit = limit(length(late)))
 }
 
 # One warning for the residuals that should be there and are not, with the reasons.
