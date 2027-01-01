@@ -76,15 +76,19 @@
 #' `lower` and `upper` (opal 0.2.0's [get_bounds()] values when `bounds` is
 #' `NULL`), the phases `phase` (or the `phases` table for the explicit form),
 #' and the random effects `random`. Composition counts are the effective
-#' sample sizes times the proportions (`count = obs * n * var_adjust`).
+#' sample sizes times the proportions (`count = obs * n * var_adjust`). From a
+#' data list that has only the prepared counts, without the observed
+#' proportions (`lf_obs_in`, `wf_obs_in`), these are worked out, with a message;
+#' where that is not possible and the model fits them, the import stops
+#' (`opal_legacy_compositions_lost`).
 #'
 #' The object also keeps an internal record (`legacy`) of what the tables
 #' do not hold, such as the storage modes of the 0.2.0 lists, so the lists
 #' are reproduced bit for bit. When the tables are edited, the inputs that
 #' depend on the edited rows are recomputed from the tables, with a message.
 #'
-#' The import is silent apart from any warnings and three messages:
-#' `legacy_month_outside_step` (an index row whose month is outside its step),
+#' The import is silent apart from any warnings and these messages:
+#' `legacy_compositions_restored` (above), `legacy_month_outside_step` (an index row whose month is outside its step),
 #' `legacy_catch_negative` (catches below 0, which are left out) and
 #' `legacy_creep_order` (creep of an index whose rows are not in order of
 #' time, on which the two engines differ). The
@@ -180,7 +184,10 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   dt <- cal$dt[1]
   ctx <- .opal_legacy_context(data, parameters, cal)
 
-  odata <- .opal_legacy_data(data, ctx)
+  # The tables are made of `full`; the record keeps what was given.
+  full <- data
+  for (prefix in c("lf", "wf")) full <- .opal_legacy_observed(full, prefix, ctx)
+  odata <- .opal_legacy_data(full, ctx)
   first_year <- cal$year[1]
   last_year <- cal$year[nrow(cal)]
   cfg <- withCallingHandlers(
@@ -199,7 +206,7 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   pt <- .opal_legacy_parameters(data, parameters, map, bounds, random, phases, ctx)
   cfg$parameters <- pt$parameters
   cfg$phases <- pt$phases
-  cfg$likelihood <- .opal_legacy_likelihood(data, parameters, ctx)
+  cfg$likelihood <- .opal_legacy_likelihood(full, parameters, ctx)
   for (table in c("timing", "parameters", "likelihood")) {
     cfg[[table]]$origin[cfg[[table]]$origin == "default"] <- "preset"
   }
@@ -372,6 +379,108 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     opal_condition = function(c) {
       if (inherits(c, "message")) invokeRestart("muffleMessage")
     })
+}
+
+# `data` with the observed proportions of its compositions, `<prefix>_obs_in`, also where it has
+# only what prep_lf_data() or prep_wf_data() made of them, which is all that the engine of 0.2.0
+# reads. These are the counts p' = (p + c) / (1 + K c) x n of the K bins of a sample, with the
+# constant c, so p comes back. Fish outside the size range stay in the end bins, where the
+# engine has them. Stops where the model would be another one.
+.opal_legacy_observed <- function(data, prefix, ctx) {
+  field <- function(name) data[[paste0(prefix, "_", name)]]
+  if (length(field("obs_in"))) return(data)
+  kinds <- c("obs_flat", "obs_prop", "obs_ints")
+  if (!any(lengths(lapply(kinds, field)))) return(data)
+  what <- if (prefix == "lf") "length" else "weight"
+  name <- function(x) paste0("`", prefix, "_", x, "`")
+  used <- isTRUE(field("switch") > 0)
+  cannot <- function(why) {
+    if (!used) {
+      .opal_inform("legacy_compositions_lost", sprintf(paste(
+        "opal_from_legacy(): the %s compositions, which the model does not use, are left out: `data`",
+        "has no %s, and %s."), what, name("obs_in"), why))
+      return(data)
+    }
+    .opal_abort("legacy_compositions_lost", sprintf(paste(
+      "opal_from_legacy(): the model fits %s compositions, but `data` has no %s, the observed",
+      "proportions, and %s. Without them it would be another model. Prepare the compositions again",
+      "with prep_%s_data() in this version of opal, and import that data list."),
+      what, name("obs_in"), why, prefix))
+  }
+  value <- if (length(field("obs_flat"))) field("obs_flat") else field("obs_prop")
+  if (!length(value)) {
+    return(cannot(sprintf("whole numbers of fish (%s) do not give them", name("obs_ints"))))
+  }
+  fleets <- field("fishery_f") %||% sort(unique(field("fishery")))
+  by_fleet <- function(name, all) {
+    x <- field(name) %||% (if (length(field(all))) split(field(all), factor(field("fishery"), fleets)))
+    as.numeric(unlist(x, use.names = FALSE))
+  }
+  size <- field("n_f") %||% lengths(field("n_fi"))
+  if (!length(size)) size <- as.vector(table(factor(field("fishery"), fleets)))
+  n <- by_fleet("n_fi", "n")
+  step <- by_fleet("year_fi", "year")
+  fishery <- rep(as.integer(fleets), size)
+  lower <- field("minbin")
+  upper <- field("maxbin")
+  grid <- if (prefix == "lf") c(data$len_bin_start, data$len_bin_width, data$n_len) else
+    c(data$wt_bin_start, data$wt_bin_width, data$n_wt)
+  absent <- c(if (!length(n)) name("n"), if (!length(step)) name("year"),
+              if (!length(fishery)) name("fishery"), if (!length(lower)) name("minbin"),
+              if (!length(upper)) name("maxbin"),
+              if (length(grid) != 3L) "the model's bins")
+  if (length(absent)) return(cannot(sprintf("%s missing too", .opal_enumerate(absent))))
+  # The bins of each sample: those of the model in its size range, or those of its scheme.
+  edges <- grid[1L] + (0:grid[3L]) * grid[2L]
+  range <- lapply(fishery, function(f) lower[f]:upper[f])
+  scheme <- field("scheme")
+  bins <- field("nbins_i") %||% lengths(range)
+  own <- logical(length(fishery))
+  if (length(scheme) == length(fishery) && length(field("scheme_edges"))) {
+    tolerance <- (field("edge_tol") %||% 0) + 1e-8 * grid[2L]
+    own <- vapply(seq_along(fishery), function(i) {
+      e <- field("scheme_edges")[[scheme[i]]]
+      r <- range[[i]]
+      length(e) != length(r) + 1L || any(abs(e - edges[c(r, max(r) + 1L)]) > tolerance)
+    }, NA)
+  }
+  if (length(step) != length(fishery) || length(n) != length(fishery) ||
+      sum(bins) != length(value)) {
+    return(cannot("its prepared fields do not fit together"))
+  }
+  constant <- field("addtocomp") %||% 1e-8
+  # obs_prop has the constant twice.
+  times <- if (length(field("obs_flat"))) 1L else 2L
+  back <- lapply(split(as.numeric(value), rep(seq_along(bins), bins)), function(x) {
+    if (!sum(x) > 0) return(0 * x)
+    p <- x / sum(x)
+    for (k in seq_len(times)) p <- p * (1 + length(p) * constant) - constant
+    # An empty bin but for rounding, which is relative to the constant. The Dirichlet feels more.
+    p[abs(p) < 1e-12 * constant] <- 0
+    p
+  })
+  # A bin below 0 had no constant added to it.
+  if (any(unlist(back) < 0)) {
+    return(cannot(sprintf("%s was not made with the constant %s", name(if (times == 1L) "obs_flat" else
+      "obs_prop"), name("addtocomp"))))
+  }
+  data[[paste0(prefix, "_obs_in")]] <- lapply(seq_along(back), function(i) {
+    if (own[i]) return(unname(back[[i]]))
+    full <- numeric(grid[3L])
+    full[range[[i]]] <- back[[i]]
+    full
+  })
+  data[paste0(prefix, "_", c("n", "fishery", "year", "native_i"))] <-
+    list(n, fishery, as.integer(step), !own)
+  data[[paste0(prefix, "_row_fi")]] <- split(seq_along(fishery), factor(fishery, fleets))
+  cut <- unique(fishery[!own & lengths(range) < grid[3L]])
+  .opal_inform("legacy_compositions_restored", sprintf(paste(
+    "opal_from_legacy(): `data` has no %s, so the observed proportions of %d %s samples were worked",
+    "out from %s, which the engine of opal 0.2.0 fits.%s"), name("obs_in"), length(fishery), what,
+    name(if (times == 1L) "obs_flat" else "obs_prop"),
+    if (length(cut)) sprintf(" Fish outside the size range of %s stay in its end bins.",
+                             .opal_enumerate(ctx$fleets[cut], quote = TRUE)) else ""))
+  data
 }
 
 # Composition samples of one kind as long rows: count = obs * n * var_adjust
