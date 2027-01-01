@@ -55,6 +55,7 @@ setup_catalogue_elsewhere <- c(
   config_selectivity_clamped = "test-opal-legacy.R",
   setup_bias_adjustment_fixed = "test-silent-changes.R",
   setup_bias_adjustment_unused = "test-bias-adjustment-v7.R",
+  setup_deviation_prior = "test-bias-adjustment-v7.R",
   setup_deviation_weight = "test-bias-adjustment-v7.R",
   setup_deviation_weight_zero = "test-bias-adjustment-v7.R",
   setup_length_grid_missing = "test-engine-inputs.R",

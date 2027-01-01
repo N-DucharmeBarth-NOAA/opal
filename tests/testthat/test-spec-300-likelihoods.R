@@ -1564,8 +1564,12 @@ test_that("section 6: the penalty of the initial state is in the walk's, counted
   s300_equal(s300_walk_penalty(5.5, initial = 2, lambda = 3), 16.5)
 })
 
-test_that("section 6: simulate() stops at a prior on random deviations and says why", {
-  expect_error(s300_draw_with_prior(), "rdev_y.*prior")
+test_that("section 6: simulate() draws deviations with a normal prior from both, or says why not", {
+  # Decided 2027-01-01 (#361). SDs 0.6 and 1 together: 1 / sqrt(1 / 0.36 + 1) = 0.514.
+  set.seed(3)
+  z <- s300_draw_with_prior(n = 4000L)
+  expect_lt(abs(stats::sd(z) - 0.6 / sqrt(1.36)), 0.02)
+  expect_error(s300_draw_with_prior("student"), "rdev_y.*prior")
 })
 
 test_that("priors: lognormal is the density of the value on its own scale", {

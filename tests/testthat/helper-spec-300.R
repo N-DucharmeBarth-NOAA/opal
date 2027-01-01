@@ -435,17 +435,19 @@ s300_walk_penalty <- function(total, initial, lambda = 1) {
   .opal_sum_terms(list(penalty = total, initial_penalty = initial), numeric(), numeric(),
                   list(), inputs, list())$penalty
 }
-# simulate() on random deviations that also have a normal prior.
-s300_draw_with_prior <- function() {
+# `n` draws of simulate() of two random deviations, SD 0.6, that also have a prior with SD 1.
+s300_draw_with_prior <- function(distribution = "normal", n = 1L) {
   inputs <- s300_deviation_inputs("rdev_y", c(1, 1))
-  priors <- s300_priors(c(0, 0), "normal", 0, 1)
-  priors$parameter <- "rdev_y"
+  inputs$priors <- s300_priors(c(0, 0), distribution, 0, 1)
+  inputs$priors$parameter <- "rdev_y"
+  inputs$options$lambda_prior <- 1
   obj <- RTMB::MakeADFun(function(p) {
     rdev_y <- p$rdev_y
     term <- .opal_deviation_term(rdev_y, "rdev_y", 0.6, inputs, 1)
-    term + .opal_prior_term(p, priors, 1) + p$a^2   # the parameter list, as the engine does
+    # the parameter list, as the engine does
+    term + .opal_prior_term(p, inputs$priors, 1) + p$a^2
   }, list(rdev_y = c(0, 0), a = 0), random = "rdev_y", silent = TRUE)
-  obj$simulate()
+  vapply(seq_len(n), function(i) obj$simulate()$rdev_y, numeric(2))
 }
 # Composition residuals as the engine takes them from parameters, its walk replaced:
 # `samples` as for s300_engine(), `obs` whole counts, `theta` in the parameter list that
