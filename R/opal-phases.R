@@ -208,7 +208,7 @@
   if (is.null(x$parameters) || is.null(x$map)) {
     return(list(n = .opal_phases_count(x$phases), changes = NULL))
   }
-  sets <- .opal_phase_sets(x$phases, x$parameters, x$map, x$random)
+  sets <- .opal_phase_sets(x$phases, x$parameters, x$map, .opal_phase_random(x))
   changes <- lapply(seq_along(sets), function(k) {
     now <- sets[[k]]
     before <- if (k > 1L) sets[[k - 1L]] else lapply(now, function(v) logical(length(v)))
@@ -476,6 +476,6 @@ opal_phases <- function(x, ...) {
     if (!is.null(dim(x$parameters[[name]]))) dim(value) <- dim(x$parameters[[name]])
     value
   })
-  .opal_phase_sets(out, x$parameters, x$map, x$random)
+  .opal_phase_sets(out, x$parameters, x$map, .opal_phase_random(x))
   out
 }

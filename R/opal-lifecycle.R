@@ -366,7 +366,7 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   # Everything before the first pass: control update, opal_build(), the tape.
   build <- proc.time()[["elapsed"]] - started
   # Phases before the last (#186); with one phase, nothing changes.
-  sets <- .opal_phase_sets(x$phases, x$parameters, x$map, x$random)
+  sets <- .opal_phase_sets(x$phases, x$parameters, x$map, .opal_phase_random(x))
   # Warnings about the model that is fitted (#359, #368): after the build, so
   # they see the resolved parameters and map, and after the argument checks.
   if (check) .opal_validate_check_args(check_args)
@@ -374,9 +374,10 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   phased <- NULL
   last_par <- start$par
   if (length(sets) > 1L) {
-    phased <- .opal_optimise_phases(x, object, sets, start$par, effective_control,
+    early <- .opal_phase_model(x, object, start$par)
+    phased <- .opal_optimise_phases(early$x, early$object, sets, early$par, effective_control,
                                     n_passes, verbose)
-    last_par <- phased$par
+    last_par <- .opal_phase_last_start(x, object, phased$par)
     if (verbose >= 1L) {
       .opal_progress("phase ", length(sets), "/", length(sets), ": all ",
                      length(last_par), " parameters free",
@@ -420,7 +421,9 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
     ". opal_report(x) and opal_diagnose(x) give the model at its starting values. ",
     "To estimate a parameter, set it in the configuration, for example with ",
     "cfg <- parameter_values(cfg, \"B0\", estimate = TRUE), and run opal_setup() and opal_obj() ",
-    "again.", .opal_point_advice(x)))
+    "again.", if (length(.opal_averaged(x))) paste0(
+      " Or do not average over catchability, so that it is a fixed effect: ", .opal_average_off),
+    .opal_point_advice(x)))
 }
 
 # Validates opal_fit()'s object-path arguments; returns the verbosity level.

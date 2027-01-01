@@ -21,7 +21,7 @@ cu_edited <- function(cfg, unit = "uncentred") {
 }
 cu_format_2 <- function(cfg) {
   cfg$settings$value[cfg$settings$setting == "config_format"] <- list(2L)
-  cfg$settings <- cfg$settings[cfg$settings$setting != "catchability_unit", ]
+  cfg$settings <- cfg$settings[!cfg$settings$setting %in% c("catchability_unit", "average_catchability"), ]
   row.names(cfg$settings) <- NULL
   cfg
 }

@@ -211,7 +211,9 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
     problem("`element` is for the engine of opal 0.2.0. On the new engine `parameter` names one ",
             "estimate, for example \"recruitment_deviation[2003]\".")
   }
-  if (e$random[k]) problem("'", label, "' is a random effect; only fixed effects have a profile.")
+  if (e$random[k]) problem("'", label, "' is a random effect; only fixed effects have a profile.",
+                           if (e$block[k] %in% .opal_averaged(x)) paste0(
+                             " For one, fit the model without averaging over it: ", .opal_average_off))
   start <- match(e$block[k], e$block) - 1L
   if (!estimated[k]) {
     at <- held

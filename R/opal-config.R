@@ -90,6 +90,9 @@
   # Written too; a configuration of format 2 has none (R/config-catchability.R).
   catchability_unit = list(type = "chr", write = FALSE, global = TRUE,
                            options = c("centred", "uncentred")),
+  # Written too; a configuration without it is "no" (R/average-catchability.R).
+  average_catchability = list(type = "chr", write = FALSE, global = TRUE,
+                              options = c("auto", "yes", "no")),
   initial_state = list(type = "chr", write = TRUE,
                        options = c("equilibrium", "equilibrium_catch", "solve_initial_f",
                                    "depletion", "spin_up")),
@@ -383,7 +386,7 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
     initial_state = "equilibrium", prior_mapped_only = FALSE,
     length_grid_tails = .opal_preset_length_grid_tails[[preset]],
     # .opal_config_defaults() writes that of the preset.
-    catchability_unit = "centred")
+    catchability_unit = "centred", average_catchability = "auto")
   structure_tables <- .opal_structure_tables(data, preset, length_bins, values$length_units,
                                              years, dt, year_start_month)
   values <- c(values, structure_tables$settings)

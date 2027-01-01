@@ -1122,6 +1122,10 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     },
     if (.opal_catchability_unit(cfg) != "centred") {
       sprintf("the setting catchability_unit = \"%s\"", .opal_catchability_unit(cfg))
+    } else if (.opal_average_wanted(cfg) &&
+                 any(cfg$parameters$random & .opal_setup_effective_estimate(cfg) &
+                       cfg$parameters$parameter != "catchability")) {
+      "the setting average_catchability = \"yes\""
     },
     if (!identical(.opal_setting(cfg, "preset"), "legacy") &&
           any(cfg$data$compositions$type == "weight") && !all(grid %in% cfg$settings$setting)) {
