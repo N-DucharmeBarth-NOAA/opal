@@ -26,17 +26,25 @@
 #' are in the end bins or left out, by the setting `tails`, and the constant `add_to_comp` is
 #' where the likelihood has it (see [weights.opal_config()]). `n` is the sample size after `n_cap` and
 #' `var_adjust`. `sd` is the standard deviation that the likelihood gives to an observed
-#' proportion, with p the expected one: the root of `p (1 - p) / n` for the multinomial, of
-#' `p (1 - p) / n * (n + theta) / (1 + theta)` for the Dirichlet-multinomial, and of
-#' `p (1 - p) / (n * theta + 1)` for the Dirichlet.
+#' proportion, with p the expected one: the root of `p (1 - p) / (n * lambda)` for the
+#' multinomial, of `p (1 - p) / n * (n + theta) / (1 + theta)` for the Dirichlet-multinomial, and
+#' of `p (1 - p) / (n * theta + 1)` for the Dirichlet. It leaves out that `add_to_comp` narrows
+#' the scatter, which matters for a constant of about 0.01 or more.
+#'
+#' In a model imported from opal 0.2.0 (the legacy preset) a sample in a step without catch of its
+#' fleet is compared with equal proportions in all bins, whatever the estimates are: it does not
+#' inform the fit. The column `flat` marks these samples. [opal_setup()] names them in a warning.
 #'
 #' **Indices.** `observed` and `expected` are on the scale of the data. The index is lognormal
 #' and `expected` is its median, without a correction to the mean. `sd_log_total` is the
 #' standard deviation of the log of an observation in the likelihood: `sd_log` of the data and
-#' the extra standard deviation of the index together, `sqrt(sd_log^2 + extra^2)`.
+#' the extra standard deviation of the index together, `sqrt((sd_log^2 + extra^2) / lambda)`.
 #'
-#' The standard deviations are those of the observations and do not hold the uncertainty of the
-#' estimates. They do not hold `lambda` either.
+#' **Standard deviations** are those of the observations, as `simulate()` would draw them, and do
+#' not hold the uncertainty of the estimates. A weight `lambda` of an index or a multinomial
+#' sample is the same as more or fewer data, and is in them; a weight of 0 counts as 1 there. The
+#' two Dirichlet likelihoods have no distribution with another weight than 1, so with one `sd` is
+#' `NA`.
 #'
 #' @param x An [opal_obj()] of the new engine, made with
 #'   `opal_obj(opal_setup(cfg, engine = "event_walk"))`.
@@ -49,7 +57,7 @@
 #'   * for `get_composition_fit()`, with one row for each sample and bin, samples in order of
 #'     time: `type` (`"length"` or `"weight"`), `fleet`, `sample` (its number), `bin_lower` and
 #'     `bin_upper`, `units` (of the bins), `observed`, `expected`, `sd`, `n`, `theta` (the
-#'     dispersion, `NA` for the multinomial), `distribution` and `lambda`. An end bin that holds the fish
+#'     dispersion, `NA` for the multinomial), `distribution`, `lambda` and `flat`. An end bin that holds the fish
 #'     outside the size range reaches to the last bin that the sample has on that side;
 #'   * for `get_index_fit()`, with one row for each observation: `index`, `fleet`, `row` (of
 #'     `x$config$data$indices`), `observed`, `expected`, `sd_log`, `sd_log_total` and `lambda`.
@@ -130,9 +138,9 @@ get_index_fit <- function(x) {
          bin_lower = as.numeric(unlist(lapply(edges, `[[`, "lower"))),
          bin_upper = as.numeric(unlist(lapply(edges, `[[`, "upper"))), units = unname(units)[of],
          observed = as.numeric(unlist(observed)), expected = p,
-         sd = .opal_proportion_sd(p, r$n[of], theta[of], r$distribution[of]),
+         sd = .opal_proportion_sd(p, r$n[of], theta[of], r$distribution[of], r$lambda[of]),
          n = r$n[of], theta = theta[of], distribution = r$distribution[of],
-         lambda = r$lambda[of])), length(of))
+         lambda = r$lambda[of], flat = .opal_flat_samples(inputs)[of])), length(of))
 }
 
 .opal_index_fit <- function(x, pass = .opal_object_pass(x)) {
@@ -151,20 +159,36 @@ get_index_fit <- function(x) {
     partitions = inputs$partitions, partition_sets = list(inputs$partitions$partition)))
   .opal_data_frame(c(when, all, list(
     index = r$index, fleet = data$fleet, row = r$row, observed = exp(inputs$index_obs[r$obs]),
-    expected = exp(expected$mean), sd_log = r$sd_log, sd_log_total = expected$sd,
+    expected = exp(expected$mean), sd_log = r$sd_log, sd_log_total = .opal_index_sd(expected$sd, r$lambda),
     lambda = r$lambda)), n)
 }
 
 # The SD of an observed proportion by its likelihood, `p` expected.
-.opal_proportion_sd <- function(p, n, theta, distribution) {
-  sqrt(p * (1 - p) * .opal_sampling_factor(n, theta, distribution))
+.opal_proportion_sd <- function(p, n, theta, distribution, lambda = 1) {
+  sqrt(p * (1 - p) * .opal_sampling_factor(n, theta, distribution, lambda))
 }
 
 # What the likelihood of each sample multiplies `p (1 - p)` with for the variance of a proportion,
-# and the variance of size for that of a mean: 1 / n for the multinomial.
-.opal_sampling_factor <- function(n, theta, distribution) {
-  ifelse(distribution == "multinomial", 1 / n,
-         ifelse(distribution == "dirichlet", 1 / (n * theta + 1), (n + theta) / (n * (1 + theta))))
+# and the variance of size for that of a mean: 1 / n for the multinomial. Its inverse is the
+# effective sample size. Weights as simulate() draws the data (ENGINE-SPEC section 6): lambda
+# times as many fish for the multinomial, and 1 for a lambda of 0. NA for the Dirichlet kinds
+# with another weight, which is no distribution.
+.opal_sampling_factor <- function(n, theta, distribution, lambda = 1) {
+  lambda <- .opal_drawn_lambda(rep_len(lambda, length(n)))
+  factor <- ifelse(distribution == "multinomial", 1 / (n * lambda),
+                   ifelse(distribution == "dirichlet", 1 / (n * theta + 1),
+                          (n + theta) / (n * (1 + theta))))
+  replace(factor, distribution != "multinomial" & lambda != 1, NA)
+}
+
+# The SD of the log of an index observation with the weight `lambda`.
+.opal_index_sd <- function(sd, lambda) sd / sqrt(.opal_drawn_lambda(lambda))
+
+# Whether each composition record is compared with equal proportions: no event adds to its
+# expected numbers (R18, legacy preset).
+.opal_flat_samples <- function(inputs) {
+  a <- inputs$accumulators
+  is.na(a$open[match(inputs$composition_records$accumulator, a$accumulator)])
 }
 
 # When observations are: the model year, the step, and the calendar time by the table `timing`.

@@ -32,7 +32,8 @@ density when bin widths differ or a fishery-year has different bin schemes.}
 \item{by}{\code{"fleet"} for the sum of the samples of each fleet, or \code{"sample"}
 for a panel for each sample.}
 
-\item{years}{Optional years to include, those of the panels' names.}
+\item{years}{Optional years to include, those of the panels' names: the calendar year in which
+the step ends, not the model year.}
 }
 \value{
 A ggplot with observed points and a fitted line at actual bin
@@ -55,7 +56,12 @@ the new engine.
 }
 \details{
 The samples of a fleet are added, which is the usual first look: observed and expected
-proportions are averaged with the sample size of the likelihood as the weight. A misfit that
+proportions are averaged with the effective sample size as the weight, which is what a sample
+counts for in the fit (\code{\link[=opal_data_weights]{opal_data_weights()}}): \code{n} for the multinomial, and nearly the same
+for large and small samples of a Dirichlet-multinomial with a small \code{theta}. Samples that do not
+inform the fit are left out: those of a likelihood weight of 0, and in a model
+imported from opal 0.2.0 those in steps without catch, which are compared with equal
+proportions in all bins. The plot says so. A misfit that
 changes from year to year can cancel in this sum. \code{\link[=plot_mean_size]{plot_mean_size()}} shows it, and
 \code{by = "sample"} draws each sample, best a few years at a time with \code{years}. Samples with other
 bins cannot be added and have a panel of their own, and so has each sex.

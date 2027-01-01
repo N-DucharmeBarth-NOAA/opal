@@ -48,3 +48,18 @@ fit_expected <- function(s, edges = seq(0, 120, by = 20)) {
 
 # The values of sample `k`.
 fit_sample <- function(table, k) table[table$sample == k, ]
+
+# A model of the legacy preset on both engines, whose fleet "a" has no catch in 2003 but a sample.
+flat_models <- local({
+  kept <- NULL
+  function() {
+    if (is.null(kept)) {
+      d <- engine_data()
+      d$catch <- d$catch[!(d$catch$fleet == "a" & d$catch$year == 2003), ]
+      cfg <- engine_config(data = engine_quiet(opal_data(d)), preset = "legacy")
+      kept <<- list(new = engine_quiet(opal_obj(opal_setup(cfg, engine = "event_walk"))),
+                    old = engine_quiet(opal_build(opal_obj(opal_setup(cfg)))))
+    }
+    kept
+  }
+})

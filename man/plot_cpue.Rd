@@ -61,9 +61,10 @@ A \code{ggplot2} object.
 Plot observed and predicted CPUE by season and fishery.
 }
 \details{
-The points are the observations, with a bar of one standard deviation
-of the log on either side, in which the extra standard deviation of the
-index is included. The line is what the model expects; \code{\link[=get_index_fit]{get_index_fit()}}
+The points are the observations, with their 95\% interval: 1.96 standard
+deviations of the log on either side, in which the extra standard deviation of
+the index and its likelihood weight are included (see \code{\link[=get_index_fit]{get_index_fit()}}). Open
+points have a weight of 0 and are not fitted. The line is what the model expects; \code{\link[=get_index_fit]{get_index_fit()}}
 gives these numbers for a model of the new engine.
 
 For a model built with \code{\link[=opal_setup]{opal_setup()}} the time axis is calendar

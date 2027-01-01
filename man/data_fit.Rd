@@ -24,7 +24,7 @@ more than one. The other columns are
 \item for \code{get_composition_fit()}, with one row for each sample and bin, samples in order of
 time: \code{type} (\code{"length"} or \code{"weight"}), \code{fleet}, \code{sample} (its number), \code{bin_lower} and
 \code{bin_upper}, \code{units} (of the bins), \code{observed}, \code{expected}, \code{sd}, \code{n}, \code{theta} (the
-dispersion, \code{NA} for the multinomial), \code{distribution} and \code{lambda}. An end bin that holds the fish
+dispersion, \code{NA} for the multinomial), \code{distribution}, \code{lambda} and \code{flat}. An end bin that holds the fish
 outside the size range reaches to the last bin that the sample has on that side;
 \item for \code{get_index_fit()}, with one row for each observation: \code{index}, \code{fleet}, \code{row} (of
 \code{x$config$data$indices}), \code{observed}, \code{expected}, \code{sd_log}, \code{sd_log_total} and \code{lambda}.
@@ -52,17 +52,25 @@ sample. Both are as in the likelihood: fish outside the size range (\code{min_si
 are in the end bins or left out, by the setting \code{tails}, and the constant \code{add_to_comp} is
 where the likelihood has it (see \code{\link[=weights.opal_config]{weights.opal_config()}}). \code{n} is the sample size after \code{n_cap} and
 \code{var_adjust}. \code{sd} is the standard deviation that the likelihood gives to an observed
-proportion, with p the expected one: the root of \code{p (1 - p) / n} for the multinomial, of
-\code{p (1 - p) / n * (n + theta) / (1 + theta)} for the Dirichlet-multinomial, and of
-\code{p (1 - p) / (n * theta + 1)} for the Dirichlet.
+proportion, with p the expected one: the root of \code{p (1 - p) / (n * lambda)} for the
+multinomial, of \code{p (1 - p) / n * (n + theta) / (1 + theta)} for the Dirichlet-multinomial, and
+of \code{p (1 - p) / (n * theta + 1)} for the Dirichlet. It leaves out that \code{add_to_comp} narrows
+the scatter, which matters for a constant of about 0.01 or more.
+
+In a model imported from opal 0.2.0 (the legacy preset) a sample in a step without catch of its
+fleet is compared with equal proportions in all bins, whatever the estimates are: it does not
+inform the fit. The column \code{flat} marks these samples. \code{\link[=opal_setup]{opal_setup()}} names them in a warning.
 
 \strong{Indices.} \code{observed} and \code{expected} are on the scale of the data. The index is lognormal
 and \code{expected} is its median, without a correction to the mean. \code{sd_log_total} is the
 standard deviation of the log of an observation in the likelihood: \code{sd_log} of the data and
-the extra standard deviation of the index together, \code{sqrt(sd_log^2 + extra^2)}.
+the extra standard deviation of the index together, \code{sqrt((sd_log^2 + extra^2) / lambda)}.
 
-The standard deviations are those of the observations and do not hold the uncertainty of the
-estimates. They do not hold \code{lambda} either.
+\strong{Standard deviations} are those of the observations, as \code{simulate()} would draw them, and do
+not hold the uncertainty of the estimates. A weight \code{lambda} of an index or a multinomial
+sample is the same as more or fewer data, and is in them; a weight of 0 counts as 1 there. The
+two Dirichlet likelihoods have no distribution with another weight than 1, so with one \code{sd} is
+\code{NA}.
 }
 \examples{
 inputs <- opaka_quickstart_inputs()

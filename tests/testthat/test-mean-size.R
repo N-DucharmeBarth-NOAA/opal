@@ -16,7 +16,7 @@ test_that("means, their SD and the residual, by hand for each likelihood", {
   expect_identical(names(m), c(
     "year", "step", "t", "partition", "sex", "area", "morph", "type", "fleet", "sample", "units",
     "observed", "expected", "sd", "residual", "n", "theta", "distribution", "lambda",
-    "observed_q10", "observed_q50", "observed_q90", "expected_q10", "expected_q50",
+    "flat", "observed_q10", "observed_q50", "observed_q90", "expected_q10", "expected_q50",
     "expected_q90"))
   expect_identical(m$year, c(2002L, 2004L))
   expect_equal(m$observed[1], observed, tolerance = 1e-6)
@@ -44,7 +44,8 @@ test_that("the SD is that of the mean of simulated samples", {
     dirichlet = share(12 * 4 * p))
   for (distribution in names(drawn)) {
     bins <- data.frame(row = 1, middle = size, bin_lower = size - 5, bin_upper = size + 5,
-                       observed = p, predicted = p, n = 12, theta = 4, distribution = distribution)
+                       observed = p, predicted = p, n = 12, theta = 4, distribution = distribution,
+                       lambda = 1, flat = FALSE)
     expect_equal(.opal_mean_sizes(bins)$sd, stats::sd(drawn[[distribution]] %*% size),
                  tolerance = 0.02, info = distribution)
   }
@@ -83,7 +84,8 @@ test_that("quantiles of a binned composition", {
   expect_equal(q(c(0.5, 0, 0.5), 0.5), 10)
   # Of an end bin widened to 0, the bin itself is 20 to 40.
   expect_equal(q(c(0.5, 0.5), c(0.25, 0.75), c(0, 40), c(40, 60), c(30, 50)), c(30, 50))
-  expect_equal(.opal_binned_quantiles(1, 15, 10, 20, 0.5), 15)
+  # All fish in one bin, also one that was widened: its middle, as their mean.
+  expect_equal(.opal_binned_quantiles(1, 110, 0, 120, c(0.1, 0.5, 0.9)), rep(110, 3))
 })
 
 test_that("plot_mean_size() draws the table, with weight 0 as open points", {
@@ -95,16 +97,21 @@ test_that("plot_mean_size() draws the table, with weight 0 as open points", {
   expect_equal(p$data$high - p$data$low, 2 * 1.959964 * m$sd, tolerance = 1e-6)
   expect_equal(p$data$time, c(2002, 2004))
   expect_identical(p$labels$y, "Mean length (cm)")
-  expect_true(all(p$data$fitted))
+  expect_identical(unique(p$data$kind), "fitted")
   q <- plot_mean_size(x, show = "quantiles")
   expect_equal(unlist(q$data[c("low", "shown", "high")], use.names = FALSE),
                unlist(m[c("observed_q10", "observed_q50", "observed_q90")], use.names = FALSE))
   expect_equal(q$data$line, m$expected_q50)
-  expect_no_error(ggplot2::ggplot_build(q))
+  # The band is the expected composition, the bars the observed one.
+  band <- ggplot2::ggplot_build(q)$data
+  expect_equal(band[[1]][c("ymin", "ymax")], m[c("expected_q10", "expected_q90")],
+               ignore_attr = TRUE)
+  expect_equal(band[[2]][c("ymin", "ymax")], m[c("observed_q10", "observed_q90")],
+               ignore_attr = TRUE)
   off <- plot_mean_size(s301_object(fit_config(fit_samples(c(2002, 2004), counts), lambda = 0,
                                                distribution = "multinomial")))
   expect_equal(off$data$shown, m$observed)
-  expect_false(any(off$data$fitted))
+  expect_identical(unique(off$data$kind), "left out")
   expect_identical(unique(ggplot2::ggplot_build(off)$data[[2]]$shape), 1)
   expect_match(off$labels$caption, "Open points")
   # One sample: a mark for the expected mean, since a line needs two.
@@ -116,9 +123,52 @@ test_that("plot_mean_size() draws the table, with weight 0 as open points", {
   expect_error(plot_mean_size(x, "weight"), class = "opal_plot_no_composition")
 })
 
+test_that("a sample without a prediction or an interval is a point alone", {
+  for (x in flat_models()) {
+    p <- plot_mean_size(x)
+    flat <- p$data[p$data$flat, ]
+    expect_identical(nrow(flat), 1L)
+    expect_equal(flat$year, 2003)
+    expect_true(is.finite(flat$shown) && is.na(flat$line) && is.na(flat$low))
+    expect_match(p$labels$caption, "Crosses: no catch in the step")
+    drawn <- ggplot2::ggplot_build(p)$data
+    expect_identical(sum(drawn[[2]]$shape == 4), 1L)
+    # The bars and the line leave it out; the line goes on over one missing year.
+    expect_identical(nrow(drawn[[1]]), 9L)
+    expect_identical(nrow(drawn[[3]]), 9L)
+    expect_identical(length(unique(drawn[[3]]$group)), 2L)
+  }
+  m <- get_mean_size_fit(flat_models()$new)
+  expect_true(all(is.na(m[m$flat, c("expected", "sd", "residual", "expected_q50")])))
+  expect_false(anyNA(m[!m$flat, c("expected", "sd", "residual", "expected_q50")]))
+  # A Dirichlet-multinomial with a weight has no distribution.
+  x <- s301_object(fit_config(fit_samples(2002:2003, counts), lambda = 0.5,
+                              distribution = "dirichlet_multinomial"))
+  p <- plot_mean_size(x)
+  expect_true(all(is.na(p$data$low)) && !anyNA(p$data$line))
+  expect_match(p$labels$caption, "No bar")
+  expect_no_warning(ggplot2::ggplot_build(p))
+  # All fish in one bin: no scatter, and no residual.
+  one <- get_mean_size_fit(s301_object(fit_config(
+    fit_samples(2002, counts[, 1]), distribution = "multinomial", min_size = 100, max_size = 100)))
+  expect_equal(unlist(one[c("observed", "expected", "observed_q10", "expected_q90")]), rep(110, 4),
+               ignore_attr = TRUE)
+  expect_identical(one$residual, NA_real_)
+})
+
+test_that("single samples draw without a message, and each sex has a panel", {
+  x <- s301_object(fit_config(fit_samples(c(2001, 2005), counts), distribution = "multinomial"))
+  expect_no_message(ggplot2::ggplotGrob(plot_mean_size(x)))
+  df <- data.frame(fleet = "a", sex = rep(c("female", "male"), each = 3), row = 1:6, time = 1:3,
+                   observed = 50, expected = 51, sd = 2, lambda = 1, flat = FALSE)
+  p <- .opal_draw_mean_size(df, "mean", "length", "cm")
+  expect_identical(nrow(ggplot2::ggplot_build(p)$layout$layout), 2L)
+  expect_identical(names(p$facet$params$facets), c("fleet", "sex"))
+})
+
 test_that("the expected line breaks where samples are missing for more than a year", {
   df <- data.frame(fleet = "a", row = 1:7, time = c(2001, 2002, 2004, 2007, 2010, 2011, 2012),
-                   observed = 50, expected = 51, sd = 2, lambda = 1, observed_q10 = 40,
+                   observed = 50, expected = 51, sd = 2, lambda = 1, flat = FALSE, observed_q10 = 40,
                    observed_q50 = 50, observed_q90 = 60, expected_q10 = 41, expected_q50 = 51,
                    expected_q90 = 61)
   for (show in c("mean", "quantiles")) {
