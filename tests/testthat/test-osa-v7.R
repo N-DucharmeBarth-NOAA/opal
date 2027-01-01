@@ -14,6 +14,12 @@ osa_known_stock <- function(sd = c(0.1, 0.2, 0.2, 0.1, 0.4), ...) {
   cfg$parameters$init[cfg$parameters$parameter == "sigma_r"] <- 1e-5
   cfg
 }
+# Random recruitment with an index and length samples of two fleets.
+osa_small_config <- function() {
+  cfg <- s301_random(engine_config())
+  cfg$likelihood$distribution[cfg$likelihood$component == "length_composition"] <- "multinomial"
+  cfg
+}
 osa_random_q <- function(cfg) {
   q <- cfg$parameters$parameter == "catchability"
   cfg$parameters$estimate[q] <- cfg$parameters$random[q] <- TRUE
@@ -101,6 +107,45 @@ test_that("a prior of the user on an averaged catchability gives the first value
                osa_table(osa_quiet(s301_attach(osa_known_stock(sd))))$residual, tolerance = 1e-2)
 })
 
+test_that("a random effect without a distribution or a prior stops the residuals", {
+  cfg <- osa_known_stock()
+  b0 <- cfg$parameters$parameter == "B0"
+  cfg$parameters$random[b0] <- TRUE
+  cfg$parameters$estimate[cfg$parameters$parameter == "catchability"] <- TRUE
+  x <- s301_attach(cfg)
+  expect_error(osa_quiet(x), class = "opal_osa_no_prior", "log_B0.*is random")
+  inputs <- .opal_object_inputs(x)
+  inputs$priors <- data.frame(parameter = "log_B0", position = 1L, distribution = "normal",
+                              par1 = 6, par2 = 1, lambda = 1, use = TRUE)
+  expect_silent(.opal_osa_check_priors(inputs))
+  inputs$priors$lambda <- 0
+  expect_error(.opal_osa_check_priors(inputs), class = "opal_osa_no_prior")
+  # Deviations whose distribution has no weight are no different.
+  inputs$random <- "rdev_est"
+  expect_silent(.opal_osa_check_priors(inputs))
+  inputs$options$lambda_recruitment <- 0
+  expect_error(.opal_osa_check_priors(inputs), class = "opal_osa_no_prior", "rdev_est")
+})
+
+test_that("blank residuals are counted as failures and in one warning", {
+  table <- data.frame(dataset = "CPUE a", distribution = "lognormal", source = "s",
+                      residual = c(0.1, NA, NA, NA, -0.4, NA), include = c(TRUE, rep(FALSE, 3), TRUE, FALSE),
+                      reason = c("", .opal_reason$steps, .opal_reason$nonfinite,
+                                 .opal_reason_outlier(TRUE), "", "lambda = 0"))
+  summary <- .opal_osa_summary(table, 0.95)
+  expect_identical(summary$failures, 2L)
+  expect_identical(summary$excluded, 4L)
+  expect_warning(.opal_osa_warn(table), class = "opal_osa_blank",
+                 "3 of 5 residuals are blank.*1: could not.*1: non-finite.*1: extreme outlier")
+  expect_silent(.opal_osa_warn(table[c(1, 5, 6), ]))
+  # From opal_osa() itself: an index value 20 SDs off, with its walk cut short.
+  x <- s301_attach(osa_known_stock())
+  testthat::local_mocked_bindings(.opal_predict_index = function(object, cells, ...) {
+    data.frame(residual = NA_real_, reason = rep(.opal_reason$steps, length(cells)))
+  }, .package = "opal")
+  expect_warning(suppressMessages(opal_osa(x, method = "one_step")), class = "opal_osa_blank", "5 of 5")
+})
+
 test_that("the first value informs by value of catchability, and the default prior counts as none", {
   cfg <- osa_random_q(osa_known_stock())
   inputs <- s301_setup(cfg)$engine_inputs
@@ -130,6 +175,9 @@ test_that("the first value informs by value of catchability, and the default pri
   expect_false(any(.opal_informs_catchability(two)))
   expect_identical(which(.opal_informs_catchability(two, weak = 1L)), 3L)
   two$options$lambda_prior <- 0
+  expect_identical(which(.opal_informs_catchability(two)), 3L)
+  two$options$lambda_prior <- 1
+  two$priors$lambda <- 0
   expect_identical(which(.opal_informs_catchability(two)), 3L)
 
   # opal's own wide prior, and one that the user gave.
@@ -239,14 +287,25 @@ test_that("a choice of fleets or years changes no number, and an unknown one is 
 test_that("the expected time is shown or stops a model with random effects, and none without", {
   x <- s301_attach(osa_known_stock())
   testthat::local_mocked_bindings(
-    .opal_time_evaluation = function(...) list(tape = 10, evaluation = 60), .package = "opal")
-  expect_error(opal_osa(x, method = "one_step", max_hours = 1), class = "opal_osa_too_long", "5 residuals.*max_hours = Inf")
-  expect_message(s <- opal_osa(x, method = "one_step"), class = "opal_osa_expected_time", "about 5.*hours")
+    .opal_time_evaluation = function(...) 1e-4, .opal_time_residuals = function(..., each, quick) {
+      list(seconds = list(index_obs = 60, comp_obs = 60), tape = 10)
+    }, .package = "opal")
+  expect_error(opal_osa(x, method = "one_step", max_hours = 1), class = "opal_osa_too_long",
+               "5 residuals.*about 5.*hours.*max_hours = Inf")
+  # 5 values x 63 evaluations x 60 s, and the taping.
+  expect_message(s <- opal_osa(x, method = "one_step"), class = "opal_osa_expected_time", "about 5.5 hours")
   # The same numbers, although the long run is cut into parts.
   testthat::local_mocked_bindings(
-    .opal_time_evaluation = function(...) list(tape = 0, evaluation = 1e-4), .package = "opal")
+    .opal_time_residuals = function(..., each, quick) {
+      list(seconds = list(index_obs = 1e-4, comp_obs = 1e-4), tape = 0)
+    }, .package = "opal")
   expect_no_message(quick <- opal_osa(x, method = "one_step", max_hours = 1))
   expect_equal(osa_table(s)$residual, osa_table(quick)$residual, tolerance = 1e-6)
+  # Where one evaluation is already too slow no residual is tried.
+  testthat::local_mocked_bindings(
+    .opal_time_evaluation = function(...) 60,
+    .opal_time_residuals = function(...) stop("not to be called"), .package = "opal")
+  expect_error(opal_osa(x, method = "one_step", max_hours = 1), class = "opal_osa_too_long", "more than 5.*hours")
   known <- s301_attach(s301_config(estimate = "B0"))
   expect_no_message(opal_osa(known, max_hours = 1e-9))
   expect_identical(.opal_format_duration(5400), "1.5 hours")
@@ -254,13 +313,49 @@ test_that("the expected time is shown or stops a model with random effects, and 
   expect_identical(.opal_format_duration(19 * 86400), "19 days")
 })
 
+test_that("the time of a residual comes from calls for one and for three of them", {
+  asked <- list()
+  testthat::local_mocked_bindings(
+    .opal_trial = function(name, ...) function(cells) asked[[length(asked) + 1L]] <<- cells,
+    # 2 s for the tape and 0.1 s for each evaluation.
+    .opal_seconds = function(code) {
+      force(code)
+      2 + 0.1 * sum(each$comp_obs[asked[[length(asked)]]])
+    }, .package = "opal")
+  each <- list(index_obs = c(22, 22), comp_obs = c(0, 4, 8, 6, 0, 10, 3, 5))
+  timed <- .opal_time_residuals(NULL, NULL, NULL, each, 0.01)
+  expect_identical(asked, list(4L, 4L, c(2L, 4L, 7L)))
+  expect_equal(timed, list(seconds = list(index_obs = 0.01, comp_obs = 0.1), tape = 2))
+
+})
+
+test_that("the time of a residual is measured for both kinds of data", {
+  cfg <- osa_small_config()
+  x <- s301_attach(cfg)
+  inputs <- .opal_object_inputs(x)
+  chosen <- list(indices = cfg$data$indices)
+  walk <- .opal_engine(x$fit$parameters, inputs)
+  e <- .opal_expected_evaluations(inputs, x$fit$parameters, walk, chosen, integer())
+  expect_equal(e$all$index_obs, rep(63, 5))
+  expect_identical(e$before, 0)
+  # Every bin that has a residual, and no other.
+  table <- osa_table(osa_quiet(x))
+  expect_identical(sum(e$each$comp_obs > 0), sum(table$include & table$type == "length"))
+  timed <- s301_quiet(.opal_time_residuals(inputs, x$fit$parameters, chosen, e$each, 1e-6))
+  expect_true(all(unlist(timed$seconds) > 1e-6))
+})
+
 test_that("the progress counts what is done, and the calculation leaves TMB's settings (#411)", {
   clock <- list2env(list(each = list(index_obs = c(30, 30), comp_obs = 40),
                          left = list(index_obs = c(60, 60), comp_obs = 40), total = 160,
-                         seconds = 1, part = 60, show = TRUE, said = -1e6,
+                         part = 60, show = TRUE, said = -1e6,
                          started = proc.time()[["elapsed"]]), parent = emptyenv())
   expect_message(.opal_clock_tick(clock, "index_obs", 1:2), class = "opal_osa_progress", "37%")
   expect_silent(.opal_clock_tick(clock, "index_obs", 1:2))
+  clock$left$before <- c(5, 5)
+  .opal_clock_before(clock)
+  expect_identical(clock$left$before, 5)
+  clock$left$before <- NULL
   # A repeat of an outlier does not count again.
   .opal_clock_tick(clock, "index_obs", 1L)
   expect_identical(.opal_clock_left(clock), 40)
@@ -275,6 +370,17 @@ test_that("the progress counts what is done, and the calculation leaves TMB's se
     data.frame(residual = 0 * cells, reason = "")
   }, .package = "opal")
   osa_quiet(s301_attach(osa_known_stock()))
+  expect_equal(seen, 1)
+  seen <- NULL
+  testthat::local_mocked_bindings(.opal_given_before = function(..., expected) {
+    seen <<- TMB::config(DLL = "RTMB")$tmbad.sparse_hessian_compress
+    stop("enough")
+  }, .package = "opal")
+  cfg <- osa_small_config()
+  x <- s301_attach(cfg)
+  inputs <- .opal_object_inputs(x)
+  expect_error(s301_quiet(.opal_engine_composition_residuals(
+    inputs, .opal_engine_objective, x$fit$parameters)), "enough")
   expect_equal(seen, 1)
   expect_identical(TMB::config(DLL = "RTMB"), before)
 })
@@ -376,11 +482,20 @@ test_that("a draw that does not settle gives no residuals, after a longer try", 
   tried <- integer()
   settled_at <- 600L
   expect_message(opal_osa(x), class = "opal_osa_draw")
-  expect_identical(tried, c(150L, 600L))
+  expect_identical(tried, .opal_draw_lengths)
   # A model without random effects draws nothing.
   tried <- integer()
   expect_no_message(opal_osa(s301_attach(s301_config(estimate = "B0"))))
   expect_length(tried, 0L)
+})
+
+test_that("a draw that takes long says so first", {
+  target <- list(object = list(par = 0, gr = function(par) 0))
+  testthat::local_mocked_bindings(.opal_seconds = function(code) 3 * 0.05, .package = "opal")
+  # 2 chains x 300 steps x 20 gradients of 0.05 s.
+  expect_message(.opal_inform_draw_time(target, 150L), class = "opal_osa_expected_time", "10 minutes")
+  testthat::local_mocked_bindings(.opal_seconds = function(code) 3 * 0.001, .package = "opal")
+  expect_silent(.opal_inform_draw_time(target, 150L))
 })
 
 test_that("chains that disagree are not taken for settled", {

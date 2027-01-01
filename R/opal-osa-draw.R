@@ -18,6 +18,7 @@
 # What the chains have to reach: split R-hat of every random effect and of the log density, and the
 # effective number of draws. One draw is used, so a few dozen independent ones show enough.
 .opal_draw_limits <- list(rhat = 1.1, ess = 40)
+# 75 steps were not enough in 2 of 5 tries for Opakapaka.
 .opal_draw_lengths <- c(150L, 600L)
 
 # `parameters` with the free random effects of `inputs` at one draw given all data. An error when
@@ -26,6 +27,7 @@
                                       lengths = .opal_draw_lengths) {
   target <- .opal_draw_target(inputs, parameters, objective)
   seed <- sample.int(1e6L, 1L)
+  .opal_inform_draw_time(target, lengths[1L])
   for (n in lengths) {
     chains <- .opal_draw_chains(target, n, seed)
     if (chains$settled) break
@@ -64,6 +66,19 @@
   })
   list(object = object, precision = methods::as(precision, "sparseMatrix"),
        parameters = function(par) object$env$parList(par)[names(parameters)])
+}
+
+# How long the draw will take, if that is more than half a minute: two chains of `n` steps and as many
+# to adapt, each with about 20 gradients (7 to 31 for three assessment models).
+.opal_inform_draw_time <- function(target, n) {
+  par <- target$object$par
+  gradient <- .opal_seconds(for (by in 1:3 * 1e-4) target$object$gr(par + by)) / 3
+  seconds <- 2 * 2 * n * 20 * gradient
+  if (seconds > 30) {
+    .opal_inform("osa_expected_time", sprintf(paste(
+      "opal_osa(): the random effects are drawn first, which is expected to take about %s, or longer",
+      "if the chains do not agree at once."), .opal_format_duration(seconds)))
+  }
 }
 
 # Two chains of `n` steps after as many to adapt, each from a start of its own, and whether they

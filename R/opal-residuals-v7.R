@@ -35,6 +35,7 @@
     inputs$random <- character()
   }
   walk <- .opal_engine(parameters, inputs)
+  .opal_osa_check_priors(inputs)
   weak <- .opal_default_prior_catchability(x[["config"]], inputs)
   clock <- if (length(inputs$random)) {
     .opal_osa_clock(x, inputs, parameters, walk, chosen, weak, max_hours, progress)
@@ -111,6 +112,29 @@
   check(types, c(if (NROW(d$indices)) "index", unique(as.character(d$compositions$type))), "types")
   list(types = types, fleets = check(fleets, of_data("fleet"), "fleets"),
        years = check(years, of_data("year"), "years"), indices = d$indices)
+}
+
+# Stops where a random effect has neither a distribution nor a prior. Before the data that inform it
+# an observation then has no predictive distribution. For catchability the first value is left out
+# (.opal_informs_catchability()), because it informs nothing else; for B0, say, that does not hold.
+.opal_osa_check_priors <- function(inputs) {
+  o <- inputs$options
+  p <- inputs$priors
+  p <- p[p$use & p$lambda != 0 & o$lambda_prior != 0, , drop = FALSE]
+  density <- c("log_cpue_q", if (o$lambda_recruitment != 0) "rdev_est",
+               if (o$lambda_initial_recruitment != 0) "init_rdev_a")
+  none <- Filter(function(name) {
+    map <- inputs$map[[name]]
+    free <- if (is.null(map)) rep(TRUE, length(inputs$parameters[[name]])) else !is.na(map)
+    any(!which(free) %in% p$position[p$parameter == name])
+  }, setdiff(inputs$random, density))
+  if (length(none)) {
+    .opal_abort("osa_no_prior", sprintf(paste(
+      "opal_osa(): %s %s random and has no prior, or one without weight. An observation then has no",
+      "predictive distribution before the data that inform it, so there are no residuals. Give a",
+      "prior with priors(), or estimate it as a fixed effect (random = FALSE)."),
+      .opal_enumerate(none, 10L, quote = TRUE), if (length(none) == 1L) "is" else "are"))
+  }
 }
 
 # The positions in `log_cpue_q` with the wide prior that opal gives by default. It is there to
@@ -284,63 +308,130 @@
 # Time -----------------------------------------------------------------------------------
 #
 # Only for models with random effects. The time goes into evaluations of the model, each with an
-# inner optimisation. Their number for each residual is estimated from the fit, and one of them
-# is timed.
+# inner optimisation, and into the preparation of each residual. The number of evaluations is
+# estimated from the fit, and a few residuals are calculated to see how long they take.
 
-# What opal knows of the progress: `each`, the expected evaluations of one call for each
-# observation, and `left`, those still to come, by the name of the observations; `seconds` for
-# one evaluation; and `part`, how long a call of RTMB should take. A call tapes the model again,
-# which takes as long as many evaluations, so a part is 20 times as long as that, and at least a
-# minute.
+# What opal knows of the progress, by the name of the observations: `each`, the expected seconds of
+# one call for each observation, and `left`, those still to come; and `part`, how long a call of
+# RTMB should take. A call tapes the model again, which takes as long as many evaluations, so a
+# part is 20 times as long as that, and at least a minute.
 .opal_osa_clock <- function(x, inputs, parameters, walk, chosen, weak, max_hours, progress) {
-  timed <- .opal_time_evaluation(x)
-  clock <- new.env(parent = emptyenv())
-  clock$seconds <- timed$evaluation
-  clock$part <- max(60, 20 * timed$tape)
-  clock$each <- .opal_expected_evaluations(inputs, parameters, walk, chosen, weak)
-  clock$left <- clock$each
-  # Two walks for an index value; a Dirichlet bin is often integrated twice.
-  clock$left$index_obs <- 2 * clock$left$index_obs
-  clock$show <- isTRUE(progress)
-  n <- sum(lengths(lapply(clock$each, function(v) v[v > 0])))
-  total <- .opal_clock_left(clock)
-  calls <- 2 + total * clock$seconds / clock$part
-  clock$expected <- total * clock$seconds + calls * timed$tape
-  clock$total <- total
-  clock$started <- clock$said <- proc.time()[["elapsed"]]
-  choose <- paste("For a part of them, give `types`, `fleets` or `years`: the residuals calculated are the",
-                  "same numbers.")
-  if (clock$expected > max_hours * 3600) {
-    .opal_abort("osa_too_long", sprintf(paste(
-      "opal_osa(): %d residuals of a model with random effects are expected to take about %s, more",
-      "than `max_hours` = %s. Nothing was calculated. %s To calculate all of them,",
-      "give max_hours = Inf."), n, .opal_format_duration(clock$expected), format(max_hours), choose))
+  evaluations <- .opal_expected_evaluations(inputs, parameters, walk, chosen, weak)
+  n <- sum(unlist(evaluations$each) > 0)
+  # Near the fit an evaluation is at its fastest, so this is less than it will take.
+  quick <- .opal_time_evaluation(x)
+  least <- quick * sum(unlist(evaluations$all))
+  if (least > max_hours * 3600) .opal_osa_too_long(n, least, max_hours, "more than ")
+  if (60 * quick > 30) {
+    .opal_inform("osa_progress", "opal_osa(): a few residuals are calculated first, to see how long all take")
   }
+  clock <- new.env(parent = emptyenv())
+  clock$show <- isTRUE(progress)
+  timed <- .opal_time_residuals(inputs, parameters, chosen, evaluations$each, quick)
+  clock$each <- Map(`*`, evaluations$each, timed$seconds[names(evaluations$each)])
+  clock$left <- Map(`*`, evaluations$all, timed$seconds[names(evaluations$all)])
+  # One evaluation and one walk before each bin of the two Dirichlet distributions
+  # (.opal_given_before()).
+  clock$left$before <- rep(quick + .opal_seconds(.opal_engine(parameters, inputs)),
+                           evaluations$before)
+  clock$part <- max(60, 20 * timed$tape)
+  clock$total <- .opal_clock_left(clock)
+  clock$expected <- clock$total + (2 + clock$total / clock$part) * timed$tape
+  clock$started <- clock$said <- proc.time()[["elapsed"]]
+  if (clock$expected > max_hours * 3600) .opal_osa_too_long(n, clock$expected, max_hours, "about ")
   if (clock$expected > 30) {
     .opal_inform("osa_expected_time", sprintf(paste(
       "opal_osa(): %d residuals of a model with random effects, expected to take about %s. %s"), n,
-      .opal_format_duration(clock$expected), choose))
+      .opal_format_duration(clock$expected), .opal_osa_choose))
   }
   clock
 }
 
-# Seconds for one evaluation near the fit, and for taping the model with its first evaluations,
-# on a tape of its own.
+.opal_osa_choose <- paste(
+  "For a part of them, give `types`, `fleets` or `years`: the residuals calculated are the",
+  "same numbers.")
+
+.opal_osa_too_long <- function(n, seconds, max_hours, about) {
+  .opal_abort("osa_too_long", sprintf(paste(
+    "opal_osa(): %d residuals of a model with random effects are expected to take %s%s, more than",
+    "`max_hours` = %s, so they were not calculated. %s To calculate all of them, give",
+    "max_hours = Inf."), n, about, .opal_format_duration(seconds), format(max_hours),
+    .opal_osa_choose))
+}
+
+# Seconds for one evaluation near the fit, on a tape of its own. Not at the fit itself, where the
+# inner optimisation has nothing to do.
 .opal_time_evaluation <- function(x) {
-  time <- function(code) system.time(code, gcFirst = FALSE)[["elapsed"]]
-  tape <- time(runtime <- opal_rtmb(x, fresh = TRUE))
-  env <- runtime$env
-  fixed <- env$last.par.best[-env$random]
-  # Not at the fit itself, where the inner optimisation has nothing to do.
-  list(tape = tape, evaluation = time(for (by in c(1e-4, -1e-4)) runtime$fn(fixed + by)) / 2 + 1e-4)
+  runtime <- opal_rtmb(x, fresh = TRUE)
+  fixed <- runtime$env$last.par.best[-runtime$env$random]
+  .opal_seconds(for (by in c(1e-4, -1e-4)) runtime$fn(fixed + by)) / 2 + 1e-4
+}
+.opal_seconds <- function(code) system.time(code, gcFirst = FALSE)[["elapsed"]]
+
+# The `seconds` of a residual for each evaluation that is expected for it, by the name of the
+# observations, and the longest time to `tape` the model for a call. A call for one observation and
+# one for three, from the beginning to the end of the series, differ by two residuals. The
+# conditions of these residuals are not those of the real ones, so they are not kept. Series with
+# fewer than three residuals are not tried: `quick` is the time of one evaluation.
+.opal_time_residuals <- function(inputs, parameters, chosen, each, quick) {
+  seconds <- lapply(each, function(x) quick)
+  tape <- 0
+  .opal_walks_readable()
+  .opal_with_tape_settings(for (name in names(each)) {
+    cells <- which(each[[name]] > 0)
+    if (length(cells) < 3L) next
+    ask <- .opal_trial(name, inputs, parameters, chosen)
+    three <- cells[ceiling(length(cells) * c(1, 3, 5) / 6)]
+    one <- .opal_seconds(ask(three[2L]))
+    # The first call is slower, which matters in a small model.
+    if (one < 5) one <- .opal_seconds(ask(three[2L]))
+    all <- .opal_seconds(ask(three))
+    seconds[[name]] <- max(quick, (all - one) / sum(each[[name]][three[-2L]]))
+    tape <- max(tape, one - seconds[[name]] * each[[name]][three[2L]])
+  })
+  list(seconds = seconds, tape = tape)
+}
+
+# A function of a few observations of `name` that makes the first call of RTMB for them.
+.opal_trial <- function(name, inputs, parameters, chosen) {
+  if (name == "index_obs") {
+    object <- .opal_engine_object(inputs, .opal_engine_objective, parameters, silent = TRUE)
+    object$env$obs$index_obs <- object$env$obs$index_obs + .opal_index_shift
+    sd <- inputs$index_records$sd_log[order(inputs$index_records$obs)]
+    return(function(cells) .opal_predict(
+      object, name, cells, seq_len(cells[1L] - 1L), discrete = FALSE, seed = NULL,
+      adaptive = FALSE, h = min(sd[cells]) / 2, ytol = 10, maxit = 100))
+  }
+  data <- suppressWarnings(suppressMessages(.opal_residual_data(
+    inputs$composition_records, inputs$comp_obs, chosen$fleets, chosen$years, chosen$types)))
+  inputs$composition_records <- data$records
+  inputs$comp_obs <- data$comp_obs
+  inputs$composition_records$logit <- .opal_logits(data$records, data$comp_obs)
+  object <- .opal_composition_object(inputs, .opal_engine_objective, parameters)
+  fish <- .opal_composition_is(data$records$distribution, "counts")
+  largest <- max(data$records$n[fish], 1)
+  of <- data$table$record[match(seq_along(data$comp_obs), data$table$cell)]
+  counts <- fish[match(of, data$records$record)]
+  function(cells) {
+    for (group in split(cells, counts[cells])) {
+      if (counts[group[1L]]) {
+        .opal_predict(object, name, group, seq_len(group[1L] - 1L), discrete = TRUE, seed = 1L,
+                      range = c(0, largest + 1), adaptive = FALSE, ytol = 25, maxit = largest + 1)
+      } else {
+        .opal_predict(object, name, group, seq_len(group[1L] - 1L), walk = FALSE, discrete = FALSE,
+                      range = c(-Inf, Inf), splineApprox = FALSE, seed = NULL)
+      }
+    }
+  }
 }
 
 # The expected number of evaluations for each element of `index_obs` and of the `comp_obs` of
-# whole fish, 0 for those without a residual.
+# whole fish, 0 for those without a residual: `each` in one call, and in `all`. `before` is the
+# number of bins that .opal_given_before() works on.
 #
 # * A count is varied until its probability has fallen by exp(25), which is known from the fit.
 # * An index value is varied in steps of half and of a quarter of its SD over about 4.5 SDs of
-#   its prediction on each side: about 20 and 40 evaluations if the random effects add little.
+#   its prediction on each side: 22 and 41 evaluations on three assessment models.
 # * A share is integrated by integrate(), mostly with 15 x 21 x 2 points or less, and one above 1
 #   in size again.
 .opal_expected_evaluations <- function(inputs, parameters, walk, chosen, weak) {
@@ -352,10 +443,12 @@
       (is.null(chosen$years) | row$year %in% chosen$years)
   }
   first <- .opal_informs_catchability(inputs, weak)
-  index[r$obs[r$lambda != 0 & !first & of_index(chosen$indices[r$row, , drop = FALSE])]] <- 30
+  index[r$obs[r$lambda != 0 & !first & of_index(chosen$indices[r$row, , drop = FALSE])]] <- 22
   data <- suppressWarnings(suppressMessages(.opal_residual_data(
     inputs$composition_records, inputs$comp_obs, chosen$fleets, chosen$years, chosen$types)))
   share <- rep(0, length(data$comp_obs))
+  again <- rep(1, length(share))
+  before <- 0
   if (nrow(data$records)) {
     expected <- .opal_composition_expected(data$records, walk, inputs)
     theta <- .opal_composition_theta(data$records, parameters)
@@ -363,6 +456,9 @@
     for (i in which(data$table$reason == "")) {
       s <- j[i]
       record <- data$records[s, ]
+      # One above 1 in size is integrated again: a third of them if the model is true, more if not.
+      if (record$distribution == "dirichlet") again[data$table$cell[i]] <- 2
+      before <- before + !is.null(theta[[s]])
       share[data$table$cell[i]] <- if (record$distribution == "dirichlet") 300 else {
         x <- data$comp_obs[record$obs_start:record$obs_end]
         1 + .opal_counts_walked(x, data$table$bin[i], expected[[s]]$p, theta[[s]],
@@ -370,7 +466,9 @@
       }
     }
   }
-  list(index_obs = index, comp_obs = share)
+  list(each = list(index_obs = index, comp_obs = share),
+       all = list(index_obs = index * 63 / 22, comp_obs = share * again),
+       before = before)
 }
 
 # How many counts of a bin are less than exp(25) times less probable than the observed one,
@@ -389,7 +487,7 @@
 .opal_clock_parts <- function(object, name, cells) {
   clock <- object$env$opal_clock
   if (is.null(clock)) return(rep(1, length(cells)))
-  (cumsum(clock$each[[name]][cells]) * clock$seconds) %/% clock$part
+  cumsum(clock$each[[name]][cells]) %/% clock$part
 }
 
 # A call for the observations `subset` is done.
@@ -400,10 +498,11 @@
   .opal_clock_say(clock)
 }
 
-# Evaluations before the calls of RTMB, which `each` does not have: only the time passes.
-.opal_clock_add <- function(clock, n) {
-  if (!is.null(clock)) .opal_clock_say(clock)
-  invisible()
+# One of the evaluations before the calls of RTMB is done.
+.opal_clock_before <- function(clock) {
+  if (is.null(clock)) return(invisible())
+  clock$left$before <- clock$left$before[-1L]
+  .opal_clock_say(clock)
 }
 
 # A line at most once a minute, with what is left at the speed so far.

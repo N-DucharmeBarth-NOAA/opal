@@ -638,6 +638,12 @@
                     -stats::qnorm(upper, log.p = TRUE)))
 }
 
+# The model with the data of .opal_residual_data() in `inputs`, whose records have their `logit`.
+.opal_composition_object <- function(inputs, objective, parameters) {
+  .opal_observe_logits(.opal_engine_object(inputs, objective, parameters, silent = TRUE),
+                       inputs$composition_records)
+}
+
 # The composition residuals of a model at `parameters`. `objective` is a function of parameters
 # and inputs, as for .opal_engine_object(), that marks `comp_obs`. The random effects in
 # `parameters`, if the model has any, are only where the inner optimisations start.
@@ -656,11 +662,9 @@
     e <- expected(parameters)
     return(.opal_composition_residuals(data, e$p, e$theta))
   }
-  inputs$composition_records$logit <- .opal_logits(data$records, data$comp_obs)
   .opal_with_tape_settings({
-    object <- .opal_observe_logits(
-      .opal_engine_object(inputs, objective, parameters, silent = TRUE),
-      inputs$composition_records)
+    inputs$composition_records$logit <- .opal_logits(data$records, data$comp_obs)
+    object <- .opal_composition_object(inputs, objective, parameters)
     object$env$opal_clock <- clock
     e <- .opal_given_before(inputs, objective, parameters, object$env$obs$comp_obs, data,
                             expected, clock)
