@@ -172,7 +172,12 @@
   engine <- sub("\\[[0-9]+\\]$", "", name)
   vectors <- .opal_parameter_spec$engine
   own <- !is.na(vectors) & (vectors == engine | .opal_vector_name(vectors) == engine)
-  own <- intersect(.opal_parameter_spec$parameter[own], known)
+  own <- .opal_parameter_spec$parameter[own]
+  absent <- if (length(own) && !any(own %in% known)) own
+  own <- intersect(own, known)
+  # Selectivity at age has a for l: a50.
+  slots <- names(.opal_slot_meanings)
+  slot <- tolower(name) %in% c(slots, gsub("l(50|95|05)", "a\\1", slots)) && "selectivity" %in% known
   common <- intersect(.opal_common_names[tolower(name)], known)
   nearest <- .opal_nearest_name(name, known)
   # Of no use when it has little in common with the name.
@@ -180,6 +185,11 @@
   paste(if (length(own)) {
     sprintf("'%s' is the engine's name of %s, here in its own unit.", name,
             .opal_enumerate(own, quote = TRUE, conjunction = "or"))
+  } else if (length(absent)) {
+    sprintf("'%s' is the engine's name of %s, which this configuration does not have.", name,
+            .opal_enumerate(absent, quote = TRUE, conjunction = "or"))
+  } else if (slot) {
+    sprintf("It is a slot of selectivity: use \"selectivity\" with slot = \"%s\".", tolower(name))
   } else if (length(common)) {
     sprintf("Use '%s'.", common)
   } else if (near) {
@@ -857,6 +867,11 @@ spawning <- function(cfg, pool = "stock", group = "all", fraction = NULL,
 #' whose samples may have been capped before the import. A prepared data list
 #' given straight to [opal_obj()] is not checked.
 #'
+#' On the new engine (`opal_setup(cfg, engine = "event_walk")`), under the
+#' default preset, `"truncate"` leaves the fish outside the range out of the
+#' data as well, so both sides compare the same bins and there is no warning.
+#' The legacy preset keeps the rule above on both engines.
+#'
 #' **Choosing a composition likelihood.** An empty bin means something else to
 #' each distribution.
 #' * The multinomial reads the fish that there are; with the default
@@ -867,6 +882,12 @@ spawning <- function(cfg, pool = "stock", group = "all", fraction = NULL,
 #' * The Dirichlet cannot have a proportion of 0. An empty bin gets
 #'   `add_to_comp`, which then counts as a measured proportion: the smaller the
 #'   constant, the smaller the sample size that such a sample seems to support.
+#'   For example, with expected shares of 0.10, 0.33, 0.41, 0.155 and 0.005 in
+#'   five bins and 0.10, 0.35, 0.40, 0.15 and 0 observed, the sample supports a
+#'   sample size of 315 with a constant of 1e-3, 81 with 1e-5 and 37 with 1e-8,
+#'   and 1,454 with the last two bins pooled. These are the numbers of the new
+#'   engine (`opal_setup(cfg, engine = "event_walk")`), which adds the constant
+#'   once; that of opal 0.2.0 adds it twice.
 #'   So pool the tails (`min_size` and `max_size` with `tails = "accumulate"`),
 #'   use wider bins when bins in the middle are empty, or choose the constant
 #'   knowing this. With an empty bin and `add_to_comp = 0` the likelihood is
@@ -906,7 +927,11 @@ spawning <- function(cfg, pool = "stock", group = "all", fraction = NULL,
 #'   this engine the predicted side adds it to the predicted catch in the
 #'   model's number unit (`count_units`) before normalising, not to proportions,
 #'   so its effect depends on that unit; the correction is planned for stage 1b
-#'   (#352).
+#'   (#352). On the new engine (`opal_setup(cfg, engine = "event_walk")`),
+#'   under the default preset, it is added to proportions: observed and
+#'   predicted for the multinomial and the Dirichlet, only predicted for the
+#'   Dirichlet-multinomial, which reads a trace of fish in an empty bin as
+#'   evidence. Stock Synthesis adds it to the data of that one as well.
 #' @param min_size,max_size Compositions: lower edges of the first and last
 #'   model bins kept (`NA`: the grid's ends).
 #' @param tails Compositions: what the prediction does with fish outside
@@ -1361,9 +1386,11 @@ priors <- function(cfg, parameter, target = NULL, version = NULL, prior, par1 = 
 #' @param phase First phase in which the element is free (`NA` is phase 1).
 #' @param random `TRUE` to make the estimated elements random effects, which are
 #'   integrated out, `FALSE` for fixed effects. All estimated elements of a
-#'   parameter must be the same. For recruitment deviations
-#'   (`"recruitment_deviation"`) `sigma_r` can then be estimated. An element that
-#'   is not estimated stays fixed.
+#'   parameter must be the same. It is meant for recruitment and initial deviations;
+#'   with random recruitment deviations (`"recruitment_deviation"`) `sigma_r` can be
+#'   estimated. Any other parameter has its prior as its density: a message says so,
+#'   and [opal_setup()] stops when there is none (`opal_setup_random_density`). An
+#'   element that is not estimated stays fixed.
 #' @return The configuration.
 #' @seealso [opal_parameter_names()] for all names of parameters.
 #' @family configuration verbs
@@ -1441,6 +1468,12 @@ parameter_values <- function(cfg, parameter, target = NULL, version = NULL, init
       .opal_inform("verb_random_fixed", sprintf(paste(
         "%s(): '%s' is not estimated, so random = TRUE has no effect yet. Add estimate = TRUE to",
         "make it a random effect."), verb, parameter))
+    } else if (any(random) && !.opal_is_deviation(parameter)) {
+      .opal_inform("verb_random_prior", sprintf(paste(
+        "%s(): '%s' is not a deviation. As a random effect it is integrated out, with its prior as",
+        "its density, and is no longer one of the estimates. That is another model, and it needs a",
+        "prior. To estimate '%s' as usual, use estimate = TRUE and random = FALSE."),
+        verb, parameter, parameter))
     }
   }
   if (!is.null(phase)) {

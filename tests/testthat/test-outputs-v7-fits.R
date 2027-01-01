@@ -224,7 +224,12 @@ test_that("a Hessian of another fit, or one that was changed, is not used (#303)
 
 test_that("who looks for the default rows is told how to get them (#303)", {
   fit <- outputs_fit()
+  before <- .opal_cache_state$outputs_said
+  withr::defer(.opal_cache_state$outputs_said <- before)
+  .opal_cache_state$outputs_said <- NULL
   said <- expect_message(now <- opal_derived(fit, "outputs"), class = "opal_outputs_calculated")
+  # Once in a session.
+  expect_no_message(opal_derived(fit, "outputs"))
   code <- regmatches(conditionMessage(said),
                      regexpr("x <- opal_update\\([^)]*\\)", conditionMessage(said)))
   x <- fit

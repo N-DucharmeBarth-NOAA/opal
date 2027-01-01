@@ -687,8 +687,8 @@ length, the engine uses three values at age or length:
   fish on the length bins (a part near or below 1e-12), where it falls to 0 as `sel[a]` does.
   When it has `W` only,
   nothing says how weight changes with length: `sel_w[a] = sel[a] * W[a]`, the lengths
-  still follow the curve, and setup says so when the new engine is the default (#301,
-  part D).
+  still follow the curve, and setup says so (`setup_weight_of_selected`, *(proposed,
+  #301)*).
 * All of this is by partition: `key`, `s`, `w` and `W` are those of the partition (R59).
 * For selectivity at age, `sel_w[a] = sel[a] * W[a]` and the composition is unchanged,
   under both values.
@@ -711,7 +711,7 @@ in `index_obs`, log scale), `sd_log`, `lambda`, `selectivity`
 `creep`, `hyperstability` and `extra_sd` in their parameter vectors. Creep
 follows time under both presets (2026-12-23). 0.2.0 counts rows, so an imported
 index with creep whose rows are out of time order changes, and the import says
-so (#301).
+so (`legacy_creep_order`, #301).
 
 `accumulators`:
 
@@ -894,8 +894,7 @@ stock with spawning output there settles below B0. On the bundled models the
 change would move numbers at age by up to 1.2e-7. When class 1 has more than
 0.1% of the unfished spawning output at the starting values, setup says so
 (`setup_spawning_youngest`), and it stops when no other class has any
-(`setup_spawning_youngest_only`), both when the new engine is the default (#301,
-part D); until then the tape builder gives the second. Under every preset it stops when
+(`setup_spawning_youngest_only`), both with `engine = "event_walk"` *(proposed, #301)*. Under every preset it stops when
 spawning output is 0 at every age, for example with maturity and fecundity that have no
 age in common.
 
@@ -1333,7 +1332,9 @@ expectation of the guard in R32.
   section 4.2 it would run, but the draws would ignore the prior: with SDs 0.6
   and 1 they had SD 0.60, where the two densities together imply 0.51. The
   deviations have their distribution already, so under the default preset
-  setup refuses a prior on deviations that are random. Under the legacy
+  setup refuses a prior on deviations that are random, unless their own density has
+  the weight 0: then the prior is the only one, as for another random effect
+  *(proposed, #301)*. Until #361 `simulate()` still stops for such a model. Under the legacy
   preset the fit stays as it is, and simulation stops with an error that says
   why.
 * *Weights (lambda).* In 0.2.4 the draws ignore them. By decision
@@ -1811,9 +1812,12 @@ records that it did. *(proposed, #301)* `newton_steps = NULL`, the default, take
 5 Newton steps after the last pass of the last phase when the largest gradient, without the
 parameters held at a bound (`opal_check()`), is above the limit of the check that applies to the
 fit, and else none. The steps do not depend on `check`. A number is taken as it is, and 0
-switches the steps off. With random effects there are none (#314), nor on 0.2.0's engine. A step
+switches the steps off. None are taken when `nlminb()` stopped at its limit of iterations
+or evaluations *(proposed, #301)*: that fit is not finished. After its other messages,
+such as false convergence, they are. With random effects there are none (#314), nor on 0.2.0's engine. A step
 that fails leaves the point before it. The record (`fit$diagnostics$optimisation$newton`) has
-`automatic`, the number of steps, why they stopped and the gradient before and after.
+`automatic` (also `FALSE`, for steps that the user asked for), the number of steps, why they
+stopped and the gradient before and after.
 Profiles, grids and several starts fit in the same way.
 
 ### 10.3 Projections

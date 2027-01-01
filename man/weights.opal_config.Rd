@@ -63,7 +63,11 @@ See "Choosing a composition likelihood".}
 this engine the predicted side adds it to the predicted catch in the
 model's number unit (\code{count_units}) before normalising, not to proportions,
 so its effect depends on that unit; the correction is planned for stage 1b
-(#352).}
+(#352). On the new engine (\code{opal_setup(cfg, engine = "event_walk")}),
+under the default preset, it is added to proportions: observed and
+predicted for the multinomial and the Dirichlet, only predicted for the
+Dirichlet-multinomial, which reads a trace of fish in an empty bin as
+evidence. Stock Synthesis adds it to the data of that one as well.}
 
 \item{min_size, max_size}{Compositions: lower edges of the first and last
 model bins kept (\code{NA}: the grid's ends).}
@@ -172,6 +176,11 @@ an \code{\link[=opal_from_legacy]{opal_from_legacy()}} import the share is of th
 whose samples may have been capped before the import. A prepared data list
 given straight to \code{\link[=opal_obj]{opal_obj()}} is not checked.
 
+On the new engine (\code{opal_setup(cfg, engine = "event_walk")}), under the
+default preset, \code{"truncate"} leaves the fish outside the range out of the
+data as well, so both sides compare the same bins and there is no warning.
+The legacy preset keeps the rule above on both engines.
+
 \strong{Choosing a composition likelihood.} An empty bin means something else to
 each distribution.
 \itemize{
@@ -183,6 +192,12 @@ fit.
 \item The Dirichlet cannot have a proportion of 0. An empty bin gets
 \code{add_to_comp}, which then counts as a measured proportion: the smaller the
 constant, the smaller the sample size that such a sample seems to support.
+For example, with expected shares of 0.10, 0.33, 0.41, 0.155 and 0.005 in
+five bins and 0.10, 0.35, 0.40, 0.15 and 0 observed, the sample supports a
+sample size of 315 with a constant of 1e-3, 81 with 1e-5 and 37 with 1e-8,
+and 1,454 with the last two bins pooled. These are the numbers of the new
+engine (\code{opal_setup(cfg, engine = "event_walk")}), which adds the constant
+once; that of opal 0.2.0 adds it twice.
 So pool the tails (\code{min_size} and \code{max_size} with \code{tails = "accumulate"}),
 use wider bins when bins in the middle are empty, or choose the constant
 knowing this. With an empty bin and \code{add_to_comp = 0} the likelihood is

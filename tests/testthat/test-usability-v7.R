@@ -61,6 +61,8 @@ test_that("a profile whose points fail on the gradient says what to give", {
                "without newton_steps = 0", fixed = TRUE)
   expect_length(result(c(1e-5, 1e-5), c(FALSE, TRUE), random = FALSE), 0L)
   expect_length(result(c(NA, NA), c(FALSE, FALSE), random = FALSE), 0L)
+  expect_match(result(c(0.00101, 1e-5), c(FALSE, TRUE), random = FALSE), "up to 0.00101, is above 0.001",
+               fixed = TRUE)
   # From a profile itself: short fits, then the advice.
   fit <- s301_fit(usable_config())
   short <- list(n_passes = 1L, control = list(rel.tol = 1e-3), newton_steps = 0)
@@ -108,8 +110,39 @@ test_that("parameter_values(random = ) makes random effects, and the print count
   expect_error(s301_quiet(opal_setup(some, engine = "event_walk")), class = "opal_stage_random_effects")
   expect_message(parameter_values(cfg, "steepness", random = TRUE), "Add estimate = TRUE",
                  class = "opal_verb_random_fixed")
-  expect_no_message(parameter_values(cfg, "steepness", random = TRUE, estimate = TRUE))
   expect_no_message(parameter_values(cfg, "steepness", random = FALSE))
+  expect_no_message(parameter_values(cfg, "recruitment_deviation", random = TRUE))
+})
+
+test_that("a random effect that is not a deviation is said, and needs a prior", {
+  cfg <- usable_config()
+  expect_message(random <- parameter_values(cfg, "B0", random = TRUE), "'B0' is not a deviation",
+                 class = "opal_verb_random_prior")
+  # B0 has a prior here, which is its density.
+  expect_s3_class(s301_object(random), "opal_obj")
+  refused <- function(cfg, parameter, engine = "event_walk") {
+    error <- expect_error(s301_quiet(opal_setup(cfg, engine = engine)),
+                          class = "opal_setup_random_density")
+    text <- conditionMessage(error)
+    expect_match(text, sprintf("'%s' is a random effect without a density", parameter), fixed = TRUE)
+    code <- regmatches(text, regexpr("cfg <- parameter_values\\([^)]*\\)", text))
+    s301_quiet(eval(parse(text = code)))
+    expect_false(any(cfg$parameters$random[cfg$parameters$parameter == parameter]))
+  }
+  free <- priors(random, "B0", prior = "none")
+  for (engine in c("event_walk", "0.2.0")) refused(free, "B0", engine)
+  refused(priors(random, "B0", prior = "normal", par1 = 800, par2 = 100, lambda = 0), "B0")
+  refused(weights(random, "prior", use = FALSE), "B0")
+  steepness <- s301_quiet(parameter_values(cfg, "steepness", estimate = TRUE, random = TRUE))
+  refused(priors(steepness, "steepness", prior = "none"), "steepness")
+  # Deviations have their own density, a fixed row needs none, and an import stays as it is.
+  deviations <- priors(s301_random(cfg), "recruitment_deviation", prior = "none")
+  expect_s3_class(s301_object(deviations), "opal_obj")
+  fixed <- s301_quiet(parameter_values(free, "B0", estimate = FALSE))
+  expect_s3_class(s301_object(fixed), "opal_obj")
+  legacy <- priors(s301_quiet(parameter_values(usable_config(preset = "legacy"), "B0", random = TRUE)),
+                   "B0", prior = "none")
+  expect_s3_class(s301_object(legacy), "opal_obj")
 })
 
 test_that("a configuration given too early gets the calls that are missing", {
@@ -123,6 +156,17 @@ test_that("a configuration given too early gets the calls that are missing", {
   expect_false(is.null(run(opal_fit(cfg), "opal_fit(opal_obj(opal_setup(cfg)))")$fit$opt))
   expect_false(is.null(run(opal_fit(setup), "opal_fit(opal_obj(setup))")$fit$opt))
   expect_s3_class(run(opal_obj(cfg), "opal_obj(opal_setup(cfg))"), "opal_obj")
+  # Functions that take an object say how to make one.
+  for (fn in list(opal_build, opal_check, opal_rtmb, opal_mcmc, opal_report, opal_estimates)) {
+    for (given in c("cfg", "setup")) {
+      error <- expect_error(fn(get(given)), class = "opal_object_steps")
+      code <- regmatches(conditionMessage(error),
+                         regexpr("x <- opal_obj\\((?:[^()]|\\((?:[^()]|\\([^()]*\\))*\\))*\\)",
+                                 conditionMessage(error), perl = TRUE))
+      expect_s3_class(s301_quiet(eval(parse(text = code), list(cfg = cfg, setup = setup),
+                                      asNamespace("opal"))), "opal_obj")
+    }
+  }
   # A model that the engine of 0.2.0 cannot run.
   local_mocked_bindings(.opal_adapter_limits = function(cfg) "a reason")
   expect_error(opal_fit(cfg), "opal_setup(cfg, engine = \"event_walk\")", fixed = TRUE)
@@ -184,6 +228,22 @@ test_that("a posterior has readable names with natural values, or internal ones 
                class = "opal_names_argument")
 })
 
+test_that("rates and ages of a model with quarterly steps are per year and in years", {
+  cfg <- s301_quiet(parameter_values(setup_legacy_config("io_yft"), "growth_k", estimate = TRUE))
+  x <- s301_object(cfg)
+  at <- .opal_draw_layout(x)$env$last.par.best
+  name <- .opal_expand_parameter_names(names(at))
+  values <- matrix(0, 3L, length(at), dimnames = list(NULL, name))
+  # The engine has the logarithm of K for a step.
+  k <- cfg$parameters$init[cfg$parameters$parameter == "growth_k"]
+  values[, "log_k"] <- log(k / 4 * c(0.9, 1, 1.1))
+  out <- .opal_posterior_readable(x, values, 0.5)
+  out <- out[out$label == "growth_k", ]
+  expect_equal(c(out$mean, out$q0.5), c(k, k))
+  expect_equal(out$sd, 0.1 * k)
+  expect_match(out$unit, "yr")
+})
+
 test_that("nothing is said where there is nothing to say, and an unbuilt object has its number", {
   expect_no_match(s301_conditions(fit <- opal_fit(s301_object(usable_config()), newton_steps = 5))$text,
                   "estimable")
@@ -217,6 +277,11 @@ test_that("a wrong name or key of a parameter gets the right one", {
     expect_match(said("rdev_est[2]"), "engine's name of 'recruitment_deviation'", fixed = TRUE)
     expect_match(said("rdev_y"), "engine's name of 'recruitment_deviation'", fixed = TRUE)
     expect_match(said("par_sel"), "engine's name of 'selectivity'", fixed = TRUE)
+    expect_match(said("init_rdev_a"),
+                 "'init_rdev_a' is the engine's name of 'initial_deviation', which this configuration does not have",
+                 fixed = TRUE)
+    expect_match(said("l50"), "use \"selectivity\" with slot = \"l50\"", fixed = TRUE)
+    expect_match(said("a50"), "use \"selectivity\" with slot = \"a50\"", fixed = TRUE)
     expect_match(said("steepnes"), "The nearest name is 'steepness'.", fixed = TRUE)
     expect_match(said("zzzzzzzzzzzz"), "There are 'B0', 'steepness'", fixed = TRUE)
     expect_match(said("selectivity", target = "a"), "Use version = \"a\" in place of `target`", fixed = TRUE)

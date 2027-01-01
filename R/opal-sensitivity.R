@@ -179,12 +179,16 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
 .opal_inform_profile <- function(result, name, random, newton = NULL) {
   table <- result$table
   steep <- which(!table$passes & table$max_gradient_kkt > 1e-3)
+  at_limit <- vapply(result$fits[steep], function(fit) .opal_at_limit(fit$fit$opt), NA)
   if (length(steep)) {
     .opal_inform("profile_gradient", sprintf(paste(
       "opal_profile(): %d of %d values did not pass: their largest gradient, up to %s, is above",
       "0.001.%s"), length(steep), nrow(table),
-      format(signif(max(table$max_gradient_kkt[steep]), 2)),
-      if (random) "" else if (identical(as.numeric(newton), 0)) {
+      .opal_format_apart(max(table$max_gradient_kkt[steep]), 1e-3, 2L),
+      if (any(at_limit)) {
+        paste(" The optimiser stopped at its limit of iterations or evaluations: allow more with",
+              "fit_args = list(control = list(iter.max = , eval.max = )).")
+      } else if (random) "" else if (identical(as.numeric(newton), 0)) {
         " Run it again without newton_steps = 0."
       } else " Newton steps did not bring it down."))
   }
@@ -534,10 +538,11 @@ opal_grid <- function(x, scenarios, directory = NULL, resume = TRUE, fit_args = 
         reused <- TRUE
       } else {
         if (!is.null(path) && !writable) .opal_grid_not_writable(directory)
-        candidate <- .opal_say_once(if (v7 && !length(candidate$bounds$lower)) {
+        said$fits <- (said$fits %||% 0L) + 1L
+        candidate <- .opal_count_steps(.opal_say_once(if (v7 && !length(candidate$bounds$lower)) {
           # Nothing to optimise: of `fit_args` only those of the check have a meaning.
           .opal_attach_start(candidate, check_args = fit_args$check_args %||% list())
-        } else do.call(opal_fit, c(list(candidate, check = TRUE), fit_args)), said)
+        } else do.call(opal_fit, c(list(candidate, check = TRUE), fit_args)), said), said)
         if (!is.null(path)) {
           .opal_grid_write(list(key = key, model = candidate,
                                 payload_id = .opal_obj_hash(candidate)), path, label)
@@ -554,6 +559,7 @@ opal_grid <- function(x, scenarios, directory = NULL, resume = TRUE, fit_args = 
     })
     rows[[i]] <- attempt
   }
+  .opal_inform_steps("opal_grid", said, said$fits)
   # On the new engine each model has its configuration, so the scenarios are not stored again.
   structure(list(models = models, summary = do.call(rbind, rows),
     settings = c(if (!v7) list(scenarios = scenarios),

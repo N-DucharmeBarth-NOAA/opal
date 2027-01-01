@@ -529,7 +529,17 @@
 #' parameters held at a bound. A message (class `opal_fit_newton_steps`) says so,
 #' and [summary.opal_obj()] shows it; the record then has `automatic = TRUE`. It
 #' does not depend on `check`. `newton_steps = 0` switches it off. On the engine of
-#' opal 0.2.0 the default takes none.
+#' opal 0.2.0 the default takes none. There are none either when `nlminb()` stopped at
+#' its limit of iterations or evaluations: that fit is not finished, so go on with
+#' `opal_fit(fit)`. The record is that of the last call: a fit that is fitted again and
+#' needs no more steps has none.
+#'
+#' **Time of the steps.** Each step needs the Hessian: well under a second for a small
+#' model, 4 seconds for Indian Ocean yellowfin (310 parameters) and about 25 for the
+#' bundled bigeye model (294). For a long profile, a grid or many starts of such a
+#' model, `fit_args = list(newton_steps = 0)` (`newton_steps = 0` in
+#' [opal_multistart()]) saves that time. The message gives the time of the steps when
+#' it was above 5 seconds.
 #'
 #' `verbose` reports progress through [message()], so [suppressMessages()]
 #' silences it. At `1`, one line per `nlminb()` pass (objective, convergence

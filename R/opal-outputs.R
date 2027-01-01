@@ -213,10 +213,14 @@
     .opal_abort("outputs_missing",
       "The reported quantities are calculated after a fit: run x <- opal_fit(x) first.")
   }
-  .opal_inform("outputs_calculated", paste(
-    "opal_derived(): the reported quantities and their standard errors are not stored in this fit,",
-    "so they are calculated now, and at each such call. To keep them in the object, run",
-    "x <- opal_update(x, outputs = x$config$outputs)."))
+  # Once in a session: a loop over the fits of a grid would repeat it.
+  if (!isTRUE(.opal_cache_state$outputs_said)) {
+    .opal_cache_state$outputs_said <- TRUE
+    .opal_inform("outputs_calculated", paste(
+      "opal_derived(): the reported quantities and their standard errors are not stored in this fit,",
+      "so they are calculated now, and at each such call. To keep them in the object, run",
+      "x <- opal_update(x, outputs = x$config$outputs). (Said once in a session.)"))
+  }
   .opal_update_outputs(x, x[["config"]]$outputs)
 }
 
