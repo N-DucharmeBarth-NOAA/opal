@@ -418,6 +418,7 @@ One row per scalar setting. `target` is NA for a global setting.
 | `growth_plus_group` | chr | `"none"` | `"none"`, `"ss3_approximation"` |
 | `length_grid_tails` (#304) | chr | `"accumulate"`, once the new engine is the default one; `"renormalise"` until then, and always under the legacy preset (decided 2026-12-30) | `"renormalise"`, `"accumulate"`: the fish of each age beyond the length bins (`dev/ENGINE-SPEC.md` section 9.1). `"accumulate"` needs the new engine (`setup_new_engine_only`). A configuration without this row means `"renormalise"` |
 | `catchability_unit` (#302) | chr | `"uncentred"`, once the new engine is the default one; `"centred"` until then, and always under the legacy preset | `"centred"`, `"uncentred"`: the unit of the `catchability` rows, their bounds and prior (section 5.12; `dev/ENGINE-SPEC.md` section 8). `"uncentred"` needs the new engine (`setup_new_engine_only`). `setting()` converts the rows |
+| `average_catchability` (#444) | chr | `"auto"` | `"auto"`, `"yes"`, `"no"`: whether a model with random effects averages over (integrates out) catchability with them; `"auto"` does so under `catchability_unit = "uncentred"` only (section 5.12; `dev/ENGINE-SPEC.md` section 8). Averaging needs the new engine (`setup_new_engine_only`). A configuration without this row means `"no"` |
 | `initial_state` | chr | `"equilibrium"` | `"equilibrium"`, `"equilibrium_catch"`, `"solve_initial_f"`, `"depletion"`, `"spin_up"` |
 | `prior_mapped_only` | lgl | FALSE | |
 
@@ -428,7 +429,7 @@ settings (target NA; one set of model units for every fleet, area and
 partition) and take named units only, not `"weight"` or `"numbers"`.
 Global settings (`config_format`, `preset`, `dt`, `year_start_month`, `first_year`,
 `last_year`, `first_catch_step`, `catch_method`, the three units, the
-length and weight grid settings, their edge tolerances, `length_grid_tails`, `catchability_unit` and
+length and weight grid settings, their edge tolerances, `length_grid_tails`, `catchability_unit`, `average_catchability` and
 `composition_require_aligned`) take no target: a row with one is `setup_setting` ("is a global setting; its
 target must be NA"). The model length and weight
 grids are uniform in 0.2.0, hence settings rather than a bin table. The
@@ -448,7 +449,8 @@ rows or options of an existing column do not. `setting()` never changes it
 (`verb_setting_read_only`). `opal_setup()` rejects a value above the
 package's (made by a newer opal; #243's `setup_config_format`) and format 1. *(proposed, #302)* It
 reads format 2 as format 3 with `catchability_unit = "centred"`, what its catchability means, whatever the
-preset, with a message (`setup_config_migrated`): the model does not change. Stage 4 has the general
+preset, with a message (`setup_config_migrated`): the model does not change. It gets `average_catchability =
+"auto"` *(proposed, #444)*, which does nothing in that unit. Stage 4 has the general
 migration functions.
 
 **The model length grid** (#241; bins design note,
@@ -1263,6 +1265,28 @@ which one the tables hold: init, bounds and the centre of a prior.
   engine and unit. In `opal_estimates()` the uncentred q has a unit ("per
   t", "per 1000s"), the centred one none, so that `opal_compare()` does not
   compare them.
+
+The setting `average_catchability` (#444; `dev/ENGINE-SPEC.md` R38a). That opal averages over an
+uncentred q by default in a model with random effects, with a setting to switch it off, was decided on
+2026-12-31; the details are *(proposed)*.
+
+* It acts when an estimated parameter other than catchability is random. Penalised fits never change.
+* `random = TRUE` on all rows of catchability wins over the setting: q is then a random effect like any
+  other (only in the last phase, and drawn by a simulation), without the messages below.
+* Every estimated value is averaged over, once for a `share` label, a version of several indices or a
+  block of years; a fixed one stays fixed. One that no observation with a weight uses and that has no
+  prior with a weight is held at its start (`setup_average_catchability_held`), because its integral is
+  infinite. A phase that it leaves with nothing new goes, and the later ones are numbered again.
+* A prior counts as before. Bounds do not in the fit (`setup_average_catchability_bounds` for bounds other than 0 and Inf
+  and than the default ones, which are known as at a change of the unit: by their ratio, and by the start, the centre of the
+  prior or the rule for the start). The message names `priors()` for a value without a prior, with the default one, which
+  is wide, or with one without weight; one call for all versions that share a value. Joint sampling does not average and keeps
+  them: its posterior is the same with `"auto"` and `"no"`. A fitted q outside them starts the chains just inside
+  (`mcmc_averaged_start`), unless `init` starts them elsewhere. `opal_mcmc(laplace = TRUE)` is as the fit.
+* The phase of a row of catchability holds for the phases before the last, where q is a fixed effect
+  without bounds.
+* `setup_average_catchability` names the versions and the way out.
+* `opal_compare()` has `average_catchability`, `"yes"` or `"no"` as the fit did, among the rules in which fits differ.
 
 **Analytic catchability** (form `"analytic"` of `catchability`, section
 7.2; reserved, no code in stage 1a; engine stage 8, not before 1b). q is
@@ -2768,6 +2792,7 @@ likelihood reads them (step 12.5 is step 12).
 | `profile_below_fit` | M | *(proposed, #301)* a point of `opal_profile()` on the new engine has an objective more than 1e-3 below that of the fit | "opal_profile(): at {label} = {value} {unit} the objective is {difference} below that of the fit, so the fit is not at its optimum. Fit the model again with more passes (`n_passes`) or with `newton_steps`." (without the last four words in a model with random effects) |
 | `mcmc_tempered` | W | `opal_mcmc()`: a weight (lambda) other than 1 changes the posterior. A prior counts only if its parameter is estimated, so the prior with weight 0 of a fleet without compositions does not (#410). *(proposed, #301)* On the new engine also only observations in the model count, and densities of deviations that are estimated or have an estimated `sigma_r`; the text names what has the weight | "Likelihood/prior lambdas other than 1 temper the posterior[: those of {names}]." |
 | `mcmc_nothing_estimated` | E | *(proposed, #301)* `opal_mcmc()` of a model in which every parameter is fixed | "opal_mcmc(): nothing is estimated in this model, so it has no posterior." |
+| `mcmc_averaged_start` | M | *(proposed, #444)* `opal_mcmc()` with `laplace = FALSE` of a model that averages over catchability, whose fitted value (without a fit, its start) is on or outside its bounds, when the chains start there | "opal_mcmc(): the {fitted / starting} catchability of {versions} is on or outside its bounds, which a fit does not use because it averages over catchability. Joint sampling uses them, so the chains start just inside, and the posterior is cut there. Widen the bounds with parameter_values() if that is not meant." |
 | `mcmc_laplace_effects` | E | *(proposed, #301)* `opal_mcmc(laplace = TRUE)`, both engines, of a model without an estimated random effect, or without an estimated fixed one | "opal_mcmc(): laplace = TRUE samples the fixed effects, with the random effects integrated out, and in this model no {random, fixed} effect is estimated. Use laplace = FALSE." |
 | `mcmc_parallel_packages` | E | *(proposed, #301)* `opal_mcmc()` with SparseNUTS and `cores` above 1, both engines: callr or future, which start the processes of the chains, is not installed | "opal_mcmc(): parallel chains (cores above 1, as by default with several chains) need the {package(s)} {names}, not installed here. Run install.packages({names}), or sample with cores = 1." |
 | `mcmc_installed_opal` | E | *(proposed, #301)* `opal_mcmc()` of an object of the new engine with `cores` above 1, when the opal that a new R process would load is not the loaded one, before anything is sampled | "opal_mcmc(): with more than one core each chain runs in an R process that loads the installed opal, and that is not the one loaded here (loaded from {path}). Install this version and load it with library(opal), or sample with cores = 1." |
@@ -3029,6 +3054,9 @@ issues `config_catch_method_stage` (section 9.2).
 | `setup_catchability_unit` *(proposed, #302)* | M | `catchability_unit` is not the value of the preset; needs an index | "Catchability is the index over the {vulnerable stock / vulnerable stock relative to its mean} (catchability_unit = \"{unit}\"; the {preset} preset has \"{other}\")." |
 | `setup_catchability_mixed` *(proposed, #302)* | E | `catchability_unit` is `"uncentred"`, and indices in weight and in numbers have one catchability, by version or `share` label; also by `setting()` | "The indices {indices} are in weight and in numbers and have one catchability. With catchability_unit = \"uncentred\" that is the index per unit of the stock, which cannot be one number for both. Give the ones in numbers a catchability of their own: a row in `cfg$versions` and in `cfg$parameters`, without a common `share` label, and its version in `cfg$version_map`. Or take the other unit: cfg <- setting(cfg, \"catchability_unit\", \"centred\")." |
 | `setup_catchability_start` *(proposed, #302)* | M | `catchability_unit` is `"uncentred"`, and an estimated start is more than 10 times below or above the level of the index over the stock, or its bounds leave that level out. The level is a range: over the unfished stock, and over the one at the starting values | "The start of catchability, or its bounds, are far from the level of the index over the stock: {version} starts at {q} in {lower} to {upper}, the level is {low} to {high}. B0 or another start may have been changed after catchability was calculated. A start at the level of the index over the unfished stock: cfg <- parameter_values(cfg, \"catchability\", version = \"{version}\", init = {q}, lower = {q}, upper = {q}). A prior that is still centred on the start moves with it; another prior, and a `share` label, stay." |
+| `setup_average_catchability` *(proposed, #444)* | M | the model averages over catchability by the setting (section 5.12) | "opal averages over catchability of {versions}, as over the random effects (average_catchability = \"{value}\"). To estimate it as a fixed effect: cfg <- setting(cfg, \"average_catchability\", \"no\")." |
+| `setup_average_catchability_bounds` *(proposed, #444)* | M | the same, and a version has bounds that are not the default ones | "The bounds of catchability of {versions} have no effect in the fit, because opal averages over it. They hold in opal_mcmc() without laplace = TRUE. {for each value without a prior that counts, or with the default one: To keep it in a range in the fit, give it an informative prior: cfg <- priors(cfg, \"catchability\", version = {versions}, prior = \"lognormal\", par1 = {start}, par2 = 1); ... {priors without weight: cfg <- weights(cfg, \"prior\", use = TRUE, lambda = 1). The priors of this configuration have no weight, and the call of weights() gives it to all of them.} Or estimate / To estimate} it as a fixed effect, with its bounds: cfg <- setting(cfg, \"average_catchability\", \"no\")." |
+| `setup_average_catchability_held` *(proposed, #444)* | M | the same, and no observation with a weight and no prior informs an estimated value | "Catchability of {versions} is held at its start: opal averages over catchability in this model, and no observation that counts and no prior says anything about this value. Nothing else in the model depends on it. To have no such message, fix it: {for each value: cfg <- parameter_values(cfg, \"catchability\", version = {versions}, estimate = FALSE)}." |
 | `setup_defaults` * | M | estimated parameter rows with origin `"default"` or `"data"` (#246's rules) | "Estimated parameters starting from opal's defaults (origin \"default\" or \"data\"): {quantity n, ...}. Change them with parameter_values() and priors(), or by editing cfg$parameters." |
 | `setup_composition_n` * | M | multinomial composition rows whose samples have a median effective input size (after `n_cap` and `var_adjust`) above 1000 | "Compositions fitted with the multinomial have large input sample sizes: {'fleet' type (median n), ...}. The multinomial counts every fish as independent, so these data can dominate the fit; consider weights(distribution = \"dirichlet_multinomial\") (the data then weigh themselves) or n_cap / var_adjust, and check the weights after a fit with opal_data_weights()." |
 | `setup_dispersion_unused` ** | M | an estimated `length_comp_theta` or `weight_comp_theta` row of a fleet whose likelihood rows of that component are all `use = FALSE` (#336) | "Dispersion {parameter {list} is\|parameters {list} are} not estimated: the compositions of {the fleet\|the fleets} are left out (use = FALSE), so the likelihood does not depend on {it\|them}. {It is\|They are} held at {its\|their} start value{s} (the prior{s} still add{s} a constant to the objective, which does not move the estimates; not with `prior_mapped_only`); set use = TRUE to estimate {it\|them} again." |

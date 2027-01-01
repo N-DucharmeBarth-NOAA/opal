@@ -72,6 +72,9 @@ cfg <- opal_config(dat, dt = 1, catch_method = "harvest_rate")
 setting(cfg, "growth_plus_group")
 cfg <- setting(cfg, "growth_plus_group", "ss3_approximation")
 setting(cfg, "growth_plus_group")
+# In a model with random effects: estimate catchability like B0 instead of
+# averaging over it with the random effects (see opal_config()).
+cfg <- setting(cfg, "average_catchability", "no")
 }
 \seealso{
 Other configuration verbs:

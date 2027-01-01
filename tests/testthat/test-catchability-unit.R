@@ -21,7 +21,7 @@ cu_edited <- function(cfg, unit = "uncentred") {
 }
 cu_format_2 <- function(cfg) {
   cfg$settings$value[cfg$settings$setting == "config_format"] <- list(2L)
-  cfg$settings <- cfg$settings[cfg$settings$setting != "catchability_unit", ]
+  cfg$settings <- cfg$settings[!cfg$settings$setting %in% c("catchability_unit", "average_catchability"), ]
   row.names(cfg$settings) <- NULL
   cfg
 }
@@ -1016,6 +1016,23 @@ test_that("init_from() converts the q of a parameter list in the configuration",
   expect_match(said, "'cpue' keeps the value of `cfg`, because the model cannot be calculated",
                fixed = TRUE)
   expect_identical(cu_rows(out)$init, cu_rows(broken)$init)
+})
+
+test_that("init_from() keeps or replaces a fixed q of the other unit as `fixed` says", {
+  cfg <- s301_config(estimate = c("B0", "catchability"))
+  target <- cu_unit(cfg)
+  target$parameters$estimate[target$parameters$parameter == "catchability"] <- FALSE
+  old <- s301_quiet(opal_fit(s301_object(cfg, engine = "0.2.0")))
+  q <- opal_catchability(old)$q
+  # A fit by name, one by position, and a parameter list.
+  for (fit in list(s301_fit(cfg), old, old$fit$parameters)) {
+    said <- s301_said(kept <- init_from(target, fit), "init_from_fixed")
+    expect_match(said, "keeps its fixed values.*catchability")
+    expect_identical(cu_rows(kept), cu_rows(target))
+    given <- s301_quiet(init_from(target, fit, fixed = "replace"))
+    expect_equal(cu_rows(given)$init, q, tolerance = 1e-4)
+    expect_false(cu_rows(given)$estimate)
+  }
 })
 
 test_that("a fit without index observations leaves the value of the configuration", {

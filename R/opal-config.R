@@ -90,6 +90,9 @@
   # Written too; a configuration of format 2 has none (R/config-catchability.R).
   catchability_unit = list(type = "chr", write = FALSE, global = TRUE,
                            options = c("centred", "uncentred")),
+  # Written too; a configuration without it is "no" (R/average-catchability.R).
+  average_catchability = list(type = "chr", write = FALSE, global = TRUE,
+                              options = c("auto", "yes", "no")),
   initial_state = list(type = "chr", write = TRUE,
                        options = c("equilibrium", "equilibrium_catch", "solve_initial_f",
                                    "depletion", "spin_up")),
@@ -249,15 +252,10 @@
 #' that are reached. They are different models
 #' * with random effects (`random` in `cfg$parameters`, as random recruitment
 #'   deviations), because the mean of the predictions depends on the effects that
-#'   are integrated out, so B0 and the other estimates differ. In simulations of a small model
-#'   `"centred"` had the smaller errors of B0. MCMC without a prior on
-#'   catchability gives the same posterior in both. Catchability can be
-#'   integrated out too, with `TRUE` in the column `random` of all its rows; without
-#'   a prior on it both units then give the same fit. Its bounds are not used
-#'   then, every index needs observations, and the objective cannot be compared with
-#'   that of a fit that estimates it outside the integral. A later version of opal will
-#'   do this by default for `"uncentred"` in models with random effects, with a
-#'   setting to switch it off;
+#'   are integrated out, so B0 and the other estimates differ. opal averages over
+#'   `"uncentred"` catchability too, unless you switch that off (next section); without
+#'   a prior on catchability the fit is then nearly that of `"centred"`. MCMC without a
+#'   prior on catchability gives the same posterior in both;
 #' * when a value is fixed, or used by several indices: only
 #'   `"uncentred"` then says something about the size of the stock.
 #'
@@ -267,6 +265,57 @@
 #' rows; an edit of `cfg$settings` does not. When the new engine becomes the
 #' default one, the default preset will change to `"uncentred"`; the legacy
 #' preset, and every configuration already written, keeps `"centred"`.
+#'
+#' **Averaging over catchability.** A model with random effects, such as random
+#' recruitment deviations, is fitted by averaging over all the values that the
+#' deviations can have, each weighted by how well it agrees with the data. The
+#' setting `average_catchability` says whether catchability is treated in the same
+#' way:
+#' * `"auto"`, the value of both presets: yes with `catchability_unit =
+#'   "uncentred"`, no with `"centred"`;
+#' * `"yes"`: in both units;
+#' * `"no"`: never. Catchability is estimated like B0.
+#'
+#' So `cfg <- setting(cfg, "average_catchability", "no")` switches it off, and
+#' `setting(cfg, "average_catchability")` shows what a configuration has. One
+#' written before the setting existed does not average.
+#'
+#' It does nothing in a model without random effects. Why average? An uncentred
+#' catchability goes up when the stock goes down, so each set of deviations has a best
+#' catchability of its own. Held at one value for all of them, as with `"no"`, it
+#' gives weight to the deviations that suit that value. In simulations of a small model
+#' with a known `sigma_r` B0 was then less accurate, clearly so when the index covered only
+#' the last years. With `sigma_r` estimated too the errors differed little, but more fits
+#' found no estimate without averaging.
+#' With averaging, and without a prior on catchability, both units give the same B0 with
+#' the same standard error.
+#'
+#' In a model that averages over catchability
+#' * its bounds have no effect in the fit. [opal_setup()] says so for bounds that you gave;
+#'   a prior keeps catchability in a range. For example, for an index "cpue":
+#'   `cfg <- priors(cfg, "catchability", version = "cpue", prior = "lognormal",
+#'   par1 = 0.002, par2 = 0.5)`;
+#' * [opal_mcmc()] samples catchability with everything else, within its bounds, so the
+#'   posterior is the same whatever the setting. Only `opal_mcmc(x, laplace = TRUE)`
+#'   averages as the fit does, without the bounds;
+#' * catchability is still estimated: [opal_estimates()] and [opal_catchability()] give
+#'   it, with its standard error, and a prior on it counts. A fixed value stays fixed, and
+#'   a value for several indices or with a `share` label is averaged over once;
+#' * a value that no observation and no prior says anything about is held at its
+#'   start, with a message;
+#' * with phases, catchability is estimated like B0 in the phases before the last, and the last
+#'   phase starts from there;
+#' * catchability has no [opal_profile()] and no jittered starts ([opal_jitter()]), and the
+#'   objective cannot be compared with that of a fit that does not average;
+#' * simulated data ([opal_rtmb()]) keep its value.
+#'
+#' The column `random` of `cfg$parameters` is another way to say that catchability is
+#' averaged over, and it wins: with `TRUE` in all rows of catchability it is a random effect
+#' whatever the setting, also with `"no"`. The fit is the same. Use it only when
+#' catchability is a quantity that varies, with the prior as the distribution that
+#' it is drawn from, for example one value for each of several blocks of years: opal then treats it
+#' as it treats the recruitment deviations, so it has to wait for the last phase. In every
+#' other case use the setting.
 #'
 #' **Defaults from the data.** Each fleet's selectivity starts from its
 #' compositions (the mode and the lengths where the pooled composition is
@@ -383,7 +432,7 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
     initial_state = "equilibrium", prior_mapped_only = FALSE,
     length_grid_tails = .opal_preset_length_grid_tails[[preset]],
     # .opal_config_defaults() writes that of the preset.
-    catchability_unit = "centred")
+    catchability_unit = "centred", average_catchability = "auto")
   structure_tables <- .opal_structure_tables(data, preset, length_bins, values$length_units,
                                              years, dt, year_start_month)
   values <- c(values, structure_tables$settings)

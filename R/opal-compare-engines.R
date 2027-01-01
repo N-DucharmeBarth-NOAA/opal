@@ -89,7 +89,9 @@
   # Rules on the length bins say nothing of a model without them.
   if (is.null(inputs$length_bins)) rules <- setdiff(rules, c("length_grid_tails", "length_within_age"))
   forms <- .opal_curve_forms(fit)
-  c(unlist(inputs$options[rules]), stats::setNames(forms$form, .opal_form_label(forms)))
+  averages <- if (length(inputs$averaged)) "yes" else "no"
+  c(unlist(inputs$options[rules]), average_catchability = averages,
+    stats::setNames(forms$form, .opal_form_label(forms)))
 }
 
 # The growth and selectivity curves: `quantity`, the `name` of the version and its `form`.
@@ -129,7 +131,7 @@
   }
   growth <- .opal_form_codes("growth")
   growth <- growth[match(d$growth_model %||% "vonB", growth)]
-  c(.opal_rules_v6,
+  c(.opal_rules_v6, average_catchability = "no",
     growth_plus_group = if (isTRUE(d$growth_plus_group_adjust)) "ss3_approximation" else "none",
     growth = names(growth), `growth variability` = d$growth_sd_model %||% "cv", forms)
 }

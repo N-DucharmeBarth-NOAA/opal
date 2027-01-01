@@ -1507,6 +1507,9 @@ parameter_values <- function(cfg, parameter, target = NULL, version = NULL, init
 #' setting(cfg, "growth_plus_group")
 #' cfg <- setting(cfg, "growth_plus_group", "ss3_approximation")
 #' setting(cfg, "growth_plus_group")
+#' # In a model with random effects: estimate catchability like B0 instead of
+#' # averaging over it with the random effects (see opal_config()).
+#' cfg <- setting(cfg, "average_catchability", "no")
 #' @export
 setting <- function(cfg, name, value, target = NA_character_) {
   verb <- "setting"

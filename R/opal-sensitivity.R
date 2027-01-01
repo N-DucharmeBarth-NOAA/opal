@@ -237,7 +237,11 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
   start <- match(e$block[k], e$block) - 1L
   # The names in all texts.
   own <- if (readable) e$label else .opal_place_names(e)
-  if (e$random[k] && !is.na(e$position[k])) problem("'", own[k], "' is a random effect; only fixed effects have a profile.")
+  if (e$random[k] && !is.na(e$position[k])) {
+    problem("'", own[k], "' is a random effect; only fixed effects have a profile.",
+            if (e$block[k] %in% .opal_averaged(x)) paste0(
+              " For one, fit the model without averaging over it: ", .opal_average_off))
+  }
   if (!estimated[k]) {
     at <- held[held$parameter %in% e$block[k] & held$position %in% (k - start), , drop = FALSE]
     problem("'", own[k], if (NROW(at)) sprintf(
