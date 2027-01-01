@@ -16,6 +16,11 @@ mcmc_draws <- function(x, n = 20L, sd = 0.01, seed = 1L) {
 mcmc_attach <- function(x, draws = mcmc_draws(x), ...) {
   s301_quiet(opal_attach_mcmc(x, draws, ..., check = FALSE))
 }
+# Changed draws `m` with the checksum that they have when opal stores them.
+mcmc_stored <- function(m) {
+  m$payload_id <- .opal_obj_hash(unclass(m)[setdiff(names(m), "payload_id")])
+  m
+}
 # What opal_mcmc() gives to a sampler.
 mcmc_given <- function(x, ...) {
   given <- NULL
