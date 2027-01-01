@@ -44,7 +44,9 @@ opal_from_legacy(
 
 - map:
 
-  The 0.2.0 map (a list of factors); `NULL` estimates every element.
+  The 0.2.0 map (a list of factors); `NULL` estimates every element. A
+  name that is no parameter of opal 0.2.0 is an error, here and in
+  `parameters`, `random` and `phases`.
 
 - bounds:
 
@@ -56,7 +58,7 @@ opal_from_legacy(
 
 - random:
 
-  Names of random-effect parameters.
+  Names of random-effect parameters, as in opal 0.2.0's `parameters`.
 
 - phases:
 

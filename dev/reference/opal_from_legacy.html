@@ -108,7 +108,8 @@ calendar table (as <code>cfg$calendar</code>) with one row per model step of
 
 <dt id="arg-map">map<a class="anchor" aria-label="anchor" href="#arg-map"></a></dt>
 <dd><p>The 0.2.0 map (a list of factors); <code>NULL</code> estimates every
-element.</p></dd>
+element. A name that is no parameter of opal 0.2.0 is an error, here and
+in <code>parameters</code>, <code>random</code> and <code>phases</code>.</p></dd>
 
 
 <dt id="arg-bounds">bounds<a class="anchor" aria-label="anchor" href="#arg-bounds"></a></dt>
@@ -119,7 +120,8 @@ as in <code>obj$par</code>).</p></dd>
 
 
 <dt id="arg-random">random<a class="anchor" aria-label="anchor" href="#arg-random"></a></dt>
-<dd><p>Names of random-effect parameters.</p></dd>
+<dd><p>Names of random-effect parameters, as in opal 0.2.0's
+<code>parameters</code>.</p></dd>
 
 
 <dt id="arg-phases">phases<a class="anchor" aria-label="anchor" href="#arg-phases"></a></dt>

@@ -94,7 +94,9 @@ not named, and random-effect parameters must be in the last phase. Put a
 random effect's hyperparameters (such as <code>log_sigma_r</code> for <code>rdev_y</code>) in
 the last phase with it: in an earlier phase they would be estimated from
 the deviations held at their starting values and whatever else uses them,
-not from the variability of the random effects (see <code><a href="opal_fit.html">opal_fit()</a></code>).
+not from the variability of the random effects (see <code><a href="opal_fit.html">opal_fit()</a></code>).</p>
+<p>On an object of the new engine (<code>opal_setup(engine = "event_walk")</code>) the
+recruitment deviations are <code>rdev_est</code>, not <code>rdev_y</code>.
 For phases that hold part of a parameter, or hold a parameter again in a
 later phase, give <code>phases</code> in its explicit form (see <code><a href="opal_obj.html">opal_obj()</a></code>).</p>
     </div>

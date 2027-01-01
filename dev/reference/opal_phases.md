@@ -41,8 +41,11 @@ the last phase with it: in an earlier phase they would be estimated from
 the deviations held at their starting values and whatever else uses
 them, not from the variability of the random effects (see
 [`opal_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_fit.md)).
-For phases that hold part of a parameter, or hold a parameter again in a
-later phase, give `phases` in its explicit form (see
+
+On an object of the new engine (`opal_setup(engine = "event_walk")`) the
+recruitment deviations are `rdev_est`, not `rdev_y`. For phases that
+hold part of a parameter, or hold a parameter again in a later phase,
+give `phases` in its explicit form (see
 [`opal_obj()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_obj.md)).
 
 ## See also

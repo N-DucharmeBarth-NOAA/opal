@@ -284,14 +284,14 @@ zero deviations, or a fitted object's), so those phases are fixed-effect
 fits and their `objective` is the joint objective at the held random
 effects, not the Laplace marginal of the last phase. Put parameters that
 the random effects' distribution depends on (such as `log_sigma_r` for
-`rdev_y`) in the last phase with the random effects. In an earlier phase
-they would be estimated from the held deviations and whatever else uses
-them (in opal, the recruitment bias correction and fixed-effect
-deviations such as `init_rdev_a`), not from the variability of the
-random effects; with nothing else informing them they go to their lower
-bound. With random effects, `par` and `active` cover the fixed effects
-only, like `assessment$fit$opt$par`, and the last phase's gradient
-fields are those of the final point.
+`rdev_y`, on the new engine `rdev_est`) in the last phase with the
+random effects. In an earlier phase they would be estimated from the
+held deviations and whatever else uses them (in opal, the recruitment
+bias correction and fixed-effect deviations such as `init_rdev_a`), not
+from the variability of the random effects; with nothing else informing
+them they go to their lower bound. With random effects, `par` and
+`active` cover the fixed effects only, like `assessment$fit$opt$par`,
+and the last phase's gradient fields are those of the final point.
 
 Elapsed times in seconds are stored in
 `assessment$fit$diagnostics$optimisation$elapsed`: `build`, everything
@@ -361,10 +361,10 @@ assessment$validation$fit
 #> [1] 0
 #> 
 #> $metrics$max_gradient
-#> [1] 0.001700365
+#> [1] 0.005092769
 #> 
 #> $metrics$max_gradient_kkt
-#> [1] 0.001700365
+#> [1] 0.005092769
 #> 
 #> $metrics$kkt_masked
 #> character(0)
@@ -419,10 +419,10 @@ assessment$validation$fit
 #> [1] 0
 #> 
 #> $metrics$biology$metrics$max_harvest
-#> [1] 0.09746106
+#> [1] 0.09746117
 #> 
 #> $metrics$biology$metrics$max_relative_catch_error
-#> [1] 6.704799e-10
+#> [1] 6.704807e-10
 #> 
 #> 
 #> 
@@ -438,7 +438,7 @@ assessment$validation$fit
 #> [1] "5f989327ca55f123db8a5ceab46e46ee"
 #> 
 #> $identity$fit
-#> [1] "2285177b8c676f79af109ab2140b069c"
+#> [1] "0e05981934eb0d6a6ecd2fc37bcc36f2"
 #> 
 #> 
 #> $version
@@ -462,10 +462,10 @@ assessment$validation$fit
 #> 
 #> 
 #> $checked_at
-#> [1] "2026-12-31 19:21:12 UTC"
+#> [1] "2027-01-01 01:29:14 UTC"
 #> 
 #> $payload_id
-#> [1] "142df21c14b7c260f1c01916933b9eb8"
+#> [1] "1f64543c3fbd0c694a432db33ae00177"
 #> 
 # }
 ```

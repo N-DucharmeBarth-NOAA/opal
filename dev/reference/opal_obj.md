@@ -155,7 +155,7 @@ is free, in one of two forms:
   current value in phases `1, ..., k - 1`, estimated from phase `k` on)
   and `NA` where the map fixes the element. Parameters left out are in
   phase 1, so `list(rdev_y = 2)` estimates the recruitment deviations in
-  phase 2 only.
+  phase 2 only (`rdev_est` on the new engine).
 
 - Explicit phase sets: an unnamed list with one entry per phase, each a
   named list shaped like `map` holding `TRUE` where the element is free
