@@ -75,9 +75,10 @@ with either are errors. Values given for the matched rows (\code{init},
 integrated out, \code{FALSE} for fixed effects. All estimated elements of a
 parameter must be the same. It is meant for recruitment and initial deviations;
 with random recruitment deviations (\code{"recruitment_deviation"}) \code{sigma_r} can be
-estimated. Any other parameter has its prior as its density: a message says so,
-and \code{\link[=opal_setup]{opal_setup()}} stops when there is none (\code{opal_setup_random_density}). An
-element that is not estimated stays fixed.}
+estimated. \code{"catchability"} can be integrated out beside them, with a flat prior on
+its logarithm where it has no prior. Any other parameter has its prior as its
+density: a message says so, and \code{\link[=opal_setup]{opal_setup()}} stops when there is none
+(\code{opal_setup_random_density}). An element that is not estimated stays fixed.}
 }
 \value{
 The configuration.
