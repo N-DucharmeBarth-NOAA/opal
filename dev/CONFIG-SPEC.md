@@ -392,7 +392,7 @@ One row per scalar setting. `target` is NA for a global setting.
 
 | Setting | Type | Default | Allowed |
 |---|---|---|---|
-| `config_format` | int | 2 (written by `opal_config()` and `opal_from_legacy()`; read-only) | the format of the tables (below; #285, reservation R1) |
+| `config_format` | int | 3 (written by `opal_config()` and `opal_from_legacy()`; read-only) | the format of the tables (below; #285, reservation R1) |
 | `preset` | chr | `"default"` (`opal_config(preset)`) | `"default"`, `"legacy"` (#239; recorded for #242) |
 | `dt` | dbl | 1 (`config_dt_default`) | `1/dt`, `12*dt` whole |
 | `year_start_month` | int | 1 | 1-12 |
@@ -417,6 +417,7 @@ One row per scalar setting. `target` is NA for a global setting.
 | `composition_require_aligned` | lgl | FALSE (off-grid samples are rebinned) | |
 | `growth_plus_group` | chr | `"none"` | `"none"`, `"ss3_approximation"` |
 | `length_grid_tails` (#304) | chr | `"accumulate"`, once the new engine is the default one; `"renormalise"` until then, and always under the legacy preset (decided 2026-12-30) | `"renormalise"`, `"accumulate"`: the fish of each age beyond the length bins (`dev/ENGINE-SPEC.md` section 9.1). `"accumulate"` needs the new engine (`setup_new_engine_only`). A configuration without this row means `"renormalise"` |
+| `catchability_unit` (#302) | chr | `"uncentred"`, once the new engine is the default one; `"centred"` until then, and always under the legacy preset | `"centred"`, `"uncentred"`: the unit of the `catchability` rows, their bounds and prior (section 5.12; `dev/ENGINE-SPEC.md` section 8). `"uncentred"` needs the new engine (`setup_new_engine_only`). `setting()` converts the rows |
 | `initial_state` | chr | `"equilibrium"` | `"equilibrium"`, `"equilibrium_catch"`, `"solve_initial_f"`, `"depletion"`, `"spin_up"` |
 | `prior_mapped_only` | lgl | FALSE | |
 
@@ -427,7 +428,7 @@ settings (target NA; one set of model units for every fleet, area and
 partition) and take named units only, not `"weight"` or `"numbers"`.
 Global settings (`config_format`, `preset`, `dt`, `year_start_month`, `first_year`,
 `last_year`, `first_catch_step`, `catch_method`, the three units, the
-length and weight grid settings, their edge tolerances, `length_grid_tails` and
+length and weight grid settings, their edge tolerances, `length_grid_tails`, `catchability_unit` and
 `composition_require_aligned`) take no target: a row with one is `setup_setting` ("is a global setting; its
 target must be NA"). The model length and weight
 grids are uniform in 0.2.0, hence settings rather than a bin table. The
@@ -441,11 +442,14 @@ will name its target kind in the settings registry.
 **The configuration format** (`config_format`; #285, reservation R1).
 A saved model is its configuration, so the configuration records the
 format of its tables. Any new table, new column or change of what a key
-or value means increments it (a package constant, 2 in stage 1a: selectivity in natural units, #337); new
+or value means increments it (a package constant: 2 with selectivity in natural units, #337; 3 with the unit of
+catchability, #302); new
 rows or options of an existing column do not. `setting()` never changes it
 (`verb_setting_read_only`). `opal_setup()` rejects a value above the
-package's (made by a newer opal; #243's `setup_config_format`); stage 4
-upgrades a lower value with a migration function.
+package's (made by a newer opal; #243's `setup_config_format`) and format 1. *(proposed, #302)* It
+reads format 2 as format 3 with `catchability_unit = "centred"`, what its catchability means, whatever the
+preset, with a message (`setup_config_migrated`): the model does not change. Stage 4 has the general
+migration functions.
 
 **The model length grid** (#241; bins design note,
 `orchestration/opal-milestone-1/prototypes/bins-mapping/report.md` in
@@ -919,7 +923,7 @@ years or steps, or for a parameter that is not step-indexed
 (`verb_value`, naming the valid range).
 
 Bounds as above (catchability 0.001-10, deviations -5 to 5; #246 scales
-catchability's by its start, below), in the centred unit of stage 1a
+catchability's by its start, below), in the unit of `catchability_unit`
 (section 5.12).
 `index_extra_sd` 0 (no added variance) is its lower bound and `-Inf` on the
 engine scale: an estimated element needs a positive `init` (`opal_setup()`
@@ -977,14 +981,13 @@ slots are kept within -6.9 to 6.9. `form()` writes the same starts (one
 place for each form's defaults).
 
 Catchability starts at the index's scale (origin `"data"`): the
-geometric mean of the values of the indices that use the version (rows
-inside the calendar). In this unit (section 5.12, q relative to the index's
+geometric mean of the values of the indices that use the version, at the steps at which
+they use it. In this unit (section 5.12, q relative to the index's
 centred prediction, whose geometric mean is 1) that is the q at which the
 predictions match the data's level, whatever the index's units; 0.2.0's
 bounds (0.001 to 10, which assume an index scaled to a mean near 1) are
-scaled by it. The start stays in this centred unit through stage 1a;
-stage 1b converts it with the other stored values (section 5.12,
-catchability unit). `form(cfg, "catchability", , "estimated")` writes the
+scaled by it. Under `catchability_unit = "uncentred"` the start is that level
+over the unfished stock (section 5.12). `form(cfg, "catchability", , "estimated")` writes the
 same start.
 
 **Default priors (default preset; gap U5).** `opal_config()` gives every
@@ -992,7 +995,7 @@ row of the parameters below that has no prior opal 0.2.0's prior type and
 SD (`get_priors()`), centred on the row's `init` (0.2.0 centres
 selectivity on 0; here every prior is centred on the start), and says so
 (`config_default_priors`): `B0` lognormal SD 1, `catchability` lognormal
-1.5 (5 for the uncentred q in stage 1b, section 10), `selectivity` the 0.2.0 normal SD 2 on the engine slot, written per slot in natural units (section 5.12a), `growth_L1` lognormal 0.1, `growth_L2` 0.2,
+1.5 (5 under `catchability_unit = "uncentred"`, section 10), `selectivity` the 0.2.0 normal SD 2 on the engine slot, written per slot in natural units (section 5.12a), `growth_L1` lognormal 0.1, `growth_L2` 0.2,
 `growth_k` and (von Bertalanffy) `growth_k_multiplier` 0.3, `growth_richards_b` normal 0.5,
 `growth_L0` lognormal 0.1, `growth_rmax` 0.3, `growth_k_cessation` 0.5,
 `growth_t50` normal 2 steps (`2 * dt` years), `growth_cv_*` and
@@ -1171,10 +1174,10 @@ element's `index` is the model length bin.
 | | `initial_deviation` | log-scale deviation | unchanged (`init_rdev_a`) |
 | | `initial_bias_adjustment` | proportion | unchanged (`init_bias_adj_a`) |
 | | `initial_depletion` | proportion of unfished | `log` (stage 9) |
-| `catchability` | `catchability` | stage 1a: q relative to the index's centred prediction (0.2.0 centres log predictions per index); from stage 1b, the uncentred q (below) | `log` (`log_cpue_q`) |
+| `catchability` | `catchability` | by the setting `catchability_unit` (below): `"centred"`, q relative to the index's centred prediction (0.2.0 centres log predictions per index), or `"uncentred"` | `log` (`log_cpue_q`) |
 | `index_observation` | `index_creep` | increment of the multiplier per row of the index, in time order (0.2.0) | unchanged (`cpue_creep`) |
 | | `index_extra_sd` | SD added in quadrature to `sd_log` (0 = none) | `log` (`log_cpue_tau`; 0 -> `-Inf`) |
-| | `index_hyperstability` | exponent on vulnerable numbers | `log` (`log_cpue_omega`) |
+| | `index_hyperstability` | exponent on what the index sees of the stock, relative to the unfished stock under `catchability_unit = "uncentred"` | `log` (`log_cpue_omega`) |
 | `composition_dispersion` | `length_comp_theta`, `weight_comp_theta` | Dirichlet(-multinomial) dispersion | `log` (`log_lf_tau`, `log_wf_tau`) |
 | `selectivity_length`, `selectivity_age` | `selectivity` | the form's slots by name in natural units (section 5.12a: lengths in `length_units`, ages in years, probabilities, shapes; 6 slots for the 0.2.0 forms; unused slots hold the source value) | by the slot's conversion on the version's grid (section 5.12a; `par_sel`) |
 | | `selectivity_at_age` | proportion | unchanged (`sel_fa_external`) |
@@ -1202,37 +1205,64 @@ with `centre = log(mean_i(adjust_i sum_n_i^omega))` over the index's rows.
 The centre depends on every parameter but q, so no constant converts
 between the centred and the uncentred q.
 
-* Stage 1a stores q in the engine's unit: relative to the index's centred
-  prediction. `opal_config()`, `opal_from_legacy()`, the adapter and
-  `init_from()` read and write it unchanged.
-* Stage 1b, which removes centring from the engine, makes the stored unit
-  the uncentred q (the index's prediction is q times its vulnerable
-  biomass, in `mass_units` x `count_units`, or numbers, in `count_units`).
-  That is a change of what a value means, so it increments
-  `config_format` (section 5.2), and the migration converts a stage 1a
-  configuration's q at its starting values (`log q = log_cpue_q -
-  centre`), with a message.
-* Reserved for stage 1b, the start and migration rule where no start values
-  can be evaluated (a default row, or a model not finite at its start):
-  for each estimated catchability version, `q = exp(mean(log index)) / V`,
-  with `mean(log index)` over the values of the indices that use the
-  version (rows inside the calendar) and `V` the unfished equilibrium
-  vulnerable quantity of the index's fleet at the start values,
-  `V = R0 sum_a n_a s_a w_a` (`w_a` weight at age for an index in weight,
-  else 1): `n_a` the unfished numbers per recruit at age, `R0` = B0 /
-  spawning output per recruit (#246's B0 rule), `s_a` the fleet's
-  selectivity at its start slots. No model evaluation is needed. Using
-  the unfished level instead of the series biases the start low by about
-  the mean depletion; bounds are 0.001 to 10 times the start. Without B0
-  or the per-recruit quantities, q starts at 1 with a message. In stage
-  1a no rule writes an uncentred start (#246's geometric-mean start is in
-  the centred unit).
-* After a fit, the uncentred q of each index is available in stage 1a
-  without an engine change: `opal_catchability(fit)` returns
-  `log_q_centred` (the fitted `log_cpue_q`), the `centre` from the fit's
-  report (`opal_report()`: numbers at age, selectivity and weight at the
-  index rows, with creep and hyperstability) and `q = exp(log_q_centred -
-  centre)`.
+The setting `catchability_unit` (#302; `dev/ENGINE-SPEC.md` section 8) says
+which one the tables hold: init, bounds and the centre of a prior.
+
+* `"centred"`: relative to the index's centred prediction. All that the
+  0.2.0 engine and stage 1a have.
+* `"uncentred"`: the index's prediction is q times what it sees of the stock,
+  biomass (`mass_units` x `count_units`) for an index in weight, else numbers
+  (`count_units`), with creep. Hyperstability is relative to the unfished stock (decided on
+  2026-12-31, `dev/ENGINE-SPEC.md` section 8), so q is the index per unit of the stock when
+  the stock is unfished.
+* **Start** *(proposed)*. A default start (`opal_config()`, `form()`) is, for
+  each version, `q = exp(mean(log index)) / V`, with `mean(log index)` over
+  the values of the indices that use the version (rows inside the calendar)
+  and `V` what they see of the unfished equilibrium at the starting values:
+  the engine without catch, initial fishing and deviations, so that `V`
+  follows every rule of the engine. The fitted q is above it by about 1 over
+  the mean depletion of the stock. The stock at the starting values would be
+  nearer, but a start of B0 that is too low brings that one to nothing, and
+  q with its bounds out of reach (on Opakapaka, with a third of the default
+  B0, the fitted q was 2e-8 of such a start). Bounds are 0.001 to 1000 times
+  the start: with 10, as in the centred unit, a stock below 10% of the unfished one
+  over the years of its index has its q at the bound, and a wrong B0. Where the model cannot be calculated, or no observation uses
+  the version, q starts at 1 with a message (`catchability_start_unknown`).
+* **Default prior** (default preset): lognormal, centred on the start, SD 5; 1.5
+  for the centred q. Decided on 2026-12-22, and final since 2026-12-31 after a trial on
+  real models (`dev/ENGINE-SPEC.md` section 8).
+* The start is a number in the table, as that of B0, and stays when B0,
+  growth or selectivity is edited later: bounds and the prior go with it, and
+  a prior that followed the start would make another model of each new start
+  (after `init_from()`, say). `opal_setup()` says when the start or its bounds
+  are far off (`setup_catchability_start`), with calls that move it and keep a `share`
+  label, a prior and fitting bounds of the user. `form()` calculates it again and
+  drops these.
+* **Conversion** *(proposed)*. `setting(cfg, "catchability_unit", )` writes the
+  default start of the new unit where the row still has that of the old one,
+  and converts every other value at the starting values, `log q
+  (uncentred) = log q (centred) - centre`, so that the predictions
+  there stay; bounds and the centre of a prior go with it
+  (`verb_catchability_unit`). A default prior (1.5) gets the SD of the new unit (5), and
+  back, and default bounds the upper one of the new unit; another prior keeps its SD.
+  Both are known by the lower bound, 0.001 times the start that they were written
+  around, or by the rule of the start, also when `init` has moved since. A version for several indices, or versions with
+  one `share` label, are converted at the mean of their centres by observation, and the message
+  says that the model changes. A fixed value is not converted
+  (`verb_catchability_fixed`), nor is one where the catches leave less than
+  1% of the unfished stock. A version without observations goes with its `share` label;
+  without one it keeps its number.
+* One q for an index in weight and one in numbers is an error under `"uncentred"`
+  (`setup_catchability_mixed`): it would be per unit of two quantities at once.
+* `init_from()` converts between the units at the estimates of the fit
+  (`init_from_catchability`). A parameter list, a fit without a configuration and a 0.2.0 fit with
+  hyperstability other than 1 do not give the centre of the unit: their centred q, the same quantity in
+  both engines, is converted in the configuration once that has the other values of the fit. Bounds and
+  priors stay.
+* `opal_catchability(fit)` gives both, and the `centre`, for a fit of either
+  engine and unit. In `opal_estimates()` the uncentred q has a unit ("per
+  t", "per 1000s"), the centred one none, so that `opal_compare()` does not
+  compare them.
 
 **Analytic catchability** (form `"analytic"` of `catchability`, section
 7.2; reserved, no code in stage 1a; engine stage 8, not before 1b). q is
@@ -1713,9 +1743,8 @@ cm by 5, `mu` 107.5, `s` 57.01 cm):
 #### Contract and migration
 
 The tables' format changes: a stored `selectivity` row's `init`, bounds and
-prior parameters mean something else, so `config_format` becomes 2. Stage
-1b's catchability unit (section 5.12) also increments it: whichever lands
-first takes 2 and the other 3. Rules:
+prior parameters mean something else, so `config_format` becomes 2. The unit
+of catchability (section 5.12) makes it 3 (#302). Rules:
 
 * `opal_setup()` of a configuration with `config_format` below 2 is
   `setup_config_format`, with or without selectivity rows ("This
@@ -1804,7 +1833,7 @@ changing the fit object's identity or its engine side (#337, #342, #348).
   the fixed effects' uncertainty. A back-transformed log value is a median; no
   bias correction is applied. Deviations are
   reported as deviations (not as recruitment, and before bias adjustment);
-  catchability is the centred q. `at_bound` follows the one rule of
+  catchability is in the unit of `catchability_unit` (section 5.12). `at_bound` follows the one rule of
   `metrics$at_bounds` (from the current fit check, else the gradient of the
   `sdreport`; `NA` with neither); nothing is evaluated for it. Elements
   sharing an estimate can differ in table value; the row is the first's. `B0` has
@@ -1957,7 +1986,7 @@ changing the fit object's identity or its engine side (#337, #342, #348).
   neither message nor column of the objective, and with "objective" alone the
   message does not speak of `delta`. Estimates are matched by quantity and label;
   one with another unit in the two fits (also B0 in biomass and B0 as spawning
-  output) is not compared and is named; one that only one fit has is named (`compare_estimates`),
+  output, and catchability with another `catchability_unit`) is not compared and is named; one that only one fit has is named (`compare_estimates`),
   never shown as 0. Of `opal_report()` only `objective_terms` is read, after its
   check that a stored fit is still read in the same way.
 * `sel_versions` is one active version per fleet; stage 5 (versions that
@@ -2878,6 +2907,7 @@ Ids marked * were added by #239, ** by #241.
 | `config_b0_not_derived` | M | `biology` given, but the catch rule cannot set B0: no positive catch in the model years, or spawning output or biomass per recruit not positive (#246) | "B0 is not derived from the data: {reason}. It starts at 1; set it with parameter_values(cfg, \"B0\", init = )." |
 | `weights_fit` | E | `opal_data_weights()` given something other than a fitted model, a fit with random effects, or a fit whose weighted terms do not sum to its objective or are not finite (#246) | "opal_data_weights(): `fit` must be a fitted model from opal_fit()." / "opal_data_weights(): fits with random effects ({names}) are not supported yet; the weights of the joint terms at the fitted random effects are not the Laplace objective." / "opal_data_weights(): the weighted terms sum to {total}, not the objective {objective}; the diagnostic does not know every term of this model." / "opal_data_weights(): the objective or its weighted terms are not finite at the fitted values (objective {objective}, terms {total})." / "opal_data_weights(): `cfg` must be an opal_config object." *(proposed, #301)* |
 | `config_default_derived` | M | each data-derived default (#246: selectivity starts, B0; the length grid, #241) | "Defaults derived from the data: {list of value (rule)}." Length grid: "Defaults derived from the data: length bins from {start} {units} (the smallest lower edge / the grid point below the smallest lower edge, {low} / the grid point below the smallest lower edge, {low}, would be negative), width {width} {units} (the bins of every length sample's most common width fall on it / see the message on bin widths), {count} bins (to {end} {units}, the largest upper edge / the grid point above the largest upper edge, {top})." then, when some samples are off the grid, " {n} of {N} length samples have edges off this grid; opal_setup() rebins them (composition_require_aligned = FALSE)." |
+| `catchability_start_unknown` *(proposed, #302)* | M | `form()` or `opal_config()` under `catchability_unit = "uncentred"` cannot calculate the start: the model is not complete, or no observation uses the version (section 5.12) | "Catchability of {versions} starts at 1, with bounds of 0.001 and 1000: its level is that of the index over the unfished stock at the starting values, {and no observation uses it / which cannot be calculated: {reason}}. When the model is complete, calculate it with cfg <- form(cfg, \"catchability\", \"{index}\", \"estimated\")." (the last sentence only where the model could not be calculated) |
 | `config_bins_no_common_width` ** | M | the length samples' most common bin widths have no common grid (section 5.2): different widths, or one width on different offsets | "The length compositions have no common bin width (most common widths {widths} {units}); the default grid uses the narrowest, {width} {units}, on the bins of '{fleet}' in {time}. Samples off this grid are rebinned in setup; give opal_config(length_bins = ) to choose the grid." / "The length compositions' bins of width {width} {units} lie on different grids (different offsets); the default grid follows the bins of '{fleet}' in {time}. Samples off this grid are rebinned in setup; give opal_config(length_bins = ) to choose the grid." |
 
 ### 9.3 Verbs
@@ -2900,6 +2930,8 @@ opal_config()), not {class}.").
 | `verb_option` | E | unknown option name | "{verb}(): '{value}' is not a {option}; use {names}." |
 | `verb_value` | E | an argument of the wrong type, length or range (e.g. `slot` and `index` both given, a `slot` name not in the form of a matched version (section 5.12a), `lambda < 0`, a composition option on an index, a version name that exists, `by_blocks()`/`by_seasons()`/`by_partitions()` on a target with several or shared versions, `partition()` levels whose joined names collide) | "{verb}(): `{argument}` must be {rule}." |
 | `verb_setting_read_only` | E | `setting()` on a calendar, age or grid setting, or `preset`, that has a row; on `config_format` always ("setting(): 'config_format' records the format the configuration's tables were written in ({n} in this version of opal); it is not changed by hand.") | "setting(): '{name}' is fixed once it is set (the calendar, ages and grids set the per-step, per-age and per-bin rows); {remedy}." ({remedy}: "rebuild the configuration with opal_config(dt = )"; "min_age follows dt; ..."; "n_age is written by opal_config(biology = ); rebuild the configuration to change it"; "the weight grid is written by the legacy preset (opal_from_legacy(), from #242); ...") |
+| `verb_catchability_unit` *(proposed, #302)* | M, E | `setting(cfg, "catchability_unit", )` converted the catchability rows (section 5.12); an error when the model cannot be calculated at its starting values, or the catches leave less than 1% of the unfished stock there for a value that is not a default start | "setting(): catchability is now the index over the vulnerable stock (\"uncentred\"): {version} {q} (was {old}). Bounds and the centres of priors are converted with it, and stay when the start of B0 changes." then, where it is so, "The default prior has an SD of {sd} in this unit.", "The prior of {versions} has another centre than the default one and keeps its SD; the default one here has {sd}.", "{versions} stands for several series, each with a mean of its own, so the model changes: \"centred\" lets their levels differ, \"uncentred\" does not." and "Not converted, because no observation uses it: {versions}." / "setting(): catchability is converted to \"{unit}\" at the starting values of the model, which cannot be calculated: {reason} Change catchability_unit when the model is complete." / "... there the catches leave almost nothing of the stock that {versions} stands for ({share} of the unfished one). Give a higher start of B0 first, with parameter_values(cfg, \"B0\", init = )." |
+| `verb_catchability_fixed` *(proposed, #302)* | E | the same with a fixed catchability that observations use | "setting(): catchability of {versions} is fixed, and a fixed value cannot be converted to \"{unit}\": the size of the stock at the starting values would decide it. Estimate it before the change: cfg <- parameter_values(cfg, \"catchability\", version = {versions}, estimate = TRUE); cfg <- setting(cfg, \"catchability_unit\", \"{unit}\"). To fix it again, give a value in the new unit with parameter_values(), as `init` with estimate = FALSE." |
 | `verb_form_shared` | M | `form()` on a target that uses several versions or shares one; or a shared, active other selectivity component | "form(): {quantity} of '{target}' uses versions {versions}, also used by {targets}; the change applies to each." / "form(): {quantity} version '{version}' of '{target}' is also used by {targets}; '{target}' gets its own version '{own}' with form \"none\" and they keep '{version}'." |
 | `verb_form_reset` | M | `form()` with the form a version already has, when the version has rows to reset (selectivity and catchability: any rows; growth and growth variability: the form's own rows); or a change of form that removes rows without a default (`growth_k_multiplier`, which only von Bertalanffy growth uses) | "form(): {quantity} version '{version}' already has form \"{form}\"; its parameter rows are reset to the form's defaults." (selectivity, catchability) / "form(): {quantity} version '{version}' already has form \"{form}\"; its rows of {parameters} are reset to their defaults; {parameters}, without a default, are kept." (growth, growth variability; option rows) / "...; its rows are kept, because '{option}' has no default." (a form whose number of values such an option sets) / "form(): growth version '{version}' now has form \"{form}\", which does not use {parameters}; their rows are removed." |
 | `verb_form_values` | M | `form()` cannot derive a parameter the new form needs (no rows to derive it from; a fixed selectivity without `n_age` or a length grid; a parametric selectivity whose natural units need a grid with at least two length bins or `n_age`, section 5.12a) | "form(): {quantity} version '{version}' (form \"{form}\") needs {parameters}; add them as rows of `parameters` (or give the biological inputs with opal_config(biology = biology(...)))." / "form(): selectivity version '{version}' needs the {length bins / age classes} to convert natural units; give them with {opal_config(length_bins = ) / biology(n_age = )}." |
@@ -2922,6 +2954,7 @@ issues `config_catch_method_stage` (section 9.2).
 | `setup_errors` * | E | the errors of one check phase, collected (section 9 intro) | "opal_setup() found {n} problems ({phase} checks):\n* {text}\n* ..." |
 | `setup_bias_adjustment_fixed` | M | recruitment or initial-age deviations fixed at 0 (`estimate` FALSE, `init` 0) with a bias adjustment other than 0 (an absent recruitment adjustment is 1, an absent initial one 0), from a direct edit, an import or an earlier version; said, not changed (#379); once per setup | "{n} {recruitment\|initial-age} deviation(s) [and ...] are fixed at 0 with a bias adjustment other than 0, which multiplies those numbers by exp(-b sigma_R^2 / 2)[, {up to }{n% or less than 1%} {lower\|higher} at sigma_R = {sigma_r}], although they have no variance to correct for. For none, run cfg <- parameter_values(cfg, \"{parameter}\", init = 0, index = {index})[; ...]." Without `recruitment_bias_adjustment` rows the call is parameter_values(cfg, \"recruitment_deviation\", estimate = FALSE, ...), which adds them; where only some rows are missing, they are named to be added |
 | `setup_config_format` * | E | `config_format` above the package's (reservation R1) | "This configuration's tables are in format {n}, written by a newer version of opal; this version reads format {m}. Update opal to use it." |
+| `setup_config_migrated` *(proposed, #302)* | M | `config_format` is 2 (section 5.2) | "This configuration was written by an earlier version of opal, in format 2. It is read as format 3 with catchability_unit = \"centred\", so its model does not change. For catchability as the index over the vulnerable stock, which needs engine = \"event_walk\": cfg <- setting(cfg, \"catchability_unit\", \"uncentred\")." |
 | `setup_option` | E | unknown string in an option column (direct edit); "" in `partitions` area, morph or natal origin, NA in `outputs` flags (#241); `timing$process` too, NA included (#316) | "`{table}`${column} is '{value}'; use {names}." ({names}: "a", "b" or "c") / "`partitions`${column} is \"\" for partition '{partition}'; use a name, or NA when the partition is not split by {column}." / "`outputs`${column} is NA for '{quantity}'; use TRUE or FALSE." |
 | `setup_setting` | E | unknown `settings.setting`, or a value of the wrong type or range; `growth_plus_group = "ss3_approximation"` with Richards or cessation growth (#298) | "Setting '{setting}' {problem}; see the settings table in dev/CONFIG-SPEC.md." / "Growth version '{version}' (form \"{form}\") cannot use growth_plus_group = \"ss3_approximation\": the approximation is defined for von Bertalanffy growth only. Set growth_plus_group to \"none\"." |
 | `setup_length_grid_missing` | E | something that the model uses is at length and there are no length bins (#298; section 5.2). Not given when `setup_selectivity_no_grid` is | "The model has no length bins, but {items} need(s) them. Give them with opal_config(length_bins = c(start = , width = , count = )), or give these inputs at age." ({items}: "the {length / weight} compositions of {fleets}", "weight from the length-weight relationship", "the selectivity at length of {fleets}", "the {quantity} vector at length") |
@@ -2979,7 +3012,10 @@ issues `config_catch_method_stage` (section 9.2).
 | `setup_legacy_recomputed` | M | parameter, composition, grid or weight rows changed since `opal_from_legacy()` | "{What} changed since import: their engine inputs are recomputed from the tables." ({What}: "Parameters", "Compositions", "Weights", or a list such as "Parameters and compositions") |
 | `setup_phase_table` * | M | `phases` has rows and some `parameters.phase` are set (gap A14) | "`phases` has rows, so it replaces the phase column of `parameters`: the phase given on {n} rows of `parameters` is not used. Empty cfg$phases to use the phase column." |
 | `setup_version_no_data` * | W | a catchability version with no index rows in its steps; a selectivity version whose fleets have no catch, index or composition rows in its steps | "{Versions} {has/have} no observations in the steps where {it applies/they apply}: only priors and penalties inform {its/their} parameters. Remove the version, or map those steps to another." |
-| `setup_catchability_centred` * | M | a catchability version fixed, or shared by several indices (#285) | "Catchability versions {fixed: ...; shared by several indices: ...}: this engine centres each index's predictions, so catchability is fixed or shared in that centred unit (q relative to the index's mean prediction), not as the q of the index's vulnerable biomass, until stage 1b." |
+| `setup_catchability_centred` * | M | `catchability_unit` is `"centred"`, and a catchability version is fixed, or shared by several indices (#285, #302) | "Catchability versions {fixed: ...; shared by several indices: ...}: catchability is in the centred unit (catchability_unit = \"centred\"), relative to the mean prediction of each index, so a fixed or shared value says nothing about the size of the stock. For the index over the vulnerable stock: {estimate the fixed ones first, cfg <- parameter_values(cfg, \"catchability\", version = {versions}, estimate = TRUE); then }cfg <- setting(cfg, \"catchability_unit\", \"uncentred\"), with opal_setup(cfg, engine = \"event_walk\")." |
+| `setup_catchability_unit` *(proposed, #302)* | M | `catchability_unit` is not the value of the preset; needs an index | "Catchability is the index over the {vulnerable stock / vulnerable stock relative to its mean} (catchability_unit = \"{unit}\"; the {preset} preset has \"{other}\")." |
+| `setup_catchability_mixed` *(proposed, #302)* | E | `catchability_unit` is `"uncentred"`, and indices in weight and in numbers have one catchability, by version or `share` label; also by `setting()` | "The indices {indices} are in weight and in numbers and have one catchability. With catchability_unit = \"uncentred\" that is the index per unit of the stock, which cannot be one number for both. Give the ones in numbers a catchability of their own: a row in `cfg$versions` and in `cfg$parameters`, without a common `share` label, and its version in `cfg$version_map`. Or take the other unit: cfg <- setting(cfg, \"catchability_unit\", \"centred\")." |
+| `setup_catchability_start` *(proposed, #302)* | M | `catchability_unit` is `"uncentred"`, and an estimated start is more than 10 times below or above the level of the index over the stock, or its bounds leave that level out. The level is a range: over the unfished stock, and over the one at the starting values | "The start of catchability, or its bounds, are far from the level of the index over the stock: {version} starts at {q} in {lower} to {upper}, the level is {low} to {high}. B0 or another start may have been changed after catchability was calculated. A start at the level of the index over the unfished stock: cfg <- parameter_values(cfg, \"catchability\", version = \"{version}\", init = {q}, lower = {q}, upper = {q}). A prior that is still centred on the start moves with it; another prior, and a `share` label, stay." |
 | `setup_defaults` * | M | estimated parameter rows with origin `"default"` or `"data"` (#246's rules) | "Estimated parameters starting from opal's defaults (origin \"default\" or \"data\"): {quantity n, ...}. Change them with parameter_values() and priors(), or by editing cfg$parameters." |
 | `setup_composition_n` * | M | multinomial composition rows whose samples have a median effective input size (after `n_cap` and `var_adjust`) above 1000 | "Compositions fitted with the multinomial have large input sample sizes: {'fleet' type (median n), ...}. The multinomial counts every fish as independent, so these data can dominate the fit; consider weights(distribution = \"dirichlet_multinomial\") (the data then weigh themselves) or n_cap / var_adjust, and check the weights after a fit with opal_data_weights()." |
 | `setup_dispersion_unused` ** | M | an estimated `length_comp_theta` or `weight_comp_theta` row of a fleet whose likelihood rows of that component are all `use = FALSE` (#336) | "Dispersion {parameter {list} is\|parameters {list} are} not estimated: the compositions of {the fleet\|the fleets} are left out (use = FALSE), so the likelihood does not depend on {it\|them}. {It is\|They are} held at {its\|their} start value{s} (the prior{s} still add{s} a constant to the objective, which does not move the estimates; not with `prior_mapped_only`); set use = TRUE to estimate {it\|them} again." |
@@ -3091,6 +3127,7 @@ timing that this engine does not run (section 8.4: otherwise equivalent).
 | `estimates_argument` | E | `opal_estimates()` was given a `cfg` that is not a configuration or setup, a `sdreport` that is not `NULL`, `FALSE` or an `RTMB::sdreport()` object, or one made at other parameter values or random-effect modes, a `max_distance` that is not one non-negative number, a `fit` without a fit, or one whose estimates do not match its parameter list and map | "opal_estimates(): `cfg` must be an opal_config (or opal_setup) object." / "... `sdreport` must be NULL (computed), FALSE (no standard errors) or an RTMB::sdreport() object." / "... `max_distance` must be one non-negative number (standard errors from the optimum); Inf is allowed." / "... `fit` has no fit; run opal_fit() first." / "... the fit's estimated parameters do not match its parameter list and map (was it changed after the fit?); refit it with opal_fit()." |
 | `init_from_no_rows` | M | `init_from()` met values of the fit that `parameters` has no row for and that the model would not take without one (section 6.1; #379); once per call. A call is printed only where it changes nothing else (`initial_state()` only where the existing `initial_f` rows have its bounds, phase, share and no prior); dispersion values from a bare list get no call, nor does a `weights()` call that would leave a component with two distributions; only fleets whose compositions the configuration (and a fitted object) uses are named. Bias adjustment rows are asked for as one row for every recruitment deviation or age class | "init_from(): `cfg` has no rows for some of the fit's parameters, so these values are not carried over: {quantity} ({name}){of which}; ... To keep them, run {calls of initial_state() / weights()} and then init_from() again. / ... add rows to cfg$parameters for '{parameter}' ({version, target, index}), then call init_from() again. See ?init_from." *(proposed, #301)* From a fit placed by name, without the engine's names, in a message of its own (so up to two per call): "init_from(): `cfg` has no row of the same version, fleet or index, slot, year or age for some values of the fit, so these are not carried over: {labels}. See ?init_from." / "init_from(): the fit does not say of which version, fleet or age its values of {quantity} ({name}) are (it was changed after opal_setup()), so these are not carried over. See ?init_from." |
 | `init_from_units` | E | *(proposed, #301)* `init_from()` was given a fit that was made from a configuration with another unit of length, mass or numbers than `cfg` (section 6.1; both engines) | "init_from(): the fit and `cfg` are in other units: {setting} \"{unit}\" in the fit, \"{unit}\" in `cfg`. Values are not converted: give the values of `cfg` in the units of the fit, and set these first: cfg <- setting(cfg, \"{setting}\", \"{unit}\")." |
+| `init_from_catchability` | M | *(proposed, #302)* `catchability_unit` of the fit is another than that of `cfg` (section 5.12) | "init_from(): catchability of the fit is \"{unit}\", that of `cfg` \"{unit}\" (catchability_unit). It is converted at the estimates of the fit: {version} {q}." For a list, a fit without a configuration and a 0.2.0 fit with hyperstability: "It is converted in `cfg` at the values of the fit: {version} {q}." and "{versions} keeps the value of `cfg`, because {no observation uses it / the model cannot be calculated at the values of the fit: {reason}}." |
 | `init_from_held` | M | *(proposed, #301)* `init_from()` was given a point of a profile on the new engine, and what it holds went to a row that `cfg` estimates | "init_from(): the fit is a point of a profile, which holds {estimate} = {value}. That is now only a starting value: a row of `cfg` that is estimated will be estimated. To keep it, fix the row with parameter_values(cfg, ..., estimate = FALSE)." |
 | `init_from_bias_kept` | M | `init_from()` met deviations that are 0 in a fitted object and held at 0 in `parameters` (fixed, or without a row) with another bias adjustment than the fit's (section 6.1; #379); once per call. Nothing is changed | "init_from(): the fit used another bias adjustment than `cfg` on deviations that are 0 in the fit and held at 0 in `cfg` ({n} {recruitment\|initial-age} deviation(s), '{parameter}' at index {indices}: {value} in the fit, {value} in `cfg`). `cfg` keeps its own, so its starting objective can differ from the fit's although no parameter does. To use the fit's, give those adjustment rows the fit's values." followed, where `cfg` has no adjustment rows, by " Where `cfg` has no such rows, add them first with {call} and call init_from() again." *(proposed, #301)* From a fit placed by name: "init_from(): the bias adjustment is not taken from the fit, and {n} of its values differ from those of `cfg` (first: {recruitment {year} {step}\|initial age {age}}). The objective of `cfg` at its start is then not that of the fit. Set them with parameter_values(cfg, \"recruitment_bias_adjustment\", init = ) or \"initial_bias_adjustment\"." followed, where `cfg` has no such rows, by " `cfg` has no such rows; to add them first: {calls of parameter_values()}." |
 | `init_from_no_values` | M | *(proposed, #301)* `init_from()` placed a fit by name and `parameters` has estimated rows for which the fit has no value (section 6.1); once per call. They keep their `init` | "init_from(): the fit has no value for some parameters that `cfg` estimates, which keep their `init`: {labels}." |
@@ -3207,8 +3244,10 @@ papers cited are listed at the end of `dev/ENGINE-SPEC.md`.
 - A value shared by several elements has one prior under the default preset;
   the legacy preset keeps one per element (#300).
 - The default prior on the uncentred q under the default preset is lognormal
-  with an SD of 5 on the log scale, not 1.5, tested on real models before it
-  is final. The legacy preset keeps the centred q (#302).
+  with an SD of 5 on the log scale, not 1.5 (final since 2026-12-31, after a
+  trial on real models). The legacy preset keeps the centred q (#302). The default preset
+  gets the uncentred q together with the new engine as the default engine,
+  because the 0.2.0 engine has the centred one only.
 - The harvest-rate cap limits the largest harvest rate at age, summed over
   fleets, with one factor per removal event, under both presets. Under the
   default preset the catch penalty reads the same quantity, and the catch that

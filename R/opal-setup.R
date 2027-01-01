@@ -107,8 +107,10 @@ opal_setup <- function(cfg, engine = c("0.2.0", "event_walk")) {
   # The composition samples in the calendar's steps, made once for the checks that use them.
   samples <- function(cfg) state$samples <- state$samples %||% .opal_setup_composition_steps(cfg)
 
-  phase("format", list(.opal_setup_check_format, .opal_setup_check_setting_targets,
+  phase("format", list(function(cfg, issue) state$cfg <- .opal_migrate_config(cfg),
+                       .opal_setup_check_format, .opal_setup_check_setting_targets,
                        .opal_setup_check_integer_codes))
+  cfg <- state$cfg
   phase("structure", list(.opal_setup_check_structure))
   phase("references", list(.opal_setup_check_parameter_references,
                            .opal_setup_check_likelihood_references,
@@ -150,7 +152,9 @@ opal_setup <- function(cfg, engine = c("0.2.0", "event_walk")) {
   phase("engine", c(.opal_setup_stage_checks,
                     if (new) list(.opal_stage_check_new_outputs) else
                       list(.opal_stage_check_outputs, .opal_setup_message_new_engine_only),
-                    list(.opal_setup_message_catchability,
+                    list(.opal_setup_check_mixed_catchability,
+                         .opal_setup_message_catchability,
+                         .opal_setup_message_catchability_unit,
                          .opal_setup_message_versions_without_data)))
   # `inputs` are those of the 0.2.0 engine: NULL for a model that only the new engine can
   # run. The new engine's inputs are made for every model, so that what is wrong with
@@ -187,6 +191,7 @@ opal_setup <- function(cfg, engine = c("0.2.0", "event_walk")) {
          function(cfg, issue) .opal_setup_message_grid_short(cfg, engine_inputs),
          function(cfg, issue) .opal_setup_message_grid_tails(cfg, engine_inputs),
          .opal_setup_message_old_fecundity,
+         function(cfg, issue) .opal_setup_message_catchability_start(cfg, engine_inputs),
          function(cfg, issue) .opal_setup_message_bias_adjustment(engine_inputs),
          .opal_setup_message_bias_fixed),
     list(function(cfg, issue) {
@@ -500,7 +505,7 @@ print.opal_setup <- function(x, ...) {
   v <- .opal_stored_config_format(cfg)
   newer <- .opal_newer_config_format(cfg)
   if (!is.null(newer)) return(issue("setup_config_format", newer))
-  if (!is.na(v) && v < .opal_config_format) {
+  if (!is.na(v) && v < 2) {
     return(issue("setup_config_format", sprintf(
       "This configuration's tables are in format %d, written by an older version of opal (selectivity was stored in engine slots); rebuild it with opal_config(), then init_from() a fit if needed.",
       as.integer(v))))
@@ -2578,7 +2583,7 @@ print.opal_setup <- function(x, ...) {
   bins <- engine$length_bins
   tails <- engine$options$length_grid_tails
   preset <- .opal_setting(cfg, "preset")
-  of_preset <- .opal_length_grid_tails_of_preset(cfg)
+  of_preset <- .opal_setting_of_preset(cfg, "length_grid_tails")
   if (is.null(bins) || is.null(of_preset) || tails == of_preset) return(invisible(NULL))
   units <- .opal_setting(cfg, "length_units", "cm")
   bottom <- paste(format(min(bins$lower)), units)
@@ -2613,23 +2618,27 @@ print.opal_setup <- function(x, ...) {
   }
 }
 
-# A catchability version fixed, or shared by several indices, on this engine
-# (#285): fixed or shared in the centred unit until stage 1b.
+# A catchability version fixed, or shared by several indices, in the unit "centred" (#285,
+# #302): what that means, and how to get the other unit.
 .opal_setup_message_catchability <- function(cfg, issue) {
-  pt <- cfg$parameters
-  q <- pt[pt$parameter == "catchability", , drop = FALSE]
+  if (.opal_catchability_unit(cfg) != "centred") return(invisible(NULL))
+  q <- cfg$parameters[.opal_catchability_rows(cfg), , drop = FALSE]
   if (!nrow(q)) return(invisible(NULL))
   vm <- cfg$version_map[cfg$version_map$quantity == "catchability", , drop = FALSE]
   fixed <- unique(q$version[!(q$estimate %in% TRUE)])
-  users <- tapply(vm$target, vm$version, function(x) length(unique(x)))
-  shared <- names(users)[users > 1L]
+  value <- .opal_catchability_value(vm$version, q)
+  users <- tapply(vm$target, value, function(x) length(unique(x)))
+  shared <- unique(vm$version[value %in% names(users)[users > 1L]])
   items <- c(if (length(fixed)) sprintf("fixed: %s", .opal_enumerate(fixed, quote = TRUE)),
              if (length(shared)) sprintf("shared by several indices: %s",
                                          .opal_enumerate(shared, quote = TRUE)))
   if (length(items)) {
     .opal_inform("setup_catchability_centred", sprintf(
-      "Catchability versions %s: this engine centres each index's predictions, so catchability is fixed or shared in that centred unit (q relative to the index's mean prediction), not as the q of the index's vulnerable biomass, until stage 1b.",
-      paste(items, collapse = "; ")))
+      "Catchability versions %s: catchability is in the centred unit (catchability_unit = \"centred\"), relative to the mean prediction of each index, so a fixed or shared value says nothing about the size of the stock. For the index over the vulnerable stock: %scfg <- setting(cfg, \"catchability_unit\", \"uncentred\"), with opal_setup(cfg, engine = \"event_walk\").",
+      paste(items, collapse = "; "),
+      if (length(fixed)) sprintf(
+        "estimate the fixed ones first, cfg <- parameter_values(cfg, \"catchability\", version = %s, estimate = TRUE); then ",
+        deparse1(fixed)) else ""))
   }
 }
 

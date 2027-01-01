@@ -166,8 +166,8 @@
   .opal_default_priors(rows, .opal_setting(cfg, "dt"), cfg)$rows
 }
 
-# Equal but for rounding (relative 1e-12).
-.opal_same_number <- function(x, y) abs(x - y) <= 1e-12 * pmax(1, abs(y))
+# Equal but for rounding, relative to the numbers: a catchability can be 1e-12.
+.opal_same_number <- function(x, y) abs(x - y) <= 1e-12 * pmax(abs(x), abs(y))
 
 # Which of the matched rows have the default preset's prior, centred by its own
 # rule on their current starting value. No column records who wrote a prior, so

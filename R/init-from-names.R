@@ -12,6 +12,14 @@
 .opal_init_by_name <- function(cfg, fit, named, to) {
   before <- cfg
   from <- .opal_named_values(named)
+  centred <- NULL
+  if (.opal_init_converts_in_config(cfg, fit, fit$fit$parameters, named)) {
+    k <- from$parameter == "catchability"
+    centred <- stats::setNames(from$natural[k], from$version[k])
+    from <- from[!k, , drop = FALSE]
+  } else {
+    from <- .opal_init_catchability(from, cfg, fit)
+  }
   at <- match(.opal_element_key(to), .opal_element_key(from))
   k <- which(!is.na(at))
   row <- to$row[k]
@@ -23,14 +31,95 @@
   changed <- is.na(old) | abs(new - old) > 1e-12 * size
   cfg$parameters$init[row[changed]] <- new[changed]
   cfg$parameters$origin[row[changed]] <- "user"
+  cfg <- .opal_init_centred_catchability(cfg, centred)
 
   .opal_init_inform_clamped(from[at[k], , drop = FALSE])
   .opal_init_inform_held(fit, from$label[at[k]][to$estimate[k]])
   .opal_init_inform_fixed(before, cfg, to)
   .opal_init_inform_lost(cfg, fit, from[setdiff(seq_len(nrow(from)), at), , drop = FALSE])
   unnamed <- .opal_init_inform_unnamed(named$elements)
-  .opal_init_inform_kept(to$label[is.na(at) & to$estimate & !(to$parameter %in% unnamed)])
+  explained <- to$parameter == "catchability" & to$version %in% names(centred)
+  .opal_init_inform_kept(to$label[is.na(at) & to$estimate & !(to$parameter %in% unnamed) &
+                                    !explained])
   .opal_init_inform_bias(cfg, fit)
+  cfg
+}
+
+# `from`, the values of a fit by name, with catchability in the unit of `cfg`, converted at the
+# estimates of the fit.
+.opal_init_catchability <- function(from, cfg, fit) {
+  unit <- .opal_catchability_unit(cfg)
+  k <- which(from$parameter == "catchability")
+  if (!length(k) || unit == .opal_fit_catchability_unit(fit)) return(from)
+  centres <- .opal_centres_by_name(fit, from[k, , drop = FALSE])
+  no_share <- data.frame(version = unique(from$version[k]), share = NA_character_)
+  of_version <- .opal_version_centres(centres, no_share)
+  centre <- of_version$centre[match(from$version[k], of_version$version)]
+  from$natural[k] <- from$natural[k] * exp(if (unit == "uncentred") -centre else centre)
+  known <- !is.na(centre)
+  if (any(known)) {
+    .opal_inform("init_from_catchability", sprintf(paste(
+      "init_from(): catchability of the fit is \"%s\", that of `cfg` \"%s\"",
+      "(catchability_unit). It is converted at the estimates of the fit: %s."),
+      .opal_fit_catchability_unit(fit), unit,
+      .opal_enumerate(sprintf("%s %s", from$version[k], signif(from$natural[k], 4))[known], 10L)))
+  }
+  # One without an observation in the fit cannot be converted: `cfg` keeps its own.
+  if (all(known)) from else from[-k[!known], , drop = FALSE]
+}
+
+# The centres of a fit of either engine by the version of catchability, whose elements in the
+# fit are `q`.
+.opal_centres_by_name <- function(fit, q) {
+  if (.opal_is_v7(fit)) return(.opal_fit_centres(fit))
+  if (!NROW(.opal_data_of(fit)$cpue_data)) {
+    return(data.frame(version = character(), rows = integer(), centre = numeric()))
+  }
+  centres <- opal_catchability(fit)
+  versions <- fit$configuration$setup$index_versions
+  if (is.null(versions)) versions <- q$version
+  data.frame(version = versions[centres$index], rows = centres$rows, centre = centres$centre)
+}
+
+# Whether the "centred" catchability of `fit` cannot be converted at its own estimates to the
+# "uncentred" one of `cfg`: a parameter list and a fit without names do not give the centre, and a fit
+# of 0.2.0's engine with hyperstability gives that of a stock to a power, not relative to the
+# unfished one. Its centred q is the same quantity in both engines, so it is converted in `cfg`,
+# once that has the other values of the fit (.opal_init_centred_catchability()).
+.opal_init_converts_in_config <- function(cfg, fit, values, named) {
+  if (.opal_catchability_unit(cfg) == "centred" || .opal_is_v7(fit)) return(FALSE)
+  is.null(named) || any((values$log_cpue_omega %||% 0) != 0)
+}
+
+# `cfg`, which has the other values of a fit, with its "centred" catchability `q` (by version),
+# converted at these. Bounds and priors stay.
+.opal_init_centred_catchability <- function(cfg, q) {
+  rows <- .opal_catchability_rows(cfg)
+  k <- rows[cfg$parameters$version[rows] %in% names(q)]
+  if (!length(k)) return(cfg)
+  reason <- NULL
+  centres <- tryCatch(
+    .opal_version_centres(.opal_start_centres(cfg), cfg$parameters[rows, , drop = FALSE]),
+    error = function(e) {
+      reason <<- conditionMessage(e)
+      data.frame(version = character(), centre = numeric())
+    })
+  at <- match(cfg$parameters$version[k], centres$version)
+  left <- cfg$parameters$version[k[is.na(at)]]
+  k <- k[!is.na(at)]
+  version <- cfg$parameters$version[k]
+  cfg$parameters$init[k] <- unname(q[version]) * exp(-centres$centre[at[!is.na(at)]])
+  cfg$parameters$origin[k] <- "user"
+  .opal_inform("init_from_catchability", paste(c(
+    "init_from(): catchability of the fit is \"centred\", that of `cfg` \"uncentred\" (catchability_unit).",
+    if (length(k)) sprintf("It is converted in `cfg` at the values of the fit: %s.",
+                           .opal_enumerate(sprintf("%s %s", version, signif(
+                             cfg$parameters$init[k], 4)), 10L)),
+    if (length(left)) sprintf("%s keeps the value of `cfg`, because %s.",
+                              .opal_enumerate(left, 10L, quote = TRUE),
+                              if (is.null(reason)) "no observation uses it" else paste(
+                                "the model cannot be calculated at the values of the fit:",
+                                sub("[.]?\\s*$", "", reason)))), collapse = " "))
   cfg
 }
 
