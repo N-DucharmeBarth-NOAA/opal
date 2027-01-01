@@ -98,9 +98,48 @@ test_that("a curve that takes nothing on the length bins is not the error that s
   expect_match(said(walk(cfg), "setup_weight_of_selected"), "only. 'line' selects", fixed = TRUE)
 })
 
+test_that("a fleet that takes the shorter fish of an age selects by length too", {
+  inputs <- s301_setup(weight_at_age_config())$engine_inputs
+  local_mocked_bindings(.opal_engine_selectivity_curve = function(version, parameters, inputs) {
+    1 / (1 + exp((inputs$length_bins$mid - 60) / 3))
+  })
+  expect_gt(length(.opal_selects_by_length(inputs)), 0L)
+})
+
+test_that("a curve is judged with the growth of the partitions and steps that it is used in", {
+  inputs <- s301_setup(weight_at_age_config())$engine_inputs
+  # Two partitions, each with its growth and its curve. `long` has all its fish in one bin, where
+  # no curve can select, and `wide` a curve that takes all.
+  inputs$partition_sets <- list(all = 1:2, wide = 1L, long = 2L)
+  inputs$biology <- inputs$biology[c(1, 1), ]
+  inputs$biology$partition_set <- 2:3
+  uses <- .opal_engine_selectivity_uses(inputs)
+  number <- uses$selectivity[uses$in_weight][1]
+  curve <- inputs$selectivity[inputs$selectivity$selectivity == number, ][c(1, 1), ]
+  curve$partition_set <- 2:3
+  curve$at_length <- c(101L, 102L)
+  inputs$selectivity <- curve
+  one <- uses[uses$in_weight & uses$selectivity == number, ][1, ]
+  bins <- nrow(inputs$length_bins)
+  steep <- 102L
+  local_mocked_bindings(
+    .opal_engine_selectivity_uses = function(inputs) one,
+    .opal_engine_growth_at_age = function(row, parameters, inputs, ...) row$partition_set,
+    .opal_engine_key = function(growth, inputs) {
+      key <- matrix(0, bins, 3)
+      if (growth == 2L) key[1:2, ] <- 0.5 else key[bins, ] <- 1
+      key
+    },
+    .opal_engine_selectivity_curve = function(version, parameters, inputs) {
+      if (version == steep) seq_len(bins) else rep(1, bins)
+    })
+  expect_length(.opal_selects_by_length(inputs), 0L)
+  steep <- 101L
+  expect_length(.opal_selects_by_length(inputs), 1L)
+})
+
 test_that("an age class of which a fleet takes almost nothing does not count", {
   inputs <- s301_setup(weight_at_age_config())$engine_inputs
-  inputs$parameters <- s301_object(weight_at_age_config())$parameters
   bins <- nrow(inputs$length_bins)
   # Age 1 is half in the first and half in the second bin, the others in the last one. Of the
   # second bin the fleet takes `few` and of the first a third of that, so its fish of age 1 are
@@ -227,12 +266,47 @@ test_that("setup says what the youngest age class leaves out, on the new engine 
   expect_match(said(walk(cfg), "setup_spawning_youngest"), "class, over 99% of", fixed = TRUE)
   cfg$parameters$init[k] <- c(1, 0, 0)
   expect_error(s301_setup(cfg), class = "opal_setup_spawning_youngest_only")
+  # 199 of 200, a share of exactly 0.995.
+  cfg <- s301_config()
+  cfg$parameters$init[cfg$parameters$parameter == "natural_mortality"] <- c(0, 0, log(2))
+  cfg$parameters$init[k] <- c(199, 1, 0)
+  expect_match(said(walk(cfg), "setup_spawning_youngest"), "class, over 99% of", fixed = TRUE)
   # Without mortality the plus group has no end: one problem, not two.
   cfg <- s301_config()
   cfg$parameters$init[cfg$parameters$parameter == "natural_mortality"] <- 0
   errors <- tryCatch(s301_setup(cfg), opal_setup_errors = identity)
   expect_match(conditionMessage(errors), "Natural mortality at the terminal age is 0")
   expect_no_match(conditionMessage(errors), "youngest")
+})
+
+test_that("a stock without spawning output is an error on both engines, which names what it has", {
+  cfg <- s301_config()
+  set <- function(cfg, parameter, value) {
+    cfg$parameters$init[cfg$parameters$parameter == parameter] <- value
+    cfg
+  }
+  none <- set(set(cfg, "maturity", c(0, 0, 1)), "fecundity", c(1, 1, 0))
+  for (engine in c("event_walk", "0.2.0")) {
+    errors <- tryCatch(s301_setup(none, engine), opal_setup_errors = conditionMessage)
+    expect_match(errors, "Spawning output is zero at every age", info = engine)
+    expect_match(errors, "Maturity, fecundity and the sex ratio", info = engine)
+  }
+  # The youngest class alone is enough for 0.2.0.
+  expect_s3_class(s301_setup(set(cfg, "fecundity", c(1, 0, 0)), "0.2.0"), "opal_setup")
+  # A spawning potential takes the place of the three.
+  given <- given0 <- s301_setup(cfg)$engine_inputs
+  given$biology$spawning_potential <- 1L
+  curves <- .opal_engine_curves
+  potential <- c(0, 0, 0)
+  local_mocked_bindings(.opal_engine_curves = function(...) {
+    out <- curves(given0$parameters, given0)
+    out$biology[[1L]]$spawning_potential[] <- potential
+    out
+  })
+  expect_error(.opal_engine_youngest_spawning(given), "`spawning_potential`")
+  potential <- c(1, 0, 0)
+  expect_error(.opal_engine_youngest_spawning(given), "Check the spawning potential at age")
+  expect_error(.opal_engine_youngest_spawning(given0), "Check maturity and fecundity at age")
 })
 
 test_that("weight samples out of use need no length-weight relationship on the new engine", {
@@ -261,24 +335,35 @@ test_that("weight samples out of use need no length-weight relationship on the n
   expect_match(conditionMessage(old), "No length_weight version applies")
 })
 
-test_that("the check of weight samples looks at each fleet that has some", {
-  cfg <- weight_at_age_config()
-  sample <- function(fleet) data.frame(fleet = fleet, type = "weight")
-  cfg$data$compositions <- rbind(sample("net"), sample("line"))
-  row <- cfg$likelihood[1, ]
-  row$component <- "weight_composition"
-  rows <- function(net, line) {
-    net_row <- line_row <- row
-    net_row[c("target", "use")] <- list("net", net)
-    line_row[c("target", "use")] <- list("line", line)
-    cfg$likelihood <- rbind(net_row, line_row)
+test_that("weight samples ask for a length-weight relationship only where the model uses them", {
+  model <- function(year, use = c(net = TRUE, line = TRUE)) {
+    data <- opal_data(
+      catch = data.frame(fleet = c("net", "line"), year = rep(2001:2003, each = 2), value = 5,
+                         units = "t"),
+      compositions = data.frame(fleet = rep(c("net", "line"), each = 3), type = "weight",
+                                year = rep(year, each = 3), bin_lower = c(0, 2, 4),
+                                bin_upper = c(2, 4, 8), count = c(5, 9, 2)))
+    bio <- biology(natural_mortality = 0.4, growth = c(L1 = 50, L2 = 90, k = 0.5, A1 = 1, A2 = 3),
+                   growth_cv = 0.1, maturity = 1, fecundity = c(0, 2, 5), weight = c(1, 3, 4),
+                   length_weight = NULL, steepness = 0.75, n_age = 3)
+    cfg <- s301_quiet(opal_config(data, first_year = 2001, last_year = 2003, dt = 1,
+                                  catch_method = "harvest_rate", biology = bio,
+                                  length_bins = c(start = 20, width = 5, count = 25)))
+    for (fleet in names(use)) {
+      cfg <- s301_quiet(weights(cfg, "weight_composition", target = fleet, use = use[[fleet]]))
+    }
     found <- character()
     .opal_setup_check_biology(cfg, function(id, text) found <<- c(found, text), new = TRUE)
     any(grepl("No length_weight version", found))
   }
-  expect_false(rows(FALSE, FALSE))
-  expect_true(rows(TRUE, FALSE))
-  expect_true(rows(FALSE, TRUE))
+  expect_true(model(c(2002, 2002)))
+  expect_true(model(c(2002, 2002), c(net = TRUE, line = FALSE)))
+  expect_true(model(c(2002, 2002), c(net = FALSE, line = TRUE)))
+  expect_false(model(c(2002, 2002), c(net = FALSE, line = FALSE)))
+  # Samples of a year before the model are not used, whatever the likelihood row says.
+  expect_false(model(c(2000, 2000)))
+  expect_true(model(c(2000, 2002)))
+  expect_false(model(c(2000, 2002), c(net = TRUE, line = FALSE)))
 })
 
 test_that("the import names catches below 0, which it leaves out", {
@@ -299,6 +384,11 @@ test_that("the import names catches below 0, which it leaves out", {
   expect_match(said(import(data), "legacy_catch_negative"),
                "2 catch values below 0 are not imported: 'fleet_1' in 1950, month 1 (-99) and",
                fixed = TRUE)
+  # By fleet, then by time: the later step of the first fleet comes first.
+  data <- source$data
+  data$catch_obs_ysf[2, 1, 2] <- data$catch_obs_ysf[3, 1, 1] <- -1
+  expect_match(said(import(data), "legacy_catch_negative"),
+               "'fleet_1' in 1951, month 1 (-1) and 'fleet_2' in 1950", fixed = TRUE)
 })
 
 test_that("the import says when creep would follow rows and not time", {
@@ -315,7 +405,17 @@ test_that("the import says when creep would follow rows and not time", {
   expect_length(said(import(data, 0), "legacy_creep_order"), 0L)
   text <- said(cfg <- import(data, 0.01), "legacy_creep_order")
   expect_match(text, "The rows of 'index_1' are not in order of time", fixed = TRUE)
-  expect_match(text, "sort `data$cpue_data` by `ts` and `month` before", fixed = TRUE)
+  expect_match(text, "sort `data$cpue_data` by `ts` before opal_from_legacy()", fixed = TRUE)
+  # The source may have no months, and the advice works there.
+  months <- data
+  months$cpue_data$month <- NULL
+  expect_match(said(import(months, 0.01), "legacy_creep_order"), "by `ts` before", fixed = TRUE)
+  # An index that no engine uses makes no difference.
+  unused <- data
+  unused$cpue_switch <- 0
+  expect_length(said(import(unused, 0.01), "legacy_creep_order"), 0L)
+  cfg <- s301_quiet(weights(import(data, 0.01), "index", target = "index_1", use = FALSE))
+  expect_length(said(opal_setup(cfg), "legacy_creep_order"), 0L)
   # Creep that is estimated from 0 is creep too.
   cfg <- s301_quiet(import(data, 0))
   k <- cfg$parameters$parameter == "index_creep" & cfg$parameters$target == "index_1"
@@ -348,28 +448,76 @@ test_that("the import says when creep would follow rows and not time", {
   expect_equal(start(sorted, "event_walk"), start(sorted, "0.2.0"), tolerance = 1e-10)
 })
 
-test_that("months of one step count for the order of creep, and the advice works on them", {
-  source <- setup_legacy_sources()$io_yft
-  data <- source$data
-  rows <- data$cpue_data
+# Opakapaka with two values of index 1 in the first step, of the months `months`, in this order, and
+# creep. `after`: a later step comes before them.
+creep_in_step <- function(months, year_start = 1, after = FALSE) {
+  source <- setup_legacy_sources()$opakapaka
+  rows <- source$data$cpue_data
   first <- which(rows$index == 1)[1]
-  # A second value in the step of the first, a month earlier and written below it.
-  second <- rows[first, ]
-  start <- .opal_legacy_step_months(.opal_legacy_calendar(source$calendar, data$n_year))
-  rows$month[first] <- start$month[rows$ts[first]] + 1L
-  second$month <- start$month[rows$ts[first]]
-  second$value <- 1.3 * second$value
-  data$cpue_data <- rbind(rows[seq_len(first), ], second, rows[-seq_len(first), ])
-  parameters <- source$parameters
-  parameters$cpue_creep[] <- 0.01
-  import <- function(data) opal_from_legacy(data, source$calendar, parameters, source$map)
-  expect_length(said(import(data), "legacy_creep_order"), 1L)
-  by_step <- data
-  by_step$cpue_data <- data$cpue_data[order(data$cpue_data$index, data$cpue_data$ts), ]
-  expect_length(said(import(by_step), "legacy_creep_order"), 1L)
-  by_month <- data
-  by_month$cpue_data <- data$cpue_data[order(data$cpue_data$ts, data$cpue_data$month), ]
-  expect_length(said(import(by_month), "legacy_creep_order"), 0L)
+  two <- rows[c(first, first), ]
+  two$month <- months
+  two$value <- two$value * c(1, 1.3)
+  rest <- rows[-first, ]
+  source$data$cpue_data <- if (after) {
+    later <- which(rest$index == 1)[1]
+    rbind(rest[later, ], two, rest[-later, ])
+  } else rbind(two, rest)
+  source$parameters$cpue_creep[] <- 0.05
+  source$calendar <- list(first_year = 1949, dt = 1, year_start_month = year_start)
+  source
+}
+creep_import <- function(x) opal_from_legacy(x$data, x$calendar, x$parameters, x$map)
+start_value <- function(cfg, engine) {
+  obj <- opal_rtmb(s301_object(cfg, engine = engine))
+  as.numeric(obj$fn(obj$par))
+}
+engines_differ <- function(cfg) {
+  abs(start_value(cfg, "event_walk") - start_value(cfg, "0.2.0")) > 1e-6
+}
+
+test_that("months of one step count for the order of creep, and the advice works on them", {
+  for (start in c(1, 10)) {
+    # February of 1949 is after October of 1948 in a model year that starts in October.
+    wrong <- if (start == 1) c(8, 2) else c(2, 10)
+    x <- creep_in_step(wrong, start)
+    text <- said(cfg <- creep_import(x), "legacy_creep_order")
+    expect_match(text, "by `ts`, and within a step from its first month to its last, before",
+                 fixed = TRUE)
+    expect_true(engines_differ(cfg))
+    # Sorted as it says.
+    d <- x$data$cpue_data
+    x$data$cpue_data <- d[order(d$index, d$ts, (d$month - start) %% 12), ]
+    expect_length(said(cfg <- creep_import(x), "legacy_creep_order"), 0L)
+    expect_false(engines_differ(cfg))
+  }
+})
+
+test_that("an import keeps the order of its source also where a step has several values", {
+  x <- creep_in_step(c(2, 8), after = TRUE)
+  expect_length(said(cfg <- creep_import(x), "legacy_creep_order"), 1L)
+  given <- s301_setup(cfg, "0.2.0")$inputs$data$cpue_data
+  expect_identical(given$value, x$data$cpue_data$value)
+  expect_true(engines_differ(cfg))
+})
+
+test_that("rows of a configuration count creep in order of time, within a step too, on both engines", {
+  data <- opal_data(
+    catch = data.frame(fleet = "net", year = 2001:2004, value = 5, units = "t"),
+    indices = data.frame(index = "cpue", fleet = "net", year = c(2001, 2001, 2002:2004),
+                         month = c(8, 3, 6, 6, 6), value = c(1.3, 1, 1.1, 0.9, 0.8), sd_log = 0.2,
+                         units = "t"))
+  bio <- biology(natural_mortality = 0.4, growth = c(L1 = 50, L2 = 90, k = 0.5, A1 = 1, A2 = 3),
+                 growth_cv = 0.1, maturity = c(0, 1, 1), length_weight = c(a = 1e-5, b = 3),
+                 steepness = 0.75, n_age = 3)
+  cfg <- s301_quiet(opal_config(data, dt = 1, catch_method = "harvest_rate", biology = bio,
+                                preset = "legacy",
+                                length_bins = c(start = 20, width = 5, count = 25)))
+  expect_false(engines_differ(cfg))
+  cfg$parameters$init[cfg$parameters$parameter == "index_creep"] <- 0.1
+  expect_length(said(opal_setup(cfg), "legacy_creep_order"), 0L)
+  given <- s301_setup(cfg, "0.2.0")$inputs$data$cpue_data
+  expect_identical(given$month, c(3, 8, 6, 6, 6))
+  expect_false(engines_differ(cfg))
 })
 
 test_that("the warning on mortality off the bins compares with the bin at the right end", {
@@ -420,6 +568,15 @@ test_that("a tape without random effects is given none, not an empty set of name
   build(character())
   build("rdev_y")
   expect_identical(seen, list(NULL, "rdev_y"))
+  # The new engine also leaves out a block of which every element is fixed.
+  seen <- list()
+  fixed <- s301_object(s301_random(s301_config(preset = "legacy")))
+  expect_identical(fixed$random, "rdev_est")
+  try(opal_rtmb(fixed, fresh = TRUE), silent = TRUE)
+  free <- s301_object(s301_random(s301_config(estimate = "recruitment_deviation", preset = "legacy")))
+  try(opal_rtmb(free, fresh = TRUE), silent = TRUE)
+  expect_null(seen[[1L]])
+  expect_identical(seen[[length(seen)]], "rdev_est")
 })
 
 test_that("empty Dirichlet bins are listed in the order of the samples in every language", {

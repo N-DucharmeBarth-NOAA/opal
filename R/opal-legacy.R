@@ -83,8 +83,11 @@
 #' are reproduced bit for bit. When the tables are edited, the inputs that
 #' depend on the edited rows are recomputed from the tables, with a message.
 #'
-#' The import is silent apart from the message `legacy_month_outside_step`
-#' (an index row whose month is outside its step) and any warnings: the
+#' The import is silent apart from any warnings and three messages:
+#' `legacy_month_outside_step` (an index row whose month is outside its step),
+#' `legacy_catch_negative` (catches below 0, which are left out) and
+#' `legacy_creep_order` (creep of an index whose rows are not in order of
+#' time, on which the two engines differ). The
 #' messages [opal_data()] and [opal_config()] give while it runs describe
 #' choices the import makes, not the user's, and are not shown.
 #'
@@ -223,17 +226,26 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 # 3.4), so an index with creep whose rows are out of order is another model there.
 .opal_legacy_message_creep <- function(cfg) {
   creep <- cfg$parameters[cfg$parameters$parameter == "index_creep", , drop = FALSE]
+  lik <- cfg$likelihood[cfg$likelihood$component == "index", , drop = FALSE]
+  creep <- creep[(creep$estimate | creep$init != 0) & creep$target %in% lik$target[lik$use %in% TRUE], ,
+                 drop = FALSE]
   d <- cfg$data$indices
-  mixed <- vapply(creep$target, function(index) {
-    is.unsorted((12 * d$year + d$month)[d$index == index])
-  }, NA)
-  index <- creep$target[mixed & (creep$estimate | creep$init != 0)]
+  month <- 12 * d$year + d$month
+  step <- (month - .opal_setting(cfg, "year_start_month", 1)) %/%
+    as.integer(round(12 * .opal_setting(cfg, "dt")))
+  unsorted <- function(time) vapply(creep$target, function(index) is.unsorted(time[d$index == index]), NA)
+  index <- creep$target[unsorted(month)]
   if (!length(index)) return(invisible(NULL))
+  # Within a step the months are in order of the model year, which need not start in January.
+  within <- vapply(index, function(i) {
+    any(vapply(split(month[d$index == i], step[d$index == i]), is.unsorted, NA))
+  }, NA)
   .opal_inform("legacy_creep_order", sprintf(paste(
     "The rows of %s are not in order of time. The engine of opal 0.2.0 lets `index_creep` grow",
     "from row to row, and the new engine from time to time, so the two engines give different",
-    "results. If creep should follow time, sort `data$cpue_data` by `ts` and `month` before",
-    "opal_from_legacy()."), .opal_enumerate(index, quote = TRUE)))
+    "results. If creep should follow time, sort `data$cpue_data` by `ts`%s before",
+    "opal_from_legacy()."), .opal_enumerate(index, quote = TRUE),
+    if (any(within)) ", and within a step from its first month to its last," else ""))
 }
 
 # The calendar: a table with one row per 0.2.0 step, or the list form.
@@ -1679,8 +1691,10 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   version <- vapply(seq_len(nrow(ind)), function(k) ctx$index_of_step[[ind$index[k]]][step[k]],
                     character(1))
   pos <- match(paste(ind$index, version), paste(split$index, split$version))
-  t <- cfg$calendar$t_start[step]
-  o <- order(pos, step, t)
+  # Creep counts rows: an import keeps the order of its source while the index rows are unchanged,
+  # also where a step has several. Other rows are in order of time, within a step too.
+  o <- if (.opal_indices_as_imported(cfg) && all(keep)) seq_len(nrow(ind)) else
+    order(pos, step, .opal_engine_midpoint(cfg, ind), ind$month, ind$season)
   ind <- ind[o, , drop = FALSE]
   units <- ind$units
   is_mass <- units == "weight" | vapply(units, function(u) !(u %in% c("weight", "numbers")) &&
@@ -1690,17 +1704,6 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
                     fishery = match(ind$fleet, ctx$fleets), index = as.integer(pos[o]),
                     metric = rep("cpue", nrow(ind)), units = ifelse(is_mass, 1, 2),
                     value = ind$value, se = ind$sd_log, stringsAsFactors = FALSE)
-  # An import keeps the source's row order while the index rows are
-  # unchanged: creep counts rows in that order.
-  rec <- cfg$legacy$columns
-  keys <- paste(ind$index, step[o], sep = "\r")
-  if (!is.null(rec$cpue_keys) &&
-      .opal_legacy_unchanged(rec$cpue_hash, .opal_legacy_hash_cpue, cfg) &&
-      length(rec$cpue_keys) == length(keys) && !anyDuplicated(keys) &&
-      setequal(rec$cpue_keys, keys)) {
-    out <- out[match(rec$cpue_keys, keys), , drop = FALSE]
-    row.names(out) <- NULL
-  }
   # Creep counts rows of a 0.2.0 index: splitting a series changes it.
   pt <- cfg$parameters
   creep <- pt[pt$parameter == "index_creep", , drop = FALSE]

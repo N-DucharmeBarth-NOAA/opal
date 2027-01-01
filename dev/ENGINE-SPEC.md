@@ -1331,7 +1331,7 @@ expectation of the guard in R32.
   deviations have their distribution already, so under the default preset
   setup refuses a prior on deviations that are random, unless their own density has
   the weight 0: then the prior is the only one, as for another random effect
-  *(proposed, #301)*. Under the legacy
+  *(proposed, #301)*. Until #361 `simulate()` still stops for such a model. Under the legacy
   preset the fit stays as it is, and simulation stops with an error that says
   why.
 * *Weights (lambda).* In 0.2.4 the draws ignore them. By decision

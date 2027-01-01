@@ -188,10 +188,14 @@ opal_setup <- function(cfg, engine = c("0.2.0", "event_walk")) {
          .opal_setup_message_old_fecundity,
          function(cfg, issue) .opal_setup_message_bias_adjustment(engine_inputs),
          .opal_setup_message_bias_fixed),
-    if (new) list(function(cfg, issue) {
-                    if (sound_mortality) .opal_engine_spawning_message(engine_inputs)
-                  },
-                  function(cfg, issue) .opal_setup_message_weight_of_selected(cfg, engine_inputs),
+    list(function(cfg, issue) {
+      if (!sound_mortality || is.null(engine_inputs)) return(invisible(NULL))
+      if (new) return(.opal_engine_spawning_message(engine_inputs))
+      # On the engine of 0.2.0 the youngest class counts: only a stock without any is an error.
+      engine_inputs$options$spawning_classes <- "all"
+      .opal_engine_youngest_spawning(engine_inputs)
+    }),
+    if (new) list(function(cfg, issue) .opal_setup_message_weight_of_selected(cfg, engine_inputs),
                   function(cfg, issue) .opal_setup_check_prior_random(cfg, issue)),
     # Creep can be given after the import, which then had nothing to say.
     list(function(cfg, issue) if (.opal_indices_as_imported(cfg)) .opal_legacy_message_creep(cfg)),
@@ -241,13 +245,16 @@ opal_setup <- function(cfg, engine = c("0.2.0", "event_walk")) {
 # but with a weight at age only nothing says how much more a longer one weighs (R58).
 .opal_setup_message_weight_of_selected <- function(cfg, inputs) {
   if (inputs$options$length_within_age != "selected") return(invisible(NULL))
-  numbers <- .opal_selects_by_length(inputs)
-  if (!length(numbers)) return(invisible(NULL))
-  # The fleets of the catches and indices in weight.
-  removals <- inputs$removals[inputs$removals$in_weight, ]
-  index <- inputs$index_records[inputs$index_records$in_weight, ]
-  fleets <- unique(c(removals$fleet[removals$selectivity %in% numbers],
-                     cfg$data$indices$fleet[index$row[index$selectivity %in% numbers]]))
+  pairs <- .opal_selects_by_length(inputs)
+  if (!length(pairs)) return(invisible(NULL))
+  # The fleets of the catches and indices in weight that use one of them.
+  named <- function(table, fleet) {
+    biology <- inputs$events$biology[match(table$event, inputs$events$event)]
+    fleet[table$in_weight & .opal_key(biology, table$selectivity) %in% pairs]
+  }
+  index <- inputs$index_records
+  fleets <- unique(c(named(inputs$removals, inputs$removals$fleet),
+                     named(index, cfg$data$indices$fleet[index$row])))
   .opal_inform("setup_weight_of_selected", sprintf(paste(
     "Weight is given at age only. %s %s by length within an age class, but the catch or index",
     "is weighed with the mean weight of the class, so too many or too few fish are removed for a",
@@ -255,34 +262,40 @@ opal_setup <- function(cfg, engine = c("0.2.0", "event_walk")) {
     .opal_enumerate(fleets, quote = TRUE), if (length(fleets) == 1L) "selects" else "select"))
 }
 
-# The numbers of `selectivity` at length that a value in weight uses with a weight at age only
-# and under which the selected fish of an age class differ from all fish of it. Left out where
-# their mean lengths differ by less than 1% in every class, as for a curve that takes them all.
-# Classes of which the fleet takes under 1% of what it takes of the fullest do not count.
+# The uses of a number of `biology` with one of `selectivity` (.opal_key()) in a value in weight,
+# with a weight at age only and a curve at length, under which the selected fish of an age class
+# differ from all fish of it, in partitions that both have. Left out where their mean lengths
+# differ by less than 1% in every class, as for a curve that takes them all. Classes of which the
+# fleet takes under 1% of what it takes of the fullest do not count.
 .opal_selects_by_length <- function(inputs) {
   biology <- inputs$biology
+  curves <- inputs$selectivity
+  sets <- inputs$partition_sets
   at_age <- !is.na(biology$weight) & is.na(biology$length_weight) &
     !(inputs$versions$basis[biology$weight] %in% "length")
-  uses <- unique(.opal_engine_selectivity_uses(inputs))
-  uses <- uses[uses$in_weight & uses$biology %in% biology$biology[at_age], , drop = FALSE]
-  curves <- inputs$selectivity[inputs$selectivity$selectivity %in% uses$selectivity &
-                                 !is.na(inputs$selectivity$at_length), , drop = FALSE]
-  if (!nrow(curves)) return(integer())
   mid <- inputs$length_bins$mid
-  keys <- lapply(which(at_age), function(b) {
-    .opal_engine_key(.opal_engine_growth_at_age(biology[b, ], inputs$parameters, inputs), inputs)
-  })
-  selects <- vapply(curves$at_length, function(version) {
-    curve <- .opal_engine_selectivity_curve(version, inputs$parameters, inputs)
-    any(vapply(keys, function(key) {
-      taken <- colSums(key * curve)
-      # A curve that takes nothing, all of it off the bins, selects nothing either.
-      k <- which(taken > 0 & taken >= 0.01 * max(taken))
-      all <- colSums(key * mid) / colSums(key)
-      any(abs(colSums(key * curve * mid) / taken / all - 1)[k] >= 0.01)
-    }, NA))
+  once <- .opal_once()
+  selects <- function(b, s) {
+    if (!length(intersect(sets[[biology$partition_set[b]]], sets[[curves$partition_set[s]]]))) {
+      return(FALSE)
+    }
+    key <- once(paste("key", b), .opal_engine_key(
+      .opal_engine_growth_at_age(biology[b, ], inputs$parameters, inputs), inputs))
+    curve <- .opal_engine_selectivity_curve(curves$at_length[s], inputs$parameters, inputs)
+    taken <- colSums(key * curve)
+    # A curve that takes nothing, all of it off the bins, selects nothing either.
+    k <- which(taken > 0 & taken >= 0.01 * max(taken))
+    all <- colSums(key * mid) / colSums(key)
+    any(abs(colSums(key * curve * mid) / taken / all - 1)[k] >= 0.01)
+  }
+  uses <- unique(.opal_engine_selectivity_uses(inputs))
+  uses <- uses[uses$in_weight, , drop = FALSE]
+  found <- vapply(seq_len(nrow(uses)), function(i) {
+    rows <- expand.grid(b = which(biology$biology == uses$biology[i] & at_age),
+                        s = which(curves$selectivity == uses$selectivity[i] & !is.na(curves$at_length)))
+    any(as.logical(mapply(selects, rows$b, rows$s)))
   }, NA)
-  curves$selectivity[selects]
+  .opal_key(uses$biology, uses$selectivity)[found]
 }
 
 # A prior on a recruitment or initial deviation that is a random effect is a second density
@@ -1355,10 +1368,9 @@ print.opal_setup <- function(x, ...) {
   missing <- setdiff(.opal_setup_biology_quantities, have)
   # A weight version replaces the length-weight relationship (R12), unless
   # weight compositions need it to map their bins to the length grid. The engine of 0.2.0
-  # prepares also those that are out of use.
-  fleets <- unique(cfg$data$compositions$fleet[cfg$data$compositions$type == "weight"])
-  lik <- cfg$likelihood[cfg$likelihood$component %in% "weight_composition", , drop = FALSE]
-  if (new) fleets <- setdiff(fleets, lik$target[lik$use %in% FALSE])
+  # prepares also those that are not used.
+  fleets <- if (new) .opal_setup_composition_fleets(cfg, "weight") else
+    cfg$data$compositions$fleet[cfg$data$compositions$type == "weight"]
   if ("weight" %in% have && !length(fleets)) {
     missing <- setdiff(missing, "length_weight")
   }
