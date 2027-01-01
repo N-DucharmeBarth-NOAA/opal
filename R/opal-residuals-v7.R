@@ -31,7 +31,7 @@
   }
   parts <- .opal_with_seed(seed, list(
     index = if (nrow(inputs$index_records)) .opal_index_residuals(
-      inputs, parameters, x[["config"]]$data$indices, chosen$fleets, chosen$years, weak = weak,
+      inputs, parameters, chosen$indices, chosen$fleets, chosen$years, weak = weak,
       clock = clock),
     composition = if (nrow(inputs$composition_records)) .opal_engine_composition_residuals(
       inputs, .opal_engine_objective, parameters, chosen$fleets, chosen$years, clock)))
@@ -344,7 +344,7 @@
 .opal_clock_parts <- function(object, name, cells) {
   clock <- object$env$opal_clock
   if (is.null(clock)) return(rep(1, length(cells)))
-  cumsum(clock$each[[name]][cells]) * clock$seconds %/% clock$part
+  (cumsum(clock$each[[name]][cells]) * clock$seconds) %/% clock$part
 }
 
 # A call for the observations `subset` is done.

@@ -179,6 +179,14 @@
 #'   uses and advances the current random-number stream.
 #' @param conf Confidence level for approximate chi-squared SDNR intervals.
 #' @param name Name under `x$derived` for the diagnostics.
+#' @param fleets,years Only for models set up with `engine = "event_walk"`: the fleets and the years
+#'   of the data whose residuals are calculated, by default all. The others stay in the table with
+#'   the reason `"not calculated"`. Each residual is still given all observations before it, so a
+#'   choice changes no number.
+#' @param max_hours Only for models with random effects set up with `engine = "event_walk"`: when
+#'   the calculation is expected to take longer, `opal_osa()` stops before it starts and says how
+#'   long it would take. `Inf` calculates whatever it takes.
+#' @param progress Whether such a calculation shows once a minute how far it is.
 #' @return An updated object. [opal_derived()] returns its residual table,
 #'   dataset summaries, and calculation settings. In the residual table,
 #'   `include` is `TRUE` where the row (an index observation or one
@@ -300,6 +308,44 @@
 #'   outliers: look at `excluded` and `reason` with it. It should be near one, but
 #'   its interval is approximate because fitted parameters and finite samples
 #'   affect calibration. Catch is conditioned on and has no observation likelihood; process priors are not observations.
+#' @section Models set up with engine = "event_walk":
+#' What is said above on conditioning, the order of observations and the SDNR holds here too. What
+#' differs:
+#'
+#' * **The table** has a row for every index value and every composition bin of the data, also those
+#'   that the fit does not use. `dataset`, `type` (`"index"`, `"length"` or `"weight"`),
+#'   `distribution`, `index`, `fleet` and `sex` say what it is; `row` is the row of
+#'   `x$config$data$indices` and `sample` the number of the composition sample; `year` is the year of
+#'   the data, `step` the model's time step and `t` the time in years. `observed` and `predicted`
+#'   are index values, or proportions as the likelihood has them; `n` is the sample size in the
+#'   likelihood and `fish` the whole fish in the bin that the residual is calculated with.
+#' * **Whole fish.** A multinomial or Dirichlet-multinomial sample is rounded to the nearest whole
+#'   number of fish, which are divided over the bins so that they keep this total. A sample that
+#'   counts as less than one fish (after `n_cap`, `var_adjust` and the weight) has no residual: such
+#'   a size is a weight and not a number of fish. Residuals of samples of a few fish are coarse.
+#' * **Weights.** Residuals follow the weight (lambda) of an index and of multinomial samples, as the
+#'   variance that it implies. Those of the two Dirichlet distributions do not, with a warning.
+#' * **Time.** Without random effects the residuals are exact and take seconds. With them each bin
+#'   takes several evaluations of the model, every one with an optimisation of the random effects.
+#'   `opal_osa()` says how long it expects to take before it starts: about an hour and a half for a model
+#'   of 75 years with 1,300 residuals, but weeks for quarterly models with tens of thousands. It
+#'   stops above `max_hours`; choose `fleets` or `years` then. Chosen parts can be calculated in
+#'   several R sessions at the same time, with the same numbers.
+#' * **Averaged catchability.** Where catchability is a random effect without a prior, or with the wide
+#'   one that opal gives by default, the first value of each catchability has no residual, with the
+#'   reason `"informs catchability: ..."`: the model does not say where to expect it. All other values
+#'   are compared with their prediction given this one.
+#' * **Other reasons** for a missing residual: `"not used in the fit (use = FALSE)"`, `"outside the
+#'   model years"`, `"no fish in the size range, or a sample size of 0"`, `"sample size below 1"`,
+#'   `"concentration below 1e-4"` (a Dirichlet bin that is expected to be empty) and
+#'   `"could not be calculated: ..."`, which says what failed. A residual that may be wrong because a
+#'   step of the calculation failed is left out and not shown.
+#' * **What cannot be seen.** With random effects a residual can be wrong if quite different values of
+#'   them explain the data before it about equally well. In tests against exact integration, with two
+#'   or three recruitment deviations, samples of 30 to 100 fish, strong outliers and a `sigma_R` of 0.6
+#'   to 1.5, none of about 5,800 composition residuals was off by more than 0.14. In artificial models
+#'   whose bins do not follow cohorts, 1 to 3 in 100 were. Starting the calculation from other values does not
+#'   show which.
 #' @references Thygesen, U.H., Albertsen, C.M., Berg, C.W., Kristensen, K. and
 #'   Nielsen, A. 2017. Validation of ecological state space models using the
 #'   Laplace approximation. Environ. Ecol. Stat. 24: 317-339.
@@ -310,6 +356,19 @@
 #'   assessment models: Calculating residuals with correct properties. Fish.
 #'   Res. 257: 106487. \doi{10.1016/j.fishres.2022.106487}
 #' @family assessment diagnostics
+#' @examples
+#' \donttest{
+#' inputs <- opaka_quickstart_inputs()
+#' cfg <- opal_from_legacy(inputs$data, list(first_year = 1949, dt = 1), inputs$parameters,
+#'                         inputs$map)
+#' x <- opal_fit(opal_obj(opal_setup(cfg, engine = "event_walk")))
+#' x <- opal_osa(x)
+#' opal_derived(x, "osa")$summary
+#' plot_osa_residuals(x)
+#' plot_osa_sdnr(x)
+#' # Which residuals are missing, and why.
+#' table(opal_derived(x, "osa")$residuals$reason)
+#' }
 #' @export
 opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa", fleets = NULL, years = NULL,
                      max_hours = 24, progress = TRUE) {

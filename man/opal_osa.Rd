@@ -4,7 +4,16 @@
 \alias{opal_osa}
 \title{Calculate one-step-ahead observation residuals}
 \usage{
-opal_osa(x, seed = 123L, conf = 0.95, name = "osa")
+opal_osa(
+  x,
+  seed = 123L,
+  conf = 0.95,
+  name = "osa",
+  fleets = NULL,
+  years = NULL,
+  max_hours = 24,
+  progress = TRUE
+)
 }
 \arguments{
 \item{x}{A fitted \code{opal_obj}.}
@@ -15,6 +24,17 @@ uses and advances the current random-number stream.}
 \item{conf}{Confidence level for approximate chi-squared SDNR intervals.}
 
 \item{name}{Name under \code{x$derived} for the diagnostics.}
+
+\item{fleets, years}{Only for models set up with \code{engine = "event_walk"}: the fleets and the years
+of the data whose residuals are calculated, by default all. The others stay in the table with
+the reason \code{"not calculated"}. Each residual is still given all observations before it, so a
+choice changes no number.}
+
+\item{max_hours}{Only for models with random effects set up with \code{engine = "event_walk"}: when
+the calculation is expected to take longer, \code{opal_osa()} stops before it starts and says how
+long it would take. \code{Inf} calculates whatever it takes.}
+
+\item{progress}{Whether such a calculation shows once a minute how far it is.}
 }
 \value{
 An updated object. \code{\link[=opal_derived]{opal_derived()}} returns its residual table,
@@ -146,6 +166,61 @@ The SDNR leaves out blank residuals, whatever their reason, so also extreme
 outliers: look at \code{excluded} and \code{reason} with it. It should be near one, but
 its interval is approximate because fitted parameters and finite samples
 affect calibration. Catch is conditioned on and has no observation likelihood; process priors are not observations.
+}
+\section{Models set up with engine = "event_walk"}{
+
+What is said above on conditioning, the order of observations and the SDNR holds here too. What
+differs:
+\itemize{
+\item \strong{The table} has a row for every index value and every composition bin of the data, also those
+that the fit does not use. \code{dataset}, \code{type} (\code{"index"}, \code{"length"} or \code{"weight"}),
+\code{distribution}, \code{index}, \code{fleet} and \code{sex} say what it is; \code{row} is the row of
+\code{x$config$data$indices} and \code{sample} the number of the composition sample; \code{year} is the year of
+the data, \code{step} the model's time step and \code{t} the time in years. \code{observed} and \code{predicted}
+are index values, or proportions as the likelihood has them; \code{n} is the sample size in the
+likelihood and \code{fish} the whole fish in the bin that the residual is calculated with.
+\item \strong{Whole fish.} A multinomial or Dirichlet-multinomial sample is rounded to the nearest whole
+number of fish, which are divided over the bins so that they keep this total. A sample that
+counts as less than one fish (after \code{n_cap}, \code{var_adjust} and the weight) has no residual: such
+a size is a weight and not a number of fish. Residuals of samples of a few fish are coarse.
+\item \strong{Weights.} Residuals follow the weight (lambda) of an index and of multinomial samples, as the
+variance that it implies. Those of the two Dirichlet distributions do not, with a warning.
+\item \strong{Time.} Without random effects the residuals are exact and take seconds. With them each bin
+takes several evaluations of the model, every one with an optimisation of the random effects.
+\code{opal_osa()} says how long it expects to take before it starts: about an hour and a half for a model
+of 75 years with 1,300 residuals, but weeks for quarterly models with tens of thousands. It
+stops above \code{max_hours}; choose \code{fleets} or \code{years} then. Chosen parts can be calculated in
+several R sessions at the same time, with the same numbers.
+\item \strong{Averaged catchability.} Where catchability is a random effect without a prior, or with the wide
+one that opal gives by default, the first value of each catchability has no residual, with the
+reason \code{"informs catchability: ..."}: the model does not say where to expect it. All other values
+are compared with their prediction given this one.
+\item \strong{Other reasons} for a missing residual: \code{"not used in the fit (use = FALSE)"}, \code{"outside the model years"}, \code{"no fish in the size range, or a sample size of 0"}, \code{"sample size below 1"},
+\code{"concentration below 1e-4"} (a Dirichlet bin that is expected to be empty) and
+\code{"could not be calculated: ..."}, which says what failed. A residual that may be wrong because a
+step of the calculation failed is left out and not shown.
+\item \strong{What cannot be seen.} With random effects a residual can be wrong if quite different values of
+them explain the data before it about equally well. In tests against exact integration, with two
+or three recruitment deviations, samples of 30 to 100 fish, strong outliers and a \code{sigma_R} of 0.6
+to 1.5, none of about 5,800 composition residuals was off by more than 0.14. In artificial models
+whose bins do not follow cohorts, 1 to 3 in 100 were. Starting the calculation from other values does not
+show which.
+}
+}
+
+\examples{
+\donttest{
+inputs <- opaka_quickstart_inputs()
+cfg <- opal_from_legacy(inputs$data, list(first_year = 1949, dt = 1), inputs$parameters,
+                        inputs$map)
+x <- opal_fit(opal_obj(opal_setup(cfg, engine = "event_walk")))
+x <- opal_osa(x)
+opal_derived(x, "osa")$summary
+plot_osa_residuals(x)
+plot_osa_sdnr(x)
+# Which residuals are missing, and why.
+table(opal_derived(x, "osa")$residuals$reason)
+}
 }
 \references{
 Thygesen, U.H., Albertsen, C.M., Berg, C.W., Kristensen, K. and

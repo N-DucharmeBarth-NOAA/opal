@@ -294,7 +294,26 @@ choice of fleets or years or because they are of the other kind, split a call.
   years: 20 of 28, and with 0.6 5 of 28. The log values and their means are
   shifted by 100, because RTMB also integrates the mean, which fails near 0.
 * All residuals are calculated by default; `opal_osa()` (#312) gives the
-  expected time before it starts and shows its progress.
+  expected time before it starts and shows its progress. *(proposed, #312)*
+  Above `max_hours`, 24 by default, it stops before the calculation. The time is
+  that of one evaluation near the fit times the expected number of them: for a
+  count the values whose probability at the fit is within exp(25) of the
+  observed one.
+* **Averaged catchability** (#444, #312). Without a prior the first value that
+  counts of each catchability in the random set has no predictive density, and
+  before it is known the density of every other value has no finite integral.
+  It is left out with the reason "informs catchability" and is given to all the
+  others, also to those before it in time. That changes none of them: the
+  integral over this catchability given its first value is the same constant
+  whatever the other random effects are. *(proposed)* opal's own default prior
+  counts as none here; one of the user gives the value a residual.
+* **Several deviations** (#312). Against integration on a grid, with two or
+  three recruitment deviations of SD 0.6 to 1.5, samples of 30 to 100 fish from
+  overlapping cohorts, outliers and weak cohorts: the largest error of about
+  5,800 composition residuals was 0.13. Starting from other random effects as a
+  check was tried and is not used: in artificial models (bins follow
+  exp(a + b u)) 15 of 516 were off by more than 0.3, most of them small
+  residuals, and four other starts noticed one of them and raised two false alarms.
 
 *(Proposed, #296.)* An internal builder (`.opal_engine_object()`:
 `MakeADFun()` on the inputs) makes the tape. The tests of #299 and #300 fit with a
