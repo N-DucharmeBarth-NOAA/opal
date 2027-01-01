@@ -14,7 +14,8 @@ opal_osa(
   fleets = NULL,
   years = NULL,
   max_hours = 24,
-  progress = TRUE
+  progress = TRUE,
+  directory = NULL
 )
 }
 \arguments{
@@ -44,6 +45,13 @@ the calculation is expected to take longer, \code{opal_osa()} stops before it st
 long it would take. \code{Inf} calculates whatever it takes.}
 
 \item{progress}{Whether such a calculation shows once a minute how far it is.}
+
+\item{directory}{Optional folder for a calculation with \code{method = "one_step"} that takes long, made
+if it is not there. Each finished part is kept in it. After a stop, or in another session, the same
+call with the same fit goes on where it ended and gives the same numbers; what is lost is the part
+that was being calculated, as a rule a minute, and for a large model up to about an hour. The files
+belong to the fit and to the versions of opal's engine, RTMB and TMB, and are not used for others.
+Delete the folder when you have saved the result with \code{\link[=opal_save]{opal_save()}}.}
 }
 \value{
 An updated object. \code{\link[=opal_derived]{opal_derived()}} returns its residual table,

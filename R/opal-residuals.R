@@ -193,6 +193,12 @@
 #'   the calculation is expected to take longer, `opal_osa()` stops before it starts and says how
 #'   long it would take. `Inf` calculates whatever it takes.
 #' @param progress Whether such a calculation shows once a minute how far it is.
+#' @param directory Optional folder for a calculation with `method = "one_step"` that takes long, made
+#'   if it is not there. Each finished part is kept in it. After a stop, or in another session, the same
+#'   call with the same fit goes on where it ended and gives the same numbers; what is lost is the part
+#'   that was being calculated, as a rule a minute, and for a large model up to about an hour. The files
+#'   belong to the fit and to the versions of opal's engine, RTMB and TMB, and are not used for others.
+#'   Delete the folder when you have saved the result with [opal_save()].
 #' @return An updated object. [opal_derived()] returns its residual table,
 #'   dataset summaries, and calculation settings. In the residual table,
 #'   `include` is `TRUE` where the row (an index observation or one
@@ -421,7 +427,8 @@
 #' }
 #' @export
 opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa", method = c("draw", "one_step"),
-                     types = NULL, fleets = NULL, years = NULL, max_hours = 24, progress = TRUE) {
+                     types = NULL, fleets = NULL, years = NULL, max_hours = 24, progress = TRUE,
+                     directory = NULL) {
   given <- !missing(method)
   method <- match.arg(method)
   validate_opal_obj(x)
@@ -431,11 +438,13 @@ opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa", method = c("draw
   }
   if (.opal_is_v7(x)) {
     .opal_refuse_point(x)
-    return(.opal_osa_v7(x, seed, conf, name, method, types, fleets, years, max_hours, progress))
+    return(.opal_osa_v7(x, seed, conf, name, method, types, fleets, years, max_hours, progress,
+                        directory))
   }
-  if (!is.null(types) || !is.null(fleets) || !is.null(years) || (given && method == "draw")) {
+  if (!is.null(types) || !is.null(fleets) || !is.null(years) || !is.null(directory) ||
+      (given && method == "draw")) {
     .opal_abort("osa_argument", paste(
-      "opal_osa(): `types`, `fleets`, `years` and method = \"draw\" are only for models set up with",
+      "opal_osa(): `types`, `fleets`, `years`, `directory` and method = \"draw\" are only for models set up with",
       "engine = \"event_walk\"."))
   }
   if (is.null(x$fit$opt)) stop("OSA diagnostics require a fitted model.", call. = FALSE)

@@ -173,7 +173,7 @@ test_that("the message on a draw gives the call for the last 20 years of the ind
   # 20 values x 63 evaluations x 10 s, near enough to a limit of 10 hours to lift it.
   expect_match(said(1950:2020, 10), "years = 2001:2020), which will take at least 3.5 hours.", fixed = TRUE)
   expect_match(said(1950:2020, 10, 10),
-               "years = 2001:2020, max_hours = Inf), which will take at least 3.5 hours.", fixed = TRUE)
+               "years = 2001:2020, max_hours = Inf, directory = \"osa_exact\"), which will take at least 3.5 hours.", fixed = TRUE)
 })
 
 test_that("the call that lifts the limit repeats what was asked for", {

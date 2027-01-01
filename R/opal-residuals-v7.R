@@ -9,7 +9,8 @@
 # that there is nothing to calculate, or that the observation is an extreme outlier.
 .opal_osa_failures <- c("could not be calculated", .opal_reason$nonfinite)
 
-.opal_osa_v7 <- function(x, seed, conf, name, method, types, fleets, years, max_hours, progress) {
+.opal_osa_v7 <- function(x, seed, conf, name, method, types, fleets, years, max_hours, progress,
+                         directory = NULL) {
   if (is.null(x$fit$opt)) {
     .opal_abort("osa_argument", "opal_osa(): the model has no fit. Run x <- opal_fit(x) first.")
   }
@@ -25,6 +26,11 @@
   inputs$random <- inputs$random[free]
   parameters <- .opal_fit_or(x$fit$parameters, x$parameters)
   latent <- length(inputs$random) > 0L
+  if (latent && method == "draw" && !is.null(directory)) {
+    .opal_abort("osa_argument", paste(
+      "opal_osa(): `directory` keeps the exact residuals, method = \"one_step\". The fast ones are",
+      "quick enough to be calculated again."))
+  }
   source <- if (!latent) "exact conditional CDF" else if (method == "draw")
     "one draw of the random effects" else "RTMB marginal OSA"
   drawn <- NULL
@@ -39,8 +45,9 @@
   .opal_osa_check_priors(inputs)
   weak <- .opal_default_prior_catchability(x[["config"]], inputs)
   clock <- if (length(inputs$random)) {
-    chosen$call <- .opal_osa_call(seed, conf, name, types, fleets, years)
-    .opal_osa_clock(x, inputs, parameters, walk, chosen, weak, max_hours, progress)
+    chosen$call <- .opal_osa_call(seed, conf, name, types, fleets, years, directory)
+    .opal_osa_clock(x, inputs, parameters, walk, chosen, weak, max_hours, progress,
+                    .opal_osa_store(x, directory, chosen))
   }
   parts <- .opal_with_seed(seed, list(
     index = if (nrow(inputs$index_records)) .opal_index_residuals(
@@ -77,7 +84,7 @@
     seconds <- 63 * sum(years >= first) * evaluation
     call <- sprintf("those of the indices in the last %d years first: %s, types = \"index\", years = %d:%d%s)%s",
                     .opal_osa_late_years, call, first, last,
-                    if (4 * seconds > max_hours * 3600) ", max_hours = Inf" else "",
+                    if (4 * seconds > max_hours * 3600) ", max_hours = Inf, directory = \"osa_exact\"" else "",
                     if (seconds > 60) sprintf(", which will take at least %s",
                                               .opal_format_duration(seconds)) else "")
   } else call <- paste0(call, ")")
@@ -341,28 +348,41 @@
 # one call for each observation, and `left`, those still to come; and `part`, how long a call of
 # RTMB should take. A call tapes the model again, which takes as long as many evaluations, so a
 # part is 20 times as long as that, and at least a minute.
-.opal_osa_clock <- function(x, inputs, parameters, walk, chosen, weak, max_hours, progress) {
+.opal_osa_clock <- function(x, inputs, parameters, walk, chosen, weak, max_hours, progress,
+                            store = NULL) {
   evaluations <- .opal_expected_evaluations(inputs, parameters, walk, chosen, weak)
   n <- sum(unlist(evaluations$each) > 0)
   # Near the fit an evaluation is at its fastest, so this is less than it will take.
-  quick <- .opal_time_evaluation(x)
-  least <- quick * sum(unlist(evaluations$all))
+  timing <- list(store$choice, evaluations)
+  quick <- .opal_checkpoint(store, c("evaluation", timing), function() .opal_time_evaluation(x))
+  done <- .opal_checkpoint_done(store)
+  least <- quick * sum(unlist(evaluations$all)) - done
   if (least > max_hours * 3600) .opal_osa_too_long(n, least, max_hours, "more than ", chosen$call)
-  if (60 * quick > 30) {
+  if (60 * quick > 30 && done == 0) {
     .opal_inform("osa_progress", "opal_osa(): a few residuals are calculated first, to see how long all take")
   }
   clock <- new.env(parent = emptyenv())
   clock$show <- isTRUE(progress)
-  timed <- .opal_time_residuals(inputs, parameters, chosen, evaluations$each, quick)
+  timed <- .opal_checkpoint(store, c("residuals", timing), function() {
+    .opal_time_residuals(inputs, parameters, chosen, evaluations$each, quick)
+  })
+  clock$store <- store
   clock$each <- Map(`*`, evaluations$each, timed$seconds[names(evaluations$each)])
   clock$left <- Map(`*`, evaluations$all, timed$seconds[names(evaluations$all)])
   # One evaluation and one walk before each bin of the two Dirichlet distributions
   # (.opal_given_before()).
-  clock$left$before <- rep(quick + .opal_seconds(.opal_engine(parameters, inputs)),
-                           evaluations$before)
+  clock$left$before <- rep(quick + .opal_checkpoint(store, c("walk", timing), function() {
+    .opal_seconds(.opal_engine(parameters, inputs))
+  }), evaluations$before)
   clock$part <- max(60, 20 * timed$tape)
   clock$total <- .opal_clock_left(clock)
   clock$expected <- clock$total + (2 + clock$total / clock$part) * timed$tape
+  if (done > 0) {
+    .opal_inform("osa_resumed", sprintf(paste(
+      "opal_osa(): about %d%% of these residuals are in '%s' and are read from there."),
+      as.integer(min(99, 100 * done / clock$total)), store$directory))
+    clock$expected <- max(0, clock$expected - done)
+  }
   clock$started <- clock$said <- proc.time()[["elapsed"]]
   if (clock$expected > max_hours * 3600) .opal_osa_too_long(n, clock$expected, max_hours, "about ", chosen$call)
   if (clock$expected > 30) {
@@ -378,9 +398,11 @@
   "same numbers.")
 
 # The call that calculates what was asked for, whatever it takes.
-.opal_osa_call <- function(seed, conf, name, types, fleets, years) {
-  given <- list(seed = seed, conf = conf, name = name, types = types, fleets = fleets, years = years)
-  usual <- list(seed = 123L, conf = 0.95, name = "osa", types = NULL, fleets = NULL, years = NULL)
+.opal_osa_call <- function(seed, conf, name, types, fleets, years, directory = NULL) {
+  given <- list(seed = seed, conf = conf, name = name, types = types, fleets = fleets, years = years,
+                directory = directory)
+  usual <- list(seed = 123L, conf = 0.95, name = "osa", types = NULL, fleets = NULL, years = NULL,
+                directory = NULL)
   same <- vapply(names(given), function(a) isTRUE(all.equal(given[[a]], usual[[a]])), NA)
   text <- vapply(names(given)[!same], function(a) {
     paste(a, "=", paste(deparse(given[[a]], control = NULL), collapse = ""))
@@ -532,6 +554,29 @@
   done <- pmin(clock$left[[name]][subset], clock$each[[name]][subset])
   clock$left[[name]][subset] <- clock$left[[name]][subset] - done
   .opal_clock_say(clock)
+}
+
+# The seconds that a call for `subset` is expected to take, and the same call when its result was read
+# from a checkpoint: it counts neither as done nor as left, so that the speed stays that of the
+# calculation.
+.opal_clock_expected <- function(clock, name, subset) {
+  if (is.null(clock)) return(0)
+  sum(pmin(clock$left[[name]][subset], clock$each[[name]][subset]))
+}
+.opal_clock_skip <- function(clock, name, subset) {
+  done <- pmin(clock$left[[name]][subset], clock$each[[name]][subset])
+  clock$left[[name]][subset] <- clock$left[[name]][subset] - done
+  clock$total <- clock$total - sum(done)
+}
+
+# The blocks of `n` bins in .opal_given_before(), each of about the time of a part.
+.opal_clock_blocks <- function(clock, n) {
+  if (is.null(clock$store)) return(rep(1, n))
+  (seq_len(n) * clock$left$before[1L]) %/% clock$part
+}
+.opal_clock_skip_before <- function(clock, n) {
+  clock$total <- clock$total - sum(clock$left$before[seq_len(n)])
+  clock$left$before <- clock$left$before[-seq_len(n)]
 }
 
 # One of the evaluations before the calls of RTMB is done.

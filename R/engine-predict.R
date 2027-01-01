@@ -52,8 +52,20 @@
 # of such a walk, or returns NaN for it, .opal_read_walks() and .opal_walks_readable() are
 # replaced by that.
 .opal_predict <- function(object, name, subset, conditional = NULL, walk = TRUE, ...) {
+  clock <- object$env$opal_clock
+  scale <- object$env$logit_scale
+  # What the result depends on besides the fit. Only the Dirichlet, which has no walk, uses the scale.
+  piece <- list(name, subset, conditional, walk, list(...),
+                if (!walk) list(scale$by[subset], scale$times))
+  .opal_checkpoint(clock$store, piece, function() {
+    on.exit(.opal_clock_tick(clock, name, subset))
+    .opal_predict_now(object, name, subset, conditional, walk, ...)
+  }, .opal_clock_expected(clock, name, subset),
+  read = function() .opal_clock_skip(clock, name, subset))
+}
+
+.opal_predict_now <- function(object, name, subset, conditional, walk, ...) {
   n <- length(subset)
-  on.exit(.opal_clock_tick(object$env$opal_clock, name, subset))
   blank <- function(reason) {
     data.frame(below = rep(NaN, n), at = NaN, above = NaN, reason = reason, short = FALSE,
                past = 0)
@@ -245,14 +257,23 @@
   object <- RTMB::MakeADFun(model, c(parameters, list(given = rep(1, n))), map = map,
                             random = inputs$random, silent = TRUE)
   object$env$random.start <- expression(par[random])
-  for (i in k) {
+  one <- function(i) {
     # TMB gives no finite value if the inner optimisation fails.
     value <- object$fn(as.numeric(seq_len(n) < table$cell[i]))
     .opal_clock_before(clock)
-    if (!is.finite(value)) next
+    if (!is.finite(value)) return(NULL)
     at <- expected(object$env$parList(par = object$env$last.par)[names(parameters)])
-    p[[j[i]]][, table$bin[i]] <- at$p[[j[i]]]
-    theta[[j[i]]][table$bin[i]] <- at$theta[[j[i]]]
+    list(p = at$p[[j[i]]], theta = at$theta[[j[i]]])
+  }
+  for (block in split(k, .opal_clock_blocks(clock, length(k)))) {
+    at <- .opal_checkpoint(clock$store, list("before", block), function() lapply(block, one),
+                           sum(utils::head(clock$left$before, length(block))),
+                           read = function() .opal_clock_skip_before(clock, length(block)))
+    for (b in which(!vapply(at, is.null, NA))) {
+      i <- block[b]
+      p[[j[i]]][, table$bin[i]] <- at[[b]]$p
+      theta[[j[i]]][table$bin[i]] <- at[[b]]$theta
+    }
   }
   list(p = p, theta = theta)
 }

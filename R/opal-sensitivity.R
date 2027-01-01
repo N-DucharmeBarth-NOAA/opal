@@ -406,7 +406,7 @@ opal_grid <- function(x, scenarios, directory = NULL, resume = TRUE, fit_args = 
     .opal_grid_check_start(scenarios, fit_args[["start"]])
   }
   .opal_obj_flag(resume, "resume")
-  .opal_grid_check_directory(directory)
+  .opal_check_directory(directory, "opal_grid", "grid_directory")
   models <- stats::setNames(vector("list", length(scenarios)), names(scenarios))
   rows <- vector("list", length(scenarios))
   said <- new.env()
@@ -486,18 +486,18 @@ print.opal_grid <- function(x, ...) {
 # Checkpoints ------------------------------------------------------------------------------
 
 # Before the first fit: a directory that takes no file would be noticed after it.
-.opal_grid_check_directory <- function(directory) {
+.opal_check_directory <- function(directory, fn, id) {
   if (is.null(directory)) return(invisible())
   if (!is.character(directory) || length(directory) != 1L || is.na(directory) ||
       !nzchar(directory)) {
-    .opal_abort("grid_directory", "opal_grid(): `directory` must be NULL or the path of one directory.")
+    .opal_abort(id, paste0(fn, "(): `directory` must be NULL or the path of one directory."))
   }
   dir.create(directory, recursive = TRUE, showWarnings = FALSE)
   file <- tempfile("check-", tmpdir = directory)
   on.exit(unlink(file))
   if (!dir.exists(directory) || !suppressWarnings(file.create(file))) {
-    .opal_abort("grid_directory", sprintf(
-      "opal_grid(): no file can be written in `directory`, '%s'. Give another one.", directory))
+    .opal_abort(id, sprintf(
+      "%s(): no file can be written in `directory`, '%s'. Give another one.", fn, directory))
   }
 }
 

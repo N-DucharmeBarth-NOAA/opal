@@ -300,6 +300,12 @@ choice of fleets or years or because they are of the other kind, split a call.
   number of evaluations: for a count the values whose probability at the fit is
   within exp(25) of the observed one, for an index value 63. Where the time of one
   evaluation near the fit already gives more than `max_hours`, it stops there.
+* **Checkpoints** *(proposed, #312)*. With a `directory` each call of RTMB, each
+  block of bins whose shapes are found beforehand, and the measured times are kept
+  in files named by a hash of the fit, the engine's signature, the versions of
+  RTMB and TMB, and the arguments of the piece. The same call of `opal_osa()` takes
+  the same way and reads them, so a run that was stopped gives the numbers of
+  one that was not.
 * **Fast residuals at one draw** (#312, decided 2027-01-01: the default with
   random effects; the exact ones are the recommended last step). The random
   effects are drawn once given all data, the fixed effects held at the fit, and
