@@ -164,40 +164,74 @@
   TRUE
 }
 
-# The values `from` of a fit with the time step `dt`, with the recruitment deviations of whole
-# years named as `cfg` has them: a year of an annual model is that of a model with a deviation per
-# year, and the deviation of a year goes to each step of it where `cfg` has one per step. Steps that
-# all have one value, as when they share an estimate, give it to their year.
+# The values `from` of a fit with the time step `dt`, with its recruitment deviations named as `cfg`
+# has them. The deviation of a year, or of a step of an annual model, is that of the year: with one
+# deviation per step in `cfg` it goes to each step of it. Steps that all have one value, as when they
+# share an estimate, give it to their year where `cfg` has one per year or steps of another length.
+# Other steps have no place in such a model.
 .opal_years_for <- function(cfg, from, dt) {
-  k <- which(from$quantity == "recruitment_deviation")
-  if (!length(k)) return(from)
-  if (.opal_deviations_by_year(cfg)) {
-    if (dt == 1) from$step_in_year[k] <- NA else from <- .opal_steps_as_years(from, k, 1 / dt)
-    k <- which(from$quantity == "recruitment_deviation")
-    # A fit with one per year has the names of its steps too.
-    return(from[!(seq_len(nrow(from)) %in% k & !is.na(from$also) & !is.na(from$step_in_year)), ])
+  deviation <- function() from$quantity == "recruitment_deviation"
+  # A fit with one per year has the names of its steps too.
+  from <- from[!(deviation() & !is.na(from$also) & !is.na(from$step_in_year)), , drop = FALSE]
+  if (!any(deviation())) return(from)
+  by_year <- .opal_deviations_by_year(cfg)
+  if (by_year || dt != .opal_setting(cfg, "dt")) {
+    if (dt == 1) from$step_in_year[deviation()] <- NA else
+      from <- .opal_steps_as_years(from, which(deviation()), 1 / dt)
+    # Step 1 of a quarterly model is not that of a half-yearly one: a number that no step has.
+    k <- which(deviation() & !is.na(from$step_in_year))
+    from$step_in_year[k] <- -from$step_in_year[k]
   }
-  of_year <- is.na(from$step_in_year[k])
-  if (!any(of_year)) return(from)
-  if (.opal_setting(cfg, "dt") == 1) {
-    from$step_in_year[k[of_year]] <- 1L
-    return(from[!duplicated(.opal_element_key(from)), ])
+  if (by_year) return(from)
+  calendar <- cfg$calendar
+  rows <- lapply(seq_len(nrow(from)), function(i) i)
+  steps <- lapply(seq_len(nrow(from)), function(i) from$step_in_year[i])
+  for (i in which(deviation() & is.na(from$step_in_year))) {
+    of_year <- calendar$step_in_year[calendar$year == from$year[i]]
+    if (!length(of_year)) next
+    rows[[i]] <- rep(i, length(of_year))
+    steps[[i]] <- of_year
   }
-  from[-k[of_year], ]
+  from <- from[unlist(rows), , drop = FALSE]
+  from$step_in_year <- unlist(steps)
+  from
 }
+
+# The deviations `rdev` of a parameter list of 0.2.0's engine, one for each step, for a `cfg` with one
+# per model year: the `value` of each year whose steps have `one`. The others are named. `bias`, the
+# adjustment that the fit had for the steps, by year; where it differs in a year, that of `cfg`.
+.opal_list_deviations_by_year <- function(cfg, rdev, bias) {
+  if (length(rdev) == 1L) rdev <- rep(rdev, nrow(cfg$calendar))
+  year <- cfg$calendar$year
+  first <- !duplicated(year)
+  one <- function(x) vapply(split(x, factor(year, year[first])), .opal_one_value, NA)
+  has <- unname(one(rdev))
+  if (any(!has)) {
+    .opal_inform("init_from_no_rows", sprintf(paste(
+      "init_from(): the recruitment deviations of the fit differ between the steps of %s. `cfg` has",
+      "one for each model year (deviations = \"per_year\"), so those of these years are not carried",
+      "over. See ?init_from."), .opal_enumerate(year[first][!has], 10L)))
+  }
+  if (length(bias) == length(year)) {
+    b <- .opal_configured_bias(cfg$parameters, data.frame(index = seq_len(sum(first))), "rdev_est")
+    bias <- ifelse(unname(one(bias)), bias[first], b)
+  }
+  list(value = ifelse(has, rdev[first], NA_real_), one = has, bias = bias)
+}
+
+.opal_one_value <- function(x) diff(range(x)) <= 1e-12 * max(1, abs(x))
 
 # `from` with the deviations `k`, one for each of the `n_step` steps of a year, as those of whole years
 # where all steps of a year have the same value; the others stay as they are.
 .opal_steps_as_years <- function(from, k, n_step) {
   # Not the further names of a deviation that is that of a year already.
   k <- k[!is.na(from$step_in_year[k]) & is.na(from$also[k])]
-  one <- function(x) diff(range(x)) <= 1e-12 * max(1, abs(x))
   drop <- integer()
   for (steps in split(k, from$year[k])) {
-    if (length(steps) != round(n_step) || !one(from$value[steps])) next
+    if (length(steps) != round(n_step) || !.opal_one_value(from$value[steps])) next
     from$step_in_year[steps[1L]] <- NA
     # A ramp can have several values in a year: then none is that of the year.
-    if (!anyNA(from$bias[steps]) && !one(from$bias[steps])) from$bias[steps[1L]] <- NA
+    if (!anyNA(from$bias[steps]) && !.opal_one_value(from$bias[steps])) from$bias[steps[1L]] <- NA
     drop <- c(drop, steps[-1L])
   }
   if (length(drop)) from[-drop, , drop = FALSE] else from

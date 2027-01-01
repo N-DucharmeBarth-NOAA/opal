@@ -1326,14 +1326,18 @@ expectation of the guard in R32.
 **Simulation, priors and weights** *(proposed, #363)*. Two limits of
 `simulate()` in 0.2.4 (its help page, #356) are settled here.
 
-* *A prior on random deviations.* In 0.2.4 `simulate()` stops, because the
-  prior evaluates a second density of the same random vector. In the order of
-  section 4.2 it would run, but the draws would ignore the prior: with SDs 0.6
-  and 1 they had SD 0.60, where the two densities together imply 0.51. The
-  deviations have their distribution already, so under the default preset
-  setup refuses a prior on deviations that are random. Under the legacy
-  preset the fit stays as it is, and simulation stops with an error that says
-  why.
+* *A prior on random effects.* In 0.2.4 `simulate()` stops, because the prior
+  evaluates a second density of the same random vector. In the order of section
+  4.2 it would run, but the draws would ignore the prior: with SDs 0.6 and 1
+  they had SD 0.60, where the two densities together imply 0.51. On this engine
+  random deviations are drawn once, from the product of their density, with its
+  weight, and their normal priors, which is normal too: precision `lambda *
+  count / sigma_r^2 + 1 / s^2`. Other random effects, whose only density is
+  their prior, are drawn from it where it is normal or lognormal. A prior of an
+  element that the map fixes does not count. With a prior of another form, or
+  without any, simulation stops with an error that says so *(decided 2027-01-01,
+  #361)*. Under the default preset setup refuses a prior beside the density of
+  random deviations, as they have their distribution already.
 * *Weights (lambda).* In 0.2.4 the draws ignore them. By decision
   (2026-12-24) simulated data and residuals follow a weight where the weighted
   term is a known distribution of the data: indices and deviations have SD
@@ -1453,18 +1457,16 @@ The rules one by one:
 * **Normal priors on random or sampled deviations** *(proposed, #361)*. `b
   sigma_r^2` is the variance of the whole density, that of the deviations and a
   normal prior of SD s together: `b = 1 / (lambda * count + (sigma_r / s)^2)`,
-  with a weight of the prior in s. b is worked out at the starting `sigma_r`, so
-  it is not right where that is estimated. Other priors than normal ones are not
-  in b. Without a prior this is the rule above. With lambda 0 the prior is the
-  only density, and b is `(s / sigma_r)^2`: 1 when s is `sigma_r`, the same model
-  as the usual one. With b = 1 a prior with s 0.3 at `sigma_r` 0.6 would put mean
-  recruitment 13% below the curve. A prior mean other than 0 moves mean
-  recruitment, as it says. `simulate()` draws from the prior where it is the only
-  density.
-* **Without a density** (lambda 0 and no normal prior) random and sampled deviations
-  are refused, and `opal_bias_adjust()` gives b = 0. Lambda 0, a prior and an
-  estimated `sigma_r` are refused too *(decided 2026-12-31)*: nothing informs
-  `sigma_r` then, and b, a constant, is worked out at one value of it.
+  with a weight of the prior in s. Without a prior this is the rule above. With
+  lambda 0 the prior is the only density, and b is `(s / sigma_r)^2`: 1 when s
+  is `sigma_r`, the same model as the usual one. With b = 1 a prior with s 0.3
+  at `sigma_r` 0.6 would put mean recruitment 13% below the curve. Other priors
+  than normal ones are not in b. A prior mean other than 0 moves mean
+  recruitment, as it says. b is a constant, right at one `sigma_r` only, so an
+  estimated `sigma_r` beside such a prior is refused, on both presets, by setup
+  and by `opal_mcmc()` *(decided 2027-01-01)*.
+* **Without a density** (lambda 0 and no normal prior) random and sampled
+  deviations are refused, and `opal_bias_adjust()` gives b = 0.
 * Fixing a deviation at its own estimate leaves that recruitment unchanged
   (decided 2026-12-22); with b = 0 it would rise by `exp(0.5 * sigma_r^2)`,
   20% at SD 0.6.

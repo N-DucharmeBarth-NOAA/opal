@@ -373,21 +373,27 @@
 # default becomes a value that opal_update() keeps. The bounds stay what they were:
 # opal_update() makes default ones again when the map changes.
 .opal_sigma_fix <- function(x) {
-  if (.opal_is_v7(x)) x <- .opal_sigma_fix_v7(x)
+  new <- .opal_is_v7(x)
+  if (new) x <- .opal_sigma_fix_v7(x)
   x$map$log_sigma_r <- factor(NA)
-  x$configuration$origins[c("parameters", "map")] <- "supplied"
+  if (!new) x$configuration$origins[c("parameters", "map")] <- "supplied"
   position <- which(names(x$fit$opt$par) == "log_sigma_r")
   if (!length(position)) return(x)
   x$fit$opt$par <- x$fit$opt$par[-position]
   x$bounds <- lapply(x$bounds, function(side) side[-position])
+  # The new engine has them from the configuration.
+  if (new) return(x)
   phases <- .opal_sigma_phases(x$phases, x$parameters, x$map)
   # A plan with a phase for sigma_R alone can be invalid without it.
-  valid <- tryCatch({
+  x["phases"] <- list(if (.opal_phases_valid(phases, x)) phases)
+  x
+}
+
+.opal_phases_valid <- function(phases, x) {
+  tryCatch({
     .opal_phase_sets(phases, x$parameters, x$map, x$random)
     TRUE
   }, error = function(e) FALSE)
-  x["phases"] <- list(if (valid) phases)
-  x
 }
 
 # A phase plan without sigma_R, in either form of `phases` (see opal_obj()). `map` has
@@ -461,19 +467,58 @@
   new
 }
 
-# As above for an object of the new engine: its configuration has `sigma_r` fixed at the value of
-# the fit, and the object is what that makes of it, but for its bounds and phases.
+# The configuration, with `sigma_r` fixed, without it in its phases, in both their forms. A phase that
+# only freed it frees nothing or repeats the one before, so it goes, and the numbers close up.
+.opal_phases_without_sigma_r <- function(cfg) {
+  free <- .opal_setup_free_phases(cfg)
+  kept <- integer()
+  for (k in which(colSums(free) > 0)) {
+    if (!length(kept) || !identical(free[, k], free[, kept[length(kept)]])) kept <- c(kept, k)
+  }
+  p <- cfg$parameters
+  p$phase[p$parameter == "sigma_r"] <- NA_integer_
+  ph <- cfg$phases
+  if (nrow(ph)) {
+    other <- ph[!(ph$parameter %in% "sigma_r"), , drop = FALSE]
+    # The table says how many phases there are, so each needs a row.
+    for (k in setdiff(if (nrow(other)) kept, other$phase)) {
+      row <- other[1L, , drop = FALSE]
+      at <- which(p$parameter == row$parameter & .opal_key(p$quantity, p$version, p$target, p$group,
+                                                           p$index) ==
+                    .opal_key(row$quantity, row$version, row$target, row$group, row$index))[1L]
+      row$phase <- k
+      row$free <- free[at, k]
+      other <- rbind(other, row)
+    }
+    other <- other[other$phase %in% kept, , drop = FALSE]
+    other$phase <- match(other$phase, kept)
+    # Without a second phase nothing is left to say, and the other form is not read in its place.
+    cfg$phases <- if (length(kept) > 1L) other else ph[0L, , drop = FALSE]
+    if (length(kept) < 2L) p$phase <- NA_integer_
+  } else {
+    p$phase <- match(p$phase, kept)
+  }
+  cfg$parameters <- p
+  cfg
+}
+
 .opal_sigma_fix_v7 <- function(x) {
   p <- x[["config"]]$parameters
   k <- p$parameter == "sigma_r"
   p$estimate[k] <- FALSE
   p$init[k] <- .opal_sigma_value(x)
   x$config$parameters <- p
-  phases <- x[["config"]]$phases
-  phases <- phases[!(phases$parameter %in% "sigma_r"), , drop = FALSE]
-  phases$phase <- match(phases$phase, sort(unique(phases$phase)))
-  x$config$phases <- phases
+  x$config <- .opal_phases_without_sigma_r(x[["config"]])
   model <- .opal_configured_model(x)
+  if (!is.null(x$phases)) {
+    phases <- .opal_engine_inputs(x[["config"]])$phases
+    if (!.opal_phases_valid(phases, model)) {
+      x$config$phases <- x[["config"]]$phases[0L, , drop = FALSE]
+      x$config$parameters$phase <- NA_integer_
+      phases <- NULL
+    }
+    x["phases"] <- list(phases)
+  }
   x[c("engine_inputs", "map")] <- model[c("engine_inputs", "map")]
   x$parameters$log_sigma_r <- model$parameters$log_sigma_r
   x

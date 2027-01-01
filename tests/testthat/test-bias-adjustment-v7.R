@@ -219,16 +219,71 @@ test_that("random deviations with a weight of 0 are refused, with advice that wo
   }
   expect_length(setup_said(both_edits(edit, prior("normal")), "setup_deviation_weight_zero"), 0L)
   expect_length(setup_said(both_edits(edit, prior("student")), "setup_deviation_weight_zero"), 1L)
-  # That prior says nothing of sigma_r, so sigma_r cannot be estimated.
-  free <- function(cfg) parameter_values(cfg, "sigma_r", estimate = TRUE)
-  said <- setup_said(both_edits(edit, prior("normal"), free), "setup_deviation_weight_zero")
-  expect_match(said, "cfg <- parameter_values(cfg, \"sigma_r\", estimate = FALSE)", fixed = TRUE)
-  expect_length(setup_said(both_edits(random_recruitment, free), "setup_deviation_weight_zero"), 0L)
   # The refusal says enough: no message on the adjustment beside it.
   expect_length(setup_said(edit, "setup_bias_adjustment_unused"), 0L)
   # Penalised ones run, and 0.2.0's preset stays as it is.
   expect_length(setup_said(weight(0), "setup_deviation_weight_zero"), 0L)
   expect_length(setup_said(edit, "setup_deviation_weight_zero", preset = "legacy"), 0L)
+})
+
+test_that("sigma_r is not estimated beside a prior on random or sampled deviations", {
+  prior <- function(parameter, ...) function(cfg) {
+    priors(cfg, parameter, prior = "normal", par1 = 0, par2 = 0.3, ...)
+  }
+  free <- function(cfg) parameter_values(cfg, "sigma_r", estimate = TRUE)
+  id <- "setup_deviation_prior"
+  for (preset in c("default", "legacy")) {
+    for (lambda in c(0, 1)) {
+      edit <- both_edits(random_recruitment, weight(lambda), free, prior("recruitment_deviation"))
+      said <- setup_said(edit, id, preset = preset)
+      expect_match(said, "^The recruitment deviations have a prior of their own and `sigma_r` is estimated")
+      # Both ways out work as they are printed.
+      calls <- regmatches(said, gregexpr("cfg <- [a-z_]+\\([^)]*\\)", said))[[1]]
+      calls <- sub("^cfg <- ", "", calls)
+      expect_length(calls, if (lambda == 0) 3L else 2L)
+      run <- function(cfg, calls) {
+        for (call in calls) cfg <- eval(parse(text = call), list(cfg = cfg))
+        s301_setup(cfg)
+      }
+      cfg <- deviation_config(edit, preset = preset)
+      expect_s3_class(engine_quiet(run(cfg, calls[1])), "opal_setup")
+      expect_s3_class(engine_quiet(run(cfg, calls[-1])), "opal_setup")
+    }
+    # Penalised deviations, a prior of a fixed one only, or none: nothing to refuse.
+    expect_length(setup_said(both_edits(free, prior("recruitment_deviation")), id, preset = preset), 0L)
+    held <- function(cfg) parameter_values(cfg, "recruitment_deviation", index = 1, estimate = FALSE)
+    expect_length(setup_said(both_edits(random_recruitment, free, held,
+                                        prior("recruitment_deviation", index = 1)), id,
+                             preset = preset), 0L)
+    expect_length(setup_said(both_edits(random_recruitment, free), id, preset = preset), 0L)
+    # MCMC samples the penalised ones too.
+    x <- s301_object(deviation_config(both_edits(free, prior("recruitment_deviation")),
+                                      preset = preset))
+    expect_error(s301_quiet(opal_mcmc(x, sampler = mock_opal_sampler)),
+                 "opal_mcmc\\(\\): the recruitment deviations have a prior of their own and `sigma_r`",
+                 class = "opal_mcmc_deviation_prior")
+  }
+})
+
+test_that("the weight of one of two blocks of deviations is not sigma_r's to say", {
+  ages <- function(cfg) {
+    parameter_values(initial_state(cfg, deviations = TRUE), "initial_deviation", estimate = TRUE)
+  }
+  one <- setup_said(both_edits(ages, weight(0.25, "initial_recruitment")), "setup_deviation_weight")
+  expect_match(one, "`sigma_r` = 1.2 for them", fixed = TRUE)
+  expect_no_match(one, "To set the standard deviation itself")
+  both <- setup_said(both_edits(ages, weight(0.25, "initial_recruitment"), weight(0.25)),
+                     "setup_deviation_weight")
+  expect_length(grep("To set the standard deviation itself", both), 2L)
+})
+
+test_that("a ramp on steps that share a deviation is seen by the message on an adjustment of 1", {
+  ramp <- function(cfg) {
+    parameter_values(deviation_share(cfg, 1:2), "recruitment_bias_adjustment",
+                     init = c(1, 0.3, rep(1, 18)))
+  }
+  expect_length(setup_said(ramp, "setup_bias_adjustment"), 0L)
+  expect_length(setup_said(function(cfg) deviation_share(cfg, 1:2), "setup_bias_adjustment"), 1L)
 })
 
 # MCMC -------------------------------------------------------------------------------------------
@@ -276,7 +331,7 @@ test_that("deviations with a weight of 0 are not sampled", {
   expect_equal(y$mcmc$bias_adjustment$recruitment, rep(0.25, 5))
   cfg <- s301_quiet(parameter_values(cfg, "sigma_r", estimate = TRUE))
   expect_error(s301_quiet(opal_mcmc(s301_object(cfg), sampler = mock_opal_sampler)),
-               "It says nothing of `sigma_r`", class = "opal_mcmc_deviation_weight")
+               "two scales for one density", class = "opal_mcmc_deviation_prior")
 })
 
 # init_from() --------------------------------------------------------------------------------------

@@ -920,9 +920,15 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
   if (length(.opal_bias_random(inputs)) || any(refused)) return(NULL)
   affected <- vapply(.opal_bias_blocks, function(block) {
     free <- .opal_bias_estimated(inputs, block$parameter)
+    b <- .opal_bias_values(inputs, block)[free]
+    if (new && block$parameter == "rdev_y") {
+      # Of each settlement: steps that share an estimate can have several values.
+      entries <- engine$deviation_map$entries
+      column <- entries$column[match(engine$settlement$deviation, entries$row)]
+      b <- engine$settlement$bias_adjustment[column %in% which(free)]
+    }
     # Every estimated one: a ramp with a maximum of 1 is a correct adjustment.
-    # Of those that share an estimate the first has a value here.
-    any(free) && all(abs(.opal_bias_values(inputs, block)[free] - 1) <= 1e-8, na.rm = TRUE)
+    any(free) && all(abs(b - 1) <= 1e-8, na.rm = TRUE)
   }, logical(1))
   if (!any(affected)) return(NULL)
   what <- paste(c("recruitment", "initial")[affected], collapse = " and ")

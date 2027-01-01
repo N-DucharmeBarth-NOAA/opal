@@ -306,30 +306,41 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
 
 # A posterior needs a density for the deviations (decided 2026-12-31).
 .opal_check_sampled_weight <- function(x) {
-  if (!.opal_is_v7(x) || identical(.opal_setting(x[["config"]], "preset"), "legacy")) {
-    return(invisible())
+  if (!.opal_is_v7(x)) return(invisible())
+  inputs <- x[["engine_inputs"]]
+  blocks <- Filter(function(block) any(.opal_bias_estimated(x, block$parameter)),
+                   .opal_bias_blocks_of(x))
+  with_prior <- Filter(function(block) {
+    .opal_deviations_have_prior(inputs, block$parameter, x$map[[block$parameter]])
+  }, blocks)
+  if (length(with_prior) && any(.opal_bias_estimated(x, "log_sigma_r"))) {
+    .opal_abort("mcmc_deviation_prior", paste0("opal_mcmc(): ", .opal_two_scales_text(
+      vapply(with_prior, .opal_bias_lambda, 1, x = x))))
   }
-  blocks <- Filter(function(block) {
-    .opal_bias_lambda(x, block) == 0 && any(.opal_bias_estimated(x, block$parameter))
-  }, .opal_bias_blocks_of(x))
+  if (identical(.opal_setting(x[["config"]], "preset"), "legacy")) return(invisible())
   none <- Filter(function(block) {
     name <- block$parameter
-    .opal_deviations_without_density(x[["engine_inputs"]], name, x$map[[name]],
-                                     length(x$parameters[[name]]))
+    .opal_deviations_without_density(inputs, name, x$map[[name]], length(x$parameters[[name]]))
   }, blocks)
-  own <- setdiff(names(blocks), names(none))
-  text <- if (length(none)) .opal_no_density_text(names(none)) else
-    if (length(own) && any(.opal_bias_estimated(x, "log_sigma_r"))) .opal_prior_alone_text(own)
-  if (!is.null(text)) .opal_abort("mcmc_deviation_weight", paste0("opal_mcmc(): ", text))
+  if (length(none)) {
+    .opal_abort("mcmc_deviation_weight", paste0("opal_mcmc(): ", .opal_no_density_text(names(none))))
+  }
 }
 
-# The prior of the deviations is their only density: their adjustment is worked out at one sigma_r.
-.opal_prior_alone_text <- function(keys) {
+# For deviations with a prior of their own beside an estimated sigma_r; `lambda` has their weights by
+# block. The bias adjustment is a constant, worked out at one sigma_r (decided 2027-01-01).
+.opal_two_scales_text <- function(lambda) {
+  keys <- names(lambda)
+  component <- c(recruitment = "recruitment", initial = "initial_recruitment")[keys]
+  off <- c(sprintf("cfg <- priors(cfg, \"%s\", prior = \"none\")",
+                   c(recruitment = "recruitment_deviation", initial = "initial_deviation")[keys]),
+           sprintf("cfg <- weights(cfg, \"%s\", lambda = 1)", component[lambda == 0]))
   sprintf(paste(
-    "the only density of the %s deviations is a prior of their own, as they have a weight (lambda)",
-    "of 0. It says nothing of `sigma_r`, which is estimated, and their bias adjustment would be wrong",
-    "at another value. Fix it: cfg <- parameter_values(cfg, \"sigma_r\", estimate = FALSE)."),
-    paste(c(recruitment = "recruitment", initial = "initial-age")[keys], collapse = " and "))
+    "the %s deviations have a prior of their own and `sigma_r` is estimated: two scales for one",
+    "density, and a bias adjustment that is right at one `sigma_r` only. Fix `sigma_r`, cfg <-",
+    "parameter_values(cfg, \"sigma_r\", estimate = FALSE), or take the prior off, %s."),
+    paste(c(recruitment = "recruitment", initial = "initial-age")[keys], collapse = " and "),
+    paste(off, collapse = "; "))
 }
 
 .opal_no_density_text <- function(keys) {

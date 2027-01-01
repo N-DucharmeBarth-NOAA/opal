@@ -34,3 +34,12 @@ weight <- function(lambda, component = "recruitment") {
   function(cfg) weights(cfg, component, lambda = lambda)
 }
 both_edits <- function(...) function(cfg) Reduce(function(cfg, f) f(cfg), list(...), cfg)
+
+deviation_inputs <- function(...) engine_quiet(.opal_engine_inputs(deviation_config(...)))
+
+# Steps 18 to 20 share an estimate, step 2 is fixed at 0.7, step 3 at 0.
+tied_end <- function(cfg) {
+  cfg <- parameter_values(cfg, "recruitment_deviation", index = 2, init = 0.7, estimate = FALSE)
+  cfg <- parameter_values(cfg, "recruitment_deviation", index = 3, init = 0, estimate = FALSE)
+  deviation_share(cfg, 18:20)
+}

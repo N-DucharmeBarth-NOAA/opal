@@ -93,8 +93,8 @@ estimation scale); \code{opal_setup()} (#243) rejects other combinations.
 
 A normal prior on recruitment deviations that are random effects or sampled is a
 second density beside that of \code{sigma_r}, and on the new engine their bias adjustment
-follows both, at the starting value of \code{sigma_r}: keep \code{sigma_r} fixed. It does not
-follow a prior of another form. A mean other than 0 moves mean recruitment off the
+follows both. \code{sigma_r} has to be fixed then. The adjustment does not follow a prior
+of another form. A mean other than 0 moves mean recruitment off the
 curve.
 
 \strong{Rows written:} \code{parameters}: \code{prior}, \code{prior_par1}, \code{prior_par2},

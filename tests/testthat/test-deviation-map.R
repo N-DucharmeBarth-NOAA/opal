@@ -1,8 +1,6 @@
 # The map of the recruitment and initial-age deviations on the new engine (#361):
 # dev/ENGINE-SPEC.md R33, R34 and R36; R/engine-deviations.R.
 
-deviation_inputs <- function(...) engine_quiet(.opal_engine_inputs(deviation_config(...)))
-
 test_that("a deviation per year is one column for its four steps (R33, the example)", {
   e <- deviation_inputs(years = TRUE)
   expect_identical(length(e$parameters$rdev_est), 5L)
@@ -44,13 +42,6 @@ test_that("\"per_event\" with one settlement is one per step", {
   expect_no_error(engine_quiet(opal_setup(cfg, engine = "event_walk")))
 })
 
-# Steps 18 to 20 share an estimate, step 2 is fixed at 0.7, step 3 at 0.
-tied_end <- function(cfg) {
-  cfg <- parameter_values(cfg, "recruitment_deviation", index = 2, init = 0.7, estimate = FALSE)
-  cfg <- parameter_values(cfg, "recruitment_deviation", index = 3, init = 0, estimate = FALSE)
-  deviation_share(cfg, 18:20)
-}
-
 test_that("fixed and shared deviations: the walk reads their values, the density counts once", {
   z <- c(0.1, 0.7, 0, seq(-0.4, 0.5, length.out = 14), rep(0.25, 3))
   e <- deviation_inputs(edit = tied_end)
@@ -60,16 +51,20 @@ test_that("fixed and shared deviations: the walk reads their values, the density
   expect_equal(deviation_terms(e, rdev_est = z)[["recruitment"]],
                deviation_density(z[c(1, 4:18)], 0.6), tolerance = 1e-12)
   free <- deviation_inputs()
-  walk <- function(e) {
+  walk <- function(e, z) {
     e$settlement$bias_adjustment <- 1
     .opal_engine(replace(e$parameters, "rdev_est", list(z)), e)$recruits
   }
-  expect_identical(walk(e), walk(free))
+  # Only the first of those that share is read, by the walk and by the density.
+  other <- replace(z, 19:20, c(-9, 9))
+  expect_identical(walk(e, other), walk(free, z))
+  expect_equal(deviation_terms(e, rdev_est = other)[["recruitment"]],
+               deviation_density(z[c(1, 4:18)], 0.6), tolerance = 1e-12)
   # The legacy preset counts every step (R36).
   e <- deviation_inputs(edit = tied_end, preset = "legacy")
   at <- e$deviation_terms[e$deviation_terms$parameter == "rdev_est", ]
   expect_equal(at$count[at$position == 18], 3)
-  expect_equal(deviation_terms(e, rdev_est = z)[["recruitment"]], deviation_density(z, 0.6),
+  expect_equal(deviation_terms(e, rdev_est = other)[["recruitment"]], deviation_density(z, 0.6),
                tolerance = 1e-12)
 })
 
@@ -81,12 +76,17 @@ test_that("initial-age deviations: fixed ones leave the density, shared ones cou
     deviation_share(cfg, 6:8, parameter = "initial_deviation")
   }
   z <- c(-0.3, 0.1, 0.2, 0.3, 0.4, 0.5, 0.5, 0.5)
+  other <- replace(z, 7:8, c(-9, 9))
   e <- deviation_inputs(edit = ages)
+  free <- e
+  free$initial_ages$deviation <- 1:8
+  walk <- function(e, z) .opal_engine(replace(e$parameters, "init_rdev_a", list(z)), e)$numbers
+  expect_identical(walk(e, other), walk(free, z))
   expect_identical(e$initial_ages$deviation, c(1:6, 6L, 6L))
-  expect_equal(deviation_terms(e, init_rdev_a = z)[["initial_recruitment"]],
+  expect_equal(deviation_terms(e, init_rdev_a = other)[["initial_recruitment"]],
                deviation_density(z[2:6], 0.6), tolerance = 1e-12)
   e <- deviation_inputs(edit = ages, preset = "legacy")
-  expect_equal(deviation_terms(e, init_rdev_a = z)[["initial_recruitment"]],
+  expect_equal(deviation_terms(e, init_rdev_a = other)[["initial_recruitment"]],
                deviation_density(z, 0.6), tolerance = 1e-12)
 })
 
@@ -107,76 +107,6 @@ test_that("a weight multiplies the density, and 0 takes it out", {
     expect_equal(deviation_terms(e, rdev_est = z)[["recruitment"]],
                  lambda * deviation_density(z, 0.6), tolerance = 1e-12)
   }
-})
-
-# simulate() ---------------------------------------------------------------------------------
-
-draws_of <- function(e, n = 200L, start = e$parameters) {
-  e$random <- "rdev_est"
-  obj <- .opal_engine_object(e, .opal_engine_objective, start, silent = TRUE)
-  set.seed(361)
-  t(vapply(seq_len(n), function(i) suppressWarnings(obj$simulate())$rdev_est,
-           numeric(length(start$rdev_est))))
-}
-
-test_that("simulate() draws a shared deviation once, with the SD of the density", {
-  skip_on_cran()
-  z <- draws_of(deviation_inputs(edit = tied_end))
-  expect_identical(z[, 18], z[, 19])
-  expect_identical(z[, 18], z[, 20])
-  expect_identical(unique(z[, 2]), 0.7)
-  expect_identical(unique(z[, 3]), 0)
-  # Five standard errors of a standard deviation.
-  sd_is <- function(x, sd) expect_lt(abs(stats::sd(x) / sd - 1), 5 / sqrt(2 * length(x)))
-  sd_is(z[, c(1, 4:18)], 0.6)
-  sd_is(z[, 18], 0.6)
-  # Neighbours are not shared.
-  expect_lt(abs(stats::cor(z[, 17], z[, 18])), 0.4)
-  # Each step counts under the legacy preset: SD sigma_r / sqrt(3).
-  z <- draws_of(deviation_inputs(edit = tied_end, preset = "legacy"))
-  sd_is(z[, 18], 0.6 / sqrt(3))
-  sd_is(z[, c(1, 4:17)], 0.6)
-  expect_identical(z[, 18], z[, 20])
-  # A weight of 4 halves it.
-  z <- draws_of(deviation_inputs(edit = function(cfg) {
-    weights(tied_end(cfg), "recruitment", lambda = 4)
-  }))
-  sd_is(z[, 18], 0.3)
-})
-
-test_that("simulate() draws from the prior of the deviations where that is their density", {
-  cfg <- deviation_config(function(cfg) {
-    cfg <- weights(deviation_share(cfg, 18:20), "recruitment", lambda = 0)
-    cfg <- priors(cfg, "recruitment_deviation", prior = "normal", par1 = 0.1, par2 = 0.3)
-    cfg$parameters$random[deviation_rows(cfg)] <- TRUE
-    cfg
-  })
-  obj <- opal_rtmb(s301_object(cfg))
-  set.seed(5)
-  z <- t(vapply(1:300, function(i) suppressWarnings(obj$simulate())$rdev_est, numeric(20)))
-  expect_equal(z[, 18], z[, 20])
-  # 5,400 draws: the standard error of the mean is 0.004.
-  expect_lt(abs(mean(z[, 1:18]) - 0.1), 0.02)
-  expect_lt(abs(stats::sd(z[, 1:18]) - 0.3), 0.02)
-  # The legacy preset counts the prior of each of the three steps: one density, 0.3 / sqrt(3).
-  cfg$settings$value[[which(cfg$settings$setting == "preset")]] <- "legacy"
-  obj <- opal_rtmb(s301_object(cfg))
-  z <- t(vapply(1:300, function(i) suppressWarnings(obj$simulate())$rdev_est, numeric(20)))
-  expect_lt(abs(mean(z[, 18]) - 0.1), 0.04)
-  expect_lt(abs(stats::sd(z[, 18]) - 0.3 / sqrt(3)), 0.03)
-  expect_lt(abs(stats::sd(z[, 1:17]) - 0.3), 0.02)
-})
-
-test_that("the simulated data come from the shared value", {
-  e <- deviation_inputs(edit = tied_end)
-  e$random <- "rdev_est"
-  e$index_records$sd_log <- 1e-6
-  obj <- .opal_engine_object(e, .opal_engine_objective, e$parameters, silent = TRUE)
-  set.seed(1)
-  x <- suppressWarnings(obj$simulate())
-  p <- replace(e$parameters, "rdev_est", list(x$rdev_est))
-  expected <- .opal_index_expected(.opal_engine(p, e)$vulnerable, p, e)$mean
-  expect_lt(max(abs(x$index_obs - expected)), 1e-5)
 })
 
 # Names and verbs ------------------------------------------------------------------------------
@@ -224,51 +154,6 @@ test_that("`years` selects the deviations of whole years; `step_in_year` does no
                                 init = 0.5), "Use `years` alone", class = "opal_verb_value")
   expect_error(parameter_values(cfg, "recruitment_deviation", years = 2009, init = 0.5),
                "outside the model years", class = "opal_verb_value")
-})
-
-test_that("init_from() places the deviations of years on steps and back", {
-  z <- c(0.3, -0.2, 0.5, 0.1, -0.4)
-  given <- function(cfg) parameter_values(cfg, "recruitment_deviation", init = z)
-  yearly <- yearly_object(given)
-  value <- function(cfg) cfg$parameters$init[deviation_rows(cfg)]
-  start <- function(cfg, fit) engine_quiet(init_from(cfg, fit))
-  expect_equal(value(start(deviation_config(years = TRUE), yearly)), z)
-  expect_equal(value(start(deviation_config(), yearly)), rep(z, each = 4))
-  # Every value has a place, so none is named as lost.
-  expect_length(s301_said(init_from(deviation_config(), yearly), "init_from_no_rows"), 0L)
-  # An annual model, both ways.
-  annual <- engine_quiet(parameter_values(engine_config(engine_biology(), engine_data()),
-                                          "B0", init = 1e5))
-  expect_equal(value(start(annual, yearly)), z)
-  expect_equal(value(start(deviation_config(years = TRUE), s301_attach(given(annual)))), z)
-  # From years to years nothing is lost, so nothing is said of their steps.
-  expect_length(s301_said(init_from(deviation_config(years = TRUE), yearly), "init_from_no_rows"), 0L)
-  # Steps with one value, here because they share an estimate, give it to their year; and the bias
-  # adjustment goes with it.
-  shared <- s301_attach(deviation_config(function(cfg) {
-    cfg <- parameter_values(cfg, "recruitment_deviation", init = rep(z, each = 4))
-    cfg <- parameter_values(cfg, "recruitment_bias_adjustment", init = rep(1:5 / 10, each = 4))
-    cfg$parameters$share[deviation_rows(cfg)] <- rep(letters[1:5], each = 4)
-    cfg
-  }))
-  to <- start(deviation_config(years = TRUE), shared)
-  expect_equal(value(to), z)
-  expect_equal(to$parameters$init[deviation_rows(to, "recruitment_bias_adjustment")], 1:5 / 10)
-  expect_length(s301_said(init_from(deviation_config(years = TRUE), shared), "init_from_no_rows"), 0L)
-  # An adjustment that differs within the year is that of no year: `cfg` keeps its own.
-  within <- shared
-  within$config$parameters$init[deviation_rows(shared$config, "recruitment_bias_adjustment")] <-
-    rep(1:4 / 10, 5)
-  within <- s301_attach(within$config)
-  to <- start(deviation_config(years = TRUE), within)
-  expect_equal(value(to), z)
-  expect_equal(to$parameters$init[deviation_rows(to, "recruitment_bias_adjustment")], rep(1, 5))
-  # Values that differ between the steps of a year have no place in one per year: said.
-  steps <- s301_attach(deviation_config(function(cfg) {
-    parameter_values(cfg, "recruitment_deviation", init = 1:20 / 50)
-  }))
-  expect_match(s301_said(init_from(deviation_config(years = TRUE), steps), "init_from_no_rows"),
-               "recruitment_deviation[2001, step 1]", fixed = TRUE)
 })
 
 test_that("opal_compare() compares the deviation of a year with those of its steps", {

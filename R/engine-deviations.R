@@ -128,6 +128,13 @@
   vapply(element, function(e) sum(each[of == e]), 1)
 }
 
+# Whether an element of the vector `name` that `map` estimates has a prior that counts.
+.opal_deviations_have_prior <- function(inputs, name, map) {
+  p <- inputs$priors
+  at <- p$position[p$parameter == name & p$use & p$lambda * inputs$options$lambda_prior != 0]
+  length(at) > 0L && (is.null(map) || !all(is.na(map[at])))
+}
+
 # Whether one of the `n` elements of the vector `name` that `map` estimates has no density: a weight
 # of 0 and no normal prior of its own. (No other prior has a known mean of exp(deviation) to
 # correct for.)
@@ -180,8 +187,7 @@
   terms <- terms[terms$parameter == name, , drop = FALSE]
   if (inherits(x, "simref")) {
     if (length(x)) {
-      .opal_draw_deviations(x, name, sigma_r, terms, inputs$map[[name]], lambda,
-                            if (lambda == 0) .opal_prior_as_density(inputs, name, length(x)))
+      .opal_draw_deviations(x, name, sigma_r, terms, inputs, lambda)
     }
     return(0)
   }
@@ -189,32 +195,36 @@
   lambda * -sum(terms$count * RTMB::dnorm(x[terms$position], 0, sigma_r, log = TRUE))
 }
 
-# The `mean` and `sd` of the normal priors that are the only density of the `n` elements of `name`,
-# or NULL when an estimated one has another density. Several priors on one estimate, as the legacy
-# preset has for a shared one, are together one normal density.
-.opal_prior_as_density <- function(inputs, name, n) {
-  p <- inputs$priors
-  p <- p[p$parameter == name & p$use & p$lambda != 0, , drop = FALSE]
-  if (!NROW(p) || inputs$options$lambda_prior == 0 || !all(p$distribution == "normal")) return(NULL)
+# The priors of the `n` elements of the vector `name` as one normal density of each: its `mean` and
+# `precision`, 1 / SD^2, 0 without a prior. Several on one estimate multiply, as those of a shared one
+# do under the legacy preset. Of the logarithm where the priors are lognormal (`log`): there x^a times
+# a lognormal density is another one. A prior with weight w is its density to the power w. Those of
+# elements that the map fixes are constants and do not count. NULL for priors of other forms.
+.opal_priors_as_normal <- function(inputs, name, n) {
   map <- inputs$map[[name]]
+  p <- inputs$priors
+  p <- p[p$parameter == name & p$use & p$lambda != 0 & inputs$options$lambda_prior != 0, ,
+         drop = FALSE]
+  if (!is.null(map)) p <- p[!is.na(map[p$position]), , drop = FALSE]
+  none <- list(mean = numeric(n), precision = numeric(n), log = FALSE)
+  if (!NROW(p)) return(none)
+  form <- unique(p$distribution)
+  if (length(form) > 1L || !form %in% c("normal", "lognormal")) return(NULL)
+  weight <- p$lambda * inputs$options$lambda_prior
   element <- .opal_deviation_element(map, n)
-  precision <- .opal_deviation_prior_precision(inputs, name, element)
-  if (any(precision[if (is.null(map)) TRUE else !is.na(map)] == 0)) return(NULL)
-  each <- p$lambda * inputs$options$lambda_prior / p$par2^2
-  mean <- vapply(element, function(e) sum((each * p$par1)[element[p$position] == e]), 1) / precision
-  list(mean = mean, sd = 1 / sqrt(precision))
+  total <- function(x) vapply(element, function(e) sum(x[element[p$position] == e]), 1)
+  precision <- total(weight / p$par2^2)
+  # exp(u) has the density of a lognormal times exp(u) as a function of u.
+  slope <- total(weight * p$par1 / p$par2^2) + if (form == "lognormal") 1 - total(weight) else 0
+  list(mean = ifelse(precision > 0, slope / precision, 0), precision = precision,
+       log = form == "lognormal")
 }
 
-# Draws the random deviations `x`, a `simref` of RTMB: each estimate once, with the SD that its
-# weight and count in the density give, and the same value for all elements that share it. An
+# Draws a vector of random effects `x`, a `simref` of RTMB: each estimate once, normal with `mean`
+# and `sd` (of its logarithm with `log`), and the same value for all elements that share it. An
 # element that the map fixes keeps the value of the object, which may have been built at others
-# than the configuration's. With a weight of 0 and a normal prior of their own on all (`prior`,
-# rows of the table), the prior is their density.
-.opal_draw_deviations <- function(x, name, sigma_r, terms, map, lambda, prior = NULL) {
-  if (lambda == 0 && is.null(prior)) {
-    warning("The deviations '", name, "' are simulated without their weight (lambda) of 0.",
-            call. = FALSE)
-  }
+# than the configuration's.
+.opal_draw_estimates <- function(x, map, mean, sd, log = FALSE) {
   # do.call(): RTMB's method looks the index up by name, outside this frame.
   set <- function(at, value) if (length(at)) do.call(`[<-`, list(x, at, value = value))
   n <- length(x)
@@ -223,14 +233,59 @@
   element <- .opal_deviation_element(map, n)
   first <- setdiff(which(element == seq_len(n)), fixed)
   if (!length(first)) return(invisible())
-  count <- terms$count[match(first, terms$position)]
-  drawn <- x[first]
-  if (is.null(prior)) {
-    RTMB::dnorm(drawn, 0, sigma_r / sqrt(.opal_drawn_lambda(lambda) * count), log = TRUE)
-  } else {
-    RTMB::dnorm(drawn, prior$mean[first], prior$sd[first], log = TRUE)
-  }
+  value <- stats::rnorm(length(first), mean[first], sd[first])
+  if (log) value <- exp(value)
+  set(first, value)
   others <- setdiff(which(element != seq_len(n)), fixed)
-  set(others, drawn$value[match(element[others], first)])
+  set(others, value[match(element[others], first)])
   invisible()
+}
+
+# Draws the random deviations `x` from their whole density: that with SD `sigma_r`, by its weight and
+# count, times normal priors of their own.
+.opal_draw_deviations <- function(x, name, sigma_r, terms, inputs, lambda) {
+  n <- length(x)
+  map <- inputs$map[[name]]
+  prior <- .opal_priors_as_normal(inputs, name, n)
+  if (is.null(prior) || prior$log) {
+    stop("simulate() cannot draw '", name, "': a prior of these random effects is not normal, and ",
+         "the product of it and the density of the deviations is no distribution to draw from.",
+         call. = FALSE)
+  }
+  count <- terms$count[match(.opal_deviation_element(map, n), terms$position)]
+  precision <- lambda * count / sigma_r^2 + prior$precision
+  without <- precision %in% 0
+  if (any(without)) {
+    warning("The deviations '", name, "' are simulated without their weight (lambda) of 0.",
+            call. = FALSE)
+    precision[without] <- count[without] / sigma_r^2
+  }
+  .opal_draw_estimates(x, map, prior$mean * prior$precision / precision, 1 / sqrt(precision))
+}
+
+# `parameters` with the random effects that are no deviations drawn, where simulate() has any: their
+# only density is their prior.
+.opal_draw_from_priors <- function(parameters, inputs) {
+  random <- vapply(parameters, inherits, NA, what = "simref")
+  for (name in setdiff(names(parameters)[random], names(.opal_deviation_vectors))) {
+    x <- parameters[[name]]
+    n <- length(x)
+    map <- inputs$map[[name]]
+    prior <- .opal_priors_as_normal(inputs, name, n)
+    estimated <- if (is.null(map)) rep(TRUE, n) else !is.na(map)
+    if (is.null(prior)) {
+      stop("simulate() cannot draw the random effects '", name, "': it draws from normal and ",
+           "lognormal priors, and theirs are of another form.", call. = FALSE)
+    }
+    if (any(prior$precision[estimated] == 0)) {
+      stop("simulate() cannot draw the random effects '", name, "': some have no prior, so they ",
+           "have no density to draw from.", call. = FALSE)
+    }
+    # RTMB looks for a variable with the name of the vector: it puts the values there and returns them.
+    frame <- environment()
+    assign(name, x, envir = frame)
+    .opal_draw_estimates(x, map, prior$mean, 1 / sqrt(prior$precision), prior$log)
+    parameters[[name]] <- get(name, envir = frame)
+  }
+  parameters
 }

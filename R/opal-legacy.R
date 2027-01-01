@@ -2273,17 +2273,25 @@ init_from <- function(cfg, fit, fixed = c("keep", "replace")) {
   b_up <- b_down <- integer()
   b_kept <- list()
   fit_data <- if (inherits(fit, "opal_obj")) .opal_data_of(fit)
+  years <- if (!is.null(values$rdev_y) && .opal_deviations_by_year(cfg)) {
+    .opal_list_deviations_by_year(cfg, as.vector(values$rdev_y), fit_data$bias_adj_y)
+  }
+  if (!is.null(years) && !is.null(fit_data)) fit_data$bias_adj_y <- years$bias
   for (name in names(values)) {
     spec <- .opal_legacy_spec(name)
     given <- values[[name]]
     value <- as.vector(given)
+    if (name == "rdev_y" && !is.null(years)) value <- years$value
     # One value recycled over the indices goes to every index (the import's
     # rule).
     if (length(value) == 1L) value <- rep_len(value, .opal_legacy_size(name, ctx))
     lay <- place(name, length(value))
     i <- lay$row
+    # A year whose steps have several values was named above.
+    if (name == "rdev_y" && !is.null(years)) i[!years$one] <- NA
     keep <- !is.na(i) & !duplicated(i)
     gone <- .opal_init_lost(name, value, lay, is.na(i), cfg, ctx, fit_data)
+    if (name == "rdev_y" && !is.null(years)) gone <- gone & years$one
     if (any(gone)) lost <- c(lost, list(.opal_init_item(name, lay, gone)))
     new <- if (name == "par_sel") {
       sc <- .opal_sel_context(cfg, pt[i[keep], , drop = FALSE], ctx$sel_grids)

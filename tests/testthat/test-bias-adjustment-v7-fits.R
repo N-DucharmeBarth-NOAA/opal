@@ -271,3 +271,62 @@ test_that("the formula keeps the adjustment of a deviation that a profile holds 
   })
   expect_identical(methot_taylor_ramp(fixed)$recruitment$bias_adjustment[9], 0)
 })
+
+test_that("a tuned model keeps phases that its configuration can be set up with", {
+  tuned <- function(edit) {
+    cfg <- edit(s301_quiet(parameter_values(
+      deviation_config(), "sigma_r", estimate = TRUE)))
+    x <- s301_object(cfg)
+    par <- opal_rtmb(x)$par
+    x$fit$parameters <- x$parameters
+    x$fit$opt$par <- par
+    .opal_sigma_fix(x)
+  }
+  rebuilt <- function(x) {
+    y <- opal_obj(s301_setup(x$config))
+    expect_identical(y$phases, x$phases)
+    expect_identical(x$configuration$origins, y$configuration$origins)
+    .opal_phase_sets(x$phases, x$parameters, x$map, x$random)
+  }
+  number <- function(...) function(cfg) {
+    phase <- c(...)
+    for (p in names(phase)) cfg <- s301_quiet(parameter_values(cfg, p, phase = phase[[p]]))
+    cfg
+  }
+  # sigma_r alone in the middle, alone in the first, with another one, and the last.
+  x <- tuned(number(sigma_r = 2, B0 = 3))
+  expect_length(rebuilt(x), 2L)
+  expect_identical(unique(x$phases$log_B0), 2L)
+  every <- function(k) {
+    all <- unique(deviation_config()$parameters$parameter[deviation_config()$parameters$estimate])
+    stats::setNames(rep(k, length(all)), all)
+  }
+  expect_length(rebuilt(tuned(number(every(2), sigma_r = 1))), 1L)
+  expect_length(rebuilt(tuned(number(sigma_r = 2, B0 = 2))), 2L)
+  expect_length(rebuilt(tuned(number(sigma_r = 2))), 1L)
+  # The table of phases: what is held (`free` FALSE) in each.
+  table <- function(...) function(cfg) {
+    held <- list(...)
+    rows <- lapply(seq_along(held), function(k) {
+      lapply(names(held[[k]]), function(p) {
+        r <- cfg$parameters[cfg$parameters$parameter == p, ][1, ]
+        data.frame(phase = k, r[c("quantity", "parameter", "version", "target", "group", "index")],
+                   free = held[[k]][[p]])
+      })
+    })
+    rows <- do.call(rbind, unlist(rows, recursive = FALSE))
+    cfg$phases <- rows[names(cfg$phases)]
+    cfg
+  }
+  x <- tuned(table(c(sigma_r = FALSE, B0 = FALSE), c(sigma_r = TRUE, B0 = FALSE),
+                   c(sigma_r = TRUE, B0 = TRUE)))
+  sets <- rebuilt(x)
+  expect_length(sets, 2L)
+  expect_identical(vapply(sets, `[[`, NA, "log_B0"), c(FALSE, TRUE))
+  # The last phase has a row of sigma_r alone.
+  sets <- rebuilt(tuned(table(c(sigma_r = FALSE, B0 = FALSE), c(sigma_r = TRUE))))
+  expect_identical(vapply(sets, `[[`, NA, "log_B0"), c(FALSE, TRUE))
+  # Only sigma_r was held, and the other form of phases is not read instead.
+  x <- tuned(function(cfg) table(c(sigma_r = FALSE), c(sigma_r = TRUE))(number(B0 = 2)(cfg)))
+  expect_length(rebuilt(x), 1L)
+})

@@ -198,16 +198,24 @@
 # the engine's; a value that is what the model takes anyway is not named.
 .opal_setup_message_bias_unused <- function(cfg, inputs) {
   if (is.null(inputs)) return(invisible())
-  rows <- .opal_engine_parameter_rows(cfg, inputs$versions)
-  takes <- .opal_deviation_bias_values(cfg, inputs, rows, inputs$map, inputs$random)
+  rows <- cfg$parameters
+  rows$estimate <- .opal_setup_effective_estimate(cfg, rows)
+  # What the tables of the engine have, by the index of a deviation.
+  takes <- list(rdev_est = data.frame(index = .opal_deviation_index(cfg, inputs$settlement$step),
+                                      b = inputs$settlement$bias_adjustment),
+                init_rdev_a = data.frame(index = inputs$initial_ages$age_class,
+                                         b = inputs$initial_ages$bias_adjustment))
   text <- unlist(lapply(names(takes), function(name) {
     dev <- rows[rows$parameter == .opal_deviation_vectors[[name]], , drop = FALSE]
+    dev <- dev[dev$index %in% takes[[name]]$index, , drop = FALSE]
+    used <- takes[[name]]$b[match(dev$index, takes[[name]]$index)]
     setting <- .opal_deviation_bias[[.opal_deviation_vectors[[name]]]]
     given <- .opal_configured_bias(rows, dev, name)
     written <- dev$index %in% rows$index[rows$parameter == setting]
     # Random deviations without a density are refused, which says enough.
-    without <- .opal_deviations_without_density(inputs, name, inputs$map[[name]], nrow(dev))
-    differs <- written & abs(given - takes[[name]]) > 1e-8 & !(without & dev$estimate)
+    without <- .opal_deviations_without_density(inputs, name, inputs$map[[name]],
+                                                length(inputs$parameters[[name]]))
+    differs <- written & abs(given - used) > 1e-8 & !(without & dev$estimate)
     noun <- .opal_deviation_noun[[.opal_deviation_vectors[[name]]]]
     random <- differs & dev$estimate
     fixed <- differs & !dev$estimate
@@ -215,8 +223,8 @@
     c(if (any(random)) sprintf(paste(
         "the %s deviations are random effects and have a bias adjustment of %s; the `%s` in the",
         "configuration (mean %s), such as a ramp, is for a penalised fit%s"), noun,
-        number(takes[[name]][random]), setting, number(given[random]),
-        if (mean(given[random]) < mean(takes[[name]][random])) {
+        number(used[random]), setting, number(given[random]),
+        if (mean(given[random]) < mean(used[random])) {
           ". Unfished biomass (B0) is then higher than with the ramp"
         } else ""),
       if (any(fixed)) sprintf(paste(
@@ -234,37 +242,42 @@
 # (decided 2026-12-31). A weight of 0 leaves no density to integrate over. Under the legacy preset
 # nothing changes.
 .opal_setup_check_deviation_weight <- function(cfg, inputs, issue) {
-  if (is.null(inputs) || identical(.opal_setting(cfg, "preset"), "legacy")) return(invisible())
-  weight <- c(rdev_est = inputs$options$lambda_recruitment,
-              init_rdev_a = inputs$options$lambda_initial_recruitment)
+  if (is.null(inputs)) return(invisible())
+  weight <- vapply(stats::setNames(nm = names(.opal_deviation_vectors)),
+                   .opal_deviation_lambda, 1, inputs = inputs)
   key <- c(rdev_est = "recruitment", init_rdev_a = "initial")
-  estimated <- vapply(names(weight), function(name) {
-    any(inputs$deviation_terms$parameter == name)
-  }, NA)
-  none <- intersect(names(weight), inputs$random)
-  none <- none[vapply(none, function(name) {
+  of_random <- function(f) Filter(function(name) f(name), intersect(names(weight), inputs$random))
+  with_prior <- of_random(function(name) {
+    .opal_deviations_have_prior(inputs, name, inputs$map[[name]])
+  })
+  if (length(with_prior) && !anyNA(inputs$map$log_sigma_r %||% 1)) {
+    issue("setup_deviation_prior", .opal_capitalise(.opal_two_scales_text(
+      stats::setNames(weight[with_prior], key[with_prior]))))
+  }
+  if (identical(.opal_setting(cfg, "preset"), "legacy")) return(invisible())
+  none <- of_random(function(name) {
     .opal_deviations_without_density(inputs, name, inputs$map[[name]],
                                      length(inputs$parameters[[name]]))
-  }, NA)]
+  })
   if (length(none)) {
     issue("setup_deviation_weight_zero", .opal_capitalise(.opal_no_density_text(key[none])))
   }
-  own <- setdiff(names(weight)[estimated & weight == 0 & names(weight) %in% inputs$random], none)
-  if (length(own) && !anyNA(inputs$map$log_sigma_r %||% 1)) {
-    issue("setup_deviation_weight_zero", .opal_capitalise(.opal_prior_alone_text(key[own])))
-  }
+  estimated <- names(weight) %in% inputs$deviation_terms$parameter
   sigma_r <- exp(inputs$parameters$log_sigma_r[1L])
+  # sigma_r is that of both, so it can take the place of a weight that both have.
+  alone <- length(unique(weight[estimated])) == 1L
   for (name in names(weight)[estimated & !weight %in% c(0, 1)]) {
-    .opal_inform("setup_deviation_weight", sprintf(paste(
+    sd <- format(signif(sigma_r / sqrt(weight[[name]]), 3))
+    .opal_inform("setup_deviation_weight", paste0(sprintf(paste(
       "The weight (lambda) of %s on the %s deviations is the same as `sigma_r` = %s for them",
-      "(%s / sqrt(%s)). The bias adjustment %s. To set the standard deviation itself, use",
-      "parameter_values(cfg, \"sigma_r\", init = %s) with a weight of 1."),
-      format(weight[[name]]), .opal_deviation_noun[[.opal_deviation_vectors[[name]]]],
-      format(signif(sigma_r / sqrt(weight[[name]]), 3)), format(signif(sigma_r, 3)),
-      format(weight[[name]]),
+      "(%s / sqrt(%s)). The bias adjustment %s."),
+      format(weight[[name]]), .opal_deviation_noun[[.opal_deviation_vectors[[name]]]], sd,
+      format(signif(sigma_r, 3)), format(weight[[name]]),
       if (name %in% inputs$random) "follows it" else
-        "of opal_bias_adjust() follows it, and values in the configuration are used as they are",
-      format(signif(sigma_r / sqrt(weight[[name]]), 3))))
+        "of opal_bias_adjust() follows it, and values in the configuration are used as they are"),
+      if (alone) sprintf(paste(
+        " To set the standard deviation itself, use parameter_values(cfg, \"sigma_r\", init = %s)",
+        "with a weight of 1."), sd) else ""))
   }
   invisible()
 }
