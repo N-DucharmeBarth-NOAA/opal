@@ -56,6 +56,12 @@ test_that("earlier draws stay in place of a failed run only if they pass its lim
   expect_lt(smallest(m$quantities), smallest(m$parameters))
   expect_false(.opal_draws_pass(old, between))
   expect_false(.opal_draws_pass(first, between))
+  # The other way round: a parameter that was sampled worse than the quantities.
+  run(start, 3, 120L, check_args = limits(50))
+  m <- y$validation$mcmc$metrics
+  expect_lt(smallest(m$parameters), smallest(m$quantities))
+  between$min_ess <- mean(c(smallest(m$parameters), smallest(m$quantities)))
+  expect_false(.opal_draws_pass(y, between))
   # A run that passes says nothing.
   expect_length(chosen(run(first, 7, 130L, check_args = limits(50))), 0L)
   expect_identical(y$mcmc$iter, 130L)
