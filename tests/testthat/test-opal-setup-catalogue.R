@@ -73,7 +73,10 @@ setup_catalogue_elsewhere <- c(
   setup_catchability_unit = "test-catchability-unit.R",
   setup_catchability_start = "test-catchability-unit.R",
   setup_config_migrated = "test-catchability-unit.R",
-  setup_catchability_mixed = "test-catchability-unit.R")
+  setup_catchability_mixed = "test-catchability-unit.R",
+  setup_average_catchability = "test-average-catchability.R",
+  setup_average_catchability_bounds = "test-average-catchability.R",
+  setup_average_catchability_held = "test-average-catchability.R")
 
 # The source tree: OPAL_SOURCE_ROOT (set in CI, where R CMD check and covr
 # run the tests from the installed package), else the checkout the tests run

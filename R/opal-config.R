@@ -252,15 +252,10 @@
 #' that are reached. They are different models
 #' * with random effects (`random` in `cfg$parameters`, as random recruitment
 #'   deviations), because the mean of the predictions depends on the effects that
-#'   are integrated out, so B0 and the other estimates differ. In simulations of a small model
-#'   `"centred"` had the smaller errors of B0. MCMC without a prior on
-#'   catchability gives the same posterior in both. Catchability can be
-#'   integrated out too, with `TRUE` in the column `random` of all its rows; without
-#'   a prior on it both units then give the same fit. Its bounds are not used
-#'   then, every index needs observations, and the objective cannot be compared with
-#'   that of a fit that estimates it outside the integral. A later version of opal will
-#'   do this by default for `"uncentred"` in models with random effects, with a
-#'   setting to switch it off;
+#'   are integrated out, so B0 and the other estimates differ. opal averages over
+#'   `"uncentred"` catchability too, unless you switch that off (next section); without
+#'   a prior on catchability the fit is then nearly that of `"centred"`. MCMC without a
+#'   prior on catchability gives the same posterior in both;
 #' * when a value is fixed, or used by several indices: only
 #'   `"uncentred"` then says something about the size of the stock.
 #'
@@ -270,6 +265,53 @@
 #' rows; an edit of `cfg$settings` does not. When the new engine becomes the
 #' default one, the default preset will change to `"uncentred"`; the legacy
 #' preset, and every configuration already written, keeps `"centred"`.
+#'
+#' **Averaging over catchability.** A model with random effects, such as random
+#' recruitment deviations, is fitted by averaging over all the values that the
+#' deviations can have, each weighted by how well it agrees with the data. The
+#' setting `average_catchability` says whether catchability is treated in the same
+#' way:
+#' * `"auto"`, the value of both presets: yes with `catchability_unit =
+#'   "uncentred"`, no with `"centred"`;
+#' * `"yes"`: in both units;
+#' * `"no"`: never. Catchability is estimated like B0.
+#'
+#' So `cfg <- setting(cfg, "average_catchability", "no")` switches it off, and
+#' `setting(cfg, "average_catchability")` shows what a configuration has. One
+#' written before the setting existed does not average.
+#'
+#' It does nothing in a model without random effects. Why average? An uncentred
+#' catchability goes up when the stock goes down, so each set of deviations has a best
+#' catchability of its own. Held at one value for all of them, as with `"no"`, it
+#' gives weight to the deviations that suit that value, and B0 is less accurate: in
+#' simulations of a small model most clearly when the index covered only the last years.
+#' With averaging, and without a prior on catchability, both units give the same B0 with
+#' the same standard error.
+#'
+#' In a model that averages over catchability
+#' * it is still estimated: [opal_estimates()] and [opal_catchability()] give it, with
+#'   its standard error, and a prior on it counts. A fixed value stays fixed, and a
+#'   value for several indices or with a `share` label is averaged over once;
+#' * its bounds have no effect. [opal_setup()] says so for bounds that you gave;
+#'   a prior keeps it in a range;
+#' * a value that no observation and no prior says anything about is held at its
+#'   start, with a message;
+#' * with phases, catchability is estimated like B0 in the phases before the last, and the last
+#'   phase starts from there;
+#' * it has no [opal_profile()] and no jittered starts ([opal_jitter()]), and the
+#'   objective cannot be compared with that of a fit that does not average;
+#' * `opal_mcmc(x, laplace = TRUE)` averages too. The default, `laplace = FALSE`, samples
+#'   catchability with everything else, whatever the setting, but without its
+#'   bounds when the model averages;
+#' * simulated data ([opal_rtmb()]) keep its value.
+#'
+#' The column `random` of `cfg$parameters` is another way to say that catchability is
+#' averaged over, and it wins: with `TRUE` in all rows of catchability it is a random effect
+#' whatever the setting, also with `"no"`. The fit is the same. Use it only when
+#' catchability is a quantity that varies, with the prior as the distribution that
+#' it is drawn from, for example one value for each of several blocks of years: opal then treats it
+#' as it treats the recruitment deviations, so it has to wait for the last phase. In every
+#' other case use the setting.
 #'
 #' **Defaults from the data.** Each fleet's selectivity starts from its
 #' compositions (the mode and the lengths where the pooled composition is

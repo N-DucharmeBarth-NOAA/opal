@@ -1601,6 +1601,33 @@ under both settings and for both engines (with omega other than 1, the q of a 0.
 `"uncentred"`. `setup_catchability_centred` is issued only under
 `"centred"` and says how to switch.
 
+**R38a. Averaging over q** (#444; that it is the default under `"uncentred"` was decided on 2026-12-31, the
+rest is *(proposed)*). With random effects `u` the fit maximises `L(theta) = integral p(data, u | theta) du`.
+With q in `theta` the two units are different models (R41). With log q in the integral too, under a flat
+measure, they are one: `log q (uncentred) = log q (centred) - centre(theta, u)` shifts log q by a number that does
+not depend on it, with Jacobian 1. So the setting `average_catchability` puts `log_cpue_q` in the random
+set of the inputs:
+
+| `average_catchability` | `"uncentred"` | `"centred"` |
+|---|---|---|
+| `"auto"`, both presets | averaged | not |
+| `"yes"` | averaged | averaged, the same fit without a prior on q |
+| `"no"`, and a configuration without the setting | not | not |
+
+* Only where another estimated parameter is random, and only for q that the table does not make random
+  itself. No other fit changes, and the walk knows nothing of it: the inputs have `averaged`, the names of
+  the parameters that the setting put in the random set.
+* Given `theta` and `u`, log q is normal with a flat or a lognormal prior, so its part of the Laplace
+  approximation is exact.
+* A q without information has an infinite integral: setup holds it at its start. A weight of 0 on an index
+  counts as no information.
+* The integral has no bounds. Those of q are not in the object.
+* The phases before the last have q as a fixed effect, without bounds, and the random effects held at
+  their start, as in any phased fit. The inner optimisation of the last phase starts from their q.
+* `simulate()` does not draw it: that it is averaged over says that its value is unknown, not that it
+  varies. A q that the table makes random is drawn like any random effect (#361).
+* Where nothing is left outside the integral `opal_fit()` stops (`fit_nothing_estimated`) and names `"no"`.
+
 ## 9. Settings, migration, seasons and `min_age`
 
 ### 9.1 New settings
@@ -1608,6 +1635,7 @@ under both settings and for both engines (with omega other than 1, the q of a 0.
 | Setting | Values | Default preset | Legacy preset | Issue |
 |---|---|---|---|---|
 | `catchability_unit` | `"centred"`, `"uncentred"` (section 8) | `"uncentred"`, once the new engine is the default one; `"centred"` until then | `"centred"` | #302 |
+| `average_catchability` | `"auto"`, `"yes"`, `"no"` (R38a) | `"auto"` | `"auto"` | #444 |
 | `length_grid_tails` | `"renormalise"`: each age's length distribution is truncated to the grid and rescaled; `"accumulate"`: fish beyond the grid go in the end bins, as SS3 | `"accumulate"`, once the new engine is the default one (#301, part D); `"renormalise"` until then | `"renormalise"` | #304 |
 
 Setup reports a value that is not the preset's: `setup_catchability_unit` and `setup_length_grid_tails` in
@@ -1681,8 +1709,8 @@ effects `u`, and the marginal likelihood integrates over `u` with one of the two
 of stock, `u` and log q they are one (a shift of log q, Jacobian 1), so MCMC
 with a flat prior on log q gives one posterior, and so does a fit that integrates q too. In simulations
 of a small model the centred unit had the smaller errors of B0, nearly those of q
-integrated. Decided on 2026-12-31, to come in an issue of its own after #302: with random effects opal
-integrates an uncentred q by default, with a setting to switch it off. With a prior the
+integrated. So opal averages over an uncentred q by default in a model with random effects
+(R38a, #444). With a prior the
 objective differs by the movement of the centre, so a conversion of the default
 preset, which has one, would move its results: the user makes it, with `setting()`.
 
@@ -2106,7 +2134,7 @@ Decided, with the row of DESIGN.md section 9 or the invariant (section 6):
 | 2026-12-30 (#377) | `opal_tune_sigma_r()`: no reliable value is an error, also when the approximate standard error of `log(sigma_r)` is above 0.5; `"ss3"` returns its value also where Stock Synthesis, which keeps b during a run, would have no estimate, without a warning; it counts deviations fixed at a value other than 0; the search covers 0.05 to 3 and starts at the value of the fit, or at 0.6; a message gives the answer with its interval, and `opal_fit()` says when `sigma_r` is estimated with penalised deviations | R35 |
 | 2026-12-30 (#304) | The default preset accumulates the tails of length at age (`length_grid_tails`), from the change of the default engine on; the legacy preset renormalises | 9.1, R49 |
 | 2026-12-31 (#302) | Under `"uncentred"` hyperstability is relative to the unfished stock, on the condition that the estimated results do not change | section 8 |
-| 2026-12-31 (#302, to come after it) | With random effects an uncentred q is integrated by default, with a setting to switch it off | R41 |
+| 2026-12-31 (#302, done in #444) | With random effects an uncentred q is integrated by default, with a setting to switch it off; centred and uncentred both stay options | R38a |
 | 2026-12-31 (#302) | The SD of 5 of the default prior on the uncentred q is final, after the trial on real models | section 8 |
 
 Earlier rows of section 9 (D1 to D3, #239) cover R10, R14, R18 and R20;

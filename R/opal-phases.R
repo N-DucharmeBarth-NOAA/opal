@@ -431,6 +431,9 @@
 #' the last phase with it: in an earlier phase they would be estimated from
 #' the deviations held at their starting values and whatever else uses them,
 #' not from the variability of the random effects (see [opal_fit()]).
+#' Catchability that the model averages over (the setting
+#' `average_catchability`, see [opal_config()]) can be in any phase: before the
+#' last one it is estimated as a fixed effect, without its bounds.
 #'
 #' On an object of the new engine (`opal_setup(engine = "event_walk")`) the
 #' recruitment deviations are `rdev_est`, not `rdev_y`.

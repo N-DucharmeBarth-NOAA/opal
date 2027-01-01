@@ -194,15 +194,10 @@ that are reached. They are different models
 \itemize{
 \item with random effects (\code{random} in \code{cfg$parameters}, as random recruitment
 deviations), because the mean of the predictions depends on the effects that
-are integrated out, so B0 and the other estimates differ. In simulations of a small model
-\code{"centred"} had the smaller errors of B0. MCMC without a prior on
-catchability gives the same posterior in both. Catchability can be
-integrated out too, with \code{TRUE} in the column \code{random} of all its rows; without
-a prior on it both units then give the same fit. Its bounds are not used
-then, every index needs observations, and the objective cannot be compared with
-that of a fit that estimates it outside the integral. A later version of opal will
-do this by default for \code{"uncentred"} in models with random effects, with a
-setting to switch it off;
+are integrated out, so B0 and the other estimates differ. opal averages over
+\code{"uncentred"} catchability too, unless you switch that off (next section); without
+a prior on catchability the fit is then nearly that of \code{"centred"}. MCMC without a
+prior on catchability gives the same posterior in both;
 \item when a value is fixed, or used by several indices: only
 \code{"uncentred"} then says something about the size of the stock.
 }
@@ -213,6 +208,56 @@ catchability is known, when indices share it or when a prior on it is meant.
 rows; an edit of \code{cfg$settings} does not. When the new engine becomes the
 default one, the default preset will change to \code{"uncentred"}; the legacy
 preset, and every configuration already written, keeps \code{"centred"}.
+
+\strong{Averaging over catchability.} A model with random effects, such as random
+recruitment deviations, is fitted by averaging over all the values that the
+deviations can have, each weighted by how well it agrees with the data. The
+setting \code{average_catchability} says whether catchability is treated in the same
+way:
+\itemize{
+\item \code{"auto"}, the value of both presets: yes with \code{catchability_unit = "uncentred"}, no with \code{"centred"};
+\item \code{"yes"}: in both units;
+\item \code{"no"}: never. Catchability is estimated like B0.
+}
+
+So \code{cfg <- setting(cfg, "average_catchability", "no")} switches it off, and
+\code{setting(cfg, "average_catchability")} shows what a configuration has. One
+written before the setting existed does not average.
+
+It does nothing in a model without random effects. Why average? An uncentred
+catchability goes up when the stock goes down, so each set of deviations has a best
+catchability of its own. Held at one value for all of them, as with \code{"no"}, it
+gives weight to the deviations that suit that value, and B0 is less accurate: in
+simulations of a small model most clearly when the index covered only the last years.
+With averaging, and without a prior on catchability, both units give the same B0 with
+the same standard error.
+
+In a model that averages over catchability
+\itemize{
+\item it is still estimated: \code{\link[=opal_estimates]{opal_estimates()}} and \code{\link[=opal_catchability]{opal_catchability()}} give it, with
+its standard error, and a prior on it counts. A fixed value stays fixed, and a
+value for several indices or with a \code{share} label is averaged over once;
+\item its bounds have no effect. \code{\link[=opal_setup]{opal_setup()}} says so for bounds that you gave;
+a prior keeps it in a range;
+\item a value that no observation and no prior says anything about is held at its
+start, with a message;
+\item with phases, catchability is estimated like B0 in the phases before the last, and the last
+phase starts from there;
+\item it has no \code{\link[=opal_profile]{opal_profile()}} and no jittered starts (\code{\link[=opal_jitter]{opal_jitter()}}), and the
+objective cannot be compared with that of a fit that does not average;
+\item \code{opal_mcmc(x, laplace = TRUE)} averages too. The default, \code{laplace = FALSE}, samples
+catchability with everything else, whatever the setting, but without its
+bounds when the model averages;
+\item simulated data (\code{\link[=opal_rtmb]{opal_rtmb()}}) keep its value.
+}
+
+The column \code{random} of \code{cfg$parameters} is another way to say that catchability is
+averaged over, and it wins: with \code{TRUE} in all rows of catchability it is a random effect
+whatever the setting, also with \code{"no"}. The fit is the same. Use it only when
+catchability is a quantity that varies, with the prior as the distribution that
+it is drawn from, for example one value for each of several blocks of years: opal then treats it
+as it treats the recruitment deviations, so it has to wait for the last phase. In every
+other case use the setting.
 
 \strong{Defaults from the data.} Each fleet's selectivity starts from its
 compositions (the mode and the lengths where the pooled composition is

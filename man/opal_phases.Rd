@@ -30,6 +30,9 @@ random effect's hyperparameters (such as \code{log_sigma_r} for \code{rdev_y}) i
 the last phase with it: in an earlier phase they would be estimated from
 the deviations held at their starting values and whatever else uses them,
 not from the variability of the random effects (see \code{\link[=opal_fit]{opal_fit()}}).
+Catchability that the model averages over (the setting
+\code{average_catchability}, see \code{\link[=opal_config]{opal_config()}}) can be in any phase: before the
+last one it is estimated as a fixed effect, without its bounds.
 
 On an object of the new engine (\code{opal_setup(engine = "event_walk")}) the
 recruitment deviations are \code{rdev_est}, not \code{rdev_y}.

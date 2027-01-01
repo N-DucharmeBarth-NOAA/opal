@@ -14,6 +14,7 @@ ac_config <- function(unit = "uncentred", average = "auto", ..., B0 = 900) {
   ac_set(cfg, unit, average)
 }
 ac_inputs <- function(cfg) s301_quiet(.opal_engine_inputs(cfg))
+ac_inputs_aloud <- function(cfg) suppressWarnings(.opal_engine_inputs(cfg))
 ac_q <- function(cfg) cfg$parameters[cfg$parameters$parameter == "catchability", , drop = FALSE]
 ac_edit <- function(cfg, ..., rows = TRUE) {
   new <- list(...)
@@ -243,6 +244,7 @@ test_that("a value that nothing informs is held, with a message", {
     shared <- ac_share(cfg, 2:3)
     expect_identical(held(shared), rep(FALSE, 3L), info = name)
   }
+  expect_message(ac_inputs_aloud(without$use), class = "opal_setup_average_catchability_held")
   expect_false(any(ac_ids(ac_three())$class == "opal_setup_average_catchability_held"))
   # All of them: nothing is averaged over.
   nothing <- weights(ac_config(), "index", lambda = 0)
@@ -273,6 +275,7 @@ test_that("catchability by blocks of years: each value once, one without observa
 # Messages --------------------------------------------------------------------------------------
 
 test_that("opal_setup() says that it averages, and its advice switches it off", {
+  expect_message(ac_inputs_aloud(ac_config()), class = "opal_setup_average_catchability")
   seen <- ac_ids(ac_config())
   text <- seen$text[seen$class == "opal_setup_average_catchability"]
   expect_match(text, "averages over catchability of 'cpue'", fixed = TRUE)
@@ -294,6 +297,7 @@ test_that("default bounds are silently unused; for bounds of the user a message 
   seen <- ac_ids(own)
   text <- seen$text[seen$class == id]
   expect_match(text, "bounds of catchability of 'cpue' have no effect", fixed = TRUE)
+  expect_message(ac_inputs_aloud(own), class = "opal_setup_average_catchability_bounds")
   # They are not in the object, and do not hold the value.
   expect_named(s301_object(own)$bounds$upper, "log_B0")
   prior <- ac_advice(text, own)
