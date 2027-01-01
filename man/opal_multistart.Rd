@@ -27,7 +27,7 @@ opal_multistart(
 named numeric vector of quantities to tabulate (e.g. B0 and terminal
 depletion). It is not called for fits that error. Its names must be
 unique and must not be a column name of \code{table} or \code{minima} (\code{start},
-\code{objective}, \code{convergence}, \code{max_gradient}, \code{positive_hessian},
+\code{objective}, \code{convergence}, \code{max_gradient}, \code{at_bounds}, \code{positive_hessian},
 \code{check_passed}, \code{elapsed}, \code{minimum}, \code{error}, \code{warning}, \code{attach_retried}, \code{n_starts},
 \code{delta}); a clash is an error.}
 
@@ -48,7 +48,8 @@ start; \code{NULL} where the fit errored).}
 An \code{opal_multistart} list:
 \itemize{
 \item \code{table}: one row per start: \code{start} (label), \code{objective},
-\code{convergence}, \code{max_gradient}, \code{positive_hessian} and \code{check_passed}
+\code{convergence}, \code{max_gradient} (of the parameters that no bound holds), \code{at_bounds} (how many
+a bound holds), \code{positive_hessian} and \code{check_passed}
 (from \code{\link[=opal_check]{opal_check()}}; \code{NA} without a check), \code{elapsed} (seconds),
 \code{minimum}, \code{error}, \code{warning}, \code{attach_retried} and the \code{summarise} columns.
 \item \code{minima}: one row per minimum: \code{minimum}, \code{objective}, \code{n_starts},

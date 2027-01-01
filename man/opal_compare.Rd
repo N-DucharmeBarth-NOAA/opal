@@ -46,9 +46,12 @@ or settings, with one row per fit (or per fit and phase).
 \details{
 \code{"fit"} gives \code{objective}; \code{delta}, the objective above the lowest among
 the fits; \code{n_par}, the number of estimated fixed effects; \code{convergence},
-the \code{nlminb()} code; \code{max_gradient}, the maximum absolute gradient from
-the stored \code{\link[=opal_check]{opal_check()}} result or, for a fit not checked, from its
-optimisation record (\code{NA} without either); and \code{positive_hessian} and
+the \code{nlminb()} code; \code{max_gradient}, the maximum absolute gradient of the
+parameters that no bound holds, by which \code{\link[=opal_check]{opal_check()}} judges the fit, from
+the stored check or, for a fit not checked, from its
+optimisation record (\code{NA} without either); \code{at_bounds}, the number of parameters
+that a bound holds, whose gradient is left out because it cannot become 0
+(\code{summary()} of the fit names them); and \code{positive_hessian} and
 \code{check_passed} from the stored check (\code{NA} if the fit was not checked).
 These are the columns of \code{\link[=opal_multistart]{opal_multistart()}}'s table, except that its
 \code{max_gradient} is \code{NA} for unchecked fits.
