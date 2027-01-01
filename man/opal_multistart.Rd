@@ -81,7 +81,8 @@ Fits that did not converge or errored have no minimum.
 \code{fit} is the lowest-objective fit that passes \code{\link[=opal_check]{opal_check()}}; if none
 passes (or \code{check = FALSE}), the lowest-objective converged fit; if none
 converged, \code{NULL} with a warning. It is a fit of \code{x} itself, as are all
-fits here.
+fits here. On the new engine the quantities of a table \code{outputs} that is not
+the default one are calculated for \code{fit} only, not for every start.
 
 With \code{verbose >= 1}, one line per start (label, objective, convergence,
 check result, elapsed time); each fit is run with \code{verbose - 1}, so

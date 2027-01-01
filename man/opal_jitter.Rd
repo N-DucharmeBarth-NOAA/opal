@@ -30,7 +30,8 @@ parameters not named are not jittered.}
 
 \item{method}{\code{"uniform"} or \code{"normal"}.}
 
-\item{seed}{Optional integer seed for the draws.}
+\item{seed}{Optional integer seed for the draws. The two engines have the
+parameters in another order, so one seed gives them other starts.}
 
 \item{include_start}{Include the unjittered centre as the first start.}
 

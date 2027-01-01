@@ -38,8 +38,13 @@ warned about, preserving any existing posterior. The default sampler skips
 internal optimisation; an MLE is optional. The default stan metric supports
 bounds. Random effects are sampled jointly by default, over their full
 domain, while fixed effects retain the object's bounds. Change bounds
-with \code{\link[=opal_update]{opal_update()}}. Use \code{laplace = TRUE} and \code{metric = "unit"}
-for marginal sampling.
+with \code{\link[=opal_update]{opal_update()}}, or on an object set up with \code{engine = "event_walk"} in
+its configuration, with \code{\link[=parameter_values]{parameter_values()}}. Use \code{laplace = TRUE} and
+\code{metric = "unit"} for marginal sampling. Its draws have the fixed effects
+only, without values of the random effects, such as random recruitment
+deviations. \code{\link[=opal_check]{opal_check()}}, \code{\link[=opal_posterior]{opal_posterior()}} and the projections need
+these: the check of such draws covers their convergence only, so it never
+passes, and the others stop.
 }
 \details{
 Defaults are four chains, four cores, 1,000 warm-up iterations, and 500
@@ -53,6 +58,27 @@ lambdas temper the posterior and are reported with a warning.
 The penalty for catch that cannot be taken adds the harvest rates of all
 fleets in a time step, also when they catch different ages, so it, and not the
 data, can set the lower limit of the posterior of \code{log_B0} (#351).
+
+\strong{Starting values and bounds.} With finite bounds the sampler reads the
+starting values on another scale, so the chains start away from the fit and
+the warm-up has to bring them back (#406). Use a long warm-up.
+
+\strong{Parallel chains.} They need the packages \pkg{callr} and \pkg{future}; the
+error \code{opal_mcmc_parallel_packages} says when one is missing. With \code{cores}
+above 1 each chain runs in an R process of
+its own, which loads the installed opal and reads the \code{.Rprofile} of the
+working directory. When one of them fails, the draws of all are lost, with a
+warning of class \code{opal_mcmc_chains_failed}. After an interrupt the processes
+can run on for a while. On an object set up with \code{engine = "event_walk"} the
+error \code{opal_mcmc_installed_opal} says when the opal that is loaded is not the
+installed one, as after \code{devtools::load_all()}; \code{cores = 1} works always.
+There \code{laplace = TRUE} also uses TMB's compression of the Hessian of the
+random effects in these processes, which saves most of their memory.
+
+With a bound on one side only a chain can fail to start, above all for a
+parameter whose value on the engine's scale is not near 0, such as \code{log_B0}.
+The warning of the failed run then names the parameters. Give both bounds, or
+none and a proper prior.
 }
 \examples{
 \dontrun{

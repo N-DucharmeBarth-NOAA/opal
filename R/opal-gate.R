@@ -50,11 +50,11 @@
   opal_estimates = "works", opal_data_weights = "works", opal_compare = "works",
   init_from = "works",
 
-  opal_profile = "#301 C", plot_opal_profile = "#301 C", opal_jitter = "#301 C",
-  opal_multistart = "#301 C", opal_grid = "#301 C", opal_grid_mcmc = "#301 C",
-  opal_grid_draws = "#301 C", opal_mcmc = "#301 C", opal_attach_mcmc = "#301 C",
+  opal_profile = "works", plot_opal_profile = "works", opal_jitter = "works",
+  opal_multistart = "works", opal_grid = "works", opal_grid_mcmc = "works",
+  opal_grid_draws = "works", opal_mcmc = "works", opal_attach_mcmc = "works",
 
-  opal_catchability = "works", opal_posterior = "#301 C",
+  opal_catchability = "works", opal_posterior = "works",
   opal_project = "#310", project_dynamics = "#310", project_rec_devs = "#310",
   project_selectivity = "#310",
   get_cor_pairs = "#311", get_par_table = "#311", opal_par_index = "#311",
@@ -79,6 +79,7 @@
   if (.opal_engine_functions[[fn]] == "works") return(invisible())
   new <- .opal_find_new_engine(objects)
   if (!length(new)) return(invisible())
+  for (x in new) .opal_refuse_point(x)
   .opal_gate_stop(fn, .opal_gate_text(fn, new))
 }
 
@@ -104,7 +105,7 @@
   if (.opal_engine_functions[[fn]] == "never") {
     return(paste(sprintf(paste(
       "%s() is only for models set up with engine = \"0.2.0\"; this one was set up with",
-      "engine = \"event_walk\"."), fn), .opal_gate_instead(fn)))
+      "engine = \"event_walk\"."), fn), .opal_gate_instead(fn, objects)))
   }
   text <- sprintf(paste("%s() does not work on objects of the new engine yet. This one was set",
                         "up with engine = \"event_walk\"."), fn)
@@ -121,12 +122,14 @@
 }
 
 # What does the same as `fn` for an object of the new engine, which `fn` never works on.
-.opal_gate_instead <- function(fn) {
+.opal_gate_instead <- function(fn, objects) {
   switch(fn,
     opal_set_prior_lambda = paste(
       "Give the weight in its configuration, for one prior with priors(cfg, ..., lambda = ) or",
       "for all with weights(cfg, \"prior\", lambda = ), and make a new object of it."),
-    opal_as_tmbfit = "It converts posterior draws, which that engine does not have yet.",
+    opal_as_tmbfit = paste0(
+      if (is.null(objects[[1L]][["mcmc"]])) "Sample the model first, x <- opal_mcmc(x). ",
+      "Give it the draws alone: opal_as_tmbfit(x$mcmc)."),
     "Read and save it with opal_read() and opal_save().")
 }
 

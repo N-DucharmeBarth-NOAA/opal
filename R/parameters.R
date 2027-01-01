@@ -177,6 +177,7 @@ get_map <- function(parameters) {
 #' @export
 #' 
 get_bounds <- function(obj, parameters) {
+  .opal_refuse_point(obj)
   lower <- rep(-Inf, length(obj$par))
   upper <- rep(Inf, length(obj$par))
   # A model can have random effects only: then the table is empty.

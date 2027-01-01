@@ -427,7 +427,9 @@ test_that("prior lambda helper updates an opal object and penalty lambdas warn",
   expect_error(opal_set_prior_lambda(resolved, "log_lf_tau", 0, element = 3), "has 2 elements")
   data$lambdas <- list(penalty = 0.5)
   expect_warning(opal_obj(data, parameters, map), "penalty lambda below 1")
-  expect_warning(opal:::.opal_warn_tempered(
-    list(n_fishery = 2L, n_index = 1L, lambdas = list(lf = 0.5)),
-    context = "posterior"), "temper")
+  data$lambdas <- list(lf = 0.5)
+  expect_warning(opal:::.opal_warn_tempered(opal_obj(data, parameters, map)), "temper",
+                 class = "opal_mcmc_tempered")
+  data$lambdas <- NULL
+  expect_silent(opal:::.opal_warn_tempered(opal_obj(data, parameters, map)))
 })

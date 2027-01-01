@@ -34,7 +34,8 @@
 #' @param parameters Optional names of the parameters to jitter (names of
 #'   `opal_rtmb(x)$par`); the others keep their values.
 #' @param method `"uniform"` or `"normal"`.
-#' @param seed Optional integer seed for the draws.
+#' @param seed Optional integer seed for the draws. The two engines have the
+#'   parameters in another order, so one seed gives them other starts.
 #' @param include_start Include the unjittered centre as the first start.
 #' @param around Centre on the object's starting values (`"start"`, from
 #'   `x$parameters`) or on its fitted optimum (`"fit"`).
@@ -58,7 +59,6 @@
 opal_jitter <- function(x, n, scale = 0.1, parameters = NULL,
                         method = c("uniform", "normal"), seed = NULL,
                         include_start = TRUE, around = c("start", "fit")) {
-  .opal_gate("opal_jitter", list(x))
   validate_opal_obj(x)
   method <- match.arg(method)
   around <- match.arg(around)
@@ -93,7 +93,7 @@ opal_jitter <- function(x, n, scale = 0.1, parameters = NULL,
   x <- opal_build(x)
   centre <- .opal_jitter_centre(x, around)
   par_names <- names(centre)
-  sd <- .opal_jitter_scale(scale, par_names)
+  sd <- .opal_jitter_scale(scale, par_names, .opal_is_v7(x))
   if (!is.null(parameters)) {
     if (!is.character(parameters) || !length(parameters) || anyNA(parameters)) {
       stop("`parameters` must be a character vector of parameter names.", call. = FALSE)
@@ -101,7 +101,8 @@ opal_jitter <- function(x, n, scale = 0.1, parameters = NULL,
     unknown <- setdiff(parameters, par_names)
     if (length(unknown)) {
       stop("Unknown or fixed parameters in `parameters`: ",
-           paste(unknown, collapse = ", "), ".", call. = FALSE)
+           paste(unknown, collapse = ", "), ".",
+           if (.opal_is_v7(x)) .opal_former_name_text(unknown, par_names), call. = FALSE)
     }
     sd[!par_names %in% parameters] <- 0
   }
@@ -144,7 +145,7 @@ opal_jitter <- function(x, n, scale = 0.1, parameters = NULL,
   .opal_obj_make_runtime(.opal_obj_unfitted(x), check = FALSE)$par
 }
 
-.opal_jitter_scale <- function(scale, par_names) {
+.opal_jitter_scale <- function(scale, par_names, v7 = FALSE) {
   if (!is.numeric(scale) || !length(scale) || any(!is.finite(scale)) ||
       any(scale < 0)) {
     stop("`scale` must be non-negative and finite.", call. = FALSE)
@@ -161,7 +162,8 @@ opal_jitter <- function(x, n, scale = 0.1, parameters = NULL,
   unknown <- setdiff(names(scale), par_names)
   if (length(unknown)) {
     stop("Unknown or fixed parameters in `scale`: ",
-         paste(unknown, collapse = ", "), ".", call. = FALSE)
+         paste(unknown, collapse = ", "), ".",
+         if (v7) .opal_former_name_text(unknown, par_names), call. = FALSE)
   }
   out <- unname(scale[par_names])
   out[is.na(out)] <- 0
@@ -220,7 +222,8 @@ opal_jitter <- function(x, n, scale = 0.1, parameters = NULL,
 #' `fit` is the lowest-objective fit that passes [opal_check()]; if none
 #' passes (or `check = FALSE`), the lowest-objective converged fit; if none
 #' converged, `NULL` with a warning. It is a fit of `x` itself, as are all
-#' fits here.
+#' fits here. On the new engine the quantities of a table `outputs` that is not
+#' the default one are calculated for `fit` only, not for every start.
 #'
 #' With `verbose >= 1`, one line per start (label, objective, convergence,
 #' check result, elapsed time); each fit is run with `verbose - 1`, so
@@ -275,8 +278,8 @@ opal_multistart <- function(x, starts, ..., summarise = NULL, tolerance = 1e-4,
                             summarise_tolerance = NULL,
                             keep = c("best", "minima", "all"),
                             verbose = getOption("opal.verbose", 0L)) {
-  .opal_gate("opal_multistart", list(x))
   validate_opal_obj(x)
+  .opal_check_estimates_any(x, "opal_multistart")
   keep <- match.arg(keep)
   verbose <- .opal_verbose_level(verbose)
   if (!is.list(starts) || !length(starts)) {
@@ -329,8 +332,11 @@ opal_multistart <- function(x, starts, ..., summarise = NULL, tolerance = 1e-4,
       runs[[match(label, labels)]]$fit
     }), if (nrow(minima)) paste0("minimum_", minima$minimum) else character()),
     all = stats::setNames(lapply(runs, `[[`, "fit"), labels))
+  fit <- if (!is.na(best)) runs[[best]]$fit
+  # As opal_fit() does after its check.
+  if (!is.null(fit$validation$fit)) fit <- .opal_outputs_after_fit(fit)
   structure(list(table = table, minima = minima,
-                 fit = if (!is.na(best)) runs[[best]]$fit,
+                 fit = fit,
                  fits = fits,
                  settings = list(tolerance = tolerance,
                                  summarise_tolerance = summarise_tolerance,
@@ -348,7 +354,8 @@ opal_multistart <- function(x, starts, ..., summarise = NULL, tolerance = 1e-4,
   started <- proc.time()[["elapsed"]]
   result <- tryCatch(
     withCallingHandlers(
-      do.call(opal_fit, c(list(x), dots, list(start = start, verbose = verbose))),
+      .opal_without_outputs(
+        do.call(opal_fit, c(list(x), dots, list(start = start, verbose = verbose)))),
       opal_fit_attach_retry = function(m) {
         # Recorded in the table (kept or not); not printed once per start.
         retried <<- TRUE

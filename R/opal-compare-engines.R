@@ -72,19 +72,22 @@
 # How 0.2.0's engine does what the new engine has a choice of (its `options`): the rules of the
 # "legacy" preset and the only catch method and initial state it has.
 .opal_rules_v6 <- c(spawning_classes = "all", penalty_reads = "sum_of_rates",
-                    length_within_age = "average", catchability_unit = "centred",
+                    length_within_age = "average", length_grid_tails = "renormalise",
+                    catchability_unit = "centred",
                     catch_method = "harvest_rate", initial_state = "equilibrium")
 
 # The rules and forms of a fit by name, as text: the engine, its rules, and the form of each
 # curve; "(unknown)" for all selectivities of a fit that does not name them.
 .opal_fit_rules <- function(fit) {
-  c(engine = .opal_engine_of(fit),
+  c(engine = .opal_engine_of(fit), `held by a profile` = .opal_held_text(fit),
     if (.opal_is_v7(fit)) .opal_rules_of_v7(fit) else .opal_rules_of_v6(fit))
 }
 
 .opal_rules_of_v7 <- function(fit) {
   inputs <- fit[["engine_inputs"]]
   rules <- c(names(.opal_rules_v6), "growth_plus_group")
+  # Rules on the length bins say nothing of a model without them.
+  if (is.null(inputs$length_bins)) rules <- setdiff(rules, c("length_grid_tails", "length_within_age"))
   v <- inputs$versions
   form <- v[v$quantity %in% c("growth", "growth_variability", "selectivity_length",
                               "selectivity_age") & v$form != "none", ]
@@ -171,6 +174,8 @@
 # The elements `e` of a fit, with a row for each index where 0.2.0's engine has one value for
 # several of them.
 .opal_of_every_index <- function(e) {
+  # A point of a profile can have nothing left to estimate.
+  if (!nrow(e)) return(e)
   also <- strsplit(ifelse(is.na(e$also), "", e$also), "; ", fixed = TRUE)
   label <- as.character(unlist(Map(c, e$label, also), use.names = FALSE))
   e <- e[rep(seq_len(nrow(e)), 1L + lengths(also)), , drop = FALSE]

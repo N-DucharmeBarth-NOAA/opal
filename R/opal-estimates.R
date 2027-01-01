@@ -227,7 +227,8 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL, max_distance = 0.01
       tryCatch(suppressWarnings(summary(sdreport, "fixed")), error = function(e) NULL)
     }
     ignored <- .opal_sdreport_ignores_fixed(sdreport, par)
-    if (!ignored && !is.null(est) && nrow(est) == length(par)) se[] <- est[, "Std. Error"]
+    # Of no fixed effects the summary has no columns.
+    if (length(par) && !ignored && !is.null(est) && nrow(est) == length(par)) se[] <- est[, "Std. Error"]
     if (!is.null(sdreport) && length(fit$random)) {
       est <- tryCatch(suppressWarnings(summary(sdreport, "random")), error = function(e) NULL)
       if (!is.null(est)) random_se <- unname(est[, "Std. Error"])

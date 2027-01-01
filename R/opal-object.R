@@ -74,6 +74,7 @@
 # already portable are returned unchanged.
 .opal_obj_migrate <- function(x, payloads = FALSE) {
   if (!is.list(x$identity)) return(x)
+  source <- x
   ids <- character()
   # A fit of the new engine that was made before a vector got its present name.
   present <- function(value) value
@@ -87,6 +88,11 @@
     x[k] <- present(unclass(x)[k])
     k <- intersect(c("priors", "version_values"), names(x$engine_inputs))
     x$engine_inputs[k] <- present(x$engine_inputs[k])
+    # What a point of a profile holds; its labels are the user's.
+    if (!is.null(x[["pinned"]])) {
+      names(x$pinned$configured) <- .opal_vector_name(names(x$pinned$configured))
+      x$pinned$at$parameter <- .opal_vector_name(x$pinned$at$parameter)
+    }
     x$identity <- .opal_obj_identity(x)
     ids <- stats::setNames(unlist(x$identity), old)
   }
@@ -138,9 +144,14 @@
   })
   if (is.list(x$validation)) x$validation[] <- lapply(x$validation, rehash, check)
   # Derived results can hold complete objects, such as the conditional fits of
-  # opal_profile(); their identifiers are migrated too.
+  # opal_profile(); their identifiers are migrated too. The stored points of a profile on the
+  # new engine are such objects only together with `source`, whose configuration they have.
   derived <- function(r) {
     r <- check(r)
+    r["result"] <- list(.opal_points(r$result, function(point) {
+      if (!inherits(point, "opal_point")) return(point)
+      .opal_point_store(.opal_obj_migrate(.opal_point_whole(point, source), payloads = TRUE))
+    }))
     r["result"] <- list(.opal_obj_migrate_nested(r$result))
     r
   }
@@ -236,6 +247,7 @@
 #' @return `x`, invisibly.
 #' @export
 validate_opal_obj <- function(x, results = FALSE) {
+  .opal_refuse_point(x)
   .opal_obj_flag(results, "results")
   content <- if (.opal_is_v7(x)) c("config", "engine_inputs") else "data"
   required <- c("schema_version", "model", content, "parameters", "map",
@@ -282,7 +294,8 @@ validate_opal_obj <- function(x, results = FALSE) {
   if (!.opal_obj_identity_matches(x)) {
     stop("Model state was modified directly; ", if (.opal_is_v7(x)) paste(
       "change its configuration instead, run opal_setup() on that and make a new object",
-      "with opal_obj().") else "use opal_update().", call. = FALSE)
+      "with opal_obj().") else "use opal_update().",
+      if (.opal_is_v7(x)) tryCatch(.opal_point_advice(x), error = function(e) ""), call. = FALSE)
   }
   .opal_check_present_names(x)
   # The identity leaves the table of outputs out.
@@ -1445,6 +1458,7 @@ opal_report <- function(x) {
 #'   `at_bounds_labelled` names each parameter at its bound by its label (as in
 #'   [opal_estimates()]) with its value in table units (`fleet_3:peak 195.3 cm
 #'   (par_sel[3])`, `B0 8444 t (log_B0)`); `at_bounds` keeps the engine names.
+#'   Of a point of a profile (see [opal_profile()]) `held` says what it holds.
 #'   Print methods return invisibly.
 #' @export
 summary.opal_obj <- function(object, ...) {
@@ -1462,7 +1476,7 @@ summary.opal_obj <- function(object, ...) {
                    is.data.frame(fit_record$metrics$at_bounds)) {
     fit_record$metrics$at_bounds$parameter
   } else character()
-  structure(list(stage = .opal_obj_stage(object), engine = .opal_engine_of(object),
+  structure(c(list(stage = .opal_obj_stage(object), engine = .opal_engine_of(object),
     scientific_version = object$model$scientific_version,
     parameters = if (is.null(object$build)) NA_integer_ else length(object$build$active_names),
     objective = object$fit$opt$objective, checks = stats::setNames(checks, c("fit", "mcmc")),
@@ -1474,6 +1488,8 @@ summary.opal_obj <- function(object, ...) {
     failed_on = .opal_check_failed_on(object),
     attempts = length(object$mcmc_history), metadata = object$provenance$metadata,
     phases = .opal_phases_summary(object)),
+    # Of a point of a profile only.
+    if (!is.null(object[["pinned"]])) list(held = .opal_held_text(object))),
     class = c("summary.opal_obj", "list"))
 }
 
@@ -1487,6 +1503,7 @@ print.summary.opal_obj <- function(x, ...) {
   }
   cat("Active parameters:", x$parameters, "\n")
   if (!is.null(x$objective)) cat("Objective:", format(x$objective), "\n")
+  if (!is.null(x$held)) cat("Held by a profile:", x$held, "\n")
   fit <- x$checks$fit
   if (length(x$at_bounds)) {
     fit <- paste0(fit, " (at bounds: ", .opal_at_bounds_names(data.frame(
