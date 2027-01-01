@@ -1383,9 +1383,10 @@ priors <- function(cfg, parameter, target = NULL, version = NULL, prior, par1 = 
 #'   integrated out, `FALSE` for fixed effects. All estimated elements of a
 #'   parameter must be the same. It is meant for recruitment and initial deviations;
 #'   with random recruitment deviations (`"recruitment_deviation"`) `sigma_r` can be
-#'   estimated. Any other parameter has its prior as its density: a message says so,
-#'   and [opal_setup()] stops when there is none (`opal_setup_random_density`). An
-#'   element that is not estimated stays fixed.
+#'   estimated. `"catchability"` can be integrated out beside them, with a flat prior on
+#'   its logarithm where it has no prior. Any other parameter has its prior as its
+#'   density: a message says so, and [opal_setup()] stops when there is none
+#'   (`opal_setup_random_density`). An element that is not estimated stays fixed.
 #' @return The configuration.
 #' @seealso [opal_parameter_names()] for all names of parameters.
 #' @family configuration verbs
@@ -1463,6 +1464,10 @@ parameter_values <- function(cfg, parameter, target = NULL, version = NULL, init
       .opal_inform("verb_random_fixed", sprintf(paste(
         "%s(): '%s' is not estimated, so random = TRUE has no effect yet. Add estimate = TRUE to",
         "make it a random effect."), verb, parameter))
+    } else if (any(random) && parameter == "catchability") {
+      .opal_inform("verb_random_prior", sprintf(paste(
+        "%s(): catchability will be integrated out, with a flat prior on its logarithm where it has",
+        "no prior, and is no longer one of the estimates. For an estimate use random = FALSE."), verb))
     } else if (any(random) && !.opal_is_deviation(parameter)) {
       .opal_inform("verb_random_prior", sprintf(paste(
         "%s(): '%s' is not a deviation. As a random effect it is integrated out, with its prior as",

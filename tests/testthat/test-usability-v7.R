@@ -135,6 +135,11 @@ test_that("a random effect that is not a deviation is said, and needs a prior", 
   refused(weights(random, "prior", use = FALSE), "B0")
   steepness <- s301_quiet(parameter_values(cfg, "steepness", estimate = TRUE, random = TRUE))
   refused(priors(steepness, "steepness", prior = "none"), "steepness")
+  # Catchability is integrated out with a flat prior on its logarithm, when it has no other.
+  expect_message(q <- parameter_values(s301_random(cfg), "catchability", random = TRUE),
+                 "flat prior on its logarithm", class = "opal_verb_random_prior")
+  q <- s301_object(priors(q, "catchability", prior = "none"))
+  expect_setequal(q$random, c("rdev_est", "log_cpue_q"))
   # Deviations have their own density, a fixed row needs none, and an import stays as it is.
   deviations <- priors(s301_random(cfg), "recruitment_deviation", prior = "none")
   expect_s3_class(s301_object(deviations), "opal_obj")
