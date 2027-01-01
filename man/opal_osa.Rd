@@ -36,7 +36,8 @@ opal 0.2.0 has only these two kinds of exact ones.}
 \item{types, fleets, years}{Only for models set up with \code{engine = "event_walk"}: the types of data
 (\code{"index"}, \code{"length"}, \code{"weight"}), the fleets and the years of the data whose residuals are
 calculated, by default all. The others stay in the table with
-the reason \code{"not calculated"}. Each residual is still given all observations before it, so a
+the reason \code{"not calculated"}. Years between those of the data that have none are ignored, so
+\code{years = 2004:2023} also does for a survey every third year. Each residual is still given all observations before it, so a
 choice changes no number.}
 
 \item{max_hours}{Only for \code{method = "one_step"} on models set up with \code{engine = "event_walk"}: when
@@ -195,7 +196,8 @@ effects and several indices the residuals of an index therefore differ from thos
 opal 0.2.0, which takes the rows as they stand in the data: each is given other values before it.
 \item \strong{The summary} also has the \code{mean} of the residuals with its \code{mean_limit}: if the model is true the
 mean is between minus and plus this with the probability \code{conf}. For an index \code{mean_late} and
-\code{mean_late_limit} are the same for its last 20 years. A mean beyond its limit says that the model
+\code{mean_late_limit} are the same for the last 20 of the years calculated. Blank residuals, so also
+extreme outliers, are in neither mean: look at \code{excluded} too. A mean beyond its limit says that the model
 is off in one direction, as with a slow drift in catchability, which the SDNR hardly shows.
 \item \strong{Whole fish.} A multinomial or Dirichlet-multinomial sample is rounded to the nearest whole
 number of fish, which are divided over the bins so that they keep this total. A sample that

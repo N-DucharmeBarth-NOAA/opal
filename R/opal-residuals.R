@@ -187,7 +187,8 @@
 #' @param types,fleets,years Only for models set up with `engine = "event_walk"`: the types of data
 #'   (`"index"`, `"length"`, `"weight"`), the fleets and the years of the data whose residuals are
 #'   calculated, by default all. The others stay in the table with
-#'   the reason `"not calculated"`. Each residual is still given all observations before it, so a
+#'   the reason `"not calculated"`. Years between those of the data that have none are ignored, so
+#'   `years = 2004:2023` also does for a survey every third year. Each residual is still given all observations before it, so a
 #'   choice changes no number.
 #' @param max_hours Only for `method = "one_step"` on models set up with `engine = "event_walk"`: when
 #'   the calculation is expected to take longer, `opal_osa()` stops before it starts and says how
@@ -332,7 +333,8 @@
 #'   opal 0.2.0, which takes the rows as they stand in the data: each is given other values before it.
 #' * **The summary** also has the `mean` of the residuals with its `mean_limit`: if the model is true the
 #'   mean is between minus and plus this with the probability `conf`. For an index `mean_late` and
-#'   `mean_late_limit` are the same for its last 20 years. A mean beyond its limit says that the model
+#'   `mean_late_limit` are the same for the last 20 of the years calculated. Blank residuals, so also
+#'   extreme outliers, are in neither mean: look at `excluded` too. A mean beyond its limit says that the model
 #'   is off in one direction, as with a slow drift in catchability, which the SDNR hardly shows.
 #' * **Whole fish.** A multinomial or Dirichlet-multinomial sample is rounded to the nearest whole
 #'   number of fish, which are divided over the bins so that they keep this total. A sample that
@@ -423,6 +425,9 @@
 opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa", method = c("draw", "one_step"),
                      types = NULL, fleets = NULL, years = NULL, max_hours = 24, progress = TRUE) {
   given <- !missing(method)
+  if (identical(method, "exact")) {
+    .opal_abort("osa_argument", "opal_osa(): the exact residuals are method = \"one_step\".")
+  }
   method <- match.arg(method)
   validate_opal_obj(x)
   if (length(conf) != 1 || !is.finite(conf) || conf <= 0 || conf >= 1) stop("`conf` must be between zero and one.")

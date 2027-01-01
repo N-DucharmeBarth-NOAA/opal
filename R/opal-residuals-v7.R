@@ -25,6 +25,8 @@
   inputs$random <- inputs$random[free]
   parameters <- .opal_fit_or(x$fit$parameters, x$parameters)
   latent <- length(inputs$random) > 0L
+  # Before the draw, after which nothing is random any more.
+  .opal_osa_check_priors(inputs)
   source <- if (!latent) "exact conditional CDF" else if (method == "draw")
     "one draw of the random effects" else "RTMB marginal OSA"
   drawn <- NULL
@@ -36,7 +38,6 @@
     inputs$random <- character()
   }
   walk <- .opal_engine(parameters, inputs)
-  .opal_osa_check_priors(inputs)
   weak <- .opal_default_prior_catchability(x[["config"]], inputs)
   clock <- if (length(inputs$random)) {
     chosen$call <- .opal_osa_call(seed, conf, name, types, fleets, years)
@@ -124,11 +125,22 @@
   }
   check(types, c(if (NROW(d$indices)) "index", unique(as.character(d$compositions$type))), "types")
   list(types = types, fleets = check(fleets, of_data("fleet"), "fleets"),
-       years = check(years, of_data("year"), "years"), indices = d$indices)
+       years = check(.opal_osa_years(years, of_data("year")), of_data("year"), "years"),
+       indices = d$indices)
+}
+
+# `years` without those that lie between the years of the data, `known`, and have none themselves, so
+# that 2004:2023 also does for a survey every third year. If no year is left, all are given back.
+.opal_osa_years <- function(years, known) {
+  year <- suppressWarnings(as.numeric(years))
+  gap <- !is.na(year) & year == round(year) & year > min(known, Inf) & year < max(known, -Inf) &
+    !year %in% known
+  if (all(gap)) years else years[!gap]
 }
 
 # Stops where a random effect has neither a distribution nor a prior. Before the data that inform it
-# an observation then has no predictive distribution. For catchability the first value is left out
+# an observation then has no predictive distribution, and given all data the effect need not have a
+# distribution either: a B0 without an upper end was drawn at 1e94, by chains that agreed. For catchability the first value is left out
 # (.opal_informs_catchability()), because it informs nothing else; for B0, say, that does not hold.
 .opal_osa_check_priors <- function(inputs) {
   o <- inputs$options
@@ -143,9 +155,10 @@
   }, setdiff(inputs$random, density))
   if (length(none)) {
     .opal_abort("osa_no_prior", sprintf(paste(
-      "opal_osa(): %s %s random and has no prior, or one without weight. An observation then has no",
-      "predictive distribution before the data that inform it, so there are no residuals. Give a",
-      "prior with priors(), or estimate it as a fixed effect (random = FALSE)."),
+      "opal_osa(): %s %s random and has no prior, or one without weight. Then observations have no",
+      "predictive distribution, and the data need not keep the random effect within bounds, so there",
+      "are no residuals, neither fast nor exact ones. Give a prior with priors(), or estimate it as a",
+      "fixed effect (random = FALSE)."),
       .opal_enumerate(none, 10L, quote = TRUE), if (length(none) == 1L) "is" else "are"))
   }
 }
