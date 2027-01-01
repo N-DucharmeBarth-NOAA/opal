@@ -1617,6 +1617,9 @@ set of the inputs:
 * Only where another estimated parameter is random, and only for q that the table does not make random
   itself. No other fit changes, and the walk knows nothing of it: the inputs have `averaged`, the names of
   the parameters that the setting put in the random set.
+* In simulations of a small model (25 years) q held outside the integral gave larger errors of B0 with a known
+  `sigma_r`, most with an index of the last 15 years, and hardly other ones with `sigma_r` estimated too. Averaged
+  over, they are those of the centred unit.
 * Given `theta` and `u`, log q is normal with a flat or a lognormal prior, so its part of the Laplace
   approximation is exact.
 * A q without information has an infinite integral: setup holds it at its start. A weight of 0 on an index

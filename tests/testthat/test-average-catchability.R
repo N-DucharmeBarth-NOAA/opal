@@ -126,6 +126,9 @@ test_that("the 0.2.0 engine runs \"auto\" and refuses \"yes\" in a model with ra
   expect_true(limit(ac_config("centred", "yes")))
   # Without random effects "yes" does nothing.
   expect_false(limit(ac_set(s301_config(estimate = ac_free), "centred", "yes")))
+  # Nor where catchability, made random by the user, is the only random effect.
+  only <- ac_edit(s301_config(estimate = ac_free), random = TRUE)
+  expect_false(limit(ac_set(only, "centred", "yes")))
   seen <- s301_conditions(opal_setup(ac_config("centred", "yes"), engine = "0.2.0"))
   expect_true(any(grepl("average_catchability", seen$text[seen$class ==
                                                             "opal_setup_new_engine_only"])))

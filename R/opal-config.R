@@ -283,8 +283,9 @@
 #' It does nothing in a model without random effects. Why average? An uncentred
 #' catchability goes up when the stock goes down, so each set of deviations has a best
 #' catchability of its own. Held at one value for all of them, as with `"no"`, it
-#' gives weight to the deviations that suit that value, and B0 is less accurate: in
-#' simulations of a small model most clearly when the index covered only the last years.
+#' gives weight to the deviations that suit that value. In simulations of a small model
+#' with a known `sigma_r` B0 was then less accurate, clearly so when the index covered only
+#' the last years; with `sigma_r` estimated too there was little difference.
 #' With averaging, and without a prior on catchability, both units give the same B0 with
 #' the same standard error.
 #'
