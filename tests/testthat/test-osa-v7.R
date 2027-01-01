@@ -526,6 +526,7 @@ test_that("a draw that takes long says so first", {
 test_that("chains that disagree are not taken for settled", {
   target <- list(object = list(par = c(a = 0)))
   testthat::local_mocked_bindings(.package = "SparseNUTS", sample_snuts = function(...) {
+    TMB::config(optimize.instantly = 1L - before$optimize.instantly, DLL = "RTMB")
     list(monitor = data.frame(rhat = now[1], ess_bulk = now[2]), samples = array(0, c(4, 2, 2)))
   })
   settled <- function(rhat, ess) {
@@ -533,7 +534,10 @@ test_that("chains that disagree are not taken for settled", {
     .opal_draw_chains(target, 2L, 1L)$settled
   }
   now <- NULL
+  # A sampler that changes the settings of TMB leaves them as they were.
+  before <- TMB::config(DLL = "RTMB")
   expect_true(settled(1.05, 60))
+  expect_identical(TMB::config(DLL = "RTMB"), before)
   expect_false(settled(1.2, 60))
   expect_false(settled(1.05, 30))
   expect_false(settled(NA, 60))
