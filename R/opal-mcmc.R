@@ -56,7 +56,14 @@ opal_attach_mcmc <- function(x, mcmc, settings = list(), check = TRUE,
   x$validation$mcmc <- NULL
   # What was made from the fit stays: outputs, profiles. What was made from other draws goes.
   x$derived <- Filter(function(record) identical(record$scope, "fit"), x$derived)
-  if (check) x <- .opal_run_check(x, "mcmc", check_args)
+  # With stop_on_failure the error waits until the choice between the two is made.
+  stopped <- NULL
+  if (check) {
+    x <- tryCatch(.opal_run_check(x, "mcmc", check_args), opal_check_failed = function(e) {
+      stopped <<- e
+      e$object
+    })
+  }
   # A failed or unchecked run does not replace draws that passed, if they pass its limits too.
   failed <- !isTRUE(x$validation$mcmc$passes)
   judged <- if (failed) .opal_draws_judged(old, x$validation$mcmc$settings)
@@ -72,7 +79,10 @@ opal_attach_mcmc <- function(x, mcmc, settings = list(), check = TRUE,
       mcmc = archived$mcmc, validation = archived$validation$mcmc)))
     if (failed) .opal_warn_draws_chosen(judged, before, checked = check)
   }
-  .opal_obj_seal(selected)
+  selected <- .opal_obj_seal(selected)
+  if (is.null(stopped)) return(selected)
+  stopped$object <- selected
+  rlang::cnd_signal(stopped)
 }
 
 #' Run MCMC for an Opal object
