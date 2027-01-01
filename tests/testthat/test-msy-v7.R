@@ -1,0 +1,157 @@
+# opal_msy() on the new engine (#312): R/opal-msy-v7.R. The equilibrium: test-engine-equilibrium.R.
+
+msy_of <- function(x, ...) opal_derived(s301_quiet(opal_msy(x, ...)), "msy")
+
+test_that("MSY of three ages is that worked out by hand, with the status of the stock", {
+  # Survival 0.8, 0.5, 0.6; fecundity 0, 2, 5; weight 1, 3, 4; selectivity 1; B0 = 660, h = 0.75.
+  x <- s301_attach(s301_config(estimate = "B0", units = "t"))
+  by_hand <- function(u) {
+    s <- c(0.8, 0.5, 0.6) * (1 - u)
+    n <- c(1, s[1], s[1] * s[2] / (1 - s[3]))
+    phi <- sum(n * c(0, 2, 5))
+    R0 <- 660 / sum(c(1, 0.8, 1) * c(0, 2, 5))
+    R <- max(0, (3 * R0 * phi - 165) / (2.75 * phi))
+    c(u * R * sum(n * c(1, 3, 4)), R * phi, R)
+  }
+  grid <- seq(0, 1, by = 1e-4)
+  at <- by_hand(grid[which.max(vapply(grid, function(u) by_hand(u)[1], 1))])
+  r <- msy_of(x)
+  d <- r$draws
+  expect_equal(d$msy, at[1], tolerance = 1e-6)
+  expect_equal(c(d$b_msy, d$r_msy), at[2:3], tolerance = 1e-3)
+  expect_equal(by_hand(d$u_msy), c(d$msy, d$b_msy, d$r_msy), tolerance = 1e-10)
+  expect_equal(d$depletion_msy, d$b_msy / 660, tolerance = 1e-10)
+  pass <- .opal_object_pass(x)
+  expect_equal(d$terminal_b_bmsy, pass$spawning_output[6] / d$b_msy, tolerance = 1e-12)
+  # The factor on the harvest rate of the last year.
+  expect_equal(d$f_multiplier * pass$harvest_rate[5], d$u_msy, tolerance = 1e-12)
+  expect_true(d$resolved)
+  expect_identical(r$probability_below_bmsy, as.numeric(d$terminal_b_bmsy < 1))
+  expect_identical(r$period$year, 2005L)
+  expect_match(r$units, "^Yield: t a year")
+  # A limit on the rate below the best one.
+  low <- msy_of(x, u_max = 0.05)$draws
+  expect_equal(low$u_msy, 0.05, tolerance = 1e-5)
+  expect_true(low$at_upper_bound && !low$resolved)
+})
+
+test_that("the period decides the mix, and weights by hand replace it", {
+  x <- s301_attach(s301_config(estimate = "B0", units = "t", fleets = c("a", "b")))
+  rate <- .opal_object_pass(x)$harvest_rate
+  fleet <- x$engine_inputs$removals$fleet
+  # Fleet "a" has five times the catch of "b" in the first years.
+  cfg <- x$config
+  early <- cfg$data$catch$year <= 2003 & cfg$data$catch$fleet == "b"
+  cfg$data$catch$value[early] <- cfg$data$catch$value[early] / 5
+  x <- s301_attach(cfg)
+  rate <- .opal_object_pass(x)$harvest_rate
+  year <- rep(2001:2005, each = 2)
+  mix <- function(years) {
+    u <- tapply(rate[year %in% years], fleet[year %in% years], mean)
+    as.numeric(u / sum(u))
+  }
+  expect_equal(unname(msy_of(x)$fleet_weights), mix(2005), tolerance = 1e-10)
+  expect_equal(unname(msy_of(x, period = c(2001, 2003))$fleet_weights), mix(2001:2003), tolerance = 1e-10)
+  expect_equal(unname(msy_of(x, period = list(2001, c(2004, 2005)))$fleet_weights), mix(c(2001, 2004, 2005)),
+               tolerance = 1e-10)
+  hand <- msy_of(x, c(0.9, 0.1))
+  expect_equal(hand$fleets$share, c(0.9, 0.1), tolerance = 1e-10)
+  expect_identical(hand$draws, msy_of(x, c(b = 1, a = 9))$draws)
+  expect_equal(msy_of(x, c(a = 2))$fleets$share, c(1, 0))
+  expect_equal(sum(hand$fleets$yield), hand$draws$msy, tolerance = 1e-12)
+  # The mix of the period given as weights is the same.
+  expect_equal(msy_of(x, mix(2005))$draws, msy_of(x)$draws, tolerance = 1e-8)
+  for (bad in list(c(1, 2, 3), c(-1, 2), c(0, 0), c(nobody = 1), "a")) {
+    expect_error(opal_msy(x, bad), class = "opal_msy_weights", "'a' and 'b'")
+  }
+})
+
+test_that("in a model with seasons each season has its own steps and the fleets their pattern", {
+  x <- s301_attach(engine_config(dt = 0.5))
+  r <- msy_of(x, period = c(2004, 2005))
+  expect_identical(r$period$step_in_year, c(1L, 2L, 1L, 2L))
+  rate <- .opal_object_pass(x)$harvest_rate
+  i <- x$engine_inputs
+  step <- i$events$step[match(i$removals$event, i$events$event)]
+  inside <- step %in% r$period$step
+  # Mean by season and fleet, then over the two steps of a year.
+  by_hand <- vapply(c("a", "b"), function(f) sum(rate[inside & i$removals$fleet == f]) / 2 / 2, 1)
+  expect_equal(r$fleets$harvest_rate, unname(by_hand), tolerance = 1e-10)
+  expect_equal(r$draws$u_msy, r$draws$f_multiplier * sum(by_hand), tolerance = 1e-10)
+  # Times with decimals: from the middle of 2004 on, which has one first and two second halves.
+  some <- msy_of(x, period = c(2004.5, 2006))
+  expect_identical(some$period$t_start, c(2004.5, 2005, 2005.5))
+  expect_error(opal_msy(x, period = c(2004.5, 2005)), class = "opal_msy_period", "no step of season 1")
+  # A period of its own for the biology.
+  expect_identical(msy_of(x, biology_period = 2001)$biology_period$year, c(2001L, 2001L))
+  for (bad in list(1990, c(2004, 2099), c(2005, 2001), "2004", 2004.5, NA_real_, list())) {
+    expect_error(opal_msy(x, period = bad), class = "opal_msy_period")
+  }
+})
+
+test_that("opal says which fleets have no part and what changes within the period", {
+  cfg <- s301_config(estimate = "B0", units = "t", fleets = c("a", "b"))
+  cfg$data$catch$value[cfg$data$catch$fleet == "b" & cfg$data$catch$year >= 2004] <- 0
+  x <- s301_attach(cfg)
+  expect_message(opal_msy(x), class = "opal_msy_no_catch", "'b' has no catch.*without it")
+  expect_no_message(opal_msy(x, period = c(2001, 2005)))
+  expect_equal(msy_of(x)$fleets$share, c(1, 0))
+  expect_error(opal_msy(x, c(1, 1)), class = "opal_msy_weights", "'b' has no catch in `period`")
+  # Curves over time need stage 8 of opal_setup(); the engine has them.
+  inputs <- engine_quiet(.opal_engine_inputs(names_late()))
+  expect_message(.opal_inform_msy_period(inputs, 1:5, 1:5, TRUE), class = "opal_msy_changes",
+                 "the selectivity of 'a' changes within")
+  expect_silent(.opal_inform_msy_period(inputs, 4:5, 1:5, TRUE))
+  k <- inputs$events$step >= 4 & !is.na(inputs$events$biology)
+  inputs$events$biology[k] <- 2L
+  expect_message(.opal_inform_msy_period(inputs, 1:5, 1:5, TRUE), class = "opal_msy_changes",
+                 "the selectivity of 'a' and the biology change within")
+})
+
+test_that("draws give an MSY each, with the probability to be below it", {
+  object <- s301_object(mcmc_config(units = "t"))
+  x <- mcmc_attach(object, mcmc_draws(object, n = 8L, sd = 0.1))
+  r <- msy_of(x, uncertainty = "mcmc", draws = c(2, 5, 7))
+  expect_identical(r$draws$draw, c(2L, 5L, 7L))
+  # One of them by itself: the model at the values of the draw.
+  parameters <- .opal_draw_parameters(x)(x$mcmc$samples[5, 1, x$mcmc$par_names])
+  inputs <- .opal_object_inputs(x)
+  one <- .opal_msy_one(parameters, .opal_numeric_pass(parameters, inputs), inputs, 5L, 5L,
+                       list(fleet = "a"), 1, 41L)
+  expect_equal(r$draws[2, names(one$row)], one$row, tolerance = 1e-8, ignore_attr = TRUE)
+  expect_equal(r$probability_below_bmsy, mean(r$draws$terminal_b_bmsy < 1))
+})
+
+test_that("two sexes: a long run of the engine at the MSY rates settles at MSY", {
+  inputs <- engine_quiet(.opal_engine_inputs(names_parts()))
+  expect_gt(nrow(inputs$partitions), 1L)
+  parameters <- inputs$parameters
+  pass <- .opal_numeric_pass(parameters, inputs)
+  last <- inputs$steps$step[inputs$steps$year == max(inputs$steps$year)]
+  fleets <- list(fleet = unique(inputs$removals$fleet))
+  r <- .opal_msy_one(parameters, pass, inputs, last, last, fleets, 1, 41L)$row
+  rows <- inputs$removals$event %in% inputs$events$event[inputs$events$step %in% last]
+  long <- eq_long_run(list(inputs = inputs, parameters = parameters), r$f_multiplier * pass$harvest_rate[rows])
+  expect_equal(sum(long$yield), r$msy, tolerance = 1e-7)
+  expect_equal(long$spawning[length(long$spawning)], r$b_msy, tolerance = 1e-7)
+  # More or less fishing gives less.
+  for (factor in c(0.9, 1.1)) {
+    other <- .opal_equilibrium_setup(parameters, inputs, pass$harvest_rate, last)
+    expect_lt(sum(.opal_equilibrium_at(other, factor * r$f_multiplier * other$removals$rate)$yield), r$msy)
+  }
+})
+
+test_that("the arguments of one engine are refused by the other", {
+  x <- s301_attach(s301_config(estimate = "B0", units = "t"))
+  expect_error(opal_msy(x, year = 3), class = "opal_msy_argument", "period = 2020")
+  expect_error(opal_msy(x, u_max = 2), class = "opal_msy_argument")
+  expect_error(opal_msy(x, draws = 1), class = "opal_msy_argument", "mcmc")
+  expect_error(opal_msy(x, grid_size = 3), class = "opal_msy_argument")
+  expect_error(opal_msy(s301_object(s301_config())), class = "opal_msy_argument", "opal_fit")
+  inputs <- opal_example_inputs()
+  old <- s301_quiet(opal_fit(opal_obj(inputs$data, inputs$parameters, inputs$map), check = FALSE))
+  expect_error(opal_msy(old, c(0.5, 0.5), period = 3), class = "opal_msy_argument", "event_walk")
+  # As before, with its own grid.
+  expect_identical(opal_derived(opal_msy(old, c(0.4, 0.6)), "msy"),
+                   opal_derived(opal_msy(old, c(0.4, 0.6), grid_size = 201L), "msy"))
+})

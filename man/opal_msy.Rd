@@ -11,39 +11,63 @@ opal_msy(
   uncertainty = c("fit", "mcmc"),
   draws = NULL,
   u_max = 1,
-  grid_size = 201L,
-  name = "msy"
+  grid_size = NULL,
+  name = "msy",
+  period = NULL,
+  biology_period = NULL
 )
 }
 \arguments{
 \item{x}{A fitted or sampled \code{opal_obj}.}
 
-\item{fleet_weights}{Non-negative fleet allocation weights, normalised to
-sum to one. Required because the fleet mix is a scientific choice.}
+\item{fleet_weights}{Non-negative weights of the fleets, normalised to sum to one. For a model set
+up with \code{engine = "event_walk"} they can be left out: the mix is then that of the harvest rates in
+\code{period}. Given there, they are the shares of the fleets in the harvest rate of a year, named by
+fleet or in the order of the fleets that have catch. For the engine of opal 0.2.0 they are
+required, because the fleet mix is a scientific choice.}
 
-\item{year}{Model-year index supplying selectivity and weight at age.}
+\item{year}{Only for the engine of opal 0.2.0: model-year index supplying selectivity and weight at
+age.}
 
 \item{uncertainty}{Use the fitted point or complete joint MCMC draws.}
 
 \item{draws}{Optional retained draw indices when \code{uncertainty = "mcmc"}.}
 
-\item{u_max}{Maximum scalar seasonal harvest intensity, in \verb{(0, 1]}.}
+\item{u_max}{Maximum harvest rate at age, all fleets together, in \verb{(0, 1]}; for the engine of opal
+0.2.0 the maximum scalar seasonal harvest intensity.}
 
-\item{grid_size}{Number of harvest intensities used to bracket maxima.}
+\item{grid_size}{Number of harvest intensities used to bracket maxima. By default 41 for
+\code{engine = "event_walk"}, closer together at low rates, and 201 for the engine of opal 0.2.0.}
 
 \item{name}{Name of the stored result.}
+
+\item{period, biology_period}{Only for \code{engine = "event_walk"}: the time over which the mix of
+fleets and selectivity, and over which natural mortality, weight and spawning output are averaged.
+One model year, \code{2020}; the first and the last of several, \code{c(2015, 2022)}; a stretch from one time
+to another with decimals, \code{c(2015.5, 2018.25)}; or a list of these. By default \code{period} is the last
+model year and \code{biology_period} the same as \code{period}.}
 }
 \value{
-An updated object. \code{\link[=opal_derived]{opal_derived()}} returns per-draw MSY, spawning
-output at MSY, recruitment at MSY, seasonal intensity at MSY, depletion
-at MSY, terminal spawning output relative to MSY, and status probabilities.
+An updated object. \code{\link[=opal_derived]{opal_derived()}} returns in \code{draws}, for the fit or each draw, MSY
+(\code{msy}), spawning output (\code{b_msy}), recruitment (\code{r_msy}) and harvest rate (\code{u_msy}) at MSY, \code{b_msy}
+over the unfished spawning output (\code{depletion_msy}), terminal spawning output over \code{b_msy}
+(\code{terminal_b_bmsy}) and whether the maximum was found (\code{resolved}) or is at the largest rate
+allowed (\code{at_upper_bound}); and the probability that the stock is below \code{b_msy}.
+
+With \code{engine = "event_walk"}, \code{draws} also has \code{f_multiplier}, the factor on the harvest rates of
+\code{period} that gives MSY: below 1 the fleets fished harder than that. Here \code{msy} and \code{r_msy} are of a
+year, and \code{u_msy} is the harvest rate of a step where selectivity is 1, added over the fleets and
+averaged over the steps of a year. \code{fleets} has each fleet's mean \code{harvest_rate} in the period, its
+\code{share} in the mix and its part of MSY, \code{yield}, the median over the draws; \code{period} and
+\code{biology_period} have the steps that were used.
 }
 \description{
-Calculates MSY under a fixed fleet allocation, selectivity, and biology.
+Calculates MSY under a fixed mix of fleets, selectivity, and biology.
 This is an equilibrium calculation, independent of the projection engine.
 }
 \details{
-Fleet harvest fractions are \code{u * fleet_weights[f] * selectivity[f,a]}.
+For the engine of opal 0.2.0, fleet harvest fractions are
+\code{u * fleet_weights[f] * selectivity[f,a]}.
 Natural mortality follows seasonal fishing, matching historical dynamics.
 Yield is total catch in the units of \code{weight_fya_mod}, including fleets
 whose input catches use numbers. Beverton-Holt equilibrium recruitment is
@@ -51,10 +75,42 @@ solved analytically without recruitment deviations or bias corrections.
 No positive continuation is accepted as a biological equilibrium.
 
 These are deterministic, fixed-biology reference points, not stochastic
-MSY or management advice. Spawning potential at recruitment age must be
-zero to match the dynamics' spawning-before-recruitment convention. An
+MSY or management advice. For the engine of opal 0.2.0, spawning potential at recruitment age
+must be zero to match the dynamics' spawning-before-recruitment convention. An
 upper-bound optimum is flagged and should not be treated as a resolved
 MSY. Posterior calculations use each draw's own biology and do not discard
 invalid draws. Equal draw weights are used in status probabilities.
+}
+\section{Models set up with engine = "event_walk"}{
+
+The equilibrium repeats one model year of the engine for ever, with harvest rates in place of the
+catch and recruitment from the stock-recruit curve without deviations. Seasons, the times of fishing,
+spawning and settlement within the year, and partitions such as sexes are those of the model.
+\itemize{
+\item \strong{Period.} Each season is averaged over its own steps in the period, so every season needs at
+least one. Harvest rates are averaged, not catches: a fleet that fished in one of two years has half
+its rate. Where a fleet's selectivity changes within the period, it is averaged with the harvest
+rates as weights. opal says what changes within the period. A fleet without catch in it has no
+part in the mix, and a message names it.
+\item \strong{Weights given by hand} set each fleet's share of the harvest rate of a year, which the
+fleet takes in the seasons as it did in the period.
+\item \strong{The harvest limit of the model has no part in this.} The engine limits a harvest rate at age to
+just below 1 and has a penalty for catch that it cannot take. MSY is calculated from harvest
+rates, at most \code{u_max} at any age, so neither is needed. But if the fit could not take the catch of
+the period, its harvest rates, and with them the mix, are those after the limit.
+\item \strong{Yield} is in weight for every fleet, also for one with its catch in numbers.
+}
+}
+
+\examples{
+\donttest{
+inputs <- opaka_quickstart_inputs()
+cfg <- opal_from_legacy(inputs$data, list(first_year = 1949, dt = 1), inputs$parameters,
+                        inputs$map)
+x <- opal_fit(opal_obj(opal_setup(cfg, engine = "event_walk")))
+x <- opal_msy(x, period = c(2019, 2023))
+opal_derived(x, "msy")$draws
+opal_derived(x, "msy")$fleets
+}
 }
 \concept{assessment reference points}

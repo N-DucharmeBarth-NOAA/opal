@@ -1945,6 +1945,23 @@ sensitivity, validation, comparison, plots) read the engine inputs, the
 stored configuration or the `get_*()` tables. No 0.2.0-shaped data list or
 report is built for them (#312).
 
+*`opal_msy()`* (#312; decided by the project lead on 2027-01-01: a period that the
+user gives, by default the last model year, for the mix of fleets, selectivity and
+biology, with a period of its own for the biology if wanted; two sexes and seasons
+from the start). The equilibrium (`R/engine-equilibrium.R`) repeats one model year:
+the events of the walk in their order, with a harvest rate for each season, time in
+it and fleet, and recruitment from the curve without deviations. Each season is
+averaged over its own steps in the period: harvest rates at age, and so a changing
+selectivity with the harvest rates as weights; natural mortality (the mean rate),
+weight and spawning output. Recruitment that maintains itself is the largest
+solution, in closed form for one settlement a year and by Newton's method from
+above for several. The survivorship function of R24 is for one step; the equilibrium
+of a year with several is found by following a cohort through it, and equals R24's
+where the year has one step (test). The check of the whole is a long run of the walk
+at the same rates. *(proposed)* A fleet without catch in the period has no part;
+weights by hand are shares of a year's harvest rate, taken in the seasons as in
+the period.
+
 ## 11. Removal of the 0.2.0 engine and contract v7
 
 **R48.** The call form `opal_obj(data, parameters, map)` goes through
