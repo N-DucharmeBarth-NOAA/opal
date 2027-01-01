@@ -75,6 +75,9 @@ engine_albacore <- function(month = 3L) {
   cfg
 }
 
+# The new engine's names of the vectors that 0.2.0 calls `name`.
+engine_vector <- function(name) replace(name, name %in% "rdev_y", "rdev_est")
+
 # The position in the new engine's vector of every element of the 0.2.0 parameter `name`
 # (NA: not in the model). `inputs` and `ctx` are the adapter's.
 engine_positions <- function(name, e, cfg, inputs, ctx) {

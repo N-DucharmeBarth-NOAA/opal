@@ -582,7 +582,8 @@
 #' fits and their `objective` is the joint objective at the held random
 #' effects, not the Laplace marginal of the last phase. Put parameters that
 #' the random effects' distribution depends on (such as `log_sigma_r` for
-#' `rdev_y`) in the last phase with the random effects. In an earlier phase
+#' `rdev_y`, on the new engine `rdev_est`) in the last phase with the random
+#' effects. In an earlier phase
 #' they would be estimated from the held deviations and whatever else uses
 #' them (in opal, the recruitment bias correction and fixed-effect
 #' deviations such as `init_rdev_a`), not from the variability of the
@@ -798,6 +799,8 @@ opal_fit <- function(data, obj, opt, bounds = NULL, control = NULL,
     stop("`opt$convergence` must be one integer-like value.", call. = FALSE)
   }
   opt$convergence <- as.integer(opt$convergence)
+  # A stored optimum can have a former name of a vector.
+  if (.opal_is_new_runtime(obj)) names(opt$par) <- .opal_vector_name(names(opt$par))
   opt
 }
 

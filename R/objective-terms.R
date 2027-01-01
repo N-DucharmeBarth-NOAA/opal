@@ -203,9 +203,7 @@
 # `sigma_r` and the bias adjustments where they are fixed, and which parameters are random
 # effects (then the objective is an integral over them). A table for each, as above.
 .opal_other_data <- function(fit) {
-  # Its name in this fit, which can be a former one.
-  names <- names(fit$fit$parameters)
-  sigma_r <- names[match(.opal_engine_name("sigma_r"), .opal_present_name(names))]
+  sigma_r <- .opal_engine_name("sigma_r")
   estimated <- !anyNA(fit$map[[sigma_r]] %||% 1L)
   value <- fit$fit$parameters[[sigma_r]]
   bias <- .opal_fit_bias(fit)
@@ -219,7 +217,8 @@
 
 # The random effects of a fit by the names of the configuration's `parameters`.
 .opal_random_parameters <- function(fit) {
-  .opal_parameter_spec$parameter[match(.opal_present_name(fit$random), .opal_parameter_spec$engine)]
+  .opal_parameter_spec$parameter[match(.opal_vector_name(fit$random, "0.2.0"),
+                                       .opal_parameter_spec$engine)]
 }
 
 .opal_catch_data <- function(fit) {

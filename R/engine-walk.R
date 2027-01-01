@@ -155,7 +155,7 @@
   s <- inputs$settlement
   r0 <- inputs$deviation_map$r0
   m <- inputs$deviation_map$entries
-  z <- m$weight * parameters$rdev_y[m$column]
+  z <- m$weight * parameters$rdev_est[m$column]
   Mz <- lapply(split(seq_len(nrow(m)), factor(m$row, seq_along(r0))), function(k) sum(z[k]))
   rdev <- r0 + do.call(c, unname(Mz))
   exp(rdev[s$deviation] - s$bias_adjustment * 0.5 * exp(parameters$log_sigma_r)^2)

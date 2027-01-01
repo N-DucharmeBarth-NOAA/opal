@@ -319,7 +319,7 @@ test_that("parameters: every value on the estimation scale", {
   expect_equal(value("growth", "base", "log_k"), log(0.3))
   expect_equal(value("growth_variability", "base", "log_CV1"), log(0.1))
   expect_equal(value("growth_variability", "base", "log_CV2"), log(0.2))
-  expect_equal(unname(x$parameters$rdev_y), c(0.02, 0.05, -0.1))
+  expect_equal(unname(x$parameters$rdev_est), c(0.02, 0.05, -0.1))
   # Logistic on mids of mean 30 and SD s: (l50 - 30) / s and log(width / s).
   s <- sqrt(500 / 3)
   expect_equal(value("selectivity_length", "seine", "par_sel")[1:2], c(5 / s, log(8 / s)))
@@ -409,7 +409,7 @@ test_that("map: fixed, shared within a version and shared across versions", {
   x <- t298_inputs(cfg)
   expect_true(is.na(t298_levels(x, "log_h")))         # estimate = FALSE
   expect_false(is.na(t298_levels(x, "log_B0")))       # estimated
-  r <- t298_levels(x, "rdev_y")
+  r <- t298_levels(x, "rdev_est")
   expect_false(anyNA(r))
   expect_equal(r[1], r[3])
   expect_false(r[1] == r[2])
@@ -443,11 +443,11 @@ test_that("random and bounds: random elements are listed and keep their bounds",
   cfg <- t298_set(cfg, "B0", "lower", 100)
   cfg <- t298_set(cfg, "B0", "upper", 1000)
   x <- t298_inputs(cfg)
-  expect_equal(x$random, "rdev_y")
+  expect_equal(x$random, "rdev_est")
   b <- x$bounds
   t298_expect_table(b, c(parameter = "character", position = "integer", lower = "double",
                          upper = "double"))
-  r <- b[b$parameter == "rdev_y", ]
+  r <- b[b$parameter == "rdev_est", ]
   expect_equal(sort(r$position), 1:3)
   expect_equal(c(r$lower, r$upper), rep(c(-5, 5), each = 3))
   k <- b[b$parameter == "log_B0", ]
@@ -460,8 +460,8 @@ test_that("random: a share label ties random elements too", {
   cfg <- t298_set(t298_config(), "recruitment_deviation", "random", TRUE)
   cfg <- t298_set(cfg, "recruitment_deviation", "share", "dev", rows = c(1L, 3L))
   x <- t298_inputs(cfg)
-  expect_equal(x$random, "rdev_y")
-  level <- t298_levels(x, "rdev_y")
+  expect_equal(x$random, "rdev_est")
+  level <- t298_levels(x, "rdev_est")
   expect_false(anyNA(level))
   expect_equal(level[1], level[3])
   expect_false(level[1] == level[2])

@@ -391,9 +391,9 @@
              !(pt$parameter %in% .opal_engine_later_parameters(pt$parameter)) &
              (pt$quantity != "index_observation" | pt$target %in% cfg$data$indices$index), ,
            drop = FALSE]
-  # 0.2.0's name, else (a parameter that only a form declares) opal's.
+  # The engine's name, else (a parameter that only a form declares) opal's.
   spec <- match(pt$parameter, .opal_parameter_spec$parameter)
-  name <- .opal_parameter_spec$engine[spec]
+  name <- .opal_vector_name(.opal_parameter_spec$engine[spec])
   name[is.na(name)] <- pt$parameter[is.na(name)]
   pt$name <- name
   pt <- pt[order(spec, pt$parameter, pt$version_row, pt$target, pt$group, pt$index,

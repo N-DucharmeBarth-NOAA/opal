@@ -205,7 +205,7 @@ s300_objective <- function(m) {
   inputs <- list(index_records = data.frame(), composition_records = data.frame(),
                  index_obs = numeric(), comp_obs = numeric())
   walk <- list(penalty = sum(m$penalty), vulnerable = numeric())
-  parameters <- list(rdev_y = m$z, init_rdev_a = m$init_dev, x = m$prior$x,
+  parameters <- list(rdev_est = m$z, init_rdev_a = m$init_dev, x = m$prior$x,
                      log_sigma_r = log(m$sigma_r %||% 1))
   if (length(m$index)) {
     t <- s300_index_tables(m$index)
@@ -588,11 +588,11 @@ s300_stock_comps <- function(keep, theta, z_obs, n, sigma,
   stopifnot(identical(paste(r$fleet, r$year), keep))
   parameters <- e$parameters
   parameters$log_lf_tau <- log(unname(theta[c("a", "b")]))
-  e$map$rdev_y <- factor(replace(rep(NA_integer_, length(parameters$rdev_y)), 1, 1L))
-  e$random <- "rdev_y"
+  e$map$rdev_est <- factor(replace(rep(NA_integer_, length(parameters$rdev_est)), 1, 1L))
+  e$random <- "rdev_est"
   p_of <- function(z) {
     at <- parameters
-    at$rdev_y[1L] <- z
+    at$rdev_est[1L] <- z
     lapply(.opal_composition_expected(r, .opal_engine(at, e), e), `[[`, "p")
   }
   obs <- lapply(seq_along(keep), function(j) p_of(z_obs[j])[[j]])
@@ -647,10 +647,10 @@ s300_stock_comps <- function(keep, theta, z_obs, n, sigma,
         comp_obs <- RTMB::OBS(comp_obs)
         walk <- .opal_engine(p, inputs)
         sum(.opal_composition_terms(comp_obs, walk, p, inputs)) + walk$penalty -
-          RTMB::dnorm(p$rdev_y[1L], 0, sigma, log = TRUE)
+          RTMB::dnorm(p$rdev_est[1L], 0, sigma, log = TRUE)
       }
       start <- parameters
-      start$rdev_y[1L] <- at
+      start$rdev_est[1L] <- at
       s300_quiet(.opal_engine_composition_residuals(e, objective, start, fleets))
     })
 }
@@ -700,13 +700,13 @@ s300_index_stock <- function(sd) {
   # One index value, centred, would be predicted by q alone.
   inputs$options$catchability_unit <- "uncentred"
   parameters <- inputs$parameters
-  inputs$map$rdev_y <- factor(replace(rep(NA_integer_, length(parameters$rdev_y)), 1, 1L))
-  inputs$random <- "rdev_y"
+  inputs$map$rdev_est <- factor(replace(rep(NA_integer_, length(parameters$rdev_est)), 1, 1L))
+  inputs$random <- "rdev_est"
   list(
     log_mean = function(z) {
       vapply(z, function(v) {
         at <- parameters
-        at$rdev_y[1L] <- v
+        at$rdev_est[1L] <- v
         walk <- .opal_engine(at, inputs)
         stopifnot(walk$penalty == 0)
         drop(.opal_index_expected(walk$vulnerable, at, inputs)$mean)

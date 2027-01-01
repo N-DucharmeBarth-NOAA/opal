@@ -152,7 +152,7 @@ test_that("an imported model gives 0.2.0's objective and gradient through the ob
   r_old <- opal_rtmb(old)
   r_new <- opal_rtmb(new)
   # Matched by name and element, never by position (design section 2).
-  at <- match(names(new$bounds$lower), names(old$bounds$lower))
+  at <- match(names(new$bounds$lower), sub("^rdev_y", "rdev_est", names(old$bounds$lower)))
   expect_false(anyNA(at))
   expect_length(at, length(r_old$par))
   expect_equal(unname(r_new$par), unname(r_old$par[at]), tolerance = 1e-12)

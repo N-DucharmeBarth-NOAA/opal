@@ -74,12 +74,27 @@
 # already portable are returned unchanged.
 .opal_obj_migrate <- function(x, payloads = FALSE) {
   if (!is.list(x$identity)) return(x)
+  ids <- character()
+  # A fit of the new engine that was made before a vector got its present name.
+  present <- function(value) value
+  if (.opal_is_v7(x) && any(names(x$parameters) %in% .opal_former_names) &&
+      .opal_obj_identity_matches(x)) {
+    present <- .opal_with_present_names
+    payloads <- TRUE
+    old <- unlist(x$identity)
+    # Only what holds names of the engine: a fleet or a label of the user keeps its own.
+    k <- intersect(c("parameters", "map", "random", "bounds", "phases", "build", "fit"), names(x))
+    x[k] <- present(unclass(x)[k])
+    k <- intersect(c("priors", "version_values"), names(x$engine_inputs))
+    x$engine_inputs[k] <- present(x$engine_inputs[k])
+    x$identity <- .opal_obj_identity(x)
+    ids <- stats::setNames(unlist(x$identity), old)
+  }
   current <- .opal_obj_identity(x)
   stale <- names(current)[!vapply(names(current), function(k) {
     identical(x$identity[[k]], current[[k]])
   }, logical(1L))]
   if (!payloads && !length(stale)) return(x)
-  ids <- character()
   if (length(stale)) {
     legacy <- .opal_obj_identity(x, legacy = TRUE)
     for (k in stale) {
@@ -98,7 +113,7 @@
     old <- record$payload_id
     body <- function(r) r[setdiff(names(r), "payload_id")]
     if (!.opal_obj_hash_matches(old, body(record))) return(record)
-    record <- update(record)
+    record <- update(present(record))
     record$payload_id <- .opal_obj_hash(body(record))
     if (!identical(record$payload_id, old)) ids[[old]] <<- record$payload_id
     record
@@ -269,6 +284,7 @@ validate_opal_obj <- function(x, results = FALSE) {
       "change its configuration instead, run opal_setup() on that and make a new object",
       "with opal_obj().") else "use opal_update().", call. = FALSE)
   }
+  .opal_check_present_names(x)
   # The identity leaves the table of outputs out.
   if (.opal_is_v7(x) && !is.null(x$configuration$outputs_id) &&
       !identical(x$configuration$outputs_id, .opal_outputs_id(x[["config"]]))) {
@@ -415,7 +431,8 @@ validate_opal_obj <- function(x, results = FALSE) {
 #'   estimated element a positive whole number `k` (held at its current value
 #'   in phases `1, ..., k - 1`, estimated from phase `k` on) and `NA` where the
 #'   map fixes the element. Parameters left out are in phase 1, so
-#'   `list(rdev_y = 2)` estimates the recruitment deviations in phase 2 only.
+#'   `list(rdev_y = 2)` estimates the recruitment deviations in phase 2 only
+#'   (`rdev_est` on the new engine).
 #' * Explicit phase sets: an unnamed list with one entry per phase, each a
 #'   named list shaped like `map` holding `TRUE` where the element is free in
 #'   that phase, `FALSE` where it is held and `NA` where the map fixes it.

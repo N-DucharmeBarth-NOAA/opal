@@ -95,7 +95,7 @@ is agreed), and are corrected by the pull requests that implement the rules:
 | 5.9 | `share` "only for elements within one version" (corrected with this document) | R16 |
 | 5.9 | the default catchability prior is lognormal with SD 1.5 | R38 |
 | 5.10 | `distribution`, `n_cap`, `add_to_comp` and `tails` take one value per component | section 1 *(proposed, #300)* |
-| 5.12 | `recruitment_deviation` is `rdev_y` in the engine | R33 *(proposed, #361)* |
+| 5.12 | `recruitment_deviation` is `rdev_y` in the engine | R33 (`rdev_est`, decided 2026-12-30; the map *(proposed, #361)*) |
 | 5.12 | stage 1b "removes centring from the engine" | R37 |
 | 5.2, 6.1, 9.3 | `min_age` follows `dt`; `opal_config()` has no argument for it | R43 *(proposed, #360)* |
 | 6.1 | `init_from()` writes `parameters.init` only | R35 *(proposed, #373)* |
@@ -1359,9 +1359,11 @@ then.
 event uses, so deviations can be per step, per year or per event. *(proposed,
 #361)* They are a linear map of the estimated values, `rdev = r0 + M z`. M has
 one row per settlement event and one column per estimated deviation; `z`,
-named `rdev_est` (**new**) in the parameter list under both presets, replaces
-`rdev_y` as the estimated vector (0.2.0's `random = "rdev_y"` is translated on
-import); `r0` is 0 except for a deviation fixed at another value. The density
+named `rdev_est` (**new**, decided 2026-12-30) in the parameter list under both
+presets, replaces `rdev_y` as the estimated vector (0.2.0's `random = "rdev_y"`
+is translated on import; a fit of the new engine that was stored with `rdev_y`
+gets the new name from `opal_read()`, and `rdev_y` in `phases` on the new
+engine is an error that names `rdev_est`); `r0` is 0 except for a deviation fixed at another value. The density
 is on z: independent normal, mean 0, SD `sigma_r`. Fixed means `estimate =
 FALSE`; a deviation held only by its phase, or by a profile, keeps its column,
 density term and b. By decision (2026-12-22) a fixed deviation is therefore

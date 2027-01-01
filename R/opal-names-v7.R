@@ -14,9 +14,8 @@
 .opal_names_context_v7 <- function(x) {
   cfg <- x[["config"]]
   rows <- .opal_parameter_list_rows(cfg, x[["engine_inputs"]]$versions)
-  elements <- split(.opal_row_elements(rows, cfg), factor(rows$name, unique(rows$name)))
   list(dt = .opal_setting(cfg, "dt"),
-       elements = .opal_stored_names(elements, x$fit$parameters %||% x$parameters))
+       elements = split(.opal_row_elements(rows, cfg), factor(rows$name, unique(rows$name))))
 }
 
 # The rows of the parameter list, in its order: those of .opal_engine_parameter_rows() without
@@ -27,19 +26,51 @@
   rows[!(source %in% "data"), , drop = FALSE]
 }
 
-# `elements`, tables by the engine's present names, by the names of `parameters`: a fit that was
-# stored before the engine gave a vector another name still has the old one.
-.opal_stored_names <- function(elements, parameters) {
-  old <- .opal_former_names[names(elements)]
-  k <- old %in% names(parameters) & !(names(elements) %in% names(parameters))
-  names(elements)[k] <- old[k]
-  elements
+# The names that `engine` has for the vectors `name` of either engine.
+.opal_vector_name <- function(name, engine = "event_walk") {
+  other <- if (engine == "0.2.0") .opal_former_names else
+    stats::setNames(names(.opal_former_names), .opal_former_names)
+  k <- name %in% names(other)
+  replace(name, k, other[name[k]])
 }
 
-# The present names of the engine's vectors `name`, which can be former ones.
-.opal_present_name <- function(name) {
-  k <- match(name, .opal_former_names)
-  ifelse(is.na(k), name, names(.opal_former_names)[k])
+# An object of the new engine that has not come through opal_read(), from readRDS() say, can
+# have a former name, which the engine does not know.
+.opal_check_present_names <- function(x) {
+  if (!.opal_is_v7(x) || !any(names(x$parameters) %in% .opal_former_names)) return(invisible())
+  .opal_abort("engine_inputs_changed", paste(
+    "This object was made with an earlier version of opal's new engine, which had other names",
+    "of parameters. opal_read() gives it the present ones: save it with opal_save(x, file) and",
+    "read it with x <- opal_read(file)."))
+}
+
+# `x`, what a stored object of the new engine holds, with the present names of the engine's
+# vectors, also of their elements ("rdev_est[2]"). Not in the objects and configurations in it.
+.opal_with_present_names <- function(x) {
+  if (inherits(x, c("opal_obj", "opal_config"))) return(x)
+  present <- function(name) {
+    vector <- sub("\\[[0-9]+\\]$", "", name)
+    k <- which(vector %in% .opal_former_names)
+    name[k] <- paste0(.opal_vector_name(vector[k]), substring(name[k], nchar(vector[k]) + 1L))
+    name
+  }
+  if (!is.null(names(x))) names(x) <- present(names(x))
+  if (!is.null(dimnames(x)) && !is.data.frame(x)) {
+    dimnames(x) <- lapply(dimnames(x), function(d) if (is.null(d)) d else present(d))
+  }
+  if (is.character(x)) x[] <- present(as.vector(x))
+  if (is.list(x)) x[] <- lapply(x, .opal_with_present_names)
+  x
+}
+
+# For a message on `unknown`, names that are not in `known`: those that are the names of the other
+# engine, with the names that `engine`, the one of the model, has for them.
+.opal_former_name_text <- function(unknown, known, engine = "event_walk") {
+  own <- .opal_vector_name(unknown, engine)
+  k <- own != unknown & own %in% known
+  paste(sprintf(" On the %s `%s` is `%s`.",
+                if (engine == "0.2.0") "engine of opal 0.2.0" else "new engine", unknown[k],
+                own[k]), collapse = "")
 }
 
 # The table of elements (.opal_engine_elements()) of `rows` of the configuration's

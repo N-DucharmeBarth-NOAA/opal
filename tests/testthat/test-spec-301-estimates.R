@@ -131,7 +131,7 @@ test_that("init_from() writes each estimate into its own row (section 4)", {
   expect_equal(init(y, "B0"), 660 * exp(shift("log_B0")), tolerance = 1e-10)
   expect_equal(init(y, "catchability"), exp(shift("log_cpue_q")), tolerance = 1e-10)
   expect_equal(init(y, "recruitment_deviation"),
-               c(0.1, -0.2, 0.3, 0.05, -0.15) + shift("rdev_y"), tolerance = 1e-10)
+               c(0.1, -0.2, 0.3, 0.05, -0.15) + shift("rdev_est"), tolerance = 1e-10)
   # The widths are logs of a ratio to the SD of the ages (CONFIG-SPEC 5.12a), so they are moved
   # by a factor too: all six moves of the selectivity vector must be found again.
   old <- cfg$parameters[cfg$parameters$parameter == "selectivity" & cfg$parameters$estimate, ]

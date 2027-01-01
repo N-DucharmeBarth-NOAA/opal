@@ -50,7 +50,7 @@ test_that("only a table that is not the default one makes a fit calculate more (
   expect_identical(calls, 0)
   cfg$outputs$adreport[5] <- TRUE
   # Phases and passes calculate nothing.
-  phased <- opal_update(s301_object(cfg), phases = list(rdev_y = rep(2, 5)))
+  phased <- opal_update(s301_object(cfg), phases = list(rdev_est = rep(2, 5)))
   fit <- s301_fit(phased)
   expect_length(fit$fit$diagnostics$optimisation$phases, 2)
   expect_identical(calls, 1)
@@ -188,8 +188,8 @@ test_that("a Hessian of another fit, or one that was changed, is not used (#303)
     estimates = sealed(function(x) { x$fit$opt$par[1] <- x$fit$opt$par[1] + 1e-6; x }),
     fixed = sealed(function(x) { x$fit$parameters$log_h <- x$fit$parameters$log_h - 0.01; x }),
     modes = sealed(function(x) { x$fit$last_par_best[3] <- 0.1; x }),
-    map = sealed(function(x) { x$map$rdev_y <- factor(c(NA, 1:4)); x }),
-    random = sealed(function(x) { x$random <- "rdev_y"; x }),
+    map = sealed(function(x) { x$map$rdev_est <- factor(c(NA, 1:4)); x }),
+    random = sealed(function(x) { x$random <- "rdev_est"; x }),
     bounds = sealed(function(x) { x$bounds$upper[1] <- x$bounds$upper[1] + 1; x }),
     data = sealed(function(x) { x$engine_inputs$index_obs[1] <- 0; x }),
     weights = sealed(function(x) {

@@ -795,7 +795,7 @@ test_that("R33, R34: settlement by spawning step and the identity deviation map"
   expect_equal(m$entries$weight, c(1, 1, 1))
   expect_equal(sort(m$entries$row), 1:3)
   column <- m$entries$column[match(s$deviation, m$entries$row)]
-  expect_equal(unname(x$parameters$rdev_y[column]), c(0.1, 0.2, 0.3))
+  expect_equal(unname(x$parameters$rdev_est[column]), c(0.1, 0.2, 0.3))
 })
 
 # Row order (invariant 8) -----------------------------------------------------------------------
