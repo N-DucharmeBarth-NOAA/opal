@@ -158,13 +158,21 @@ test_that("seasons are columns in the order of the year", {
 test_that("both engines give the same mean sizes", {
   skip_on_cran()
   cfg <- setup_legacy_config("opakapaka")
-  for (show in c("mean", "quantiles")) {
-    shown <- lapply(c(new = "event_walk", old = "0.2.0"), function(engine) {
-      plot_mean_size(engine_quiet(opal_obj(opal_setup(cfg, engine = engine))), show = show)$data[
-        c("fleet", "time", "low", "shown", "high", "line")]
+  # Also with tails in the end bins, which both engines widen in their tables.
+  pooled <- engine_quiet(weights(cfg, "length_composition", min_size = 30, max_size = 65))
+  for (model in list(cfg, pooled)) {
+    both <- lapply(c(new = "event_walk", old = "0.2.0"), function(engine) {
+      engine_quiet(opal_obj(opal_setup(model, engine = engine)))
     })
-    expect_equal(shown$new, shown$old, tolerance = 1e-10, ignore_attr = "row.names")
+    for (show in c("mean", "quantiles")) {
+      shown <- lapply(both, function(x) {
+        plot_mean_size(x, show = show)$data[c("fleet", "time", "low", "shown", "high", "line")]
+      })
+      expect_equal(shown$new, shown$old, tolerance = 1e-10, ignore_attr = "row.names")
+    }
   }
+  widths <- get_composition_fit(both$new)
+  expect_gt(max(widths$bin_upper - widths$bin_lower), 5)
   # A model without a configuration: numbers for names.
   inputs <- opaka_quickstart_inputs()
   plain <- plot_mean_size(opal_obj(inputs$data, inputs$parameters, inputs$map))
