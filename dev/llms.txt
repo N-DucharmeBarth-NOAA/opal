@@ -251,11 +251,12 @@ report <- opal_report(assessment)
 Sampling can also start without fitting. It uses an isolated runtime,
 records settings and diagnostics, and preserves previous attempts in
 `mcmc_history`. A failed or unchecked attempt does not replace a
-checked, passing posterior. Short sampler runs are useful software
-checks, not evidence of convergence. When the object has bounds, which
-is the default, the chains can start in the wrong place; the known
-problems in `NEWS.md` give a way round. `opal_as_tmbfit(assessment)`
-supports existing SparseNUTS diagnostics.
+posterior that passed its check, if that one also passes the limits of
+the new check. Short sampler runs are useful software checks, not
+evidence of convergence. When the object has bounds, which is the
+default, the chains can start in the wrong place; the known problems in
+`NEWS.md` give a way round. `opal_as_tmbfit(assessment)` supports
+existing SparseNUTS diagnostics.
 
 Save and read work at every lifecycle stage. Files contain portable R
 data, a checksum, and scientific model metadata. Reading never optimises

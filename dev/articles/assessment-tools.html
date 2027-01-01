@@ -282,7 +282,7 @@ $metrics$max_relative_catch_error
 </div>
 </div>
 <p>A passing fit requires convergence, the gradient and Hessian checks, parameter bounds, and biological feasibility. The latter includes initial-equilibrium and harvest penalties, abundance, mortality, maturity, spawning potential, harvest fractions, catch reconstruction, and depletion. Positive continuation keeps an invalid trial state numerically evaluable; a positive penalty does not establish a valid equilibrium.</p>
-<p>Posterior checking evaluates <strong>every retained joint draw</strong>, including its bounds and draw-specific biology, in addition to R-hat, ESS, divergences, and tree depth. Failures retain their chain, iteration, and reason. Marginal draws that omit random effects cannot pass the full biological posterior check. Old validation records become stale when the validation contract changes.</p>
+<p>Posterior checking evaluates <strong>every retained joint draw</strong>, including its bounds and draw-specific biology, in addition to R-hat, ESS, divergences, and tree depth. R-hat and ESS are judged for the parameters and for spawning biomass and both depletions at every time step: R-hat at most 1.01 and ESS at least 400 by default. Failures retain their chain, iteration, and reason. Marginal draws that omit random effects cannot pass the full biological posterior check. Old validation records become stale when the validation contract changes.</p>
 </section><section class="level3"><h3 id="observation-specific-composition-bins">Observation-specific composition bins<a class="anchor" aria-label="anchor" href="#observation-specific-composition-bins"></a>
 </h3>
 <p>Each composition observation may have its own contiguous bins. Supply long data with <code>bin_lower</code>, <code>bin_upper</code>, and <code>count</code>, or a list of wide tables whose bin column names are lower edges (with <code>lf_upper_edge</code> or <code>wf_upper_edge</code> for their final upper edges). Counts stay in their observed bins; fixed matrices map model predictions to each distinct scheme.</p>
@@ -521,7 +521,7 @@ lp_wf       143.56411922 143.56411922</code></pre>
 <div class="cell">
 <div class="sourceCode cell-code" id="cb14"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">assessment</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/opal_mcmc.html">opal_mcmc</a></span><span class="op">(</span><span class="va">assessment</span>, seed <span class="op">=</span> <span class="fl">927</span>, chains <span class="op">=</span> <span class="fl">4</span>, cores <span class="op">=</span> <span class="fl">1</span>,</span>
-<span>                       num_warmup <span class="op">=</span> <span class="fl">1000</span>, num_samples <span class="op">=</span> <span class="fl">1000</span>, adapt_delta <span class="op">=</span> <span class="fl">0.95</span><span class="op">)</span></span>
+<span>                       num_warmup <span class="op">=</span> <span class="fl">1000</span>, num_samples <span class="op">=</span> <span class="fl">1000</span><span class="op">)</span></span>
 <span><span class="va">assessment</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/opal_check.html">opal_check</a></span><span class="op">(</span><span class="va">assessment</span>, <span class="st">"mcmc"</span><span class="op">)</span></span>
 <span><span class="fu"><a href="../reference/opal_io.html">opal_save</a></span><span class="op">(</span><span class="va">assessment</span>, <span class="st">"simulated-assessment.rds"</span><span class="op">)</span></span></code></pre></div>
 </div>
@@ -538,7 +538,10 @@ Engine: 0.2.0 (opal_model_contract_v6)
 Active parameters: 3
 Objective: 240.3783
 Fit check: passed  | MCMC check: passed
-MCMC: 4 chains; 1000 retained iterations</code></pre>
+MCMC: 4 chains; 1000 retained iterations
+Smallest effective sample size: 2585 ('log_B0'), limit 400
+Largest R-hat: 1.002 ('log_cpue_q[2]'), limit 1.01
+Divergences: 0; iterations at the largest tree depth: 0</code></pre>
 </div>
 <div class="sourceCode cell-code" id="cb17"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu">knitr</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/knitr/man/kable.html" class="external-link">kable</a></span><span class="op">(</span><span class="va">sampled</span><span class="op">$</span><span class="va">validation</span><span class="op">$</span><span class="va">mcmc</span><span class="op">$</span><span class="va">metrics</span><span class="op">$</span><span class="va">parameters</span>, digits <span class="op">=</span> <span class="fl">3</span><span class="op">)</span></span></code></pre></div>

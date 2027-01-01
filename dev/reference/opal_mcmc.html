@@ -131,7 +131,10 @@ passes, and the others stop.</p>
 
 <dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
 <dd><p>Named sampler settings, including seed, chains, cores,
-num_samples, and num_warmup. The obj, globals, lower, and upper arguments are reserved.</p></dd>
+num_samples, num_warmup, adapt_delta and max_treedepth. The last two can also
+be given in <code>control</code>, as <code><a href="https://noaa-afsc.github.io/SparseNUTS/reference/sample_snuts.html" class="external-link">SparseNUTS::sample_snuts()</a></code> takes them. A setting
+that it does not have is an error. The obj, globals, lower, and upper
+arguments are reserved.</p></dd>
 
 </dl></div>
     <div class="section level2">
@@ -143,8 +146,9 @@ num_samples, and num_warmup. The obj, globals, lower, and upper arguments are re
     <p>Defaults are four chains, four cores, 1,000 warm-up iterations, and 500
 retained iterations per chain. Set <code>seed</code> and choose effort appropriate to
 the assessment. After sampling, inspect <code>x$validation$mcmc</code> and
-<code>x$mcmc_history</code>; a failed or unchecked attempt cannot replace a previously
-checked, passing posterior. <code><a href="opal_as_tmbfit.html">opal_as_tmbfit()</a></code> exposes the selected samples
+<code>x$mcmc_history</code>. A failed or unchecked attempt does not replace a posterior
+that passed its check, if that one also passes the limits of the new check; a
+warning says which draws the object has. <code><a href="opal_as_tmbfit.html">opal_as_tmbfit()</a></code> exposes the selected samples
 to SparseNUTS plotting and diagnostic tools. Non-unit likelihood or prior
 lambdas temper the posterior and are reported with a warning.</p>
 <p>The penalty for catch that cannot be taken adds the harvest rates of all

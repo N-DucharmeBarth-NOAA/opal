@@ -94,6 +94,11 @@ found at a bound (empty when none, or when the check is missing or stale).
 For an object made from a configuration (<code>opal_obj(opal_setup(cfg))</code>),
 <code>at_bounds_labelled</code> names each parameter at its bound by its label (as in
 <code><a href="opal_estimates.html">opal_estimates()</a></code>) with its value in table units (<code>fleet_3:peak 195.3 cm (par_sel[3])</code>, <code>B0 8444 t (log_B0)</code>); <code>at_bounds</code> keeps the engine names.
+Of a sampled model with a current check of its draws, <code>mcmc$diagnostics</code> has
+the smallest effective sample size and the largest R-hat, each with its
+parameter or quantity, the divergences, the iterations at the largest tree
+depth and the limits of the check, and <code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code> shows them (see
+<code><a href="opal_check.html">opal_check()</a></code>).
 Of a point of a profile (see <code><a href="opal_profile.html">opal_profile()</a></code>) <code>held</code> says what it holds.
 Print methods return invisibly.</p>
     </div>

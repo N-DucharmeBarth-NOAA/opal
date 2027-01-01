@@ -43,7 +43,13 @@ configuration (`opal_obj(opal_setup(cfg))`), `at_bounds_labelled` names
 each parameter at its bound by its label (as in
 [`opal_estimates()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_estimates.md))
 with its value in table units (`fleet_3:peak 195.3 cm (par_sel[3])`,
-`B0 8444 t (log_B0)`); `at_bounds` keeps the engine names. Of a point of
-a profile (see
+`B0 8444 t (log_B0)`); `at_bounds` keeps the engine names. Of a sampled
+model with a current check of its draws, `mcmc$diagnostics` has the
+smallest effective sample size and the largest R-hat, each with its
+parameter or quantity, the divergences, the iterations at the largest
+tree depth and the limits of the check, and
+[`print()`](https://rdrr.io/r/base/print.html) shows them (see
+[`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_check.md)).
+Of a point of a profile (see
 [`opal_profile()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_profile.md))
 `held` says what it holds. Print methods return invisibly.

@@ -100,8 +100,10 @@ draws, such as <code><a href="opal_posterior.html">opal_posterior()</a></code>, 
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
-    <p>A failed or unchecked import does not replace a previously checked, passing
-posterior; inspect <code>x$mcmc_history</code> for unselected attempts. Parameter-only
+    <p>A failed or unchecked import does not replace a posterior that passed its
+check, if that one also passes the limits that the import was checked with.
+A warning says which draws the object has; the others are in
+<code>x$mcmc_history</code>. Parameter-only
 imports lack sampler diagnostics, so a passing MCMC check requires richer
 sampler output. Full joint draws are required for random-effect projections.</p>
 <p>The names are those of the engine's vectors, as in <code>x$mcmc$par_names</code> of a

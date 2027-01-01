@@ -86,10 +86,10 @@ fit$validation$fit
 #> [1] 0
 #> 
 #> $metrics$max_gradient
-#> [1] 2.612799e-12
+#> [1] 7.327638e-12
 #> 
 #> $metrics$max_gradient_kkt
-#> [1] 2.612799e-12
+#> [1] 7.327638e-12
 #> 
 #> $metrics$kkt_masked
 #> character(0)
@@ -147,7 +147,7 @@ fit$validation$fit
 #> [1] 0.09746108
 #> 
 #> $metrics$biology$metrics$max_relative_catch_error
-#> [1] 6.704801e-10
+#> [1] 6.704799e-10
 #> 
 #> 
 #> 
@@ -163,7 +163,7 @@ fit$validation$fit
 #> [1] "5f989327ca55f123db8a5ceab46e46ee"
 #> 
 #> $identity$fit
-#> [1] "b27cb86adf1d7ced43584eb963989392"
+#> [1] "b77459af55613d533bb83e3e6b1a97d6"
 #> 
 #> 
 #> $version
@@ -177,7 +177,7 @@ fit$validation$fit
 #> [1] 1.01
 #> 
 #> $settings$min_ess
-#> [1] 100
+#> [1] 400
 #> 
 #> $settings$penalty_tolerance
 #> [1] 1e-10
@@ -187,10 +187,10 @@ fit$validation$fit
 #> 
 #> 
 #> $checked_at
-#> [1] "2027-01-01 22:08:03 UTC"
+#> [1] "2027-01-01 23:44:28 UTC"
 #> 
 #> $payload_id
-#> [1] "446d4a46c3ac7fe5978cd92b4781ba1e"
+#> [1] "1c73b845de501848fa1601630b6646ca"
 fit$fit$diagnostics$optimisation$newton[
   c("steps", "stopped", "max_gradient_before", "max_gradient_after")
 ]
@@ -201,10 +201,10 @@ fit$fit$diagnostics$optimisation$newton[
 #> [1] "target"
 #> 
 #> $max_gradient_before
-#> [1] 0.001700365
+#> [1] 0.005092769
 #> 
 #> $max_gradient_after
-#> [1] 2.612799e-12
+#> [1] 7.327638e-12
 ```
 
 Inspect the recorded metrics. The Newton steps should leave a maximum
@@ -315,10 +315,10 @@ summary(fit)
 ```
 
 Failed checks retain the samples. A failed or unchecked new run does not
-replace a previously checked, passing posterior; inspect
-`fit$mcmc_history` for earlier and unselected attempts. Refitting the
-same target preserves its posterior and records which optimisation
-originally supplied it.
+replace a posterior that passed its check, if that one also passes the
+limits of the new check. A warning says which draws the object has; the
+others are in `fit$mcmc_history`. Refitting the same target preserves
+its posterior and records which optimisation originally supplied it.
 
 Use
 [`opal_update()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_update.md)

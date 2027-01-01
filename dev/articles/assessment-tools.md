@@ -199,10 +199,12 @@ equilibrium.
 
 Posterior checking evaluates **every retained joint draw**, including
 its bounds and draw-specific biology, in addition to R-hat, ESS,
-divergences, and tree depth. Failures retain their chain, iteration, and
-reason. Marginal draws that omit random effects cannot pass the full
-biological posterior check. Old validation records become stale when the
-validation contract changes.
+divergences, and tree depth. R-hat and ESS are judged for the parameters
+and for spawning biomass and both depletions at every time step: R-hat
+at most 1.01 and ESS at least 400 by default. Failures retain their
+chain, iteration, and reason. Marginal draws that omit random effects
+cannot pass the full biological posterior check. Old validation records
+become stale when the validation contract changes.
 
 ### Observation-specific composition bins
 
@@ -386,7 +388,7 @@ builds read the result instead of sampling. To reproduce it yourself:
 ``` r
 
 assessment <- opal_mcmc(assessment, seed = 927, chains = 4, cores = 1,
-                       num_warmup = 1000, num_samples = 1000, adapt_delta = 0.95)
+                       num_warmup = 1000, num_samples = 1000)
 assessment <- opal_check(assessment, "mcmc")
 opal_save(assessment, "simulated-assessment.rds")
 ```
@@ -406,6 +408,9 @@ summary(sampled)
     Objective: 240.3783
     Fit check: passed  | MCMC check: passed
     MCMC: 4 chains; 1000 retained iterations
+    Smallest effective sample size: 2585 ('log_B0'), limit 400
+    Largest R-hat: 1.002 ('log_cpue_q[2]'), limit 1.01
+    Divergences: 0; iterations at the largest tree depth: 0
 
 ``` r
 

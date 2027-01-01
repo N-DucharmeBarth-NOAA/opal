@@ -46,11 +46,12 @@ do not.
 
 ## Details
 
-A failed or unchecked import does not replace a previously checked,
-passing posterior; inspect `x$mcmc_history` for unselected attempts.
-Parameter-only imports lack sampler diagnostics, so a passing MCMC check
-requires richer sampler output. Full joint draws are required for
-random-effect projections.
+A failed or unchecked import does not replace a posterior that passed
+its check, if that one also passes the limits that the import was
+checked with. A warning says which draws the object has; the others are
+in `x$mcmc_history`. Parameter-only imports lack sampler diagnostics, so
+a passing MCMC check requires richer sampler output. Full joint draws
+are required for random-effect projections.
 
 The names are those of the engine's vectors, as in `x$mcmc$par_names` of
 a sampled object, and the values are on the engine's scale. On an object
