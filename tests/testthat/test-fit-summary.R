@@ -61,6 +61,14 @@ test_that("the options choose the rows of the table, not what is looked at", {
   expect_match(a$why[a$label != "B0"], "no standard error")
 })
 
+test_that("a deviation left out of the table is still looked at", {
+  x <- s301_attach(s301_config(estimate = c("B0", "recruitment_deviation"), rec_lambda = 1),
+                   shift = 0.3)
+  s <- opal_fit_summary(s301_quiet(opal_check(x)), se = FALSE)
+  expect_false(any(grepl("deviation", s$parameters$label)))
+  expect_match(s$attention$label, "recruitment_deviation", all = FALSE)
+})
+
 test_that("an estimated curve that leaves the grid is named", {
   cfg <- spec348_config()
   fit <- spec348_attach(s301_object(cfg, engine = "event_walk"))
