@@ -20,6 +20,8 @@ test_that("adapt_delta and max_treedepth reach the sampler in `control`, on both
     expect_identical(given(adapt_delta = 0.9, control = list(adapt_delta = 0.9))$control,
                      list(adapt_delta = 0.9))
     expect_null(given()$control)
+    expect_identical(given(adapt_delta = NULL, control = list(adapt_delta = 0.9))$control,
+                     list(adapt_delta = 0.9))
     wrong <- function(text, ...) {
       expect_error(opal_mcmc(x, ...), text, fixed = TRUE, class = "opal_mcmc_argument")
     }

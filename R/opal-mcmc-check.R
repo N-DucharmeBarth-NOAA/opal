@@ -162,7 +162,8 @@
   text <- if (judged$passes) {
     paste("The new draws", if (checked) "failed their check" else "were not checked",
           "and are not used: the object still has the earlier ones, which passed",
-          if (checked) "with the same limits." else "their check.", "The new ones are in")
+          if (checked) "their check and pass with the limits of this one too." else
+            "their check.", "The new ones are in")
   } else {
     paste0("The object has the new draws now. The earlier ones ", .opal_earlier_text(judged, old),
            "are in")
@@ -249,8 +250,9 @@
   m <- record$metrics
   limits <- record$settings
   judged <- .opal_chains_judged(m)
-  short <- x$mcmc$iter < 6L || any(judged$rhat > limits$max_rhat, na.rm = TRUE) ||
-    any(judged$ess < limits$min_ess, na.rm = TRUE)
+  stuck <- any(judged$rhat %in% Inf) || any(.opal_same_in_every_draw(x, m$parameters))
+  short <- !stuck && (x$mcmc$iter < 6L || any(judged$rhat > limits$max_rhat, na.rm = TRUE) ||
+    any(judged$ess < limits$min_ess, na.rm = TRUE))
   control <- c(if (isTRUE(m$divergences > 0)) "adapt_delta = 0.95",
                if (isTRUE(m$treedepth_hits > 0)) "max_treedepth = 12")
   again <- c(
@@ -258,7 +260,8 @@
     if (short) "longer chains (larger num_warmup and num_samples)",
     if (length(control)) sprintf("control = list(%s), or a higher value",
                                  paste(control, collapse = ", ")))
-  paste0(if (length(again)) paste0(" Sample again with ", .opal_enumerate(again), "."),
+  paste0(if (stuck) " The sampler could not move: look at the starting values and the bounds.",
+         if (length(again)) paste0(" Sample again with ", .opal_enumerate(again), "."),
          " See \"When the check of the draws fails\" in ?opal_check.")
 }
 

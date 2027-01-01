@@ -301,12 +301,14 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
   .opal_validate_named_list(control, "control")
   for (name in intersect(c("adapt_delta", "max_treedepth"), names(supplied))) {
     value <- supplied[[name]]
+    supplied[[name]] <- NULL
+    # NULL is as not given.
+    if (is.null(value)) next
     if (!is.null(control[[name]]) && !isTRUE(all.equal(control[[name]], value))) {
       stop_for("`%s` is %s as an argument and %s in `control`. Give it once.", name, format(value),
                format(control[[name]]))
     }
     control[[name]] <- value
-    supplied[[name]] <- NULL
   }
   if (length(control)) supplied$control <- control
   known <- setdiff(names(formals(SparseNUTS::sample_snuts)), "...")

@@ -29,7 +29,7 @@ test_that("earlier draws stay in place of a failed run only if they pass its lim
   # One that fails limits that the first passes, and one without a check, are put aside.
   said <- chosen(run(first, 5, 20L, check_args = limits(60)))
   expect_match(said, paste("failed their check and are not used: the object still has the earlier",
-                           "ones, which passed with the same limits"), fixed = TRUE)
+                           "ones, which passed their check and pass with the limits of this one too"), fixed = TRUE)
   expect_identical(y$mcmc, first$mcmc)
   expect_identical(y$validation$mcmc, first$validation$mcmc)
   expect_identical(y$mcmc_history[[1]]$status, "not_selected")
@@ -125,6 +125,18 @@ test_that("draws without an R-hat or an effective sample size get the reason", {
   expect_match(r$text, paste("the effective sample size of 'cpue:catchability' is not known, since",
                              "nearly all its draws are the same"), fixed = TRUE)
   expect_match(r$text, "effective sample size down to [0-9]+ .*, below 400")
+  # That alone fails a check, with limits that all else is far within.
+  x0 <- x
+  m <- mock_opal_sampler(s301_quiet(opal_rtmb(x0)), chains = 4L, num_samples = 200L)
+  m$samples[, , "log_cpue_q"] <- 0
+  m$samples[c(40, 90), , "log_cpue_q"] <- -0.01
+  y <- s301_quiet(opal_attach_mcmc(x0, m, check_args = list(min_ess = 100, max_rhat = 1.05)))
+  table <- y$validation$mcmc$metrics$parameters
+  expect_identical(is.na(table$ess_tail), table$label == "cpue:catchability")
+  expect_true(all(table$rhat < 1.05) && all(table$ess_bulk > 100) && m$iter == 200L)
+  expect_match(.opal_mcmc_failed_text(y, y$validation$mcmc), paste(
+    "The chains: the effective sample size of 'cpue:catchability' is not known, since nearly all",
+    "its draws are the same. See"), fixed = TRUE)
   # B2: two chains that stand at different values, and four, two at two.
   for (at in list(c(650, 670), c(650, 650, 670, 670))) {
     r <- sampled(100L, length(at), function(s) {
@@ -134,7 +146,9 @@ test_that("draws without an R-hat or an effective sample size get the reason", {
     })
     expect_match(r$text, "the chains stand at different values of 'B0'", fixed = TRUE)
     expect_match(r$text, "'recruitment_deviation[2001]' is the same in every draw", fixed = TRUE)
-    expect_no_match(r$text, "too few|not finite|not known, since")
+    expect_no_match(r$text, "too few|not finite|not known, since|longer chains")
+    expect_match(r$text, "could not move: look at the starting values and the bounds. See",
+                 fixed = TRUE)
     expect_true(all(r$m$quantities$finite))
     expect_true(all(r$m$quantities$rhat == Inf))
   }
@@ -171,6 +185,17 @@ test_that("a grid that an earlier version checked has to be checked again for it
   grid <- structure(list(models = list(a = x, b = mcmc_checked_before(x))), class = "opal_grid")
   expect_error(opal_grid_draws(grid, 4), "the draws of scenario 'b' were checked by an earlier",
                class = "opal_grid_draws_check")
+  # A member without draws, without a model or with a failed check comes first: the call would not
+  # run, or not help.
+  wrong <- function(model, text) {
+    with <- grid
+    with$models <- c(grid$models[c("b", "a")], list(c = model))
+    expect_error(opal_grid_draws(with, 4), text, fixed = TRUE)
+  }
+  wrong(s301_object(mcmc_config()), "check; 'c' has none.")
+  wrong(NULL, "check; 'c' has none.")
+  failed <- s301_quiet(opal_check(x, "mcmc", min_ess = 1e5))
+  wrong(failed, "check; that of 'c' failed: see summary(grid$models[[\"c\"]]).")
   # What it says.
   grid$models <- lapply(grid$models, opal_check, scope = "mcmc")
   expect_identical(nrow(opal_grid_draws(grid, 4)), 8L)
