@@ -1833,8 +1833,7 @@ the same values but for rounding, and about 15 times as fast as in plain numbers
 IO yellowfin. A draw that fails a check on the tape is judged in plain numbers.
 `opal_posterior()` summarises rows of the table `outputs`, with the columns of R44.
 
-**R63. The fit to the data.** *(proposed, #311; the two names, the sum by fleet as the first
-look, the scales of `plot_cpue()` and a plot of mean size over time are decided, 2027-01-01)*
+**R63. The fit to the data.** *(decided 2027-01-01, #311)*
 `get_composition_fit(x)` has a row for each bin of each composition record, and
 `get_index_fit(x)` one for each index record. They begin with `year`, `step`, `t` (the time of
 the observation in `timing`) and the partition columns of R61, which say what the
@@ -2195,7 +2194,6 @@ Proposed, by the issue that settles each:
 | #302 | R38-R41 |
 | #303 | R5, R6, R25, R45 (rows by partition, `vulnerable_biomass` of a fleet, ages of `numbers` and `recruitment`), R62 |
 | #304 | the details of `length_grid_tails` (9.1) |
-| #311 | R63, but what it names as decided |
 | #307 | R50 |
 | #308 to #311 | details of R42, R48, R46, and R44 |
 | #351 | the threshold of R53; the place and the interface of the penalty of R29 |
