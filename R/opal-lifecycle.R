@@ -352,6 +352,8 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
                            verbose = 0L, start = NULL) {
   validate_opal_obj(x)
   verbose <- .opal_optimise_check_args(x, n_passes, check, newton_steps, verbose)
+  # It decides about the last steps, also of a fit that is not checked.
+  if (is.null(newton_steps) && .opal_is_v7(x)) .opal_last_steps_limit(check_args)
   started <- proc.time()[["elapsed"]]
   if (!is.null(control)) x <- opal_update(x, control = control)
   .opal_check_estimates_any(x, "opal_fit")
@@ -586,7 +588,9 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 .opal_optimise_last_steps <- function(x, object, opt, check_args, verbose) {
   none <- list(opt = opt, newton = NULL)
   if (!.opal_is_v7(x) || length(object$env$random)) return(none)
-  limit <- check_args$gradient_tolerance %||% formals(opal_check)$gradient_tolerance
+  # That fit is not finished, and the check fails all the same.
+  if (.opal_at_limit(opt)) return(none)
+  limit <- .opal_last_steps_limit(check_args)
   before <- .opal_largest_gradient(x, object, opt$par)
   # One that is not finite has no step.
   if (!isTRUE(before > limit)) return(none)
@@ -596,15 +600,32 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
                                    max_gradient_kkt_after = after))
   .opal_inform("fit_newton_steps", sprintf(paste(
     "opal_fit(): the optimiser stopped with a largest gradient of %s, above %s, so opal %s.",
-    "newton_steps = 0 switches this off."), format(signif(before, 2)), format(limit),
+    "newton_steps = 0 switches this off."), .opal_format_apart(before, limit, 2L), format(limit),
     if (out$newton$steps) {
-      sprintf("took %d Newton step%s: now %s", out$newton$steps,
-              if (out$newton$steps == 1L) "" else "s", format(signif(after, 2)))
+      sprintf("took %d Newton step%s%s: now %s", out$newton$steps,
+              if (out$newton$steps == 1L) "" else "s",
+              if (out$newton$elapsed > 5) paste(" in", .opal_format_seconds(out$newton$elapsed)) else "",
+              format(signif(after, 2)))
     } else {
       sprintf("tried a Newton step, which was not possible (%s)",
               .opal_newton_stop_reason(out$newton$stopped))
     }))
   out
+}
+
+# The limit of the gradient that applies to a fit with these `check_args`.
+.opal_last_steps_limit <- function(check_args) {
+  limit <- (if (is.list(check_args)) check_args[["gradient_tolerance"]]) %||%
+    formals(opal_check)$gradient_tolerance
+  if (!is.numeric(limit) || length(limit) != 1L || !is.finite(limit) || limit <= 0) {
+    stop("Diagnostic thresholds must be positive finite scalars.", call. = FALSE)
+  }
+  limit
+}
+
+# Whether nlminb() stopped at its limit of iterations or evaluations.
+.opal_at_limit <- function(opt) {
+  !identical(as.integer(opt$convergence), 0L) && any(grepl("limit reached", opt$message, fixed = TRUE))
 }
 
 # The Newton steps that the user asks for. On the new engine the record has the gradient that the

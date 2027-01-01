@@ -44,7 +44,7 @@ test_that("steps are taken where the gradient is above the limit, and recorded",
   # In the message, the summary, the print and the comparison.
   expect_length(said, 1L)
   expect_match(said, sprintf("largest gradient of %s, above 0.001, so opal took %d Newton step",
-                             format(signif(largest, 2)), record$steps), fixed = TRUE)
+                             .opal_format_apart(largest, 1e-3, 2L), record$steps), fixed = TRUE)
   expect_match(said, "newton_steps = 0 switches this off", fixed = TRUE)
   expect_identical(summary(fit)$newton[c("steps", "before")],
                    list(steps = record$steps, before = record$max_gradient_kkt_before))
@@ -70,6 +70,11 @@ test_that("none below the limit, which is the one of the check that applies to t
   # A fit does not depend on whether it is checked.
   unchecked <- steps_fit(cfg, check = FALSE)
   expect_identical(unchecked$fit$opt$par, steps_fit(cfg)$fit$opt$par)
+  # The limit decides also without a check, so a wrong one is an error there too.
+  for (wrong in list("a", NA, -1, c(1e-3, 1e-4))) {
+    expect_error(opal_fit(s301_object(cfg), check = FALSE, check_args = list(gradient_tolerance = wrong)),
+                 "positive finite")
+  }
   # `0` and `NULL` are the only ways to say so; a wrong value is an error.
   expect_error(opal_fit(s301_object(cfg), newton_steps = -1), "non-negative integer")
   expect_error(opal_fit(s301_object(cfg), newton_steps = NA), "non-negative integer")
@@ -121,6 +126,58 @@ test_that("a step that fails leaves the fit of the optimiser, and the check says
     expect_no_match(failed, "Try x <-")
     expect_output(print(fit), sprintf("Newton steps: 0 (opal tried: %s)", why), fixed = TRUE)
   }
+})
+
+test_that("no steps after the limit of iterations, and the way to go on", {
+  cfg <- steps_config()
+  for (control in list(list(iter.max = 2), list(eval.max = 3))) {
+    said <- s301_conditions(fit <- opal_fit(s301_object(cfg), n_passes = 1L, control = control))
+    expect_match(fit$fit$opt$message, "limit reached")
+    expect_null(steps_record(fit))
+    expect_false("opal_fit_newton_steps" %in% said$class)
+    failed <- grep("fit check failed", said$text, value = TRUE)
+    expect_match(failed, "stopped at its limit of iterations or evaluations", fixed = TRUE)
+    expect_no_match(failed, "newton_steps")
+    # Steps that are asked for are taken.
+    expect_gt(steps_record(s301_quiet(opal_fit(s301_object(cfg), n_passes = 1L, control = control,
+                                               newton_steps = 5)))$steps, 0L)
+  }
+  # Going on works, as often as it takes.
+  fit <- s301_quiet(opal_fit(s301_object(cfg), n_passes = 1L, control = list(iter.max = 5)))
+  expect_false(fit$validation$fit$passes)
+  for (i in 1:20) if (!fit$validation$fit$passes) {
+    fit <- s301_quiet(eval(parse(text = "opal_fit(x)"), list(x = fit)))
+  }
+  expect_true(fit$validation$fit$passes)
+  # Another message that is no convergence does not keep them away.
+  passes <- .opal_optimise_passes
+  local_mocked_bindings(.opal_optimise_passes = function(...) {
+    out <- passes(...)
+    out$opt$convergence <- 1L
+    out$opt$message <- "false convergence (8)"
+    out
+  })
+  expect_gt(steps_record(steps_fit(cfg))$steps, 0L)
+})
+
+test_that("a profile whose fits stop at their limit says so", {
+  fit <- s301_fit(steps_config())
+  said <- s301_said(opal_profile(fit, "B0", c(400, 1200), fit_args = list(
+    n_passes = 1L, control = list(iter.max = 1))), "profile_gradient")
+  expect_match(said, "allow more with fit_args = list(control = list(iter.max = , eval.max = ))", fixed = TRUE)
+  expect_no_match(said, "Newton")
+})
+
+test_that("the message gives the time of steps that take long", {
+  cfg <- steps_config()
+  polish <- .opal_optimise_polish
+  local_mocked_bindings(.opal_optimise_polish = function(...) {
+    out <- polish(...)
+    out$newton$elapsed <- 56
+    out
+  })
+  said <- s301_said(opal_fit(s301_object(cfg), n_passes = 1L, control = steps_short), "fit_newton_steps")
+  expect_match(said, sprintf("Newton steps in %s: now", .opal_format_seconds(56)), fixed = TRUE)
 })
 
 test_that("with phases the steps come after the last one only", {

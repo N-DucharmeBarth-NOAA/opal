@@ -263,6 +263,7 @@ validate_opal_obj <- function(x, results = FALSE) {
     # An object of a later contract can have other elements: then that is the cause.
     if (.opal_is_v7(x)) .opal_obj_same_contract(x)
     .opal_refuse_saved_file(x)
+    if (inherits(x, c("opal_config", "opal_setup"))) .opal_stop_before_object(NULL, x)
     stop("Invalid or unsupported opal_obj schema.", call. = FALSE)
   }
   for (name in c(content, "makeadfun_args", "configuration", "fit", "derived",
@@ -545,13 +546,18 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
 }
 
 # Stops the function `fn`, which was given a configuration or the value of opal_setup(), with the
-# calls that make of it what `fn` takes. Nothing is built silently: the messages of these steps
+# calls that make of it what `fn` takes: NULL for one that takes an object. Nothing is built silently: the messages of these steps
 # are for the user.
 .opal_stop_before_object <- function(fn, x) {
   cfg <- inherits(x, "opal_config")
   given <- if (cfg) "a configuration" else "the value of opal_setup()"
   engine <- if (cfg && length(.opal_adapter_limits(x))) ", engine = \"event_walk\"" else ""
   call <- if (cfg) sprintf("opal_setup(cfg%s)", engine) else "setup"
+  if (is.null(fn)) {
+    .opal_abort("object_steps", sprintf(
+      "This is %s, not an object of opal_obj(). Make one first: x <- opal_obj(%s), with `%s` what you gave.",
+      given, call, if (cfg) "cfg" else "setup"))
+  }
   if (fn != "opal_obj") call <- sprintf("opal_obj(%s)", call)
   .opal_abort("object_steps", sprintf(
     "%s(): this is %s, not %s. Run %s(%s), with `%s` what you gave.", fn, given,
@@ -1479,7 +1485,13 @@ opal_report <- function(x) {
   if (!is.finite(largest)) return(" The gradient is not finite.")
   newton <- x$fit$diagnostics$optimisation$newton
   tried <- !is.null(newton)
-  paste0(" The largest gradient is ", format(signif(largest, 2)), ", above ", limit, ".",
+  paste0(" The largest gradient is ",
+         .opal_format_apart(largest, record$settings$gradient_tolerance, 2L), ", above ", limit, ".",
+         if (.opal_at_limit(x$fit$opt)) {
+           paste(" The optimiser stopped at its limit of iterations or evaluations. Go on with",
+                 "x <- opal_fit(x), with `x` this fit, or allow more with control = list(iter.max = ,",
+                 "eval.max = ).")
+         },
          if (tried && !.opal_obj_has_random(x)) {
            sprintf(" Newton steps were tried (%d taken; %s).", newton$steps,
                    .opal_newton_stop_reason(newton$stopped))

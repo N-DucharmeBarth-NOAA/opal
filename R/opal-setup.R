@@ -1762,10 +1762,10 @@ print.opal_setup <- function(x, ...) {
   for (problem in unique(text)) issue("setup_parameter_value", problem)
 }
 
-# Each `x` as text with 3 digits, or as many as show that it is not the `other` value.
-.opal_format_apart <- function(x, other) {
+# Each `x` as text with 3 digits (or `least`), or as many as show that it is not the `other` value.
+.opal_format_apart <- function(x, other, least = 3L) {
   mapply(function(x, other) {
-    digits <- 3L
+    digits <- least
     while (digits < 15L && x != other && format(x, digits = digits) == format(other, digits = digits)) {
       digits <- digits + 1L
     }

@@ -172,7 +172,12 @@
   engine <- sub("\\[[0-9]+\\]$", "", name)
   vectors <- .opal_parameter_spec$engine
   own <- !is.na(vectors) & (vectors == engine | .opal_vector_name(vectors) == engine)
-  own <- intersect(.opal_parameter_spec$parameter[own], known)
+  own <- .opal_parameter_spec$parameter[own]
+  absent <- if (length(own) && !any(own %in% known)) own
+  own <- intersect(own, known)
+  # Selectivity at age has a for l: a50.
+  slots <- names(.opal_slot_meanings)
+  slot <- tolower(name) %in% c(slots, gsub("l(50|95|05)", "a\\1", slots)) && "selectivity" %in% known
   common <- intersect(.opal_common_names[tolower(name)], known)
   nearest <- .opal_nearest_name(name, known)
   # Of no use when it has little in common with the name.
@@ -180,6 +185,11 @@
   paste(if (length(own)) {
     sprintf("'%s' is the engine's name of %s, here in its own unit.", name,
             .opal_enumerate(own, quote = TRUE, conjunction = "or"))
+  } else if (length(absent)) {
+    sprintf("'%s' is the engine's name of %s, which this configuration does not have.", name,
+            .opal_enumerate(absent, quote = TRUE, conjunction = "or"))
+  } else if (slot) {
+    sprintf("It is a slot of selectivity: use \"selectivity\" with slot = \"%s\".", tolower(name))
   } else if (length(common)) {
     sprintf("Use '%s'.", common)
   } else if (near) {

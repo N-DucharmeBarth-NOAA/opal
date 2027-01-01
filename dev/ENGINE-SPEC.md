@@ -1811,7 +1811,9 @@ records that it did. *(proposed, #301)* `newton_steps = NULL`, the default, take
 5 Newton steps after the last pass of the last phase when the largest gradient, without the
 parameters held at a bound (`opal_check()`), is above the limit of the check that applies to the
 fit, and else none. The steps do not depend on `check`. A number is taken as it is, and 0
-switches the steps off. With random effects there are none (#314), nor on 0.2.0's engine. A step
+switches the steps off. None are taken when `nlminb()` stopped at its limit of iterations
+or evaluations *(proposed, #301)*: that fit is not finished. After its other messages,
+such as false convergence, they are. With random effects there are none (#314), nor on 0.2.0's engine. A step
 that fails leaves the point before it. The record (`fit$diagnostics$optimisation$newton`) has
 `automatic` (also `FALSE`, for steps that the user asked for), the number of steps, why they
 stopped and the gradient before and after.
