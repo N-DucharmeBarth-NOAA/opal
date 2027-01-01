@@ -206,7 +206,11 @@
                   caption = paste(strwrap(caption, 100), collapse = "\n")) +
     (if (all(d$passes[is.finite(d$change)])) ggplot2::guides(shape = "none")) +
     .opal_theme()
-  if (any(nzchar(lines$panel))) plot <- plot + ggplot2::facet_wrap(~panel, scales = "free_y")
+  if (any(nzchar(lines$panel))) {
+    # Room for the long numbers at the ends of two axes side by side.
+    plot <- plot + ggplot2::facet_wrap(~panel, scales = "free_y") +
+      ggplot2::theme(panel.spacing.x = ggplot2::unit(2, "lines"))
+  }
   plot
 }
 
