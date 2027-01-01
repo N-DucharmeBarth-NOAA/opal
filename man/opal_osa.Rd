@@ -4,7 +4,16 @@
 \alias{opal_osa}
 \title{Calculate one-step-ahead observation residuals}
 \usage{
-opal_osa(x, seed = 123L, conf = 0.95, name = "osa")
+opal_osa(
+  x,
+  seed = 123L,
+  conf = 0.95,
+  name = "osa",
+  fleets = NULL,
+  years = NULL,
+  max_hours = 24,
+  progress = TRUE
+)
 }
 \arguments{
 \item{x}{A fitted \code{opal_obj}.}
