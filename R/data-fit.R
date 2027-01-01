@@ -142,7 +142,8 @@ get_index_fit <- function(x) {
   r <- inputs$index_records
   n <- nrow(r)
   data <- cfg$data$indices[r$row, , drop = FALSE]
-  expected <- if (n) .opal_index_expected(pass$vulnerable, parameters, inputs) else
+  expected <- if (n) .opal_index_expected(pass$vulnerable, parameters, inputs,
+                                                pass$vulnerable_unfished) else
     list(mean = numeric(), sd = numeric())
   when <- .opal_observed_when(cfg, inputs, "index", r$index, data)
   # An index sees all the fish that its fleet selects.
