@@ -220,6 +220,10 @@ test_that("the fraction is that of the panel, and a panel of small parts keeps i
   expect_identical(kept(0.6), c("Sum", "c"))
   expect_identical(.opal_profile_changes(lines, 0.6)$left_out$line, c("a", "b", "d"))
   expect_identical(nrow(.opal_profile_changes(lines, 0)$left_out), 0L)
+  # Fleets that cancel each other keep their flat sum; a panel without any change goes.
+  lines$objective[1:9] <- c(10, 10, 10, 0, 5, 10, 10, 5, 0)
+  lines$objective[10:13] <- 3
+  expect_identical(kept(0.01), c("Sum", "a", "b"))
 })
 
 test_that("one fitted value is drawn as points, in each plot and without messages of ggplot2", {
