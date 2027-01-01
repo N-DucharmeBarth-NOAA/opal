@@ -165,6 +165,8 @@ test_that("the table has a row for every observation, with the reason where ther
   expect_true(all(length$bin_lower < length$bin_upper))
   expect_identical(names(result$summary)[1:6],
                    c("dataset", "family", "source", "excluded", "failures", "n"))
+  expect_equal(result$summary$excluded,
+               as.numeric(tapply(!table$include, factor(table$dataset, unique(table$dataset)), sum)))
   expect_equal(result$summary$sdnr,
                as.numeric(tapply(table$residual, factor(table$dataset, unique(table$dataset)),
                                  stats::sd, na.rm = TRUE)))
@@ -298,4 +300,19 @@ test_that("with random recruitment the residuals are those of the 0.2.0 engine i
   expect_equal(of(new, "index"), of(old, "cpue"), tolerance = 1e-4)
   # Whole numbers of fish are not rounded, so the random points in their ranges are the same too.
   expect_equal(of(new, "length"), of(old, "lf"), tolerance = 1e-4)
+})
+
+test_that("the time of an observation is that of the table `timing`, the middle of an interval", {
+  cfg <- engine_config()
+  k <- which(cfg$timing$process == "index")
+  cfg$timing$fraction[k] <- c(0, 0.25, 0.5, 0.2, 0)
+  cfg$timing$fraction_end[k] <- c(NA, NA, NA, 0.6, 1)
+  cfg$timing$step[k[5]] <- NA
+  d <- cfg$data$indices
+  when <- .opal_osa_when(cfg, "index", d$index, d)
+  expect_equal(when$t, c(2001, 2002.25, 2003.5, 2004.4, NA))
+  expect_identical(when$step, c(1:4, NA))
+  expect_identical(.opal_osa_unused(c(FALSE, TRUE, TRUE), c(1L, NA, 1L)),
+                   c("not used in the fit (use = FALSE)", "outside the model years",
+                     "no fish in the size range, or a sample size of 0"))
 })
