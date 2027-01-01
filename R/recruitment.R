@@ -43,7 +43,10 @@ get_recruitment_prior <- function(rdev, sigma_r, fixed = NULL) {
   if (length(fixed)) fixed
 }
 
-#' Calculate recruitment
+#' Calculate recruitment in the engine of opal 0.2.0
+#'
+#' Internal since [get_recruitment()] is the table of a model (#311). It goes with that engine
+#' (#309).
 #'
 #' Computes recruitment from the Beverton-Holt curve (Beverton and Holt 1957),
 #' with log-normal deviations and the bias correction
@@ -65,9 +68,8 @@ get_recruitment_prior <- function(rdev, sigma_r, fixed = NULL) {
 #'   Mace, P.M. and Doonan, I.J. 1988. A generalised bioeconomic simulation model
 #'   for fish population dynamics (the steepness form of the curve). New Zealand
 #'   Fisheries Assessment Research Document 88/4.
-#' @export
-#' 
-get_recruitment <- function(sbio, rdev, B0, alpha, beta, sigma_r = 0.6, bias_adj = 1.0) {
+#' @noRd
+.opal_v6_recruitment <- function(sbio, rdev, B0, alpha, beta, sigma_r = 0.6, bias_adj = 1.0) {
   "[<-" <- ADoverload("[<-")
   rec <- (alpha * sbio) / (beta + sbio) * exp(rdev - bias_adj * 0.5 * sigma_r^2)
   return(rec)

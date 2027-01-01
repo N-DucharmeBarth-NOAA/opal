@@ -52,6 +52,8 @@
 
   get_composition_fit = "works", get_index_fit = "works",
   get_mean_size_fit = "works", plot_mean_size = "works",
+  get_ssb = "works", get_numbers = "works", get_catch = "works", get_f = "works",
+  get_recruitment = "works", get_selectivity = "works",
 
   opal_profile = "works", plot_opal_profile = "works", opal_jitter = "works",
   opal_multistart = "works", opal_grid = "works", opal_grid_mcmc = "works",

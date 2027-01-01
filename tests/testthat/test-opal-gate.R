@@ -315,6 +315,10 @@ test_that("the functions that work are not stopped, and every row names an expor
     get_composition_fit = function() get_composition_fit(fit),
     get_index_fit = function() get_index_fit(fit), plot_cpue = function() plot_cpue(fit),
     get_mean_size_fit = function() get_mean_size_fit(fit),
+    get_ssb = function() get_ssb(fit), get_numbers = function() get_numbers(fit),
+    get_catch = function() get_catch(fit), get_f = function() get_f(fit),
+    get_recruitment = function() get_recruitment(fit),
+    get_selectivity = function() get_selectivity(fit),
     # This model has no compositions.
     plot_composition = function() {
       expect_error(plot_composition(fit), class = "opal_plot_no_composition")

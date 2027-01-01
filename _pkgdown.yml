@@ -92,6 +92,7 @@ reference:
       - opal_check
       - opal_report
       - get_composition_fit
+      - get_ssb
       - opal_catchability
       - opal_io
       - opal_clear_cache
@@ -208,10 +209,8 @@ reference:
       - get_length_like
       - get_maturity_at_age
       - get_pla
-      - get_recruitment
       - get_recruitment_prior
       - get_sd_at_age
-      - get_selectivity
       - get_unfished_init
       - get_weight_at_length
       - get_weight_like
