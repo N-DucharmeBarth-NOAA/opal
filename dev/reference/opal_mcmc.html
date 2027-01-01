@@ -12,16 +12,26 @@ warned about, preserving any existing posterior. The default sampler skips
 internal optimisation; an MLE is optional. The default stan metric supports
 bounds. Random effects are sampled jointly by default, over their full
 domain, while fixed effects retain the object's bounds. Change bounds
-with opal_update(). Use laplace = TRUE and metric = &quot;unit&quot;
-for marginal sampling."><meta property="og:description" content="Sampling uses a fresh RTMB objective. It never changes the stored optimum.
+with opal_update(), or on an object set up with engine = &quot;event_walk&quot; in
+its configuration, with parameter_values(). Use laplace = TRUE and
+metric = &quot;unit&quot; for marginal sampling. Its draws have the fixed effects
+only, without values of the random effects, such as random recruitment
+deviations. opal_check(), opal_posterior() and the projections need
+these: the check of such draws covers their convergence only, so it never
+passes, and the others stop."><meta property="og:description" content="Sampling uses a fresh RTMB objective. It never changes the stored optimum.
 init = &quot;auto&quot; uses the fitted point when available and the configured
 active parameters otherwise. Failed sampler attempts are recorded and
 warned about, preserving any existing posterior. The default sampler skips
 internal optimisation; an MLE is optional. The default stan metric supports
 bounds. Random effects are sampled jointly by default, over their full
 domain, while fixed effects retain the object's bounds. Change bounds
-with opal_update(). Use laplace = TRUE and metric = &quot;unit&quot;
-for marginal sampling."><meta property="og:image" content="https://n-ducharmebarth-noaa.github.io/opal/logo.png"><meta name="robots" content="noindex"></head><body>
+with opal_update(), or on an object set up with engine = &quot;event_walk&quot; in
+its configuration, with parameter_values(). Use laplace = TRUE and
+metric = &quot;unit&quot; for marginal sampling. Its draws have the fixed effects
+only, without values of the random effects, such as random recruitment
+deviations. opal_check(), opal_posterior() and the projections need
+these: the check of such draws covers their convergence only, so it never
+passes, and the others stop."><meta property="og:image" content="https://n-ducharmebarth-noaa.github.io/opal/logo.png"><meta name="robots" content="noindex"></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
@@ -74,8 +84,13 @@ warned about, preserving any existing posterior. The default sampler skips
 internal optimisation; an MLE is optional. The default stan metric supports
 bounds. Random effects are sampled jointly by default, over their full
 domain, while fixed effects retain the object's bounds. Change bounds
-with <code><a href="opal_update.html">opal_update()</a></code>. Use <code>laplace = TRUE</code> and <code>metric = "unit"</code>
-for marginal sampling.</p>
+with <code><a href="opal_update.html">opal_update()</a></code>, or on an object set up with <code>engine = "event_walk"</code> in
+its configuration, with <code><a href="parameter_values.html">parameter_values()</a></code>. Use <code>laplace = TRUE</code> and
+<code>metric = "unit"</code> for marginal sampling. Its draws have the fixed effects
+only, without values of the random effects, such as random recruitment
+deviations. <code><a href="opal_check.html">opal_check()</a></code>, <code><a href="opal_posterior.html">opal_posterior()</a></code> and the projections need
+these: the check of such draws covers their convergence only, so it never
+passes, and the others stop.</p>
     </div>
 
     <div class="section level2">
@@ -135,6 +150,24 @@ lambdas temper the posterior and are reported with a warning.</p>
 <p>The penalty for catch that cannot be taken adds the harvest rates of all
 fleets in a time step, also when they catch different ages, so it, and not the
 data, can set the lower limit of the posterior of <code>log_B0</code> (#351).</p>
+<p><strong>Starting values and bounds.</strong> With finite bounds the sampler reads the
+starting values on another scale, so the chains start away from the fit and
+the warm-up has to bring them back (#406). Use a long warm-up.</p>
+<p><strong>Parallel chains.</strong> They need the packages <span class="pkg">callr</span> and <span class="pkg">future</span>; the
+error <code>opal_mcmc_parallel_packages</code> says when one is missing. With <code>cores</code>
+above 1 each chain runs in an R process of
+its own, which loads the installed opal and reads the <code>.Rprofile</code> of the
+working directory. When one of them fails, the draws of all are lost, with a
+warning of class <code>opal_mcmc_chains_failed</code>. After an interrupt the processes
+can run on for a while. On an object set up with <code>engine = "event_walk"</code> the
+error <code>opal_mcmc_installed_opal</code> says when the opal that is loaded is not the
+installed one, as after <code><a href="https://devtools.r-lib.org/reference/load_all.html" class="external-link">devtools::load_all()</a></code>; <code>cores = 1</code> works always.
+There <code>laplace = TRUE</code> also uses TMB's compression of the Hessian of the
+random effects in these processes, which saves most of their memory.</p>
+<p>With a bound on one side only a chain can fail to start, above all for a
+parameter whose value on the engine's scale is not near 0, such as <code>log_B0</code>.
+The warning of the failed run then names the parameters. Give both bounds, or
+none and a proper prior.</p>
     </div>
     <div class="section level2">
     <h2 id="references">References<a class="anchor" aria-label="anchor" href="#references"></a></h2>

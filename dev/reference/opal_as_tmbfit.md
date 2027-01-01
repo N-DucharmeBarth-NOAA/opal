@@ -18,4 +18,6 @@ opal_as_tmbfit(x)
 ## Value
 
 A list inheriting from `tmbfit`. Parameter-only imported draws have an
-unknown (`NA`) lp\_\_ column so SparseNUTS retains every parameter.
+unknown (`NA`) lp\_\_ column so SparseNUTS retains every parameter. It
+no longer says of which model the draws are, nor the bias adjustment
+that they were sampled with, so keep the object that has them.

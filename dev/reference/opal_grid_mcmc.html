@@ -74,7 +74,17 @@
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>The grid with updated models and a <code>mcmc_passes</code> summary column.
-Failed fits are skipped, and failed sampling attempts remain in each model.</p>
+Failed fits are skipped, and failed sampling attempts remain in each model.
+A model in which nothing is estimated has no posterior: it is skipped with a
+message, and <code><a href="opal_grid_draws.html">opal_grid_draws()</a></code> then stops. An error in one member is a
+warning when an earlier member was sampled, whose draws are kept.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
+    <p>The draws are only in the returned grid, not in the checkpoints of
+<code><a href="opal_grid.html">opal_grid()</a></code>: a run that is interrupted loses those of every member. For a
+long run sample the members one by one with <code><a href="opal_mcmc.html">opal_mcmc()</a></code> and save each with
+<code><a href="opal_io.html">opal_save()</a></code>.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

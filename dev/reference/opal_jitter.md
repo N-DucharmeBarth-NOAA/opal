@@ -50,7 +50,8 @@ opal_jitter(
 
 - seed:
 
-  Optional integer seed for the draws.
+  Optional integer seed for the draws. The two engines have the
+  parameters in another order, so one seed gives them other starts.
 
 - include_start:
 

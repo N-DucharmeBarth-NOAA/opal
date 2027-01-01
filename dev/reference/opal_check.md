@@ -74,7 +74,10 @@ checked for bounds and biology. MCMC checks also require at least two
 chains, finite R-hat and effective sample sizes within the thresholds,
 known sampler diagnostics, no divergences, and no maximum-tree-depth
 hits. Missing sampler diagnostics prevent a passing MCMC check, even if
-imported parameter draws are usable.
+imported parameter draws are usable. For a model set up with
+`opal_setup(engine = "event_walk")` the table `metrics$parameters` also
+has the `label` of each parameter in
+[`opal_estimates()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_estimates.md).
 
 **Convergence at bounds.** A parameter is held at a bound when it lies
 within a small tolerance of the bound (`1e-6` of the bound range, or

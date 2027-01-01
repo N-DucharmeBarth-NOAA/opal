@@ -39,6 +39,10 @@ opal_attach_mcmc(x, mcmc, settings = list(), check = TRUE, check_args = list())
 ## Value
 
 An updated `opal_obj`. Previous selected draws are retained in history.
+Stored analyses of the fit, such as a profile, stay; those of the
+previous draws, such as
+[`opal_posterior()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_posterior.md),
+do not.
 
 ## Details
 
@@ -47,6 +51,16 @@ passing posterior; inspect `x$mcmc_history` for unselected attempts.
 Parameter-only imports lack sampler diagnostics, so a passing MCMC check
 requires richer sampler output. Full joint draws are required for
 random-effect projections.
+
+The names are those of the engine's vectors, as in `x$mcmc$par_names` of
+a sampled object, and the values are on the engine's scale. On an object
+set up with `opal_setup(engine = "event_walk")`, draws that opal has
+stored, `y$mcmc`, are refused when `y` is another model. A matrix or an
+array has only names, so opal cannot see that its draws are of a model
+with other data or priors, and draws that went through
+[`opal_as_tmbfit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_as_tmbfit.md)
+no longer know their model. The bias adjustments of the model are stored
+with the draws, which are always evaluated with them.
 
 ## See also
 

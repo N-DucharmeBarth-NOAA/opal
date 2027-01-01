@@ -20,7 +20,10 @@ opal_derived(x, name)
 
 ## Value
 
-The stored result after checking source identity and integrity.
+The stored result after checking source identity and integrity. The fits
+of a profile are whole objects; those under `x$derived` are stored
+without the configuration on the new engine (see
+[`opal_profile()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_profile.md)).
 
 ## See also
 

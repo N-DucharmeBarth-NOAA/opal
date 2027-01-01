@@ -126,7 +126,10 @@ joint posterior draw is checked for bounds and biology. MCMC checks also
 require at least two chains, finite R-hat and effective
 sample sizes within the thresholds, known sampler diagnostics, no
 divergences, and no maximum-tree-depth hits. Missing sampler diagnostics
-prevent a passing MCMC check, even if imported parameter draws are usable.</p>
+prevent a passing MCMC check, even if imported parameter draws are usable.
+For a model set up with <code>opal_setup(engine = "event_walk")</code> the table
+<code>metrics$parameters</code> also has the <code>label</code> of each parameter in
+<code><a href="opal_estimates.html">opal_estimates()</a></code>.</p>
 <p><strong>Convergence at bounds.</strong> A parameter is held at a bound when it lies
 within a small tolerance of the bound (<code>1e-6</code> of the bound range, or
 <code>1e-8</code> of the bound's magnitude when the other bound is infinite) and its

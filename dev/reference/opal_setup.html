@@ -107,9 +107,10 @@ read, fitted (<code><a href="opal_fit.html">opal_fit()</a></code>, <code><a href
 <code><a href="opal_report.html">opal_report()</a></code>, <code><a href="opal_diagnose.html">opal_diagnose()</a></code> and <code><a href="opal_derived.html">opal_derived()</a></code> give its values,
 <code><a href="opal_estimates.html">opal_estimates()</a></code> and <code><a href="opal_data_weights.html">opal_data_weights()</a></code> its estimates and data weights;
 <code><a href="opal_compare.html">opal_compare()</a></code> compares it with other fits and <code><a href="init_from.html">init_from()</a></code> takes start
-values from it.
-Profiles, grids, jitter and multistart, MCMC, projections, most tables and all plots
-do not work on it yet: such a function stops with an error of class
+values from it. <code><a href="opal_profile.html">opal_profile()</a></code>, <code><a href="opal_jitter.html">opal_jitter()</a></code>, <code><a href="opal_multistart.html">opal_multistart()</a></code> and
+<code><a href="opal_grid.html">opal_grid()</a></code> work on it, and MCMC with <code><a href="opal_mcmc.html">opal_mcmc()</a></code> and <code><a href="opal_posterior.html">opal_posterior()</a></code>.
+Projections, reference points, residuals, the bias adjustment after a fit,
+most tables and all plots but that of a profile do not yet: such a function stops with an error of class
 <code>opal_engine_unsupported</code>. Under the default preset the
 two are not the same model in every detail, for example in how often the prior
 of a shared value counts. <code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code> and <code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code> say which one is used, and

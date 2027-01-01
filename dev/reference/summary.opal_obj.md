@@ -42,5 +42,7 @@ configuration (`opal_obj(opal_setup(cfg))`), `at_bounds_labelled` names
 each parameter at its bound by its label (as in
 [`opal_estimates()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_estimates.md))
 with its value in table units (`fleet_3:peak 195.3 cm (par_sel[3])`,
-`B0 8444 t (log_B0)`); `at_bounds` keeps the engine names. Print methods
-return invisibly.
+`B0 8444 t (log_B0)`); `at_bounds` keeps the engine names. Of a point of
+a profile (see
+[`opal_profile()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_profile.md))
+`held` says what it holds. Print methods return invisibly.

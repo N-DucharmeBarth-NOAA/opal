@@ -78,15 +78,20 @@ then re-optimises the remaining parameters using the usual two-pass fit.</p>
 
 
 <dt id="arg-parameter">parameter<a class="anchor" aria-label="anchor" href="#arg-parameter"></a></dt>
-<dd><p>Name of a parameter block, on its stored scale.</p></dd>
+<dd><p>Name of a parameter block, on its stored scale. For a fit of
+the new engine (<code>opal_setup(engine = "event_walk")</code>) the name of one
+estimate, its <code>label</code> in <code><a href="opal_estimates.html">opal_estimates()</a></code>, such as <code>"B0"</code>,
+<code>"recruitment_deviation[2003]"</code> or <code>"longline:l50"</code>.</p></dd>
 
 
 <dt id="arg-values">values<a class="anchor" aria-label="anchor" href="#arg-values"></a></dt>
-<dd><p>Distinct finite profile values on that scale.</p></dd>
+<dd><p>Distinct finite profile values on that scale. On the new engine
+in the unit that <code><a href="opal_estimates.html">opal_estimates()</a></code> gives, such as tonnes.</p></dd>
 
 
 <dt id="arg-element">element<a class="anchor" aria-label="anchor" href="#arg-element"></a></dt>
-<dd><p>One-based element within the block, in R column order.</p></dd>
+<dd><p>One-based element within the block, in R column order. Not
+used on the new engine, where <code>parameter</code> names one estimate.</p></dd>
 
 
 <dt id="arg-fit-args">fit_args<a class="anchor" aria-label="anchor" href="#arg-fit-args"></a></dt>
@@ -124,11 +129,22 @@ element does not remove its prior.</p></li>
 <code><a href="opal_obj.html">opal_obj()</a></code>) is not used, since it would name an element that the
 conditional map fixes. Each conditional fit starts from the fitted
 values of <code>x</code>.</p></li>
-</ul><p>A conditional fit passes when the optimiser converged, the maximum
+</ul><p>On the new engine (<code>opal_setup(engine = "event_walk")</code>) the components are
+the terms of <code>opal_report()$objective_terms</code>. The conditional fits are
+stored without the configuration, which is that of <code>x</code>; <code><a href="opal_derived.html">opal_derived()</a></code>
+gives them whole. In such a fit <code>pinned$at</code> has what is held, by name, value
+and unit. It keeps its prior, its density and its bias adjustment, as in
+<code>x</code>. When several rows of the configuration share the estimate, any of their
+names holds them all, and a message says so. The
+configuration of such a fit, <code>config</code>, does not say that they are held. A
+message says when a point has a lower objective than <code>x</code>, whose fit is then
+not at its optimum, or when no value could be fitted.</p>
+<p>A conditional fit passes when the optimiser converged, the maximum
 absolute gradient of the parameters not held at a bound
 (<code>max_gradient_kkt</code>, as in <code><a href="opal_check.html">opal_check()</a></code>) is at most <code>1e-3</code>, and
 <code><a href="opal_diagnose.html">opal_diagnose()</a></code> passes. The table also reports <code>max_gradient</code>, the
-maximum over all parameters.</p>
+maximum over all parameters. The optimiser often stops with a larger
+gradient in a model with many parameters; <code>fit_args = list(newton_steps = 5)</code> then brings it down, except with random effects.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
@@ -139,6 +155,17 @@ maximum over all parameters.</p>
 <code><a href="plot_opal_profile.html">plot_opal_profile()</a></code></p></div>
     </div>
 
+    <div class="section level2">
+    <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="kw">if</span> <span class="op">(</span><span class="cn">FALSE</span><span class="op">)</span> <span class="op">{</span> <span class="co"># \dontrun{</span></span></span>
+<span class="r-in"><span><span class="co"># A fit of the new engine: names and units of opal_estimates().</span></span></span>
+<span class="r-in"><span><span class="fu"><a href="opal_estimates.html">opal_estimates</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"label"</span>, <span class="st">"estimate"</span>, <span class="st">"unit"</span><span class="op">)</span><span class="op">]</span></span></span>
+<span class="r-in"><span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu">opal_profile</span><span class="op">(</span><span class="va">fit</span>, <span class="st">"B0"</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">500</span>, <span class="fl">600</span>, <span class="fl">700</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="fu"><a href="opal_derived.html">opal_derived</a></span><span class="op">(</span><span class="va">fit</span>, <span class="st">"profile"</span><span class="op">)</span><span class="op">$</span><span class="va">table</span></span></span>
+<span class="r-in"><span><span class="fu"><a href="plot_opal_profile.html">plot_opal_profile</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="op">}</span> <span class="co"># }</span></span></span>
+</code></pre></div>
+    </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside></div>
 

@@ -71,9 +71,19 @@ its estimates and data weights;
 [`opal_compare()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_compare.md)
 compares it with other fits and
 [`init_from()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/init_from.md)
-takes start values from it. Profiles, grids, jitter and multistart,
-MCMC, projections, most tables and all plots do not work on it yet: such
-a function stops with an error of class `opal_engine_unsupported`. Under
+takes start values from it.
+[`opal_profile()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_profile.md),
+[`opal_jitter()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_jitter.md),
+[`opal_multistart()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_multistart.md)
+and
+[`opal_grid()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_grid.md)
+work on it, and MCMC with
+[`opal_mcmc()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_mcmc.md)
+and
+[`opal_posterior()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_posterior.md).
+Projections, reference points, residuals, the bias adjustment after a
+fit, most tables and all plots but that of a profile do not yet: such a
+function stops with an error of class `opal_engine_unsupported`. Under
 the default preset the two are not the same model in every detail, for
 example in how often the prior of a shared value counts.
 [`print()`](https://rdrr.io/r/base/print.html) and

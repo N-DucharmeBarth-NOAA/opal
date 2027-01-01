@@ -94,7 +94,9 @@ and variable dimensions. Use <code><a href="opal_mcmc.html">opal_mcmc()</a></cod
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
-    <p>An updated <code>opal_obj</code>. Previous selected draws are retained in history.</p>
+    <p>An updated <code>opal_obj</code>. Previous selected draws are retained in history.
+Stored analyses of the fit, such as a profile, stay; those of the previous
+draws, such as <code><a href="opal_posterior.html">opal_posterior()</a></code>, do not.</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
@@ -102,6 +104,14 @@ and variable dimensions. Use <code><a href="opal_mcmc.html">opal_mcmc()</a></cod
 posterior; inspect <code>x$mcmc_history</code> for unselected attempts. Parameter-only
 imports lack sampler diagnostics, so a passing MCMC check requires richer
 sampler output. Full joint draws are required for random-effect projections.</p>
+<p>The names are those of the engine's vectors, as in <code>x$mcmc$par_names</code> of a
+sampled object, and the values are on the engine's scale. On an object set up
+with <code>opal_setup(engine = "event_walk")</code>, draws that opal has stored,
+<code>y$mcmc</code>, are refused when <code>y</code> is another model. A matrix or an array has
+only names, so opal cannot see that its draws are of a model with other data
+or priors, and draws that went through <code><a href="opal_as_tmbfit.html">opal_as_tmbfit()</a></code> no longer know
+their model. The bias adjustments of the model are stored with the draws,
+which are always evaluated with them.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

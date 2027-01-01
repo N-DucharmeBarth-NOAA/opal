@@ -8,7 +8,7 @@ reports. Summaries are stored in the portable assessment object.
 ``` r
 opal_posterior(
   x,
-  quantities = c("spawning_biomass_y", "static_depletion_y", "dynamic_depletion_y"),
+  quantities = NULL,
   probs = c(0.025, 0.5, 0.975),
   draws = NULL,
   name = "posterior"
@@ -23,7 +23,13 @@ opal_posterior(
 
 - quantities:
 
-  Numeric report names to summarise.
+  Numeric report names to summarise. By default the spawning biomass and
+  both depletions: `"spawning_biomass_y"`, `"static_depletion_y"` and
+  `"dynamic_depletion_y"`. For an object set up with
+  `opal_setup(engine = "event_walk")` they are names in the column
+  `quantity` of its table of outputs, `x$config$outputs`, by default
+  those of the rows that a fit reports: spawning biomass, the unfished
+  one, and both depletions.
 
 - probs:
 
@@ -43,7 +49,13 @@ An updated object.
 [`opal_derived()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_derived.md)
 returns long-form `parameters` and `reports` summaries, report
 dimensions, draw identifiers, and the source MCMC validation status.
-Element indices follow R's column order.
+Element indices follow R's column order. With `engine = "event_walk"`,
+`parameters` also has the `label` of each parameter in
+[`opal_estimates()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_estimates.md),
+its values being on the engine's scale, and `reports` has the columns of
+`opal_derived(x, "outputs")` (year, step, time, partition, quantity,
+units and so on) with the summary of the draws in place of the value and
+its standard error, and no dimensions.
 
 ## Details
 

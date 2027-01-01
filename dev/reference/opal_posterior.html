@@ -61,7 +61,7 @@ reports. Summaries are stored in the portable assessment object.</p>
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
     <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">opal_posterior</span><span class="op">(</span></span>
 <span>  <span class="va">x</span>,</span>
-<span>  quantities <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"spawning_biomass_y"</span>, <span class="st">"static_depletion_y"</span>, <span class="st">"dynamic_depletion_y"</span><span class="op">)</span>,</span>
+<span>  quantities <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  probs <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0.025</span>, <span class="fl">0.5</span>, <span class="fl">0.975</span><span class="op">)</span>,</span>
 <span>  draws <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  name <span class="op">=</span> <span class="st">"posterior"</span></span>
@@ -77,7 +77,12 @@ reports. Summaries are stored in the portable assessment object.</p>
 
 
 <dt id="arg-quantities">quantities<a class="anchor" aria-label="anchor" href="#arg-quantities"></a></dt>
-<dd><p>Numeric report names to summarise.</p></dd>
+<dd><p>Numeric report names to summarise. By default the spawning
+biomass and both depletions: <code>"spawning_biomass_y"</code>, <code>"static_depletion_y"</code>
+and <code>"dynamic_depletion_y"</code>. For an object set up with
+<code>opal_setup(engine = "event_walk")</code> they are names in the column <code>quantity</code>
+of its table of outputs, <code>x$config$outputs</code>, by default those of the rows
+that a fit reports: spawning biomass, the unfished one, and both depletions.</p></dd>
 
 
 <dt id="arg-probs">probs<a class="anchor" aria-label="anchor" href="#arg-probs"></a></dt>
@@ -96,7 +101,12 @@ reports. Summaries are stored in the portable assessment object.</p>
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>An updated object. <code><a href="opal_derived.html">opal_derived()</a></code> returns long-form <code>parameters</code>
 and <code>reports</code> summaries, report dimensions, draw identifiers, and the
-source MCMC validation status. Element indices follow R's column order.</p>
+source MCMC validation status. Element indices follow R's column order.
+With <code>engine = "event_walk"</code>, <code>parameters</code> also has the <code>label</code> of each
+parameter in <code><a href="opal_estimates.html">opal_estimates()</a></code>, its values being on the engine's scale, and
+<code>reports</code> has the columns of <code>opal_derived(x, "outputs")</code> (year, step, time,
+partition, quantity, units and so on) with the summary of the draws in place
+of the value and its standard error, and no dimensions.</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>

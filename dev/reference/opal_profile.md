@@ -25,15 +25,23 @@ opal_profile(
 
 - parameter:
 
-  Name of a parameter block, on its stored scale.
+  Name of a parameter block, on its stored scale. For a fit of the new
+  engine (`opal_setup(engine = "event_walk")`) the name of one estimate,
+  its `label` in
+  [`opal_estimates()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_estimates.md),
+  such as `"B0"`, `"recruitment_deviation[2003]"` or `"longline:l50"`.
 
 - values:
 
-  Distinct finite profile values on that scale.
+  Distinct finite profile values on that scale. On the new engine in the
+  unit that
+  [`opal_estimates()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_estimates.md)
+  gives, such as tonnes.
 
 - element:
 
-  One-based element within the block, in R column order.
+  One-based element within the block, in R column order. Not used on the
+  new engine, where `parameter` names one estimate.
 
 - fit_args:
 
@@ -80,6 +88,18 @@ The conditional fits are comparable with the original fit:
   is not used, since it would name an element that the conditional map
   fixes. Each conditional fit starts from the fitted values of `x`.
 
+On the new engine (`opal_setup(engine = "event_walk")`) the components
+are the terms of `opal_report()$objective_terms`. The conditional fits
+are stored without the configuration, which is that of `x`;
+[`opal_derived()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_derived.md)
+gives them whole. In such a fit `pinned$at` has what is held, by name,
+value and unit. It keeps its prior, its density and its bias adjustment,
+as in `x`. When several rows of the configuration share the estimate,
+any of their names holds them all, and a message says so. The
+configuration of such a fit, `config`, does not say that they are held.
+A message says when a point has a lower objective than `x`, whose fit is
+then not at its optimum, or when no value could be fitted.
+
 A conditional fit passes when the optimiser converged, the maximum
 absolute gradient of the parameters not held at a bound
 (`max_gradient_kkt`, as in
@@ -87,7 +107,9 @@ absolute gradient of the parameters not held at a bound
 is at most `1e-3`, and
 [`opal_diagnose()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_diagnose.md)
 passes. The table also reports `max_gradient`, the maximum over all
-parameters.
+parameters. The optimiser often stops with a larger gradient in a model
+with many parameters; `fit_args = list(newton_steps = 5)` then brings it
+down, except with random effects.
 
 ## See also
 
@@ -96,3 +118,15 @@ Other assessment sensitivity:
 [`opal_grid_draws()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_grid_draws.md),
 [`opal_grid_mcmc()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_grid_mcmc.md),
 [`plot_opal_profile()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/plot_opal_profile.md)
+
+## Examples
+
+``` r
+if (FALSE) { # \dontrun{
+# A fit of the new engine: names and units of opal_estimates().
+opal_estimates(fit)[, c("label", "estimate", "unit")]
+fit <- opal_profile(fit, "B0", c(500, 600, 700))
+opal_derived(fit, "profile")$table
+plot_opal_profile(fit)
+} # }
+```

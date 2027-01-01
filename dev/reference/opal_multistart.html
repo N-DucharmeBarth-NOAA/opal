@@ -151,7 +151,8 @@ Fits that did not converge or errored have no minimum.</p>
 <p><code>fit</code> is the lowest-objective fit that passes <code><a href="opal_check.html">opal_check()</a></code>; if none
 passes (or <code>check = FALSE</code>), the lowest-objective converged fit; if none
 converged, <code>NULL</code> with a warning. It is a fit of <code>x</code> itself, as are all
-fits here.</p>
+fits here. On the new engine the quantities of a table <code>outputs</code> that is not
+the default one are calculated for <code>fit</code> only, not for every start.</p>
 <p>With <code>verbose &gt;= 1</code>, one line per start (label, objective, convergence,
 check result, elapsed time); each fit is run with <code>verbose - 1</code>, so
 <code>verbose = 2</code> adds <code><a href="opal_fit.html">opal_fit()</a></code>'s own lines.</p>
@@ -210,9 +211,9 @@ check result, elapsed time); each fit is run with <code>verbose - 1</code>, so
 <span class="r-out co"><span class="r-pr">#&gt;</span>  jitter_1   1832.41           0  5.12412e-12             TRUE         TRUE</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  jitter_2   1832.41           0  6.34846e-12             TRUE         TRUE</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  elapsed minimum attach_retried  log_B0</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>    1.209       1          FALSE 8.41163</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>    1.228       1          FALSE 8.41163</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>    1.253       1          FALSE 8.41163</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    1.985       1          FALSE 8.41163</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    1.999       1          FALSE 8.41163</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    2.383       1          FALSE 8.41163</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Selected fit: start jitter_2 (passes opal_check()) </span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">result</span><span class="op">$</span><span class="va">fit</span><span class="op">)</span></span></span>
