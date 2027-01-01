@@ -5,6 +5,8 @@
 #' @param check Run posterior diagnostics.
 #' @param check_args Arguments passed to [opal_check()].
 #' @return An updated `opal_obj`. Previous selected draws are retained in history.
+#'   Stored analyses of the fit, such as a profile, stay; those of the previous
+#'   draws, such as [opal_posterior()], do not.
 #' @description
 #' Validate and store posterior draws for the object's current configuration.
 #' Parameter names must identify the active model layout. Matrices contain
@@ -15,25 +17,41 @@
 #' posterior; inspect `x$mcmc_history` for unselected attempts. Parameter-only
 #' imports lack sampler diagnostics, so a passing MCMC check requires richer
 #' sampler output. Full joint draws are required for random-effect projections.
+#'
+#' The names are those of the engine's vectors, as in `x$mcmc$par_names` of a
+#' sampled object, and the values are on the engine's scale. On an object set up
+#' with `opal_setup(engine = "event_walk")`, draws that opal has stored,
+#' `y$mcmc`, are refused when `y` is another model. A matrix or an array has
+#' only names, so opal cannot see that its draws are of a model with other data
+#' or priors, and draws that went through [opal_as_tmbfit()] no longer know
+#' their model. The bias adjustments of the model are stored with the draws,
+#' which are always evaluated with them.
 #' @family assessment workflow
 #' @export
 opal_attach_mcmc <- function(x, mcmc, settings = list(), check = TRUE,
                              check_args = list()) {
-  .opal_gate("opal_attach_mcmc", list(x))
   validate_opal_obj(x, results = TRUE)
   x <- opal_build(x)
   .opal_obj_flag(check, "check")
   .opal_validate_named_list(settings, "settings")
   .opal_obj_portable(settings, "settings")
-  candidate <- .opal_attach_mcmc(mcmc, opal_rtmb(x, fresh = TRUE), settings)
+  v7 <- .opal_is_v7(x)
+  .opal_check_draws_owner(x, mcmc)
+  candidate <- .opal_attach_mcmc(
+    mcmc, if (v7) .opal_draw_layout(x) else opal_rtmb(x, fresh = TRUE), settings)
   if (is.null(candidate)) stop("Supply posterior draws.", call. = FALSE)
+  if (v7) {
+    candidate$bias_adjustment <- (if (inherits(mcmc, "opal_mcmc")) mcmc$bias_adjustment) %||%
+      .opal_bias_in_inputs(x[["engine_inputs"]])
+  }
   candidate$target_id <- x$identity$target
   candidate$fit_id <- x$identity$fit
   candidate$payload_id <- .opal_obj_hash(unclass(candidate))
   old <- x
   x$mcmc <- candidate
   x$validation$mcmc <- NULL
-  x$derived <- list()
+  # What was made from the fit stays: outputs, profiles. What was made from other draws goes.
+  x$derived <- Filter(function(record) identical(record$scope, "fit"), x$derived)
   if (check) x <- .opal_run_check(x, "mcmc", check_args)
   # Never replace a checked, passing posterior with a failed or unchecked run.
   old_passed <- !is.null(old$mcmc) && isTRUE(old$validation$mcmc$passes) &&
@@ -58,8 +76,13 @@ opal_attach_mcmc <- function(x, mcmc, settings = list(), check = TRUE,
 #' internal optimisation; an MLE is optional. The default stan metric supports
 #' bounds. Random effects are sampled jointly by default, over their full
 #' domain, while fixed effects retain the object's bounds. Change bounds
-#' with [opal_update()]. Use `laplace = TRUE` and `metric = "unit"`
-#' for marginal sampling.
+#' with [opal_update()], or on an object set up with `engine = "event_walk"` in
+#' its configuration, with [parameter_values()]. Use `laplace = TRUE` and
+#' `metric = "unit"` for marginal sampling. Its draws have the fixed effects
+#' only, without values of the random effects, such as random recruitment
+#' deviations. [opal_check()], [opal_posterior()] and the projections need
+#' these: the check of such draws covers their convergence only, so it never
+#' passes, and the others stop.
 #' @param x A configured or fitted `opal_obj`.
 #' @param sampler `"snuts"` or a function accepting an `obj` argument and sampler settings.
 #' @param init Initial-value policy or explicit sampler initial values.
@@ -80,6 +103,27 @@ opal_attach_mcmc <- function(x, mcmc, settings = list(), check = TRUE,
 #' The penalty for catch that cannot be taken adds the harvest rates of all
 #' fleets in a time step, also when they catch different ages, so it, and not the
 #' data, can set the lower limit of the posterior of `log_B0` (#351).
+#'
+#' **Starting values and bounds.** With finite bounds the sampler reads the
+#' starting values on another scale, so the chains start away from the fit and
+#' the warm-up has to bring them back (#406). Use a long warm-up.
+#'
+#' **Parallel chains.** They need the packages \pkg{callr} and \pkg{future}; the
+#' error `opal_mcmc_parallel_packages` says when one is missing. With `cores`
+#' above 1 each chain runs in an R process of
+#' its own, which loads the installed opal and reads the `.Rprofile` of the
+#' working directory. When one of them fails, the draws of all are lost, with a
+#' warning of class `opal_mcmc_chains_failed`. After an interrupt the processes
+#' can run on for a while. On an object set up with `engine = "event_walk"` the
+#' error `opal_mcmc_installed_opal` says when the opal that is loaded is not the
+#' installed one, as after `devtools::load_all()`; `cores = 1` works always.
+#' There `laplace = TRUE` also uses TMB's compression of the Hessian of the
+#' random effects in these processes, which saves most of their memory.
+#'
+#' With a bound on one side only a chain can fail to start, above all for a
+#' parameter whose value on the engine's scale is not near 0, such as `log_B0`.
+#' The warning of the failed run then names the parameters. Give both bounds, or
+#' none and a proper prior.
 #' @references Sampling uses the SparseNUTS package by Cole Monnahan
 #'   (\url{https://github.com/noaa-afsc/SparseNUTS}).
 #'
@@ -98,16 +142,18 @@ opal_attach_mcmc <- function(x, mcmc, settings = list(), check = TRUE,
 #' @export
 opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
                       check_args = list(), ...) {
-  .opal_gate("opal_mcmc", list(x))
   validate_opal_obj(x, results = TRUE)
   x <- opal_build(x)
-  .opal_warn_tempered(.opal_data_of(x), include_prior = TRUE, context = "posterior")
   .opal_obj_flag(check, "check")
   .opal_validate_named_list(check_args, "check_args")
   supplied <- list(...)
   .opal_validate_named_list(supplied, "sampler arguments")
   if (length(intersect(names(supplied), c("obj", "globals", "lower", "upper")))) {
-    stop("Sampler objective, globals, and bounds are managed by opal_mcmc(); change bounds with opal_update().", call. = FALSE)
+    stop("Sampler objective, globals, and bounds are managed by opal_mcmc(); change bounds with ",
+         if (.opal_is_v7(x)) paste(
+           "parameter_values(cfg, ..., lower = , upper = ), then make a new object with",
+           "opal_setup() and opal_obj().") else
+           "opal_update().", call. = FALSE)
   }
   fun <- if (is.function(sampler)) sampler else if (identical(sampler, "snuts")) {
     SparseNUTS::sample_snuts
@@ -116,11 +162,31 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
   args <- utils::modifyList(list(
     init = init, metric = "stan", skip_optimization = TRUE, laplace = FALSE,
     num_samples = 500L, num_warmup = 1000L, chains = 4L, cores = 4L), supplied)
-  if (length(x$random) && isTRUE(args$laplace) && identical(args$metric, "stan")) {
+  snuts <- !is.function(sampler)
+  if (snuts) {
+    args <- .opal_snuts_counts(args)
+    # One chain, say, needs no process of its own.
+    if (!"cores" %in% names(supplied)) args$cores <- min(args$cores, args$chains)
+    if (.opal_is_v7(x)) .opal_check_installed(args$cores)
+    .opal_check_parallel_packages(args$cores)
+  }
+  # Not length(x$random): a random vector can have only fixed elements.
+  random <- .opal_obj_has_random(x)
+  if (!length(object$env$last.par.best)) {
+    .opal_abort("mcmc_nothing_estimated", paste(
+      "opal_mcmc(): nothing is estimated in this model, so it has no posterior."))
+  }
+  if (isTRUE(args$laplace) && (!random || !length(object$par))) {
+    .opal_abort("mcmc_laplace_effects", sprintf(paste(
+      "opal_mcmc(): laplace = TRUE samples the fixed effects, with the random effects integrated",
+      "out, and in this model no %s effect is estimated. Use laplace = FALSE."),
+      if (random) "fixed" else "random"))
+  }
+  if (random && isTRUE(args$laplace) && identical(args$metric, "stan")) {
     stop("SparseNUTS's stan metric requires joint sampling; use metric = 'unit' for Laplace sampling.", call. = FALSE)
   }
   bounds <- x$bounds
-  if (length(x$random) && !isTRUE(args$laplace)) {
+  if (random && !isTRUE(args$laplace)) {
     # Sampling the joint density requires a full parameter vector and bounds.
     parameters <- object$env$parList(par = object$env$last.par.best)
     object <- .opal_make_tape(x, parameters, x$map, random = NULL, silent = TRUE)
@@ -131,6 +197,8 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
     bounds$lower[fixed] <- x$bounds$lower
     bounds$upper[fixed] <- x$bounds$upper
   }
+  if (snuts) .opal_check_laplace_metric(bounds, args)
+  if (.opal_is_v7(x)) object$env$opal_report_outputs(FALSE)
   if (any(is.finite(c(bounds$lower, bounds$upper)))) {
     args$lower <- unname(bounds$lower)
     args$upper <- unname(bounds$upper)
@@ -145,6 +213,7 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
     list(type = "function", signature = .opal_text_checksum(.opal_function_text(sampler)))
   } else list(type = "package", name = "SparseNUTS::sample_snuts")
   .opal_obj_portable(settings, "sampler settings")
+  .opal_warn_tempered(x)
   # Parameters at a bound at the fitted point (#288): their posterior is
   # truncated by the bounds. Warned once the arguments are validated (#328).
   at_bounds <- .opal_fit_at_bounds(x)
@@ -153,19 +222,316 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
     listed <- !is.null(record) && .opal_validation_current(x, "fit") &&
       is.data.frame(record$metrics$at_bounds)
     warning(.opal_at_bounds_warning(at_bounds, context = "posterior", listed = listed,
-                                    table_bounds = .opal_table_bounds(x, at_bounds)))
+                                    table_bounds = .opal_table_bounds(x, at_bounds),
+                                    v7 = .opal_is_v7(x)))
   }
   warned <- .opal_warn_bias_below_one(x, sampled = TRUE)
-  result <- tryCatch(do.call(fun, c(list(obj = object, globals = opal_globals()), args)),
-                     error = identity)
+  # SparseNUTS changes settings of TMB.
+  tape_settings <- TMB::config(DLL = "RTMB")
+  on.exit(do.call(TMB::config, c(tape_settings, list(DLL = "RTMB"))), add = TRUE)
+  run <- if (snuts && isTRUE(args$laplace)) .opal_laplace_run(x, object, args) else
+    c(list(obj = object), args)
+  started <- FALSE
+  said <- character()
+  processes <- snuts && args$cores > 1L
+  if (processes) {
+    reasons <- tempfile("opal-mcmc-", fileext = ".txt")
+    on.exit(unlink(reasons), add = TRUE)
+    run$obj[c("fn", "gr")] <- lapply(run$obj[c("fn", "gr")], .opal_write_first_failure, reasons)
+  }
+  result <- tryCatch(withCallingHandlers(
+    do.call(fun, c(run, list(globals = opal_globals()))),
+    message = function(m) {
+      # After this come what the processes wrote before they ended.
+      if (started) said <<- c(said, conditionMessage(m))
+      if (grepl("Starting MCMC sampling", conditionMessage(m), fixed = TRUE)) started <<- TRUE
+    }), error = identity)
   if (inherits(result, "error")) {
     x$mcmc_history <- c(x$mcmc_history, list(list(status = "error",
       message = conditionMessage(result), settings = settings, mcmc = NULL,
       target_id = x$identity$target, fit_id = x$identity$fit)))
-    warning("MCMC failed; previous results retained: ", conditionMessage(result), call. = FALSE)
+    advice <- if (snuts) .opal_one_bound_advice(x, bounds)
+    if (processes && started) {
+      .opal_warn_chains_failed(result, advice, .opal_process_reasons(reasons, said))
+    } else
+      warning("MCMC failed; previous results retained: ", conditionMessage(result), advice,
+              call. = FALSE)
     return(.opal_obj_seal(x))
   }
   .opal_muffle_init_note(opal_attach_mcmc(x, result, settings, check, check_args), warned)
+}
+
+# `args` with the numbers of samples, chains and so on, and the seed, as integers for SparseNUTS. Stan
+# is given a number as R prints it, and reads 1e5, "1e+05", as 1.
+.opal_snuts_counts <- function(args) {
+  least <- c(num_samples = 1, num_warmup = 0, chains = 1, cores = 1, thin = 1, seed = 0)
+  for (name in intersect(names(least), names(args))) {
+    value <- args[[name]]
+    if (is.null(value)) next
+    if (!is.numeric(value) || length(value) != 1L || !is.finite(value) ||
+        value != round(value) || value < least[[name]] || value > .Machine$integer.max) {
+      .opal_abort("mcmc_argument", sprintf(
+        "opal_mcmc(): `%s` must be one whole number from %d to %d.", name, least[[name]],
+        .Machine$integer.max))
+    }
+    args[[name]] <- as.integer(value)
+  }
+  # As in SparseNUTS.
+  args$cores <- args$cores %||% args$chains %||% 4L
+  args
+}
+
+# Stops before sampling when SparseNUTS would refuse the metric.
+.opal_check_laplace_metric <- function(bounds, args) {
+  if (!isTRUE(args$laplace)) return(invisible())
+  bounded <- any(is.finite(c(bounds$lower, bounds$upper)))
+  if (identical(args$metric, "unit")) {
+    if (!bounded || isTRUE(args$skip_optimization)) return(invisible())
+    .opal_abort("mcmc_laplace_metric", paste(
+      "opal_mcmc(): leave skip_optimization at TRUE. The optimisation by SparseNUTS does not know",
+      "the bounds of the model and can start the chains outside them."))
+  }
+  if (!bounded && !isTRUE(args$skip_optimization)) return(invisible())
+  .opal_abort("mcmc_laplace_metric", sprintf(paste(
+    "opal_mcmc(): with laplace = TRUE use metric = \"unit\". The metric \"%s\" needs an",
+    "optimisation by SparseNUTS, which works only without bounds and with",
+    "skip_optimization = FALSE."), args$metric))
+}
+
+# What to add to the text of a failed run when a sampled parameter has a bound on one side only:
+# the chain then starts at the bound plus or minus exp(start) (#406). That is far off for a log B0 of
+# 7, and harmless for a value near 0, so such a model is not refused.
+.opal_one_bound_advice <- function(x, bounds) {
+  one <- is.finite(bounds$lower) != is.finite(bounds$upper)
+  if (!any(one)) return("")
+  name <- .opal_expand_parameter_names(names(bounds$lower))[one]
+  if (.opal_is_v7(x)) name <- .opal_draw_labels(x, name)
+  sprintf(paste(
+    " A likely cause: %s %s a bound on one side only, with which a chain can start at an impossible",
+    "value. Give both bounds, or none and a proper prior, with %s."),
+    .opal_enumerate(name, 5L, quote = TRUE), if (sum(one) == 1L) "has" else "have",
+    if (.opal_is_v7(x)) paste("parameter_values(cfg, ..., lower = , upper = ), then make a new",
+                              "object with opal_setup() and opal_obj()") else
+      "opal_update(x, bounds = )")
+}
+
+# When the processes of parallel chains ran and SparseNUTS then stopped. Its usual text only asks for
+# an argument that opal_mcmc() does not have, so that one is left out.
+.opal_warn_chains_failed <- function(error, advice = "", reasons = character()) {
+  said <- conditionMessage(error)
+  .opal_warn("mcmc_chains_failed", sprintf(paste(
+    "MCMC failed; previous results retained. A chain, which runs in an R process of its own, did",
+    "not start or ended early, so the draws of all chains of this run are lost.%s Known causes: too",
+    "little memory for that many processes, a `.Rprofile` in the working directory (%s) that",
+    "stops or, as that of renv, sets another library, and a sampler setting that Stan refuses. Try",
+    "again with cores = 1, or fewer cores.%s%s"),
+    if (length(reasons)) paste0(" It said: ", paste(reasons, collapse = "; "), ".") else
+      " It gave no reason.",
+    getwd(), if (grepl("Failed to run parallel chains", said, fixed = TRUE)) "" else
+      paste0(" (SparseNUTS: ", said, ")"), advice))
+}
+
+# In the process of a chain Stan takes an error of the density for an impossible value, and only says
+# that the chain could not start. So `f`, the density or its gradient, writes the first error, or that
+# its first value is not finite, to `file`, which the session reads when the run has failed.
+.opal_write_first_failure <- function(f, file) {
+  force(f)
+  # The process that has evaluated it before: the session does, to check the starting values.
+  evaluated <- Sys.getpid()
+  note <- function(text) {
+    if (Sys.getpid() != evaluated) cat(text, "\n", sep = "", file = file, append = TRUE)
+    evaluated <<- Sys.getpid()
+  }
+  function(...) {
+    value <- withCallingHandlers(f(...), error = function(e) {
+      note(gsub("[[:space:]]+", " ", conditionMessage(e)))
+    })
+    if (!all(is.finite(value))) note("the density or its gradient is not finite at the start")
+    evaluated <<- Sys.getpid()
+    value
+  }
+}
+
+# These reasons, or without one what the processes wrote before they ended.
+.opal_process_reasons <- function(file, said) {
+  reasons <- if (file.exists(file)) readLines(file, warn = FALSE)
+  if (!length(reasons)) {
+    said <- trimws(gsub("[[:space:]]+", " ", said))
+    reasons <- said[nzchar(said) & !startsWith(said, "Preparing parallel workspace")]
+  }
+  sub("[.]$", "", utils::head(unique(substr(reasons, 1L, 300L)), 3L))
+}
+
+# What SparseNUTS::sample_snuts() gets to sample the marginal density of `x`, whose runtime is
+# `object`. Its processes tape the Hessian of the random effects again, at their first value, so
+# on the new engine each evaluation is made under the tape settings of opal (#411).
+#
+# With `laplace = TRUE` and `skip_optimization = TRUE` SparseNUTS 1.0.2 has no estimates to name
+# and stops. The unit metric needs none, so it gets the marginal density as a model without random
+# effects. For such a model its metrics "unit" and "stan" are one and the same, but "stan" asks for
+# no standard errors.
+.opal_laplace_run <- function(x, object, args) {
+  if (.opal_is_v7(x)) object[c("fn", "gr")] <- lapply(object[c("fn", "gr")], .opal_compressed)
+  if (identical(args$metric, "unit") && isTRUE(args$skip_optimization)) {
+    env <- object$env
+    object$env <- list2env(list(DLL = env$DLL, beSilent = env$beSilent, random = NULL,
+                                last.par.best = env$last.par.best[-env$random]))
+    args[c("laplace", "metric")] <- list(FALSE, "stan")
+  }
+  c(list(obj = object), args)
+}
+
+.opal_compressed <- function(f) {
+  force(f)
+  function(...) .opal_with_tape_settings(f(...))
+}
+
+# StanEstimators starts the processes of parallel chains with two packages that it only suggests, and
+# SparseNUTS does not pass on its text when one is missing.
+.opal_check_parallel_packages <- function(cores) {
+  if (cores < 2L) return(invisible())
+  needed <- c("callr", "future")
+  missing <- needed[!vapply(needed, .opal_has_package, NA)]
+  if (!length(missing)) return(invisible())
+  .opal_abort("mcmc_parallel_packages", sprintf(paste(
+    "opal_mcmc(): parallel chains (cores above 1, as by default with several chains) need the",
+    "%s %s, not installed here. Run install.packages(%s), or sample with cores = 1."),
+    if (length(missing) == 1L) "package" else "packages", .opal_enumerate(missing, quote = TRUE),
+    if (length(missing) == 1L) sprintf("\"%s\"", missing) else
+      sprintf("c(%s)", paste(sprintf("\"%s\"", missing), collapse = ", "))))
+}
+
+.opal_has_package <- function(name) requireNamespace(name, quietly = TRUE)
+
+# With more than one core each chain runs in an R process of its own, which loads the opal that is
+# installed. After devtools::load_all(), say, that is another one than the loaded one: it would
+# fail there, or sample with other code without a word.
+.opal_check_installed <- function(cores) {
+  if (cores < 2L) return(invisible())
+  loaded <- getNamespaceInfo("opal", "path")
+  installed <- tryCatch(find.package("opal", lib.loc = .libPaths()), error = function(e) NULL)
+  if (length(installed) && normalizePath(installed) == normalizePath(loaded)) return(invisible())
+  .opal_abort("mcmc_installed_opal", paste0(
+    "opal_mcmc(): with more than one core each chain runs in an R process that loads the ",
+    "installed opal, and ", if (length(installed)) "that is not the one loaded here" else
+      "opal is not installed in .libPaths()",
+    " (loaded from ", loaded, "). Install this version and load it with library(opal), or ",
+    "sample with cores = 1."))
+}
+
+# Draws on the new engine ------------------------------------------------------------------
+
+# The bias adjustments that the engine applies: of each settlement event and each initial age. The
+# draws keep those they were sampled with (dev/ENGINE-SPEC.md R35).
+.opal_bias_in_inputs <- function(inputs) {
+  list(recruitment = inputs$settlement$bias_adjustment,
+       initial = inputs$initial_ages$bias_adjustment)
+}
+
+# The engine's inputs of `x` for its draws: with the bias adjustments of the draws.
+.opal_draw_inputs <- function(x) {
+  inputs <- .opal_object_inputs(x)
+  inputs$settlement$bias_adjustment <- x$mcmc$bias_adjustment$recruitment
+  inputs$initial_ages$bias_adjustment <- x$mcmc$bias_adjustment$initial
+  inputs
+}
+
+# Draws that opal stored know their model. Others have only the names of the parameters. An object
+# of 0.2.0's engine takes those of another object, as it always did, but not those of the new
+# engine, which alone have `bias_adjustment`.
+.opal_check_draws_owner <- function(x, mcmc) {
+  if (!inherits(mcmc, "opal_mcmc")) return(invisible())
+  of_new_engine <- !is.null(mcmc$bias_adjustment)
+  # Those in a fit of the class of 0.2.0 do not name their model, but are of its engine.
+  own <- if (.opal_is_v7(x)) of_new_engine && identical(mcmc$target_id, x$identity$target) else
+    !of_new_engine
+  if (own) return(invisible())
+  .opal_abort("mcmc_other_model", paste(
+    "opal_attach_mcmc(): these draws were sampled from another model: its data, configuration,",
+    "estimated parameters or bounds differ from those of `x`. Sample `x` with opal_mcmc(x)."))
+}
+
+# What the names of draws are compared with, as in a runtime of `x`: the names of the estimated
+# elements, in the order of the tape, without (`par`) and with the random effects.
+.opal_draw_layout <- function(x) {
+  name <- names(x$parameters)
+  n <- vapply(name, function(p) {
+    if (is.null(x$map[[p]])) length(x$parameters[[p]]) else nlevels(x$map[[p]])
+  }, 1L)
+  zeros <- function(k) stats::setNames(numeric(sum(n[k])), rep(name[k], n[k]))
+  list(par = zeros(!name %in% x$random), env = list(last.par.best = zeros(TRUE)))
+}
+
+# A function that puts one draw, the values of all estimated elements, into the parameter list.
+.opal_draw_parameters <- function(x) {
+  before <- 0L
+  place <- list()
+  for (name in names(x$parameters)) {
+    map <- x$map[[name]] %||% factor(seq_along(x$parameters[[name]]))
+    place[[name]] <- before + as.integer(map)
+    before <- before + nlevels(map)
+  }
+  function(draw) {
+    "[<-" <- ADoverload("[<-")
+    parameters <- x$parameters
+    for (name in names(parameters)) {
+      free <- !is.na(place[[name]])
+      parameters[[name]][free] <- draw[place[[name]][free]]
+    }
+    parameters
+  }
+}
+
+# The walk of the engine with its history, .opal_engine(keep_history = TRUE), as a function of one
+# draw. It is taped once, at `draw`: in plain numbers the walk of a large model takes 0.2 s, most of
+# it to look up its tables again, and on the tape a few ms. The values are the same but for rounding
+# (at most 3e-6 relative, of a catch not taken that is nearly 0, in 700 draws of five models).
+.opal_taped_walk <- function(x, inputs, draw) {
+  parameters <- .opal_draw_parameters(x)
+  walk <- NULL
+  tape <- RTMB::MakeTape(function(p) {
+    "c" <- ADoverload("c")
+    walk <<- .opal_engine(parameters(p), inputs, keep_history = TRUE)
+    # The largest part, which no check and no report reads.
+    walk$catch_at_age <<- NULL
+    do.call(c, .opal_taped_values(walk))
+  }, draw)
+  function(draw) .opal_with_values(walk, tape(draw))
+}
+
+# The vectors in `x`, a list at any depth, that are on the tape.
+.opal_taped_values <- function(x) {
+  if (inherits(x, "advector")) return(list(as.vector(x)))
+  if (!is.list(x)) return(list())
+  do.call(c, c(list(list()), lapply(unname(unclass(x)), .opal_taped_values)))
+}
+
+# `x` with the numbers `values` in their place.
+.opal_with_values <- function(x, values) {
+  used <- 0L
+  fill <- function(x) {
+    if (inherits(x, "advector")) {
+      out <- values[used + seq_along(x)]
+      used <<- used + length(x)
+      # Names and dimensions.
+      kept <- attributes(x)
+      kept$class <- NULL
+      attributes(out) <- kept
+      return(out)
+    }
+    if (is.list(x)) x[] <- lapply(x, fill)
+    x
+  }
+  fill(x)
+}
+
+# The names in opal_estimates() of the parameters `name` of the draws.
+.opal_draw_labels <- function(x, name) {
+  e <- .opal_fit_elements(x, .opal_names_context_v7(x))
+  e <- e[!is.na(e$position), , drop = FALSE]
+  e <- e[!duplicated(paste(e$block, e$position)), , drop = FALSE]
+  several <- e$block %in% e$block[duplicated(e$block)]
+  e$label[match(name, ifelse(several, sprintf("%s[%d]", e$block, e$position), e$block))]
 }
 
 # The parameters at a bound at the fitted point (#288), as a data frame like

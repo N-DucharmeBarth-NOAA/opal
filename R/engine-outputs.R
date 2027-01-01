@@ -27,14 +27,15 @@
 }
 
 # The objective for one runtime: `objective`, which leaves the reported quantities out until
-# `report()` was called, once the runtime is made.
+# `report()` was called, once the runtime is made. The processes of MCMC chains tape the objective
+# again, so for them opal_mcmc() leaves them out for good: `report(FALSE)`.
 .opal_objective_for_reports <- function() {
   reports <- FALSE
   list(objective = function(parameters, inputs) {
          if (!reports) inputs$outputs <- NULL
          .opal_engine_objective(parameters, inputs)
        },
-       report = function() reports <<- TRUE)
+       report = function(on = TRUE) reports <<- on)
 }
 
 # The age of each class in years.

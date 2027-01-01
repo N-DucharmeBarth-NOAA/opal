@@ -388,7 +388,7 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
   validate_opal_obj(x, results = TRUE)
   if (is.null(x$mcmc)) stop("No posterior draws are stored.", call. = FALSE)
   m <- x$mcmc
-  if (length(x$random) && m$parameter_scope != "complete") {
+  if (.opal_obj_has_random(x) && m$parameter_scope != "complete") {
     stop("Biological posterior analysis requires complete joint draws, including random effects.", call. = FALSE)
   }
   keep <- seq.int(m$warmup + 1L, dim(m$samples)[1L])
@@ -401,10 +401,91 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
       any(draws != floor(draws)) || any(draws < 1 | draws > nrow(ids)) || anyDuplicated(draws)) {
     stop("`draws` must select distinct retained draw indices.", call. = FALSE)
   }
-  object <- opal_rtmb(x, fresh = TRUE)
+  v7 <- .opal_is_v7(x)
+  # The new engine needs no tape for a draw, only inputs that this version makes too.
+  if (v7) .opal_check_engine_inputs(x)
+  object <- if (v7) .opal_draw_layout(x) else opal_rtmb(x, fresh = TRUE)
   expected <- .opal_expand_parameter_names(names(object$env$last.par.best))
   if (!identical(expected, colnames(values))) stop("Posterior parameter layout is incompatible.", call. = FALSE)
-  list(object = object, values = values[draws, , drop = FALSE], ids = ids[draws, , drop = FALSE])
+  c(list(values = values[draws, , drop = FALSE], ids = ids[draws, , drop = FALSE]),
+    if (v7) .opal_draw_functions_v7(x, values[draws[1L], ]) else list(
+      object = object, report = object$report,
+      diagnose = function(p, ...) .opal_diagnose_report(
+        .opal_data_of(x), object$env$parList(par = p), object$report(p), ...)))
+}
+
+# On the new engine `walk` and `diagnose` of a draw, from the walk taped at the draw `first`, and the
+# `inputs` of the draws. The checks read nothing of the likelihoods. A draw that fails on the tape is
+# judged in plain numbers, as every other check is, since the two can differ where a value is not
+# finite; so is one within 1% of a tolerance, since they differ in the last digits.
+.opal_draw_functions_v7 <- function(x, first) {
+  inputs <- .opal_draw_inputs(x)
+  parameters <- .opal_draw_parameters(x)
+  # Made when it is first needed: opal_grid_draws() only asks which draws there are.
+  taped <- NULL
+  walk <- function(p) {
+    if (is.null(taped)) taped <<- .opal_taped_walk(x, inputs, first)
+    taped(p)
+  }
+  plain <- function(p) .opal_engine(parameters(p), inputs, keep_history = TRUE)
+  list(inputs = inputs, walk = walk, diagnose = function(p, penalty_tolerance, catch_tolerance) {
+    judge <- function(walk, part) {
+      .opal_diagnose_pass(walk(p), parameters(p), inputs, part * penalty_tolerance,
+                          part * catch_tolerance)
+    }
+    result <- tryCatch(judge(walk, 0.99), error = function(e) list(passes = FALSE))
+    if (isTRUE(result$passes)) result else judge(plain, 1)
+  })
+}
+
+# The biological part of the check of draws without the random effects (`laplace = TRUE`).
+.opal_draws_not_checked <- function() {
+  list(passes = FALSE, checked = 0L,
+       failures = data.frame(iteration = integer(), chain = integer(), draw = integer(),
+                             reason = character()),
+       scope = "not checked", warnings = character(), invalid_catch = .opal_no_catch_issues())
+}
+
+# Why the check `record` of the draws of `x` failed, for its message: the chains, then the draws.
+.opal_mcmc_failed_text <- function(x, record) {
+  m <- record$metrics
+  if (is.null(m$parameters)) return("")
+  limits <- record$settings
+  name <- m$parameters$label %||% m$parameters$variable
+  # The value of the parameter that is farthest off, NA before all others.
+  worst <- function(value, sign, text) {
+    k <- order(sign * value, decreasing = TRUE, na.last = FALSE)[1L]
+    sprintf(text, format(signif(value[k], 3)), name[k])
+  }
+  ess <- pmin(m$parameters$ess_bulk, m$parameters$ess_tail)
+  why <- c(
+    if (x$mcmc$chains < 2L) "only one chain",
+    if (!isTRUE(m$sampler_diagnostics_known)) "the diagnostics of the sampler are not known",
+    if (isTRUE(m$divergences > 0)) sprintf("%d divergences", as.integer(m$divergences)),
+    if (isTRUE(m$treedepth_hits > 0)) {
+      sprintf("%d iterations at the largest tree depth", as.integer(m$treedepth_hits))
+    },
+    if (!all(m$parameters$rhat <= limits$max_rhat) %in% TRUE) {
+      worst(m$parameters$rhat, 1, paste0("R-hat up to %s ('%s'), above ", limits$max_rhat))
+    },
+    if (!all(ess >= limits$min_ess) %in% TRUE) {
+      worst(ess, -1, paste0("effective sample size down to %s ('%s'), below ", limits$min_ess))
+    })
+  paste0(if (length(why)) paste0(" The chains: ", paste(why, collapse = "; "), "."),
+         .opal_draws_failed_text(m$biology))
+}
+
+# What it says of the draws, from that part of its metrics.
+.opal_draws_failed_text <- function(biology) {
+  if (identical(biology$scope, "not checked")) {
+    return(paste(" The biology of the draws was not checked: they lack the random effects, such as",
+                 "recruitment deviations, as with laplace = TRUE. Sample with laplace = FALSE to",
+                 "check it. Their convergence is in `metrics` of the check."))
+  }
+  failures <- biology$failures
+  if (!NROW(failures)) return("")
+  sprintf(" %d of %d draws fail the checks of biology and bounds; the first is draw %d: %s.",
+          nrow(failures), biology$checked, failures$draw[1L], failures$reason[1L])
 }
 
 .opal_check_draws <- function(x, penalty_tolerance, catch_tolerance) {
@@ -415,8 +496,8 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
     p <- context$values[i, ]
     reasons <- character()
     if (any(p[fixed] < x$bounds$lower | p[fixed] > x$bounds$upper)) reasons <- "bounds"
-    biological <- tryCatch(.opal_diagnose_report(.opal_data_of(x), context$object$env$parList(par = p),
-      context$object$report(p), penalty_tolerance, catch_tolerance), error = identity)
+    biological <- tryCatch(context$diagnose(p, penalty_tolerance, catch_tolerance),
+                           error = identity)
     if (inherits(biological, "error")) {
       reasons <- c(reasons, paste0("report: ", conditionMessage(biological)))
     } else reasons <- c(reasons, names(biological$checks)[!biological$checks])
@@ -424,8 +505,10 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
   }
   failed <- do.call(rbind, failures)
   if (is.null(failed)) failed <- cbind(context$ids[FALSE, ], reason = character())
-  # The data do not change between draws: warnings come from the data once.
-  issues <- .opal_catch_observation_issues(.opal_data_of(x)$catch_obs_ysf)
+  # The data do not change between draws: warnings come from the data once. opal_setup() has
+  # refused such data of the new engine.
+  issues <- if (.opal_is_v7(x)) .opal_no_catch_issues() else
+    .opal_catch_observation_issues(.opal_data_of(x)$catch_obs_ysf)
   list(passes = nrow(failed) == 0L, checked = nrow(context$values), failures = failed,
        scope = "all retained joint draws",
        warnings = .opal_catch_observation_warning(issues),

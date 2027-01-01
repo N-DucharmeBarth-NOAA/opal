@@ -53,7 +53,7 @@
     stop("`", label, "` must be a list.", call. = FALSE)
   }
   if (length(x) &&
-      (is.null(names(x)) || any(!nzchar(names(x))) || anyDuplicated(names(x)))) {
+      (is.null(names(x)) || anyNA(names(x)) || any(!nzchar(names(x))) || anyDuplicated(names(x)))) {
     stop(
       "`", label, "` must have non-empty, unique names.",
       call. = FALSE
@@ -667,6 +667,7 @@ opal_fit <- function(data, obj, opt, bounds = NULL, control = NULL,
     return(.opal_optimise(data, n_passes, control, check, check_args,
                           newton_steps = newton_steps, verbose = verbose, start = start))
   }
+  .opal_refuse_point(data)
   if (!missing(obj)) .opal_refuse_new_runtime(obj)
   if (!is.null(start)) {
     stop("`start` applies only to an opal_obj; use opal_attach_fit() ",
@@ -1317,7 +1318,9 @@ update_opal_fit <- function(x, mcmc, mcmc_settings = list(),
 #'
 #' @param x An `opal_obj` or `opal_fit` with MCMC output, or an `opal_mcmc` object.
 #' @return A list inheriting from `tmbfit`. Parameter-only imported draws have
-#'   an unknown (`NA`) lp__ column so SparseNUTS retains every parameter.
+#'   an unknown (`NA`) lp__ column so SparseNUTS retains every parameter. It no
+#'   longer says of which model the draws are, nor the bias adjustment that they
+#'   were sampled with, so keep the object that has them.
 #' @export
 #'
 opal_as_tmbfit <- function(x) {
