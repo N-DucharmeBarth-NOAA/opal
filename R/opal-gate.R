@@ -100,6 +100,52 @@
     "an optimum that another program found."))
 }
 
+#' Generics of R that opal has no method for yet
+#'
+#' `plot()`, `fitted()` and `residuals()` of an `opal_obj` stop with an error that
+#' names what there is. Without these methods `plot()` would give an error of
+#' base R, and the other two `NULL`.
+#' @param x,object An `opal_obj`.
+#' @param ... Not used.
+#' @return Nothing: an error of class `opal_engine_unsupported` for an object of the
+#'   new engine (`opal_setup(engine = "event_walk")`), and of class
+#'   `opal_no_method` for one of the engine of opal 0.2.0.
+#' @name opal_generics
+#' @importFrom stats fitted residuals
+#' @keywords internal
+NULL
+
+#' @rdname opal_generics
+#' @export
+plot.opal_obj <- function(x, ...) {
+  .opal_no_generic(x, "plot", "#311", "a plot of a whole model",
+                   "plot_biomass_spawning(x), plot_cpue(x), plot_catch(x) or plot_composition(x)")
+}
+
+#' @rdname opal_generics
+#' @export
+fitted.opal_obj <- function(object, ...) {
+  .opal_no_generic(object, "fitted", "#311", "the fitted values of all data in one",
+                   "opal_report(x), or plot_cpue(x) and plot_composition(x)")
+}
+
+#' @rdname opal_generics
+#' @export
+residuals.opal_obj <- function(object, ...) {
+  .opal_no_generic(object, "residuals", "#312", "the residuals of all data in one",
+                   "opal_osa(x)")
+}
+
+.opal_no_generic <- function(x, fn, issue, what, old) {
+  if (!.opal_is_v7(x)) {
+    .opal_abort("no_method", sprintf("%s(): opal does not give %s. Use %s.", fn, what, old))
+  }
+  .opal_gate_stop(fn, sprintf(paste(
+    "%s() does not work on objects of the new engine yet (%s). This one was set up with",
+    "engine = \"event_walk\". For now opal_derived(x, \"outputs\") gives biomass and depletion as a",
+    "table, and opal_report(x)$objective_terms the terms of the objective."), fn, issue))
+}
+
 # What the user is told, with advice that works for `objects`, those of the new engine.
 .opal_gate_text <- function(fn, objects) {
   if (.opal_engine_functions[[fn]] == "never") {

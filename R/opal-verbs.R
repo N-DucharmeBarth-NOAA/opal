@@ -127,7 +127,8 @@
   parameter <- .opal_verb_string(verb, parameter, "parameter")
   if (!(parameter %in% p$parameter)) {
     .opal_abort("verb_unknown_parameter", sprintf(
-      "%s(): no parameter '%s' in the parameters table.", verb, parameter))
+      "%s(): no parameter '%s' in the parameters table. %s", verb, parameter,
+      .opal_right_parameter_text(parameter, unique(p$parameter))))
   }
   match <- p$parameter == parameter
   criteria <- character()
@@ -153,10 +154,60 @@
   }
   if (!any(match)) {
     .opal_abort("verb_no_rows", sprintf(
-      "%s(): no rows of parameter '%s' match %s.", verb, parameter,
-      paste(criteria, collapse = ", ")))
+      "%s(): no rows of parameter '%s' match %s.%s", verb, parameter,
+      paste(criteria, collapse = ", "),
+      .opal_other_key_text(p[p$parameter == parameter, , drop = FALSE], version, target)))
   }
   match
+}
+
+# Short names that are common in stock assessment, in lower case, for a parameter of `cfg`.
+.opal_common_names <- c(
+  h = "steepness", m = "natural_mortality", q = "catchability", k = "growth_k",
+  sb0 = "B0", ssb0 = "B0", sigmar = "sigma_r", rec_dev = "recruitment_deviation",
+  recdev = "recruitment_deviation", rec_devs = "recruitment_deviation", sel = "selectivity")
+
+# What to use for `name`, which is none of the parameters `known` of a configuration.
+.opal_right_parameter_text <- function(name, known) {
+  engine <- sub("\\[[0-9]+\\]$", "", name)
+  spec <- .opal_parameter_spec
+  vectors <- spec[["engine"]]
+  own <- spec$parameter[!is.na(vectors) & (vectors == engine | .opal_vector_name(vectors) == engine)]
+  own <- intersect(own, known)
+  common <- intersect(.opal_common_names[tolower(name)], known)
+  nearest <- .opal_nearest_name(name, known)
+  # Of no use when it has little in common with the name.
+  near <- utils::adist(name, nearest, ignore.case = TRUE)[1L] <= max(1, nchar(name) / 2)
+  paste(if (length(own)) {
+    sprintf("'%s' is the engine's name of %s, here in its own unit.", name,
+            .opal_enumerate(own, quote = TRUE, conjunction = "or"))
+  } else if (length(common)) {
+    sprintf("Use '%s'.", common)
+  } else if (near) {
+    sprintf("The nearest name is '%s'.", nearest)
+  } else {
+    sprintf("There are %s.", .opal_enumerate(known, 8L, quote = TRUE))
+  }, "opal_parameter_names() has all names.")
+}
+
+# For `rows` of a parameter of which none has the keys: the key that the name belongs to.
+.opal_other_key_text <- function(rows, version, target) {
+  quoted <- function(x) {
+    if (length(x) == 1L) sprintf("\"%s\"", x) else
+      sprintf("c(%s)", paste(sprintf("\"%s\"", x), collapse = ", "))
+  }
+  if (length(target) && !anyNA(target) && all(target %in% rows$version)) {
+    return(sprintf(" Use version = %s in place of `target`.", quoted(target)))
+  }
+  if (length(version) && !anyNA(version) && all(version %in% rows$target)) {
+    return(sprintf(" Use target = %s in place of `version`.", quoted(version)))
+  }
+  has <- unique(rows$version[!is.na(rows$version)])
+  if (length(version) && length(has)) {
+    return(sprintf(" It has the version%s %s.", if (length(has) > 1L) "s" else "",
+                   .opal_enumerate(has, 8L, quote = TRUE)))
+  }
+  ""
 }
 
 # The parameters whose `index` is a model step: the deviations of a
@@ -544,7 +595,9 @@ timing <- function(cfg, process, target = NULL, fraction, steps = NULL, fraction
 #'   `NULL` uses the pool's spawning fraction.
 #' @param group Partition groups the recruits enter.
 #' @param share Share of the pool's output in each entry, summing to 1.
-#' @param deviations `"per_step"`, `"per_year"` or `"per_event"`.
+#' @param deviations `"per_step"`, `"per_year"` or `"per_event"`. Random effects
+#'   are chosen elsewhere: `parameter_values(cfg, "recruitment_deviation",
+#'   random = TRUE)`.
 #' @return The configuration.
 #' @family configuration verbs
 #' @examples
@@ -1265,8 +1318,8 @@ priors <- function(cfg, parameter, target = NULL, version = NULL, prior, par1 = 
 
 #' Set starting values, bounds, estimation and phases of parameters
 #'
-#' `parameter_values()` writes `init`, `lower`, `upper`, `estimate` and
-#' `phase` of matched rows of `cfg$parameters` (CONFIG-SPEC section 5.9), in
+#' `parameter_values()` writes `init`, `lower`, `upper`, `estimate`, `phase`
+#' and `random` of matched rows of `cfg$parameters` (CONFIG-SPEC section 5.9), in
 #' table units (fishery terms, see [opal_config_parameters]). Rows are
 #' matched as in [priors()]: by `parameter` and, when given, `quantity`,
 #' `version`, `target`, `group` and `index`; vectors apply to the matched
@@ -1302,6 +1355,11 @@ priors <- function(cfg, parameter, target = NULL, version = NULL, prior, par1 = 
 #' @param lower,upper Bounds (`-Inf`, `Inf` for none).
 #' @param estimate `TRUE` to estimate, `FALSE` to fix at `init`.
 #' @param phase First phase in which the element is free (`NA` is phase 1).
+#' @param random `TRUE` to make the estimated elements random effects, which are
+#'   integrated out, `FALSE` for fixed effects. All estimated elements of a
+#'   parameter must be the same. For recruitment deviations
+#'   (`"recruitment_deviation"`) `sigma_r` can then be estimated. An element that
+#'   is not estimated stays fixed.
 #' @return The configuration.
 #' @seealso [opal_parameter_names()] for all names of parameters.
 #' @family configuration verbs
@@ -1318,12 +1376,14 @@ priors <- function(cfg, parameter, target = NULL, version = NULL, prior, par1 = 
 #' cfg <- parameter_values(cfg, "recruitment_deviation", estimate = FALSE)
 #' # Step-indexed rows by model year (`index` is the model step):
 #' cfg <- parameter_values(cfg, "recruitment_deviation", years = 2002, estimate = TRUE)
+#' # Recruitment deviations as random effects:
+#' cfg <- parameter_values(cfg, "recruitment_deviation", random = TRUE)
 #' cfg$parameters[1:2, c("parameter", "version", "index", "init", "lower", "upper", "estimate")]
 #' @export
 parameter_values <- function(cfg, parameter, target = NULL, version = NULL, init = NULL,
                              lower = NULL, upper = NULL, estimate = NULL, phase = NULL,
                              index = NULL, quantity = NULL, group = NULL, slot = NULL,
-                             years = NULL, step_in_year = NULL) {
+                             years = NULL, step_in_year = NULL, random = NULL) {
   verb <- "parameter_values"
   .opal_verb_cfg(cfg, verb)
   matched <- NULL
@@ -1346,14 +1406,17 @@ parameter_values <- function(cfg, parameter, target = NULL, version = NULL, init
     upper <- .opal_slot_values(verb, upper, "upper", matched, slot)
     estimate <- .opal_slot_values(verb, estimate, "estimate", matched, slot)
     phase <- .opal_slot_values(verb, phase, "phase", matched, slot)
+    random <- .opal_slot_values(verb, random, "random", matched, slot)
   }
-  if (is.null(init) && is.null(lower) && is.null(upper) && is.null(estimate) && is.null(phase)) {
-    .opal_verb_value(verb, "...", "at least one of init, lower, upper, estimate or phase")
+  if (is.null(init) && is.null(lower) && is.null(upper) && is.null(estimate) && is.null(phase) &&
+      is.null(random)) {
+    .opal_verb_value(verb, "...", "at least one of init, lower, upper, estimate, phase or random")
   }
   init <- .opal_verb_numeric(verb, init, "init", n, rule = "a finite number")
   lower <- .opal_verb_numeric(verb, lower, "lower", n, finite = FALSE, rule = "a number (-Inf for none)")
   upper <- .opal_verb_numeric(verb, upper, "upper", n, finite = FALSE, rule = "a number (Inf for none)")
   estimate <- .opal_verb_logical(verb, estimate, "estimate", n)
+  random <- .opal_verb_logical(verb, random, "random", n)
   if (!is.null(phase)) {
     ok <- is.numeric(phase) || all(is.na(phase))
     ok <- ok && length(phase) %in% c(1L, n) &&
@@ -1368,6 +1431,14 @@ parameter_values <- function(cfg, parameter, target = NULL, version = NULL, init
   if (!is.null(lower)) p$lower[i] <- lower
   if (!is.null(upper)) p$upper[i] <- upper
   if (!is.null(estimate)) p$estimate[i] <- estimate
+  if (!is.null(random)) {
+    p$random[i] <- random
+    if (any(random) && !any(p$estimate[i] & p$random[i])) {
+      .opal_inform("verb_random_fixed", sprintf(paste(
+        "%s(): '%s' is not estimated, so random = TRUE has no effect yet. Add estimate = TRUE to",
+        "make it a random effect."), verb, parameter))
+    }
+  }
   if (!is.null(phase)) {
     p$phase[i] <- phase
     # The explicit phases table replaces the phase column when it has rows

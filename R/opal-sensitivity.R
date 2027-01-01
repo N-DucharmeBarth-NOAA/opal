@@ -166,14 +166,24 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
     result$parameter <- held$labels[1L]
     result <- c(result, list(labels = held$labels, unit = held$unit, names = names,
                              internal = held$internal))
-    .opal_inform_profile(.opal_profile_shown(result), name, random = length(x$random) > 0L)
+    .opal_inform_profile(.opal_profile_shown(result), name, random = length(x$random) > 0L,
+                         newton = fit_args$newton_steps)
   }
   .opal_store_derived(x, name, result, "fit", list(values = values, fit_args = fit_args))
 }
 
 # What the table of a profile on the new engine says of the fit, or that there is no profile.
-.opal_inform_profile <- function(result, name, random) {
+.opal_inform_profile <- function(result, name, random, newton = NULL) {
   table <- result$table
+  steep <- which(!table$passes & table$max_gradient_kkt > 1e-3)
+  if (length(steep)) {
+    .opal_inform("profile_gradient", sprintf(paste(
+      "opal_profile(): %d of %d values did not pass: their largest gradient, up to %s, is above",
+      "0.001.%s"), length(steep), nrow(table),
+      format(signif(max(table$max_gradient_kkt[steep]), 2)),
+      if (random || isTRUE(newton > 0)) "" else
+        " Run it again with fit_args = list(newton_steps = 5)."))
+  }
   if (all(is.na(table$objective))) {
     .opal_inform("profile_failed", paste0(
       "opal_profile(): no value could be fitted. The first error: ", table$error[1L],

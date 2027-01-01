@@ -19,7 +19,8 @@ parameter_values(
   group = NULL,
   slot = NULL,
   years = NULL,
-  step_in_year = NULL
+  step_in_year = NULL,
+  random = NULL
 )
 }
 \arguments{
@@ -69,13 +70,19 @@ map other than \code{"per_step"} (see \code{\link[=recruitment]{recruitment()}})
 with either are errors. Values given for the matched rows (\code{init},
 \code{lower}, ...) are in table order, as with \code{index}, not paired with
 \code{years}.}
+
+\item{random}{\code{TRUE} to make the estimated elements random effects, which are
+integrated out, \code{FALSE} for fixed effects. All estimated elements of a
+parameter must be the same. For recruitment deviations
+(\code{"recruitment_deviation"}) \code{sigma_r} can then be estimated. An element that
+is not estimated stays fixed.}
 }
 \value{
 The configuration.
 }
 \description{
-\code{parameter_values()} writes \code{init}, \code{lower}, \code{upper}, \code{estimate} and
-\code{phase} of matched rows of \code{cfg$parameters} (CONFIG-SPEC section 5.9), in
+\code{parameter_values()} writes \code{init}, \code{lower}, \code{upper}, \code{estimate}, \code{phase}
+and \code{random} of matched rows of \code{cfg$parameters} (CONFIG-SPEC section 5.9), in
 table units (fishery terms, see \link{opal_config_parameters}). Rows are
 matched as in \code{\link[=priors]{priors()}}: by \code{parameter} and, when given, \code{quantity},
 \code{version}, \code{target}, \code{group} and \code{index}; vectors apply to the matched
@@ -121,6 +128,8 @@ cfg <- parameter_values(cfg, "catchability", init = 0.5, lower = 0.01, upper = 5
 cfg <- parameter_values(cfg, "recruitment_deviation", estimate = FALSE)
 # Step-indexed rows by model year (`index` is the model step):
 cfg <- parameter_values(cfg, "recruitment_deviation", years = 2002, estimate = TRUE)
+# Recruitment deviations as random effects:
+cfg <- parameter_values(cfg, "recruitment_deviation", random = TRUE)
 cfg$parameters[1:2, c("parameter", "version", "index", "init", "lower", "upper", "estimate")]
 }
 \seealso{

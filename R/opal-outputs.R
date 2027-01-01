@@ -207,15 +207,17 @@
 # How many values of rows that are not default ones are many.
 .opal_outputs_many <- 1000L
 
-# opal_derived(x, "outputs") of an object that has none.
-.opal_outputs_missing <- function(x) {
-  .opal_abort("outputs_missing", if (is.null(x$fit$opt)) {
-    "The reported quantities are calculated after a fit: run x <- opal_fit(x) first."
-  } else paste(
-    "The reported quantities of this fit were not calculated: a fit does it only with",
-    "check = TRUE and a table `outputs` that is not the default one. For their values and",
-    "standard errors, run",
-    "x <- opal_update(x, outputs = x$config$outputs), then opal_derived(x, \"outputs\")."))
+# `x` with its reported quantities, for opal_derived(x, "outputs") of an object that has none.
+.opal_outputs_now <- function(x) {
+  if (is.null(x$fit$opt)) {
+    .opal_abort("outputs_missing",
+      "The reported quantities are calculated after a fit: run x <- opal_fit(x) first.")
+  }
+  .opal_inform("outputs_calculated", paste(
+    "opal_derived(): the reported quantities and their standard errors are not stored in this fit,",
+    "so they are calculated now, and at each such call. To keep them in the object, run",
+    "x <- opal_update(x, outputs = x$config$outputs)."))
+  .opal_update_outputs(x, x[["config"]]$outputs)
 }
 
 # `x`, a fit of the new engine, with the values that its table `outputs` asks for and their

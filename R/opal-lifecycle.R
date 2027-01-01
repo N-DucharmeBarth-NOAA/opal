@@ -1124,7 +1124,13 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
       if (.opal_is_v7(x)) x$fit$hessian <- .opal_hessian_record(x, hessian, gradient, positive)
       object$env$last.par.best <- x$fit$last_par_best
       estimability <- if (!nothing) {
-        tryCatch(check_estimability(object, hessian), error = identity)
+        # It says so when all is well, which the check does too, for every fit of a grid.
+        withCallingHandlers(tryCatch(check_estimability(object, hessian), error = identity),
+                            message = function(m) {
+                              if (.opal_verbose_level(getOption("opal.verbose", 0L)) < 1L) {
+                                invokeRestart("muffleMessage")
+                              }
+                            })
       }
       if (!nothing) x$fit$estimability <- .opal_compact_estimability(estimability,
         .opal_expand_parameter_names(names(par)), names(par))
@@ -1237,6 +1243,7 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
                       if (!is.null(record$metrics$hessian_error)) {
                         paste0(" The Hessian test failed: ", record$metrics$hessian_error)
                       },
+                      if (scope == "fit") .opal_gradient_failed_text(x),
                       if (.opal_blas_found(record$metrics$blas)) {
                         paste0("\n", .opal_blas_advice(record$metrics$blas,
                                                        .opal_blas_test(record$metrics)))

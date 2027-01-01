@@ -150,7 +150,10 @@
 #' @param reference Index or name of the fit the parameter differences are
 #'   measured against.
 #' @return A data frame of class `opal_comparison` with a `fit` column.
-#'   It prints compactly; it is otherwise an ordinary data frame.
+#'   It is otherwise an ordinary data frame. With the default `what` the printed
+#'   table has the columns `fit`, `objective`, `delta`, `n_par`, `check_passed`
+#'   and `max_gradient`, those of `parameters = TRUE`, and `differs` where it
+#'   names something; the data frame has all.
 #' @details
 #' `"fit"` gives `objective`; `delta`, the objective above the lowest among
 #' the fits; `n_par`, the number of estimated fixed effects; `convergence`,
@@ -376,7 +379,23 @@ print.opal_comparison <- function(x, ...) {
         paste0("; reference: ", reference)
       }, "\n", sep = "")
   .opal_print_rules(attr(x, "rules"))
-  .opal_print_table(x, ...)
+  # The default table says most of the optimiser. Columns that were asked for are all shown.
+  shown <- names(x)
+  if (identical(attr(x, "what"), c("fit", "diagnostics"))) {
+    shown <- intersect(c("fit", "objective", "delta", "n_par", "check_passed", "max_gradient",
+                         "max_abs_par_diff", "largest_diff", "largest_diff_label", "n_compared",
+                         "differs"), shown)
+    for (name in c("largest_diff_label", "differs")) {
+      if (all(is.na(x[[name]]))) shown <- setdiff(shown, name)
+    }
+  }
+  .opal_print_table(unclass(x)[shown], ...)
+  if (all(c("delta", "differs") %in% shown) && !all(is.na(x$differs))) {
+    cat("Where `differs` names something, `delta` is not only a difference in fit, or is NA: see",
+        "?opal_compare.\n")
+  }
+  hidden <- length(x) - length(shown)
+  if (hidden) cat("(", hidden, " more columns in the data frame: see names())\n", sep = "")
   invisible(x)
 }
 

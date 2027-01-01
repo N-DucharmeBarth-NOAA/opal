@@ -37,7 +37,10 @@ measured against.}
 }
 \value{
 A data frame of class \code{opal_comparison} with a \code{fit} column.
-It prints compactly; it is otherwise an ordinary data frame.
+It is otherwise an ordinary data frame. With the default \code{what} the printed
+table has the columns \code{fit}, \code{objective}, \code{delta}, \code{n_par}, \code{check_passed}
+and \code{max_gradient}, those of \code{parameters = TRUE}, and \code{differs} where it
+names something; the data frame has all.
 }
 \description{
 Tabulates fits of the same model, e.g. from different starts, phase plans

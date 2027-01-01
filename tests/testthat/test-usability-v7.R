@@ -1,0 +1,250 @@
+# What a new user met first on the new engine: messages with the next call, and results with names
+# and values that belong together (#301).
+
+usable_config <- function(...) {
+  cfg <- s301_config(estimate = c("B0", "catchability", "recruitment_deviation"), rec_lambda = 1, ...)
+  s301_lognormal(cfg, "B0", 800, 0.5)
+}
+# A fit stopped early: `tolerance` leaves a gradient above the limit and reports convergence.
+usable_short_fit <- function(cfg = usable_config(), shift = 0.002) {
+  fit <- s301_fit(cfg)
+  par <- fit$fit$opt$par + shift
+  value <- as.numeric(opal_rtmb(fit, fresh = TRUE)$fn(par))
+  s301_quiet(opal_attach_fit(s301_object(cfg), list(par = par, objective = value, convergence = 0L),
+                             check = FALSE))
+}
+
+test_that("a check that fails on the gradient names it, its limit and the way to lower it", {
+  fit <- usable_short_fit()
+  text <- grep("fit check failed", s301_conditions(x <- opal_check(fit))$text, value = TRUE)
+  expect_match(text, "The largest gradient is [0-9.]+, above 0.001. Try x <- opal_fit\\(x, newton_steps = 5\\)")
+  expect_identical(summary(x)$failed_on, "gradient above 0.001")
+  expect_equal(summary(x)$max_gradient, x$validation$fit$metrics$max_gradient_kkt)
+  expect_output(print(x), "Largest gradient: [0-9.]+ \\n")
+  # The advice works.
+  code <- regmatches(text, regexpr("x <- opal_fit\\([^)]*\\)", text))
+  s301_quiet(eval(parse(text = code)))
+  expect_true(x$validation$fit$passes)
+  expect_no_match(s301_conditions(opal_check(x))$text, "gradient")
+  # The limit is the one that was asked for, and Newton steps are not advised twice.
+  strict <- grep("check failed", s301_conditions(opal_check(x, gradient_tolerance = 1e-30))$text,
+                 value = TRUE)
+  expect_match(strict, "above 1e-30", fixed = TRUE)
+  expect_no_match(strict, "newton_steps")
+  # With random effects there are no Newton steps.
+  random <- usable_short_fit(s301_random(usable_config()), shift = 0.02)
+  text <- grep("check failed", s301_conditions(opal_check(random))$text, value = TRUE)
+  expect_match(text, "The largest gradient is [0-9.]+, above 0.001")
+  expect_no_match(text, "newton_steps")
+})
+
+test_that("a profile whose points fail on the gradient says what to give", {
+  result <- function(gradient, passes, ...) {
+    table <- data.frame(value = c(600, 800), objective = c(2, 1), delta = c(1, 0),
+                        max_gradient = gradient, max_gradient_kkt = gradient, passes = passes,
+                        error = NA_character_)
+    s301_said(.opal_inform_profile(list(table = table, labels = "B0", unit = "t"), "profile", ...),
+              "profile_gradient")
+  }
+  text <- result(c(0.012, 1e-5), c(FALSE, TRUE), random = FALSE)
+  expect_match(text, "1 of 2 values did not pass: their largest gradient, up to 0.012, is above 0.001",
+               fixed = TRUE)
+  expect_match(text, "fit_args = list(newton_steps = 5)", fixed = TRUE)
+  expect_no_match(result(c(0.012, 1), c(FALSE, FALSE), random = TRUE), "newton_steps")
+  expect_no_match(result(c(0.012, 1), c(FALSE, FALSE), random = FALSE, newton = 5), "newton_steps")
+  expect_length(result(c(1e-5, 1e-5), c(FALSE, TRUE), random = FALSE), 0L)
+  expect_length(result(c(NA, NA), c(FALSE, FALSE), random = FALSE), 0L)
+  # From a profile itself: short fits, then the advice.
+  fit <- s301_fit(usable_config())
+  short <- list(n_passes = 1L, control = list(rel.tol = 1e-3))
+  expect_length(s301_said(opal_profile(fit, "B0", c(600, 800), fit_args = short), "profile_gradient"), 1L)
+  expect_length(s301_said(opal_profile(fit, "B0", c(600, 800), fit_args = list(newton_steps = 5)),
+                          "profile_gradient"), 0L)
+})
+
+test_that("plot(), fitted() and residuals() of an object say that there is none", {
+  x <- s301_object(usable_config())
+  old <- s301_object(usable_config(), engine = "0.2.0")
+  issue <- c(plot = "#311", fitted = "#311", residuals = "#312")
+  for (fn in names(issue)) {
+    call <- switch(fn, plot = plot, fitted = stats::fitted, residuals = stats::residuals)
+    error <- expect_error(call(x), class = "opal_engine_unsupported")
+    expect_identical(error$fn, fn)
+    expect_match(conditionMessage(error), paste0(fn, "() does not work"), fixed = TRUE)
+    expect_match(conditionMessage(error), issue[[fn]], fixed = TRUE)
+    expect_error(call(old), paste0(fn, "\\(\\): opal does not give"), class = "opal_no_method")
+  }
+})
+
+test_that("parameter_values(random = ) makes random effects, and the print counts them", {
+  cfg <- usable_config()
+  random <- parameter_values(cfg, "recruitment_deviation", random = TRUE)
+  by_hand <- s301_random(cfg)
+  k <- cfg$parameters$parameter == "recruitment_deviation"
+  by_hand$parameters$origin[k] <- "user"
+  expect_identical(random, by_hand)
+  expect_identical(parameter_values(random, "recruitment_deviation", random = FALSE)$parameters$random,
+                   cfg$parameters$random)
+  set <- s301_quiet(opal_setup(random, engine = "event_walk"))
+  expect_output(print(set), "7 estimated (2 fixed effects, 5 random effects; a shared element counts once)",
+                fixed = TRUE)
+  expect_output(print(s301_quiet(opal_setup(cfg))), "7 estimated (a shared element", fixed = TRUE)
+  expect_identical(s301_object(random)$random, "rdev_est")
+  # Its checks.
+  for (wrong in list(NA, "yes", 1, c(TRUE, FALSE))) {
+    expect_error(parameter_values(cfg, "recruitment_deviation", random = wrong), "`random` must be",
+                 class = "opal_verb_value")
+  }
+  expect_error(parameter_values(cfg, "recruitment_deviation"), "phase or random",
+               class = "opal_verb_value")
+  some <- parameter_values(cfg, "recruitment_deviation", years = 2003, random = TRUE)
+  expect_error(s301_quiet(opal_setup(some, engine = "event_walk")), class = "opal_stage_random_effects")
+  expect_message(parameter_values(cfg, "steepness", random = TRUE), "Add estimate = TRUE",
+                 class = "opal_verb_random_fixed")
+  expect_no_message(parameter_values(cfg, "steepness", random = TRUE, estimate = TRUE))
+  expect_no_message(parameter_values(cfg, "steepness", random = FALSE))
+})
+
+test_that("a configuration given too early gets the calls that are missing", {
+  cfg <- usable_config()
+  setup <- s301_quiet(opal_setup(cfg))
+  run <- function(expr, text) {
+    error <- expect_error(expr, class = "opal_object_steps")
+    expect_match(conditionMessage(error), paste0("Run ", text, ","), fixed = TRUE)
+    s301_quiet(eval(parse(text = text), list(cfg = cfg, setup = setup), asNamespace("opal")))
+  }
+  expect_false(is.null(run(opal_fit(cfg), "opal_fit(opal_obj(opal_setup(cfg)))")$fit$opt))
+  expect_false(is.null(run(opal_fit(setup), "opal_fit(opal_obj(setup))")$fit$opt))
+  expect_s3_class(run(opal_obj(cfg), "opal_obj(opal_setup(cfg))"), "opal_obj")
+  # A model that the engine of 0.2.0 cannot run.
+  local_mocked_bindings(.opal_adapter_limits = function(cfg) "a reason")
+  expect_error(opal_fit(cfg), "opal_setup(cfg, engine = \"event_walk\")", fixed = TRUE)
+})
+
+test_that("the printed comparison has what compares the models, and the data frame all", {
+  cfg <- usable_config()
+  one <- s301_fit(cfg)
+  two <- s301_fit(s301_quiet(weights(cfg, "index", lambda = 0.5)))
+  both <- s301_quiet(opal_compare(one = one, two = two))
+  expect_true(all(c("fn_evals", "attach_retried", "convergence", "engine") %in% names(both)))
+  shown <- utils::capture.output(print(both))
+  header <- grep("objective", shown, value = TRUE)[1L]
+  expect_identical(strsplit(trimws(header), " +")[[1L]],
+                   c("fit", "objective", "delta", "n_par", "check_passed", "max_gradient", "differs"))
+  expect_false(anyNA(both$delta))
+  # The note on `delta` stands with the table.
+  expect_match(shown, "`delta` is not only a difference in fit", fixed = TRUE, all = FALSE)
+  expect_match(shown, sprintf("(%d more columns", length(both) - 7L), fixed = TRUE, all = FALSE)
+  same <- utils::capture.output(print(s301_quiet(opal_compare(a = one, b = one, parameters = TRUE))))
+  expect_no_match(same, "differs")
+  expect_match(same, "max_abs_par_diff", all = FALSE)
+  # What was asked for is all shown.
+  asked <- utils::capture.output(print(s301_quiet(opal_compare(a = one, what = "diagnostics"))))
+  expect_match(asked, "fn_evals", all = FALSE)
+  expect_match(utils::capture.output(print(both[, c("fit", "fn_evals")])), "fn_evals", all = FALSE)
+})
+
+test_that("a posterior has readable names with natural values, or internal ones with the engine's", {
+  for (cfg in mcmc_models()[c("shared", "random", "held", "opakapaka")]) {
+    x <- if (inherits(cfg, "opal_config")) s301_object(cfg) else cfg
+    draws <- mcmc_draws(x)
+    y <- s301_quiet(opal_posterior(mcmc_attach(x, draws), probs = c(0.1, 0.5)))
+    readable <- opal_derived(y, "posterior")$parameters
+    internal <- opal_derived(y, "posterior", names = "internal")$parameters
+    expect_equal(internal$mean, unname(colMeans(draws)))
+    expect_identical(readable$label, internal$label)
+    expect_identical(readable$internal, internal$parameter)
+    expect_false("internal" %in% names(opal_derived(y, "posterior")))
+    # Each draw as opal_estimates() would show it.
+    ctx <- .opal_names_context_v7(x)
+    rows <- .opal_draw_elements(x, colnames(draws), ctx)
+    natural <- t(apply(draws, 1L, function(d) {
+      rows$value <- d
+      .opal_table_values(rows, ctx$dt)$estimate
+    }))
+    expect_equal(readable$mean, colMeans(natural))
+    expect_equal(readable$sd, apply(natural, 2L, stats::sd))
+    expect_equal(readable$q0.1, unname(apply(natural, 2L, stats::quantile, 0.1)))
+    expect_identical(readable$unit, rows$unit)
+  }
+  b0 <- readable[readable$label == "B0", ]
+  expect_equal(b0$mean, mean(exp(draws[, "log_B0"])))
+  expect_error(opal_derived(y, "posterior", names = "other"), class = "opal_names_argument")
+  # One of an earlier version has internal values only.
+  old <- opal_derived(y, "posterior", names = "internal")
+  expect_identical(.opal_posterior_shown(old), old)
+  expect_error(.opal_posterior_shown(old, "readable"), "opal_posterior(x)", fixed = TRUE,
+               class = "opal_names_argument")
+})
+
+test_that("nothing is said where there is nothing to say, and an unbuilt object has its number", {
+  expect_no_match(s301_conditions(fit <- opal_fit(s301_object(usable_config()), newton_steps = 5))$text,
+                  "estimable")
+  expect_no_match(as.character(fit$fit$estimability$status), "error")
+  withr::with_options(list(opal.verbose = 1L), expect_match(
+    s301_conditions(opal_check(fit))$text, "All parameters are estimable", all = FALSE))
+  # A call of one's own is answered.
+  expect_message(check_estimability(opal_rtmb(fit, fresh = TRUE)), "All parameters are estimable")
+  for (engine in c("event_walk", "0.2.0")) {
+    for (cfg in list(usable_config(), s301_random(usable_config()), s301_config())) {
+      x <- s301_object(cfg, engine = engine)
+      built <- s301_quiet(opal_build(x))
+      expect_null(x$build)
+      expect_identical(summary(x)$parameters, length(built$build$active_names))
+      expect_no_match(utils::capture.output(print(x)), "NA")
+    }
+  }
+  inputs <- opaka_quickstart_inputs()
+  open <- opal_obj(inputs$data, inputs$parameters)
+  expect_identical(summary(open)$parameters, NA_integer_)
+  expect_output(print(open), "Active parameters: not known before opal_build()", fixed = TRUE)
+})
+
+test_that("a wrong name or key of a parameter gets the right one", {
+  cfg <- usable_config()
+  for (verb in list(function(...) parameter_values(..., init = 1),
+                    function(...) priors(..., prior = "none"))) {
+    said <- function(...) conditionMessage(expect_error(verb(cfg, ...)))
+    expect_match(said("h"), "Use 'steepness'.", fixed = TRUE)
+    expect_match(said("log_B0"), "'log_B0' is the engine's name of 'B0'", fixed = TRUE)
+    expect_match(said("rdev_est[2]"), "engine's name of 'recruitment_deviation'", fixed = TRUE)
+    expect_match(said("rdev_y"), "engine's name of 'recruitment_deviation'", fixed = TRUE)
+    expect_match(said("par_sel"), "engine's name of 'selectivity'", fixed = TRUE)
+    expect_match(said("steepnes"), "The nearest name is 'steepness'.", fixed = TRUE)
+    expect_match(said("zzzzzzzzzzzz"), "There are 'B0', 'steepness'", fixed = TRUE)
+    expect_match(said("selectivity", target = "a"), "Use version = \"a\" in place of `target`", fixed = TRUE)
+    expect_match(said("selectivity", target = c("a", "srv")), "version = c(\"a\", \"srv\")", fixed = TRUE)
+    expect_match(said("index_creep", version = "cpue"), "Use target = \"cpue\"", fixed = TRUE)
+    expect_match(said("selectivity", version = "b"), "It has the versions 'a' and 'srv'.", fixed = TRUE)
+  }
+  expect_true(all(.opal_common_names %in% .opal_parameter_spec$parameter))
+})
+
+test_that("biology() says which name is wrong", {
+  call <- function(...) {
+    inputs <- utils::modifyList(list(
+      natural_mortality = 0.2, growth = c(Linf = 100, k = 0.2, t0 = 0), growth_cv = 0.1,
+      maturity = c(length_50 = 50, length_95 = 60), length_weight = c(a = 1e-5, b = 3),
+      steepness = 0.8), list(...))
+    conditionMessage(expect_error(do.call(biology, inputs), class = "opal_config_biology"))
+  }
+  expect_match(call(growth = c(Linf = 100, K = 0.2, t0 = 0)), "`K` is not one of these names", fixed = TRUE)
+  expect_match(call(growth = list(linf = 100, K = 0.2, t0 = 0)), "`linf` and `K` are not among", fixed = TRUE)
+  expect_match(call(length_weight = c(A = 1e-5, b = 3)), "`A` is not one of these names", fixed = TRUE)
+  expect_match(call(maturity = c(L50 = 50, L95 = 60)), "`L50` and `L95` are not among", fixed = TRUE)
+  # Where the names are right, or there are none, nothing is said of them.
+  expect_no_match(call(growth = c(Linf = 100, k = -1, t0 = 0)), "these names")
+  expect_no_match(call(growth = c(100, 0.2, 0)), "these names")
+  expect_no_match(call(maturity = 1.5), "these names")
+  expect_no_match(call(maturity = data.frame(x = 1, value = 1)), "these names")
+})
+
+test_that("the content of a saved file names the function that reads it", {
+  file <- withr::local_tempfile(fileext = ".rds")
+  x <- s301_object(usable_config())
+  opal_save(x, file)
+  for (fn in list(opal_fit, opal_build, summary.opal_obj, opal_estimates)) {
+    expect_error(fn(readRDS(file)), "opal_read(file)", fixed = TRUE, class = "opal_obj_saved_file")
+  }
+  expect_error(opal_build(list(a = 1)), "Invalid or unsupported opal_obj schema")
+})

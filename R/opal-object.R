@@ -262,6 +262,7 @@ validate_opal_obj <- function(x, results = FALSE) {
       !identical(x$schema_version, .opal_obj_schema)) {
     # An object of a later contract can have other elements: then that is the cause.
     if (.opal_is_v7(x)) .opal_obj_same_contract(x)
+    .opal_refuse_saved_file(x)
     stop("Invalid or unsupported opal_obj schema.", call. = FALSE)
   }
   for (name in c(content, "makeadfun_args", "configuration", "fit", "derived",
@@ -480,6 +481,7 @@ validate_opal_obj <- function(x, results = FALSE) {
 opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
                      bounds = NULL, control = NULL, model = NULL,
                      makeadfun_args = list(), metadata = list(), phases = NULL) {
+  if (inherits(data, "opal_config")) .opal_stop_before_object("opal_obj", data)
   # A configuration through opal_setup() (#243): the model inputs are the
   # setup's; the fit options stay arguments.
   if (inherits(data, "opal_setup")) {
@@ -531,6 +533,30 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
       parameters = if (is.null(parameters)) "unresolved" else "supplied",
       map = if (is.null(map)) "unresolved" else "supplied",
       bounds = if (is.null(bounds)) "unresolved" else "supplied")))
+}
+
+# What opal_save() writes, and readRDS() reads, is a list with the object in it.
+.opal_refuse_saved_file <- function(x) {
+  if (is.list(x) && identical(x[["format"]], "opal_obj") && !is.null(x[["checksum"]])) {
+    .opal_abort("obj_saved_file", paste(
+      "This is the content of a file that opal_save() wrote, not the object. Read the file with",
+      "opal_read(file) in place of readRDS(file)."))
+  }
+}
+
+# Stops the function `fn`, which was given a configuration or the value of opal_setup(), with the
+# calls that make of it what `fn` takes. Nothing is built silently: the messages of these steps
+# are for the user.
+.opal_stop_before_object <- function(fn, x) {
+  cfg <- inherits(x, "opal_config")
+  given <- if (cfg) "a configuration" else "the value of opal_setup()"
+  engine <- if (cfg && length(.opal_adapter_limits(x))) ", engine = \"event_walk\"" else ""
+  call <- if (cfg) sprintf("opal_setup(cfg%s)", engine) else "setup"
+  if (fn != "opal_obj") call <- sprintf("opal_obj(%s)", call)
+  .opal_abort("object_steps", sprintf(
+    "%s(): this is %s, not %s. Run %s(%s), with `%s` what you gave.", fn, given,
+    if (fn == "opal_obj") "a data list or the value of opal_setup()" else "an object of opal_obj()",
+    fn, call, if (cfg) "cfg" else "setup"))
 }
 
 .opal_obj_check_arguments <- function(metadata, makeadfun_args) {
@@ -1441,6 +1467,22 @@ opal_report <- function(x) {
   object$report(object$env$last.par.best)
 }
 
+# The gradient that failed the current fit check, its limit and, where only the gradient failed and
+# Newton steps have not been tried, the call that lowers it; NULL when it did not fail.
+.opal_gradient_failed_text <- function(x) {
+  failed <- .opal_check_failed_on(x)
+  record <- x$validation$fit
+  limit <- format(record$settings$gradient_tolerance)
+  if (!paste("gradient above", limit) %in% failed) return(NULL)
+  largest <- record$metrics$max_gradient_kkt
+  if (!is.finite(largest)) return(" The gradient is not finite.")
+  tried <- !is.null(x$fit$diagnostics$optimisation$newton)
+  paste0(" The largest gradient is ", format(signif(largest, 2)), ", above ", limit, ".",
+         if (length(failed) == 1L && !tried && !.opal_obj_has_random(x)) {
+           " Try x <- opal_fit(x, newton_steps = 5), with `x` this fit."
+         })
+}
+
 # Why the current fit check did not pass, from what it stored (#388); nothing is
 # computed here.
 .opal_check_failed_on <- function(object) {
@@ -1465,12 +1507,30 @@ opal_report <- function(x) {
     if (isFALSE(m$biology$passes)) "biology or catch checks"))
 }
 
+# The number of estimated fixed effects. Before the build that of the map; NA when that is not there.
+.opal_n_estimated <- function(x) {
+  if (!is.null(x$build)) return(length(x$build$active_names))
+  if (is.null(x$parameters) || is.null(x$map)) return(NA_integer_)
+  length(.opal_draw_layout(x)$par)
+}
+
+# The largest gradient that the current fit check found, without that of parameters at a bound; NULL
+# without such a check.
+.opal_summary_gradient <- function(x) {
+  if (is.null(x$validation$fit) || !.opal_validation_current(x, "fit")) return(NULL)
+  x$validation$fit$metrics$max_gradient_kkt
+}
+
 #' Summarise a staged Opal assessment
 #' @param x,object An `opal_obj` or its summary.
 #' @param ... Unused arguments.
 #' @return `summary()` returns a compact list (stage, scientific version,
 #'   number of parameters, objective, `checks`, `mcmc`, `at_bounds`,
-#'   `at_bounds_labelled`, `failed_on`, `attempts`, `metadata` and `phases`).
+#'   `at_bounds_labelled`, `failed_on`, `max_gradient`, `attempts`, `metadata`
+#'   and `phases`). The number of parameters is that of the estimated fixed
+#'   effects; it is `NA` only for an object whose parameters or map
+#'   [opal_build()] has yet to make. `max_gradient` is the largest gradient that a
+#'   current fit check found, without the parameters at a bound.
 #'   `failed_on` names every reason a failed, current fit check has stored (an
 #'   error, the optimiser, the gradient, the Hessian, bounds, the population,
 #'   biology and catch; empty otherwise), which `print()` shows on a line of its
@@ -1502,14 +1562,14 @@ summary.opal_obj <- function(object, ...) {
   } else character()
   structure(c(list(stage = .opal_obj_stage(object), engine = .opal_engine_of(object),
     scientific_version = object$model$scientific_version,
-    parameters = if (is.null(object$build)) NA_integer_ else length(object$build$active_names),
+    parameters = .opal_n_estimated(object),
     objective = object$fit$opt$objective, checks = stats::setNames(checks, c("fit", "mcmc")),
     mcmc = if (is.null(object$mcmc)) NULL else list(chains = object$mcmc$chains,
       retained = object$mcmc$iter,
       predates_fit = !identical(object$mcmc$fit_id, object$identity$fit)),
     at_bounds = at_bounds, at_bounds_labelled = .opal_sel_label_bounds(object, at_bounds),
     # What the current fit check stored (#388); nothing is computed here.
-    failed_on = .opal_check_failed_on(object),
+    failed_on = .opal_check_failed_on(object), max_gradient = .opal_summary_gradient(object),
     attempts = length(object$mcmc_history), metadata = object$provenance$metadata,
     phases = .opal_phases_summary(object)),
     # Of a point of a profile only.
@@ -1525,8 +1585,12 @@ print.summary.opal_obj <- function(x, ...) {
   if (!is.null(x$engine)) {
     cat("Engine: ", x$engine, " (", x$scientific_version, ")\n", sep = "")
   }
-  cat("Active parameters:", x$parameters, "\n")
+  cat("Active parameters:", if (is.na(x$parameters)) "not known before opal_build()" else
+    x$parameters, "\n")
   if (!is.null(x$objective)) cat("Objective:", format(x$objective), "\n")
+  if (length(x$max_gradient) && is.finite(x$max_gradient)) {
+    cat("Largest gradient:", format(signif(x$max_gradient, 2)), "\n")
+  }
   if (!is.null(x$held)) cat("Held by a profile:", x$held, "\n")
   fit <- x$checks$fit
   if (length(x$at_bounds)) {

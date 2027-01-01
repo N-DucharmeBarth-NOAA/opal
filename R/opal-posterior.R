@@ -10,11 +10,14 @@
 #' Retrieve a stored assessment analysis
 #' @param x An `opal_obj`.
 #' @param name Name of the analysis under `x$derived`.
-#' @param names For a profile on the new engine: `"readable"` names with values in
-#'   the unit of [opal_estimates()], or `"internal"` ones with values on the scale
-#'   of the engine. By default those that [opal_profile()] was called with; a
-#'   profile has both.
-#' @return The stored result after checking source identity and integrity. The
+#' @param names For a profile or a posterior on the new engine: `"readable"` names
+#'   with values in the unit of [opal_estimates()], or `"internal"` ones with values
+#'   on the scale of the engine. By default those that [opal_profile()] was called
+#'   with, and readable ones for a posterior; both are stored.
+#' @return The stored result after checking source identity and integrity. When
+#'   `name` is `"outputs"` and a fit of the new engine has none, they are
+#'   calculated, with a message that says how to keep them in the object (see
+#'   [opal_update()]). The
 #'   fits of a profile are whole objects; those under `x$derived` are stored
 #'   without the configuration on the new engine (see [opal_profile()]).
 #' @family assessment workflow
@@ -22,8 +25,10 @@
 opal_derived <- function(x, name, names = NULL) {
   validate_opal_obj(x, results = TRUE)
   if (!is.null(names)) names <- .opal_names_choice("opal_derived", x, names)
+  if (identical(name, "outputs") && .opal_is_v7(x) && is.null(x$derived[[name]])) {
+    x <- .opal_outputs_now(x)
+  }
   record <- x$derived[[name]]
-  if (is.null(record) && identical(name, "outputs") && .opal_is_v7(x)) .opal_outputs_missing(x)
   if (is.null(record)) stop("No stored analysis named '", name, "'.", call. = FALSE)
   other_table <- identical(name, "outputs") && .opal_is_v7(x) &&
     !identical(record$settings$outputs_id, .opal_outputs_id(x[["config"]]))
@@ -33,9 +38,13 @@ opal_derived <- function(x, name, names = NULL) {
   }
   .opal_check_posterior_outputs(x, name, record)
   result <- record$result
+  if (.opal_is_v7(x) && "quantities" %in% names(record$settings)) {
+    return(.opal_posterior_shown(result, names))
+  }
   if (!is.null(names) && !(is.list(result) && "reference_objective" %in% names(result))) {
-    .opal_abort("names_argument", sprintf(
-      "opal_derived(): `names` is for a profile, which '%s' is not. Leave it out.", name))
+    .opal_abort("names_argument", sprintf(paste(
+      "opal_derived(): `names` is for a profile or a posterior of the new engine, which '%s' is",
+      "not. Leave it out."), name))
   }
   .opal_points(.opal_profile_shown(result, names), .opal_point_whole, x = x)
 }
@@ -70,8 +79,10 @@ opal_derived <- function(x, name, names = NULL) {
 #' @return An updated object. [opal_derived()] returns long-form `parameters`
 #'   and `reports` summaries, report dimensions, draw identifiers, and the
 #'   source MCMC validation status. Element indices follow R's column order.
-#'   With `engine = "event_walk"`, `parameters` also has the `label` of each
-#'   parameter in [opal_estimates()], its values being on the engine's scale, and
+#'   With `engine = "event_walk"`, `parameters` has the `label` and the `unit` of
+#'   each parameter in [opal_estimates()], and its mean, SD and quantiles are those
+#'   of the draws in this unit. `opal_derived(x, "posterior", names = "internal")`
+#'   gives the same for the engine's names and scale, such as `log_B0`.
 #'   `reports` has the columns of `opal_derived(x, "outputs")` (year, step, time,
 #'   partition, quantity, units and so on) with the summary of the draws in place
 #'   of the value and its standard error, and no dimensions.
@@ -147,14 +158,44 @@ opal_posterior <- function(x,
   rows <- .opal_posterior_rows(x[["config"]]$outputs, quantities)
   context <- .opal_posterior_context(x, draws)
   outputs <- .opal_draw_outputs(x, context, rows)
-  parameters <- .opal_posterior_parameters(context$values, probs)
-  parameters$label <- .opal_draw_labels(x, parameters$parameter)
-  result <- list(parameters = parameters,
+  internal <- .opal_posterior_parameters(context$values, probs)
+  internal$label <- .opal_draw_labels(x, internal$parameter)
+  result <- list(parameters = .opal_posterior_readable(x, context$values, probs),
+                 internal = internal,
                  reports = cbind(outputs$keys, .opal_posterior_summary(outputs$values, probs)),
                  draws = context$ids, probs = probs, validation = summary(x)$checks$mcmc)
   .opal_store_derived(x, name, result, "mcmc",
                       list(quantities = quantities, probs = probs, draws = draws,
                            outputs_id = .opal_outputs_id(x[["config"]])))
+}
+
+# The summary of the draws `values` in the unit of opal_estimates(). Each draw is converted, so that
+# mean and SD are right too.
+.opal_posterior_readable <- function(x, values, probs) {
+  ctx <- .opal_names_context_v7(x)
+  e <- .opal_draw_elements(x, colnames(values), ctx)
+  # As in .opal_table_values(), for all draws of a parameter at once.
+  for (i in which(!is.na(e$parameter))) {
+    values[, i] <- if (e$parameter[i] == "selectivity") {
+      .opal_sel_to_natural(values[, i], e$kind[i], e$mu[i], e$s[i])
+    } else .opal_parameter_from_engine(values[, i], e$parameter[i], ctx$dt)
+  }
+  cbind(data.frame(label = e$label, unit = e$unit, internal = colnames(values)),
+        .opal_posterior_summary(values, probs))
+}
+
+# A posterior as opal_posterior() stored it, with readable or internal names and values. One that an
+# earlier version stored has internal values only.
+.opal_posterior_shown <- function(result, names = NULL) {
+  if (is.null(result$internal)) {
+    if (!identical(names, "readable")) return(result)
+    .opal_abort("names_argument", paste(
+      "opal_derived(): this posterior was stored by an earlier version of opal, with the engine's",
+      "values only. Make it again with opal_posterior(x)."))
+  }
+  if (identical(names, "internal")) result$parameters <- result$internal
+  result$internal <- NULL
+  result
 }
 
 # The values of `rows`, of a table `outputs`, for the draws of `context`: `keys` says what each value

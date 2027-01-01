@@ -554,12 +554,15 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
 }
 
 # The names in opal_estimates() of the parameters `name` of the draws.
-.opal_draw_labels <- function(x, name) {
-  e <- .opal_fit_elements(x, .opal_names_context_v7(x))
+.opal_draw_labels <- function(x, name) .opal_draw_elements(x, name)$label
+
+# The same elements, one row (.opal_fit_elements()) for each of `name`.
+.opal_draw_elements <- function(x, name, ctx = .opal_names_context_v7(x)) {
+  e <- .opal_fit_elements(x, ctx)
   e <- e[!is.na(e$position), , drop = FALSE]
   e <- e[!duplicated(paste(e$block, e$position)), , drop = FALSE]
   several <- e$block %in% e$block[duplicated(e$block)]
-  e$label[match(name, ifelse(several, sprintf("%s[%d]", e$block, e$position), e$block))]
+  e[match(name, ifelse(several, sprintf("%s[%d]", e$block, e$position), e$block)), , drop = FALSE]
 }
 
 # The parameters at a bound at the fitted point (#288), as a data frame like

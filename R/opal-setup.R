@@ -290,10 +290,15 @@ print.opal_setup <- function(x, ...) {
   if (length(indices)) cat(sprintf("Indices: %s\n", .opal_enumerate(indices, max = 10L)))
   pt <- cfg$parameters
   est <- pt[.opal_setup_effective_estimate(cfg), , drop = FALSE]
-  n_est <- sum(is.na(est$share)) +
-    nrow(unique(est[!is.na(est$share), c("quantity", "parameter", "share"), drop = FALSE]))
-  cat(sprintf("Parameters: %d rows, %d estimated (a shared element counts once)\n", nrow(pt),
-              n_est))
+  count <- function(rows) {
+    sum(is.na(rows$share)) +
+      nrow(unique(rows[!is.na(rows$share), c("quantity", "parameter", "share"), drop = FALSE]))
+  }
+  n_random <- count(est[est$random %in% TRUE, , drop = FALSE])
+  cat(sprintf("Parameters: %d rows, %d estimated (%sa shared element counts once)\n", nrow(pt),
+              count(est), if (n_random) {
+                sprintf("%d fixed effects, %d random effects; ", count(est) - n_random, n_random)
+              } else ""))
   origins <- table(factor(pt$origin, levels = .opal_structure_options$origin))
   cat("Parameter rows by origin:",
       paste(sprintf("%s %d", names(origins), as.integer(origins)), collapse = ", "), "\n")
