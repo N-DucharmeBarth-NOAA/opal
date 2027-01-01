@@ -331,9 +331,10 @@ plot_catch <- function(data, obj = NULL, plot_resid = FALSE, weight_units = NULL
 #'
 #' Plot observed and predicted CPUE by season and fishery.
 #'
-#' @details The points are the observations, with a bar of one standard deviation
-#'   of the log on either side, in which the extra standard deviation of the
-#'   index is included. The line is what the model expects; [get_index_fit()]
+#' @details The points are the observations, with their 95% interval: 1.96 standard
+#'   deviations of the log on either side, in which the extra standard deviation of
+#'   the index and its likelihood weight are included (see [get_index_fit()]). Open
+#'   points have a weight of 0 and are not fitted. The line is what the model expects; [get_index_fit()]
 #'   gives these numbers for a model of the new engine.
 #'
 #'   For a model built with [opal_setup()] the time axis is calendar
@@ -471,17 +472,20 @@ plot_cpue <- function(data, object = NULL, labels = NULL, relative = NULL, colou
   observed <- "Observed"
 
   p <- ggplot(df, aes(x = .data$time, y = .data$value)) +
-    geom_point(data = obs, aes(colour = observed)) +
+    geom_point(data = obs, aes(colour = observed, shape = .data$lambda != 0)) +
+    scale_shape_manual(values = c(`TRUE` = 16, `FALSE` = 1), guide = "none") +
     geom_linerange(data = obs, aes(
-      ymin = exp(log(.data$value) - .data$sigma),
-      ymax = exp(log(.data$value) + .data$sigma),
+      ymin = exp(log(.data$value) - stats::qnorm(0.975) * .data$sigma),
+      ymax = exp(log(.data$value) + stats::qnorm(0.975) * .data$sigma),
       colour = observed
     )) +
     geom_line(aes(y = .data$pred, colour = .data$Model, linewidth = .data$Model,
                   group = interaction(.data$Model, .data$panel))) +
     .opal_scale_linewidth_labels(labels) +
     .opal_scale_colour_labels(labels, extra = c(Observed = .opal_colours[["truth"]]), colours = colours) +
-    labs(x = "Year", y = if (relative) "CPUE (relative to series mean)" else "CPUE", colour = "Model") +
+    labs(x = "Year", y = if (relative) "CPUE (relative to series mean)" else "CPUE", colour = "Model",
+         caption = paste0("Points: observed, with the\n95% interval of their likelihood",
+                          if (any(obs$lambda == 0)) ".\nOpen points: not fitted (weight 0)")) +
     scale_x_continuous(breaks = pretty_breaks(), guide = guide_axis(check.overlap = TRUE)) +
     scale_y_continuous(
       limits = c(0, NA),
@@ -503,7 +507,7 @@ plot_cpue <- function(data, object = NULL, labels = NULL, relative = NULL, colou
 # An invisible point in each panel at the top of its index, so that the seasons of an index
 # keep one scale when each panel has its own.
 .opal_plot_index_limits <- function(df) {
-  top <- pmax(exp(log(df$value) + df$sigma), df$pred, na.rm = TRUE)
+  top <- pmax(exp(log(df$value) + stats::qnorm(0.975) * df$sigma), df$pred, na.rm = TRUE)
   df$top <- stats::ave(top, df$series, FUN = function(v) max(v, na.rm = TRUE))
   geom_blank(aes(x = .data$time, y = .data$top),
              data = df[!duplicated(df$panel), , drop = FALSE], inherit.aes = FALSE)
@@ -522,7 +526,7 @@ plot_cpue <- function(data, object = NULL, labels = NULL, relative = NULL, colou
     frame <- if (nrow(fit)) data.frame(
       index = match(fit$index, unique(fit$index)), ts = fit$step, year = fit$year,
       value = fit$observed, se = fit$sd_log, time = fit$t, pred = fit$expected,
-      sigma = fit$sd_log_total)
+      sigma = fit$sd_log_total, lambda = fit$lambda)
     return(list(meta = meta, frame = .opal_plot_cpue_slots(frame, fit$index, meta)))
   }
   input <- .opal_model_input(data, object)
@@ -547,7 +551,8 @@ plot_cpue <- function(data, object = NULL, labels = NULL, relative = NULL, colou
     cpue <- .opal_plot_cpue_slots(cpue, meta$index_names[cpue$index], meta)
   }
   cpue$pred <- report$cpue_pred
-  cpue$sigma <- report$cpue_sigma
+  cpue$lambda <- get_lambdas(data)$cpue[if ("index" %in% names(cpue)) cpue$index else 1L]
+  cpue$sigma <- .opal_index_sd(report$cpue_sigma, cpue$lambda)
   list(meta = meta, frame = as.data.frame(cpue))
 }
 

@@ -29,7 +29,7 @@ composition. A misfit in the width of a composition shows in these and not in th
 \code{get_mean_size_fit()} gives a data frame with one row for each sample: the columns
 \code{year} to \code{morph}, \code{type}, \code{fleet}, \code{sample} and \code{units} of \code{\link[=get_composition_fit]{get_composition_fit()}}; the
 \code{observed} and \code{expected} mean; \code{sd}; \code{residual}, which is \code{(observed - expected) / sd};
-\code{n}, \code{theta}, \code{distribution} and \code{lambda}; and the quantiles \code{observed_q10}, \code{observed_q50},
+\code{n}, \code{theta}, \code{distribution}, \code{lambda} and \code{flat}; and the quantiles \code{observed_q10}, \code{observed_q50},
 \code{observed_q90}, \code{expected_q10}, \code{expected_q50} and \code{expected_q90}.
 
 \code{plot_mean_size()} gives a ggplot with a panel for each fleet and sex or, in a model with
@@ -49,16 +49,21 @@ tails are pooled or left out.
 
 \code{sd} is the standard deviation of an observed mean around the expected one by the likelihood of the
 sample. With v the variance of size within the expected composition it is the root of
-\code{v / n} for the multinomial, \code{v / n * (n + theta) / (1 + theta)} for the
+\code{v / (n * lambda)} for the multinomial, \code{v / n * (n + theta) / (1 + theta)} for the
 Dirichlet-multinomial and \code{v / (n * theta + 1)} for the Dirichlet. \code{n} is the sample size in the
-likelihood, after \code{n_cap} and \code{var_adjust}. The likelihood weight \code{lambda} is not in it. If
-the sample sizes are right, about 95\% of the points have an expected value inside their bar;
-far fewer say that the samples have too much weight (Francis 2011). The uncertainty of the
-estimates is not in the bar.
+likelihood, after \code{n_cap} and \code{var_adjust}, and \code{lambda} its weight, 1 for data of weight 0.
+The two Dirichlet likelihoods have no distribution with another weight, and then no bar.
+
+If the sample sizes are right, about 95\% of the points have an expected value inside their bar;
+far fewer say that the samples have too much weight (Francis 2011). The reverse is not so for an
+estimated \code{theta}: the bars become wider with the misfit, so that many points inside are no
+evidence of a good fit. With a \code{theta} below about 1 the interval is far from normal and holds more
+than 95\%. The uncertainty of the estimates is not in the bar.
 
 In a model imported from opal 0.2.0 (the legacy preset) a sample in a step without catch of its
-fleet is compared with equal proportions in all bins. Its expected mean is then the middle of
-the bins, a step in the line. \code{\link[=opal_setup]{opal_setup()}} names these samples in a warning.
+fleet is compared with equal proportions in all bins, which is no prediction of the model. It is
+drawn as a cross without a bar, and its \code{expected}, \code{sd} and \code{residual} are \code{NA}.
+\code{\link[=opal_setup]{opal_setup()}} names these samples in a warning.
 
 The quantiles are read from the composition with the fish spread evenly within each bin.
 }

@@ -1852,17 +1852,25 @@ functions of the objective (`.opal_composition_expected()`, `.opal_index_expecte
 constant of R32 and R54 and the pooled tails included. Every property of a sample
 (`distribution`, `n`, `theta`, `lambda`) is that of its own record, never of its type.
 
-* The variance of an observed proportion is `p (1 - p) k`, with k = `1 / n` (multinomial),
+* The variance of an observed proportion is `p (1 - p) k`, with k = `1 / (n lambda)` (multinomial),
   `(n + theta) / (n (1 + theta))` (Dirichlet-multinomial) or `1 / (n theta + 1)` (Dirichlet). The
   covariance of the proportions has the same factor k, so the variance of a sample's mean size is k
   times the variance of size in the expected composition. `get_mean_size_fit(x)` has the
   observed and expected mean with this SD, one row for each sample (Francis 2011, TA1.8).
-* A `lambda` is in no SD. Records with a weight of 0 are in the tables.
+* Weights are in the SDs as in simulated data (section 6): an index has `sd / sqrt(lambda)`, and a
+  `lambda` of 0 counts as 1. The Dirichlet kinds have no distribution with another weight, so no SD
+  (NA). One function (`.opal_sampling_factor()`) gives k here and for the residuals of #312. Records
+  with a weight of 0 are in the tables, and open points in the plots of means and indices.
+* The column `flat` marks the samples that the legacy preset compares with equal proportions
+  (R18: a step without catch). That is no prediction: their expected mean, SD and residual are NA,
+  `plot_mean_size()` draws them as crosses, and `plot_composition()` leaves them out of its sums
+  and says so.
 * An end bin that holds the fish outside the size range reaches, in the table, to the end of the
   sample's own bins. For the mean size these fish have the size of the end bin itself.
 * `plot_composition()`, `plot_mean_size()` and `plot_cpue()` draw these tables, or the same
-  columns made from the report of 0.2.0's engine. `plot_composition()` adds the samples of a fleet, sex and set of bins with
-  the weights `n`. `plot_cpue()` gives each index a y scale that its seasons share.
+  columns made from the report of 0.2.0's engine. `plot_composition()` adds the samples of a fleet, sex and set of bins (those of
+  the likelihood) with their effective sample sizes `1 / k` as weights, which is what they count for in the
+  fit. `plot_cpue()` gives each index a y scale that its seasons share. Bars are 95% intervals.
 
 ### 10.2 ADREPORT
 

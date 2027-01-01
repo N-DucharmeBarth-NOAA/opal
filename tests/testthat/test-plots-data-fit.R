@@ -74,6 +74,58 @@ test_that("the samples of a fleet are added with their sample sizes", {
   expect_equal(one$data$observed, plot_composition(x, years = 2002, by = "sample")$data$observed)
 })
 
+test_that("a sample counts in the sum for what it counts in the fit", {
+  # 1000 fish and 40 in each of three samples. With theta 5 they count nearly alike:
+  # n (1 + theta) / (n + theta) is 5.97 and 5.33.
+  many <- cbind(c(0, 10, 20, 300, 500, 170), c(5, 20, 10, 3, 2, 0), c(5, 20, 10, 3, 2, 0),
+                c(5, 20, 10, 3, 2, 0))
+  sum_of <- function(distribution, ...) plot_composition(s301_object(fit_config(
+    fit_samples(2001:2004, many), distribution = distribution, ...)))$data$observed
+  share <- sweep(many, 2, colSums(many), "/")
+  n <- c(1000, 40, 40, 40)
+  by <- function(w) drop(share %*% w) / sum(w)
+  expect_equal(sum_of("dirichlet_multinomial", theta = 5), by(n * 6 / (n + 5)), tolerance = 1e-6)
+  expect_equal(sum_of("dirichlet", theta = 0.5, add_to_comp = 1e-8), by(n * 0.5 + 1), tolerance = 1e-6)
+  expect_equal(sum_of("multinomial"), by(n), tolerance = 1e-6)
+  # The same weight for all does not change it.
+  expect_equal(sum_of("multinomial", lambda = 0.5), by(n), tolerance = 1e-6)
+})
+
+test_that("samples that do not inform the fit are left out of the sum, and named", {
+  for (x in flat_models()) {
+    p <- plot_composition(x)
+    expect_identical(unique(p$data$samples), c("4 samples", "5 samples"))
+    expect_match(p$labels$caption, "no catch in the step, so compared with\nequal proportions: a (1)",
+                 fixed = TRUE)
+    one <- plot_composition(x, by = "sample", fishery = "a")
+    expect_identical(length(unique(one$data$row)), 5L)
+    expect_no_match(one$labels$caption, "no catch")
+    expect_error(plot_composition(x, fishery = "a", years = 2003), "no catch in the step",
+                 class = "opal_plot_no_composition")
+  }
+  # A weight of 0: the fleet is named, and alone it is the reason for an error.
+  for (engine in c("event_walk", "0.2.0")) {
+    cfg <- engine_config(preset = "legacy")
+    cfg <- engine_quiet(weights(cfg, "length_composition", "b", lambda = 0))
+    x <- engine_quiet(opal_obj(opal_setup(cfg, engine = engine)))
+    p <- plot_composition(x)
+    expect_identical(as.character(unique(p$data$fleet)), "a")
+    expect_match(p$labels$caption, "Left out, not fitted (weight 0): b (5)", fixed = TRUE)
+    expect_error(plot_composition(x, fishery = "b"), "weight 0", class = "opal_plot_no_composition")
+  }
+})
+
+test_that("samples with the same bins in the likelihood are added, whatever rows they have", {
+  # The second sample has no row for its empty last bin.
+  s <- rbind(fit_samples(2001, counts[, 1]), fit_samples(2002, counts[, 2])[1:5, ])
+  x <- s301_object(fit_config(s, distribution = "multinomial", max_size = 80))
+  expect_length(x$engine_inputs$schemes, 1L)
+  p <- plot_composition(x)
+  expect_identical(unique(p$data$samples), "2 samples")
+  # Drawn to the end of the widest.
+  expect_equal(c(p$data$bin_lower[1], p$data$bin_upper), c(0, 20, 40, 60, 80, 120))
+})
+
 test_that("samples with other bins are not added", {
   wide <- fit_samples(2003, c(32, 60, 8), edges = seq(0, 120, by = 40))
   two <- s301_object(fit_config(rbind(fit_samples(2001:2002, counts), wide),
@@ -94,7 +146,8 @@ test_that("a sum by sex has a panel for each sex", {
   df <- data.frame(fishery = 1L, fleet = "a", row = rep(1:4, each = 2), step = rep(1:4, each = 2),
                    sex = rep(c("female", "male"), each = 4), bin = 1:2, bin_lower = c(0, 10),
                    bin_upper = c(10, 20), observed = c(1, 0, 0, 1, 0.5, 0.5, 0.2, 0.8),
-                   predicted = 0.5, n = rep(c(1, 3, 2, 2), each = 2))
+                   predicted = 0.5, n = rep(c(1, 3, 2, 2), each = 2), theta = NA,
+                   distribution = "multinomial", middle = c(5, 15))
   sum <- .opal_plot_sum_samples(df)
   expect_identical(sum$sex, rep(c("female", "male"), each = 2))
   expect_equal(sum$observed, c(0.25, 0.75, 0.35, 0.65))
@@ -132,6 +185,57 @@ test_that("both engines give the same plots", {
   expect_identical(sum(p$data$is_obs), nrow(get_index_fit(m$new)))
   expect_identical(levels(plot_cpue(rev(m), labels = c("old", "new"))$data$panel),
                    levels(p$data$panel))
+})
+
+test_that("each likelihood gives the same samples on both engines", {
+  skip_on_cran()
+  cfg <- setup_legacy_config("opakapaka")
+  # 35 fish and more, divided by 80: some samples of whole fish are rounded to none.
+  for (case in list(list("dirichlet_multinomial", 2, 1), list("dirichlet", 2, 1),
+                    list("dirichlet_multinomial", 80, 0), list("multinomial", 2, 0.5))) {
+    model <- cfg
+    k <- grepl("composition", model$likelihood$component)
+    model$likelihood$distribution[k] <- case[[1]]
+    model$likelihood$var_adjust[k] <- case[[2]]
+    model$likelihood$lambda[k] <- case[[3]]
+    model$likelihood$add_to_comp[k] <- 1e-4
+    model$parameters$estimate[model$parameters$parameter == "length_comp_theta"] <- FALSE
+    x <- lapply(c(new = "event_walk", old = "0.2.0"), function(engine) {
+      engine_quiet(opal_obj(opal_setup(model, engine = engine)))
+    })
+    new <- engine_quiet(.opal_plot_samples_new(x$new, "lf", .opal_diagnostic_names(x$new)))
+    old <- engine_quiet(.opal_plot_samples_old(x$old, "lf"))
+    old <- old[order(old$step, old$fishery, old$bin_lower), ]
+    columns <- c("fishery", "step", "middle", "observed", "predicted", "n", "theta", "distribution",
+                 "lambda", "flat")
+    expect_equal(new[columns], old[columns], tolerance = 1e-9, ignore_attr = "row.names",
+                 info = paste(case, collapse = " "))
+    if (case[[2]] == 80) expect_lt(length(unique(new$row)), 82)
+  }
+})
+
+test_that("the points and bars of plot_cpue()", {
+  cfg <- s301_quiet(parameter_values(s301_config(), "index_extra_sd", init = 0.3))
+  drawn <- function(x) ggplot2::ggplot_build(plot_cpue(x))$data
+  sd <- sqrt(c(0.1, 0.2, 0.2, 0.1, 0.4)^2 + 0.09)
+  value <- c(1.3, 1.1, 0.9, 0.8, 1)
+  for (engine in c("event_walk", "0.2.0")) {
+    x <- s301_object(cfg, engine = engine)
+    d <- drawn(x)
+    expect_equal(d[[2]]$ymin, value * exp(-1.959964 * sd), tolerance = 1e-6)
+    expect_equal(d[[2]]$ymax, value * exp(1.959964 * sd), tolerance = 1e-6)
+    expect_identical(unique(d[[1]]$shape), 16)
+    expect_match(plot_cpue(x)$labels$caption, "95% interval")
+    off <- s301_object(s301_quiet(weights(cfg, "index", lambda = 0)), engine = engine)
+    expect_identical(unique(drawn(off)[[1]]$shape), 1)
+    expect_match(plot_cpue(off)$labels$caption, "Open points: not fitted (weight 0)", fixed = TRUE)
+    part <- s301_object(s301_quiet(weights(cfg, "index", lambda = 0.25)), engine = engine)
+    expect_equal(log(drawn(part)[[2]]$ymax / value), 1.959964 * 2 * sd, tolerance = 1e-6)
+  }
+  # The shared scale of an index has room for its expected line too.
+  df <- data.frame(time = 1:2, value = c(1, 1), sigma = 0.1, pred = c(1, 5), series = "a",
+                   panel = c("a | 1", "a | 2"))
+  expect_equal(.opal_plot_index_limits(df)$data$top, c(5, 5))
 })
 
 test_that("plot_cpue() draws the table of a model of the new engine", {

@@ -12,7 +12,8 @@ test_that("get_composition_fit() gives the expected proportions worked out by ha
   expect_identical(names(fit), c(
     "year", "step", "t", "partition", "sex", "area", "morph", "type", "fleet", "sample",
     "bin_lower", "bin_upper", "units", "observed", "expected", "sd", "n", "theta", "distribution",
-    "lambda"))
+    "lambda", "flat"))
+  expect_false(any(fit$flat))
   expect_identical(nrow(fit), 12L)
   for (k in 1:2) {
     s <- fit_sample(fit, k)
@@ -108,6 +109,24 @@ test_that("bins in another unit, and bins of several sizes, are shown in the mod
   expect_equal(c(s$bin_lower[1], s$bin_upper), c(0, 60, 80, 100, 120))
 })
 
+test_that("weight bins in another unit, with pooled tails", {
+  samples <- fit_samples(2002, counts, edges = c(0, 2, 4, 6, 8, 10, 12))
+  samples$type <- "weight"
+  in_kg <- get_composition_fit(s301_object(fit_config(samples)))
+  expect_identical(unique(in_kg$units), "kg")
+  pound <- 0.45359237
+  samples$bin_units <- "lb"
+  cfg <- fit_config(samples)
+  k <- cfg$likelihood$component == "weight_composition"
+  # In the model's unit, at edges of the sample.
+  cfg$likelihood$min_size[k] <- 2 * pound
+  cfg$likelihood$max_size[k] <- 6 * pound
+  cfg$likelihood$tails[k] <- "accumulate"
+  fit <- get_composition_fit(s301_object(cfg))
+  expect_equal(c(fit$bin_lower[1], fit$bin_upper), c(0, 4, 6, 8, 12)[c(1, 2:3, 5)] * pound,
+               tolerance = 1e-9)
+})
+
 test_that("get_index_fit() gives the index worked out by hand", {
   cfg <- s301_config(value = c(1.3, 0.9, 1), sd = c(0.1, 0.2, 0.4), index_years = c(1, 3, 5),
                      estimate = character())
@@ -156,7 +175,42 @@ test_that("the tables give the terms of the objective back", {
   }
 })
 
+test_that("a weight is in the SD where it is a distribution of the data (ENGINE-SPEC section 6)", {
+  p <- fit_expected(2)
+  sd_of <- function(lambda, distribution = "multinomial", ...) get_composition_fit(s301_object(
+    fit_config(fit_samples(2002, counts), distribution = distribution, lambda = lambda, ...)))$sd
+  expect_equal(sd_of(0.25), sqrt(p * (1 - p) / 25), tolerance = 1e-6)
+  # Data that are not fitted keep the SD of their own size.
+  expect_equal(sd_of(0), sqrt(p * (1 - p) / 100), tolerance = 1e-6)
+  for (distribution in c("dirichlet_multinomial", "dirichlet")) {
+    expect_true(all(is.na(sd_of(0.25, distribution, add_to_comp = 1e-4))))
+    expect_equal(sd_of(0, distribution, add_to_comp = 1e-4),
+                 sd_of(1, distribution, add_to_comp = 1e-4))
+  }
+  index <- function(lambda) get_index_fit(s301_object(
+    s301_quiet(weights(s301_config(), "index", lambda = lambda))))
+  sd <- c(0.1, 0.2, 0.2, 0.1, 0.4)
+  expect_equal(index(0.25)$sd_log_total, 2 * sd)
+  expect_equal(index(0.25)$sd_log, sd)
+  expect_equal(index(0)$sd_log_total, sd)
+  # As simulate() draws the data.
+  skip_on_cran()
+  x <- s301_object(fit_config(fit_samples(2002, counts), distribution = "multinomial", lambda = 0.25))
+  object <- s301_quiet(opal_rtmb(x))
+  withr::local_seed(3)
+  drawn <- replicate(4000, {
+    y <- object$simulate()$comp_obs
+    y / sum(y)
+  })
+  expect_equal(apply(drawn, 1, stats::sd)[2:4], get_composition_fit(x)$sd[2:4], tolerance = 0.05)
+})
+
 test_that("the values are those at the fit", {
+  # theta of the fit and not of the start.
+  dm <- s301_attach(fit_config(fit_samples(2002:2003, counts), theta = 9,
+                               distribution = "dirichlet_multinomial") |>
+                      s301_free("length_comp_theta"), shift = 0.3)
+  expect_equal(unique(get_composition_fit(dm)$theta), 9 * exp(0.3), tolerance = 1e-9)
   x <- s301_object(s301_config())
   fit <- s301_fit(x)
   a <- get_index_fit(x)
@@ -273,6 +327,16 @@ test_that("the tables equal the report of 0.2.0's engine", {
       expect_equal(b[[column[1]]], a[[column[2]]], tolerance = 1e-10, info = column[1])
     }
   }
+})
+
+test_that("samples that the legacy preset compares with equal proportions are marked", {
+  m <- flat_models()
+  fit <- get_composition_fit(m$new)
+  expect_identical(unique(fit$year[fit$flat]), 2003L)
+  expect_identical(unique(fit$fleet[fit$flat]), "a")
+  flat <- fit$expected[fit$flat]
+  expect_equal(flat, rep(1 / length(flat), length(flat)), tolerance = 1e-9)
+  expect_gt(min(tapply(fit$expected[!fit$flat], fit$sample[!fit$flat], function(p) diff(range(p)))), 0.05)
 })
 
 test_that("only objects of the new engine are taken", {
