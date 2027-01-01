@@ -105,7 +105,7 @@
 .opal_rows_labelled <- function(name, e) {
   k <- which(e$label %in% name)
   if (length(k)) return(k)
-  which(vapply(strsplit(e$also, "; ", fixed = TRUE), function(x) any(x %in% name), NA))
+  which(vapply(strsplit(as.character(e$also), "; ", fixed = TRUE), function(x) any(x %in% name), NA))
 }
 
 # The rows of `e` (.opal_fit_elements()) that `name` means: one label, else a parameter or a

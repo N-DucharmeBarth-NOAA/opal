@@ -254,7 +254,8 @@
   }
   count <- terms$count[match(.opal_deviation_element(map, n), terms$position)]
   precision <- lambda * count / sigma_r^2 + prior$precision
-  without <- precision %in% 0
+  # Not those that the map fixes, which are not drawn.
+  without <- precision %in% 0 & (if (is.null(map)) TRUE else !is.na(map))
   if (any(without)) {
     warning("The deviations '", name, "' are simulated without their weight (lambda) of 0.",
             call. = FALSE)

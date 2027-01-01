@@ -389,6 +389,12 @@
   x
 }
 
+# Whether the phases of `x` are those of its configuration, in either form.
+.opal_phases_configured <- function(x) {
+  sets <- function(phases) .opal_phase_sets(phases, x$parameters, x$map, x$random)
+  identical(sets(x$phases), sets(.opal_engine_inputs(x[["config"]])$phases))
+}
+
 .opal_phases_valid <- function(phases, x) {
   tryCatch({
     .opal_phase_sets(phases, x$parameters, x$map, x$random)
@@ -503,6 +509,8 @@
 }
 
 .opal_sigma_fix_v7 <- function(x) {
+  # Phases given with opal_update() are the object's own.
+  own <- !.opal_phases_configured(x)
   p <- x[["config"]]$parameters
   k <- p$parameter == "sigma_r"
   p$estimate[k] <- FALSE
@@ -510,7 +518,10 @@
   x$config$parameters <- p
   x$config <- .opal_phases_without_sigma_r(x[["config"]])
   model <- .opal_configured_model(x)
-  if (!is.null(x$phases)) {
+  if (own) {
+    phases <- .opal_sigma_phases(x$phases, x$parameters, model$map)
+    x["phases"] <- list(if (.opal_phases_valid(phases, model)) phases)
+  } else if (!is.null(x$phases)) {
     phases <- .opal_engine_inputs(x[["config"]])$phases
     if (!.opal_phases_valid(phases, model)) {
       x$config$phases <- x[["config"]]$phases[0L, , drop = FALSE]
@@ -964,6 +975,9 @@
 #'   Posterior draws and derived results are dropped, as they belong to the old
 #'   model. As in every `opal_obj`, `x$parameters` holds the values from which the last
 #'   refit started, and `x$fit$parameters` the estimates.
+#'   A phase that only freed `sigma_r` is gone. On the new engine the configuration of
+#'   the result has the phases too, but not those that [opal_update()] gave the object:
+#'   the object keeps these.
 #'   `x$fit$diagnostics$sigma_r_tuning` records `method`; `outcome`
 #'   (`"settled"`); `sigma_r`; `approximate_se`, the standard error of `log(sigma_r)`
 #'   from the refits beside the answer; `se_log_sigma_r`, for `"ss3"` the one with `b`

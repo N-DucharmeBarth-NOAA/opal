@@ -192,7 +192,7 @@ test_that("the messages of setup have their classes", {
                class = "opal_setup_deviation_weight_zero")
   prior <- function(cfg) {
     cfg <- priors(cfg, "recruitment_deviation", prior = "normal", par1 = 0, par2 = 0.3)
-    parameter_values(cfg, "sigma_r", estimate = TRUE)
+    weights(parameter_values(cfg, "sigma_r", estimate = TRUE), "recruitment", lambda = 0)
   }
   expect_error(engine_quiet(opal_setup(deviation_config(both_edits(random_recruitment, prior)),
                                        engine = "event_walk")),
@@ -240,7 +240,8 @@ test_that("sigma_r is not estimated beside a prior on random or sampled deviatio
   free <- function(cfg) parameter_values(cfg, "sigma_r", estimate = TRUE)
   id <- "setup_deviation_prior"
   for (preset in c("default", "legacy")) {
-    for (lambda in c(0, 1)) {
+    # Under the default preset a prior beside a weight above 0 has an error of its own.
+    for (lambda in if (preset == "legacy") c(0, 1) else 0) {
       edit <- both_edits(random_recruitment, weight(lambda), free, prior("recruitment_deviation"))
       said <- setup_said(edit, id, preset = preset)
       expect_match(said, "^The recruitment deviations have a prior of their own and `sigma_r` is estimated")
@@ -418,4 +419,78 @@ test_that("init_from() takes no adjustment of random effects, and spares one tha
   to <- s301_quiet(init_from(ages(0.3, 1), s301_attach(ages(0.7, 0.8))))
   expect_equal(b(to, "recruitment_bias_adjustment"), 0.3)
   expect_equal(b(to, "initial_bias_adjustment"), 0.8)
+})
+
+# opal_tune_sigma_r() ------------------------------------------------------------------------------
+
+test_that("a tuned model keeps phases that its configuration can be set up with", {
+  tuned <- function(edit) {
+    cfg <- edit(s301_quiet(parameter_values(
+      deviation_config(), "sigma_r", estimate = TRUE)))
+    x <- s301_object(cfg)
+    par <- opal_rtmb(x)$par
+    x$fit$parameters <- x$parameters
+    x$fit$opt$par <- par
+    .opal_sigma_fix(x)
+  }
+  rebuilt <- function(x) {
+    y <- opal_obj(s301_setup(x$config))
+    expect_identical(y$phases, x$phases)
+    expect_identical(x$configuration$origins, y$configuration$origins)
+    .opal_phase_sets(x$phases, x$parameters, x$map, x$random)
+  }
+  number <- function(...) function(cfg) {
+    phase <- c(...)
+    for (p in names(phase)) cfg <- s301_quiet(parameter_values(cfg, p, phase = phase[[p]]))
+    cfg
+  }
+  # sigma_r alone in the middle, alone in the first, with another one, and the last.
+  x <- tuned(number(sigma_r = 2, B0 = 3))
+  expect_length(rebuilt(x), 2L)
+  expect_identical(unique(x$phases$log_B0), 2L)
+  every <- function(k) {
+    all <- unique(deviation_config()$parameters$parameter[deviation_config()$parameters$estimate])
+    stats::setNames(rep(k, length(all)), all)
+  }
+  expect_length(rebuilt(tuned(number(every(2), sigma_r = 1))), 1L)
+  expect_length(rebuilt(tuned(number(sigma_r = 2, B0 = 2))), 2L)
+  expect_length(rebuilt(tuned(number(sigma_r = 2))), 1L)
+  # Phases that opal_update() gave are the object's, and stay beside those of the configuration.
+  given <- function(phases, edit = identity) {
+    x <- opal_update(s301_object(edit(s301_quiet(parameter_values(
+      deviation_config(), "sigma_r", estimate = TRUE)))), phases = phases)
+    par <- opal_rtmb(x)$par
+    x$fit$parameters <- x$parameters
+    x$fit$opt$par <- par
+    .opal_sigma_fix(x)$phases
+  }
+  expect_equal(given(list(log_B0 = 2)), list(log_B0 = 2))
+  expect_equal(given(list(log_sigma_r = 2, log_B0 = 3)), list(log_B0 = 2))
+  expect_equal(given(list(log_B0 = 2), number(catchability = 2)), list(log_B0 = 2))
+  expect_null(given(NULL, number(B0 = 2)))
+  # The table of phases: what is held (`free` FALSE) in each.
+  table <- function(...) function(cfg) {
+    held <- list(...)
+    rows <- lapply(seq_along(held), function(k) {
+      lapply(names(held[[k]]), function(p) {
+        r <- cfg$parameters[cfg$parameters$parameter == p, ][1, ]
+        data.frame(phase = k, r[c("quantity", "parameter", "version", "target", "group", "index")],
+                   free = held[[k]][[p]])
+      })
+    })
+    rows <- do.call(rbind, unlist(rows, recursive = FALSE))
+    cfg$phases <- rows[names(cfg$phases)]
+    cfg
+  }
+  x <- tuned(table(c(sigma_r = FALSE, B0 = FALSE), c(sigma_r = TRUE, B0 = FALSE),
+                   c(sigma_r = TRUE, B0 = TRUE)))
+  sets <- rebuilt(x)
+  expect_length(sets, 2L)
+  expect_identical(vapply(sets, `[[`, NA, "log_B0"), c(FALSE, TRUE))
+  # The last phase has a row of sigma_r alone.
+  sets <- rebuilt(tuned(table(c(sigma_r = FALSE, B0 = FALSE), c(sigma_r = TRUE))))
+  expect_identical(vapply(sets, `[[`, NA, "log_B0"), c(FALSE, TRUE))
+  # Only sigma_r was held, and the other form of phases is not read instead.
+  x <- tuned(function(cfg) table(c(sigma_r = FALSE), c(sigma_r = TRUE))(number(B0 = 2)(cfg)))
+  expect_length(rebuilt(x), 1L)
 })

@@ -40,6 +40,9 @@ A new fitted \code{opal_obj} with \code{sigma_r} fixed; \code{fit} is not modifi
 Posterior draws and derived results are dropped, as they belong to the old
 model. As in every \code{opal_obj}, \code{x$parameters} holds the values from which the last
 refit started, and \code{x$fit$parameters} the estimates.
+A phase that only freed \code{sigma_r} is gone. On the new engine the configuration of
+the result has the phases too, but not those that \code{\link[=opal_update]{opal_update()}} gave the object:
+the object keeps these.
 \code{x$fit$diagnostics$sigma_r_tuning} records \code{method}; \code{outcome}
 (\code{"settled"}); \code{sigma_r}; \code{approximate_se}, the standard error of \code{log(sigma_r)}
 from the refits beside the answer; \code{se_log_sigma_r}, for \code{"ss3"} the one with \code{b}

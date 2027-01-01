@@ -75,14 +75,15 @@ test_that("simulate() draws from the joint density of the deviations and their n
     priors(cfg, "recruitment_deviation", prior = "normal", par1 = 0.1, par2 = 0.3, ...)
   }
   # Precisions 1 / 0.36 and 1 / 0.09 with weight 1, and half the first with 0.5.
-  for (preset in c("default", "legacy")) for (lambda in c(1, 0.5)) {
-    z <- drawn(function(cfg) prior(weights(cfg, "recruitment", lambda = lambda)), preset)
+  # The default preset refuses such a model.
+  for (lambda in c(1, 0.5)) {
+    z <- drawn(function(cfg) prior(weights(cfg, "recruitment", lambda = lambda)), "legacy")
     total <- lambda / 0.36 + 1 / 0.09
     expect_lt(abs(mean(z) - 0.1 / 0.09 / total), 0.02)
     expect_lt(abs(stats::sd(z) - 1 / sqrt(total)), 0.02)
   }
   # A prior of some: the others have the SD sigma_r.
-  z <- drawn(function(cfg) prior(cfg, index = 1:10))
+  z <- drawn(function(cfg) prior(cfg, index = 1:10), "legacy")
   expect_lt(abs(stats::sd(z[, 1:10]) - 1 / sqrt(1 / 0.36 + 1 / 0.09)), 0.03)
   expect_lt(abs(stats::sd(z[, 11:20]) - 0.6), 0.03)
   # One that is fixed keeps its value, and its prior, of any form, does not count.
@@ -91,9 +92,16 @@ test_that("simulate() draws from the joint density of the deviations and their n
     cfg <- priors(cfg, "recruitment_deviation", index = 1, prior = "student", par1 = 0, par2 = 1)
     parameter_values(cfg, "recruitment_deviation", index = 1, init = 0.7, estimate = FALSE)
   }
-  z <- drawn(held)
-  expect_equal(z[, 1], rep(0.7, 100))
-  expect_lt(abs(stats::sd(z[, -1]) - 0.3), 0.02)
+  for (preset in c("default", "legacy")) {
+    z <- drawn(held, preset)
+    expect_equal(z[, 1], rep(0.7, 100))
+    expect_lt(abs(stats::sd(z[, -1]) - 0.3), 0.02)
+  }
+  # No warning on the weight of 0: every one that is drawn has its prior.
+  cfg <- deviation_config(held, preset = "legacy")
+  cfg$parameters$random[deviation_rows(cfg)] <- TRUE
+  said <- s301_conditions(opal_rtmb(s301_object(cfg))$simulate())
+  expect_length(grep("without their weight", said$text), 0L)
   expect_error(drawn(function(cfg) {
     priors(cfg, "recruitment_deviation", prior = "student", par1 = 0, par2 = 1)
   }, "legacy"), "a prior of these random effects is not normal")
@@ -144,6 +152,38 @@ test_that("the simulated data come from the shared value", {
   p <- replace(e$parameters, "rdev_est", list(x$rdev_est))
   expected <- .opal_index_expected(.opal_engine(p, e)$vulnerable, p, e)$mean
   expect_lt(max(abs(x$index_obs - expected)), 1e-5)
+})
+
+test_that("profiles, phases and jitter take the names of a year and of its steps", {
+  x <- yearly_object()
+  year <- "recruitment_deviation[2003]"
+  step <- "recruitment_deviation[2003, step 2]"
+  at <- function(...) .opal_profile_estimate(x, ..., values = c(0, 0.1))
+  by_year <- expect_silent(at(year))
+  expect_message(by_step <- at(step), "'recruitment_deviation[2003, step 2]' has the deviation of the whole year",
+                 fixed = TRUE, class = "opal_profile_shared")
+  expect_identical(by_step, by_year)
+  expect_identical(by_year$labels, year)
+  # The internal form: the third of the vector, and nothing said of a year.
+  internal <- expect_silent(at("rdev_est", element = 3, names = "internal"))
+  expect_identical(internal[c("members", "removed")], by_year[c("members", "removed")])
+  expect_error(at("recruitment_deviation[2003, step 5]"), "there is no 'recruitment_deviation",
+               class = "opal_profile_parameter")
+  phases <- function(...) .opal_phases_plain(opal_phases(x, ...))
+  expect_identical(phases("recruitment_deviation[2003]" = 2), list(rdev_est = c(1L, 1L, 2L, 1L, 1L)))
+  expect_identical(phases("recruitment_deviation[2003, step 2]" = 2),
+                   phases("recruitment_deviation[2003]" = 2))
+  expect_identical(phases(rdev_est = 2, names = "internal"), phases(recruitment_deviation = 2))
+  expect_error(opal_phases(x, "recruitment_deviation[2003, step 1]" = 2,
+                           "recruitment_deviation[2003, step 2]" = 3), class = "opal_parameter_twice")
+  e <- .opal_fit_elements(x, .opal_names_context_v7(x))
+  sd <- function(name) .opal_values_by_estimate("opal_jitter", stats::setNames(list(0.2), name), e,
+                                                "readable")
+  expect_identical(sd(step), sd(year))
+  expect_identical(which(sd(year) == 0.2), match(year, e$label))
+  # The names of the table select in the same way.
+  table <- opal_parameter_names(x)
+  expect_true(year %in% table$label)
 })
 
 # init_from() --------------------------------------------------------------------------------
@@ -244,6 +284,19 @@ test_that("init_from() gives a model per year no steps of a parameter list of 0.
   expect_match(text, "differ between the steps of 2002, 2004 and 2005", fixed = TRUE)
   expect_no_match(text, "add rows")
   expect_s3_class(s301_setup(to), "opal_setup")
+  # A model of one year: its one value is not that of each step.
+  one <- function(...) {
+    cfg <- deviation_config(...)
+    cfg$data$catch <- cfg$data$catch[cfg$data$catch$year == 2001, ]
+    cfg$data$indices <- cfg$data$indices[cfg$data$indices$year == 2001, ]
+    cfg$calendar <- cfg$calendar[cfg$calendar$year == 2001, ]
+    cfg$parameters <- cfg$parameters[!grepl("^recruitment_", cfg$parameters$parameter) |
+                                       cfg$parameters$index <= 4, ]
+    engine_quiet(recruitment(cfg, deviations = cfg$recruitment$deviations[1]))
+  }
+  said <- s301_conditions(to <- init_from(one(years = TRUE), list(rdev_y = rep(0.3, 4))))
+  expect_equal(to$parameters$init[deviation_rows(to)], 0.3)
+  expect_false("opal_init_from_no_rows" %in% said$class)
   # A fit without a configuration goes the same way, with its bias adjustment for fixed deviations.
   bare <- fit
   bare$configuration$setup <- NULL

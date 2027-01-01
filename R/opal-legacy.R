@@ -2318,7 +2318,9 @@ init_from <- function(cfg, fit, fixed = c("keep", "replace")) {
     if (name == "rdev_y" && !is.null(years)) value <- years$value
     # One value recycled over the indices goes to every index (the import's
     # rule).
-    if (length(value) == 1L) value <- rep_len(value, .opal_legacy_size(name, ctx))
+    if (length(value) == 1L && (name != "rdev_y" || is.null(years))) {
+      value <- rep_len(value, .opal_legacy_size(name, ctx))
+    }
     lay <- place(name, length(value))
     i <- lay$row
     # A year whose steps have several values was named above.

@@ -246,15 +246,18 @@
   weight <- vapply(stats::setNames(nm = names(.opal_deviation_vectors)),
                    .opal_deviation_lambda, 1, inputs = inputs)
   key <- c(rdev_est = "recruitment", init_rdev_a = "initial")
+  legacy <- identical(.opal_setting(cfg, "preset"), "legacy")
   of_random <- function(f) Filter(function(name) f(name), intersect(names(weight), inputs$random))
   with_prior <- of_random(function(name) {
-    .opal_deviations_have_prior(inputs, name, inputs$map[[name]])
+    # Under the default preset a prior beside a weight is refused by itself (setup_prior_random).
+    (legacy || weight[[name]] == 0) &&
+      .opal_deviations_have_prior(inputs, name, inputs$map[[name]])
   })
   if (length(with_prior) && !anyNA(inputs$map$log_sigma_r %||% 1)) {
     issue("setup_deviation_prior", .opal_capitalise(.opal_two_scales_text(
       stats::setNames(weight[with_prior], key[with_prior]))))
   }
-  if (identical(.opal_setting(cfg, "preset"), "legacy")) return(invisible())
+  if (legacy) return(invisible())
   none <- of_random(function(name) {
     .opal_deviations_without_density(inputs, name, inputs$map[[name]],
                                      length(inputs$parameters[[name]]))

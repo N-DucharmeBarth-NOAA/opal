@@ -135,7 +135,7 @@ test_that("a profile takes the name of the year or of one of its steps", {
                  class = "opal_profile_shared")
   expect_identical(step, held)
   expect_error(.opal_profile_estimate(x, "recruitment_deviation[2003, step 5]", 0.2),
-               "no estimate has the name", class = "opal_profile_parameter")
+               "there is no 'recruitment_deviation", class = "opal_profile_parameter")
   # The point keeps the density, the map and the adjustment of the fit (R35).
   point <- .opal_pin(x, held, 1L)
   expect_identical(point$engine_inputs, x$engine_inputs)
