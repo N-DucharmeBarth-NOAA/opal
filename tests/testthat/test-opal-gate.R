@@ -307,6 +307,7 @@ test_that("the functions that work are not stopped, and every row names an expor
     check_estimability = function() s301_quiet(check_estimability(opal_rtmb(fit))),
     opal_parameter_names = function() opal_parameter_names(x),
     opal_estimates = function() opal_estimates(fit, sdreport = FALSE),
+    opal_catchability = function() opal_catchability(fit),
     opal_data_weights = function() opal_data_weights(fit),
     opal_compare = function() opal_compare(fit, fit),
     init_from = function() s301_quiet(init_from(fit$config, fit)),

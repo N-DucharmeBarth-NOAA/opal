@@ -12,7 +12,7 @@ opal_catchability(x)
 \value{
 A data frame with one row per index: \code{index} (the index number of
 \code{cpue_data$index}), \code{fishery} (the fleet of its first row), \code{rows} (its
-number of rows), \code{log_q_centred} (the fitted \code{log_cpue_q}), \code{centre}
+number of rows), \code{log_q_centred} (the centred \verb{log q}), \code{centre}
 and \code{q} (the uncentred q, \code{exp(log_q_centred - centre)}, in index units
 per unit of vulnerable biomass or numbers). A model built from a
 configuration (\code{opal_obj(opal_setup(cfg))}) also has \code{index_name} (with the
@@ -24,7 +24,8 @@ fleet's label).
 as the engine estimates it and as the uncentred q.
 }
 \details{
-opal's engine centres the log predictions of each index: the predicted
+The engine of opal 0.2.0, and the new one with the setting
+\code{catchability_unit = "centred"}, centre the log predictions of each index: the predicted
 index is \code{exp(log_cpue_q)} times the vulnerable quantity relative to its
 mean over the index's rows, so the estimated \code{log_cpue_q} is the centred
 q. The uncentred q is the factor between the vulnerable quantity
@@ -32,8 +33,17 @@ q. The uncentred q is the factor between the vulnerable quantity
 hyperstability exponent and multiplied by the creep multiplier) and the
 predicted index: \verb{log q = log_cpue_q - centre}, where \code{centre} is the log
 of the mean of those vulnerable quantities over the index's rows. The
-centre is computed from the fit's report (\code{\link[=opal_report]{opal_report()}}), so the
-model is evaluated once and not changed.
+centre is computed at the estimates of the fit, so the
+model is evaluated once and not changed. With
+\code{catchability_unit = "uncentred"} (see \code{\link[=setting]{setting()}}) the engine estimates
+\verb{log q} itself, and \code{log_q_centred} is \verb{log q + centre}. Its standard error
+in \code{\link[=opal_estimates]{opal_estimates()}} is then larger, because it holds that of the size of the
+stock. For the same reason a q at one of its bounds (\code{\link[=opal_check]{opal_check()}}) can mean a wrong B0,
+and a profile over it (\code{\link[=opal_profile]{opal_profile()}}) lets B0 follow.
+
+With hyperstability other than 1, \code{q} of the new engine is the index over the vulnerable stock
+when that is unfished, \code{"centred"} or not (see \code{\link[=opal_config]{opal_config()}}); that of a fit of the engine of
+opal 0.2.0 is the index over the vulnerable stock raised to the exponent.
 
 Errors are conditions of class \code{opal_catchability_argument}
 (not a fitted \code{opal_obj}) and \code{opal_catchability_no_index} (the model

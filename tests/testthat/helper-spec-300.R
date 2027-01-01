@@ -83,8 +83,9 @@ s300_index <- function(V, value, sd_log, creep = 0, creep_step = seq_along(V) - 
                                    creep_step = creep_step, omega = omega, tau = tau, q = q,
                                    lambda = lambda)), centred)
   inputs <- s300_index_inputs(t)
-  list(pred = .opal_index_expected(V, t$parameters, inputs)$mean,
-       terms = .opal_index_terms(log(value), V, t$parameters, inputs))
+  one <- rep(1, length(V))
+  list(pred = .opal_index_expected(V, t$parameters, inputs, one)$mean,
+       terms = .opal_index_terms(log(value), V, t$parameters, inputs, one))
 }
 s300_index_inputs <- function(t) {
   list(index_records = t$records, versions = t$versions, version_values = t$version_values,
@@ -213,6 +214,7 @@ s300_objective <- function(m) {
       t[c("records", "versions", "version_values")]
     inputs$index_obs <- log(unlist(lapply(m$index, `[[`, "value")))
     walk$vulnerable <- t$vulnerable
+    walk$vulnerable_unfished <- rep(1, length(t$vulnerable))
     parameters <- c(parameters, t$parameters)
   }
   if (length(m$compositions)) {
@@ -288,7 +290,7 @@ s300_draw_index <- function(R, pred, sd_log, tau = 0, lambda = 1) {
   obj <- RTMB::MakeADFun(function(p) {
     index_obs <- 0 * V
     index_obs <- RTMB::OBS(index_obs)
-    sum(.opal_index_terms(index_obs, V, t$parameters, inputs)) + p$a^2
+    sum(.opal_index_terms(index_obs, V, t$parameters, inputs, rep(1, length(V)))) + p$a^2
   }, list(a = 0), silent = TRUE)
   x <- vapply(seq_len(ceiling(R / m)), function(i) obj$simulate()$index_obs, numeric(length(V)))
   matrix(x, ncol = length(pred), byrow = TRUE)[seq_len(R), , drop = FALSE]
@@ -339,13 +341,17 @@ s300_index_osa <- function(logvalue, sd, mu, fleet, year, fleets = NULL, years =
   inputs$index_records$row <- seq_along(logvalue)
   # The random effect moves the log of the vulnerable quantity.
   testthat::local_mocked_bindings(
-    .opal_engine = function(parameters, inputs) list(vulnerable = t$vulnerable * exp(parameters$u)),
+    .opal_engine = function(parameters, inputs) {
+      list(vulnerable = t$vulnerable * exp(parameters$u),
+           vulnerable_unfished = rep(1, length(t$vulnerable)))
+    },
     .opal_engine_check = function(...) NULL,
     .opal_engine_youngest_spawning = function(...) NULL, .package = "opal")
   objective <- function(p, inputs) {
     index_obs <- inputs$index_obs
     index_obs <- RTMB::OBS(index_obs)
-    terms <- .opal_index_terms(index_obs, .opal_engine(p, inputs)$vulnerable, p, inputs)
+    walk <- .opal_engine(p, inputs)
+    terms <- .opal_index_terms(index_obs, walk$vulnerable, p, inputs, walk$vulnerable_unfished)
     sum(terms) - RTMB::dnorm(p$u, 0, re_sd, log = TRUE)
   }
   .opal_index_residuals(inputs, c(t$parameters, list(u = 0)),
@@ -404,7 +410,8 @@ s300_draw_fixed <- function(R, start, conf, fixed, sigma_r) {
 # Log predictions and SDs of several indices (argument lists of s300_index()).
 s300_indices <- function(index, centred = FALSE) {
   t <- s300_index_tables(index, centred)
-  .opal_index_expected(t$vulnerable, t$parameters, s300_index_inputs(t))
+  .opal_index_expected(t$vulnerable, t$parameters, s300_index_inputs(t),
+                       rep(1, length(t$vulnerable)))
 }
 # opal's index residuals of a model without random effects, its walk replaced by `V`.
 s300_index_exact_residuals <- function(value, V, sd_log, q = 1, tau = 0, lambda = 1) {
@@ -412,7 +419,9 @@ s300_index_exact_residuals <- function(value, V, sd_log, q = 1, tau = 0, lambda 
                                    lambda = lambda)))
   inputs <- c(s300_index_inputs(t), list(index_obs = log(value)))
   inputs$index_records$row <- seq_along(value)
-  testthat::local_mocked_bindings(.opal_engine = function(...) list(vulnerable = V),
+  testthat::local_mocked_bindings(.opal_engine = function(...) {
+    list(vulnerable = V, vulnerable_unfished = rep(1, length(V)))
+  },
                                   .package = "opal")
   .opal_index_residuals(inputs, t$parameters,
                         data.frame(fleet = "cpue", year = 2000 + seq_along(value)))$residual
@@ -479,7 +488,7 @@ s300_shared_q <- function(rows, q, centred = TRUE) {
                  options = list(catchability_unit = if (centred) "centred" else "uncentred"))
   parameters <- list(cpue_creep = rows$creep[first], log_cpue_omega = log(rows$omega[first]),
                      log_cpue_q = log(unname(q)))
-  .opal_index_expected(rows$V, parameters, inputs)$mean
+  .opal_index_expected(rows$V, parameters, inputs, rep(1, nrow(rows)))$mean
 }
 # The expected numbers in the bins of one sample, as numbers and on a tape on which the key
 # (growth) is a variable: a list with both. `numbers` at age; `key` [length, age]; `rebin`.
@@ -664,13 +673,16 @@ s300_index_bent <- function(logvalue, sd, vulnerable) {
   inputs <- c(s300_index_inputs(t), list(index_obs = logvalue, random = "u"))
   inputs$index_records$row <- seq_len(n)
   testthat::local_mocked_bindings(
-    .opal_engine = function(parameters, inputs) list(vulnerable = vulnerable(parameters$u)),
+    .opal_engine = function(parameters, inputs) {
+      list(vulnerable = vulnerable(parameters$u), vulnerable_unfished = rep(1, n))
+    },
     .opal_engine_check = function(...) NULL,
     .opal_engine_youngest_spawning = function(...) NULL, .package = "opal")
   objective <- function(p, inputs) {
     index_obs <- inputs$index_obs
     index_obs <- RTMB::OBS(index_obs)
-    terms <- .opal_index_terms(index_obs, .opal_engine(p, inputs)$vulnerable, p, inputs)
+    walk <- .opal_engine(p, inputs)
+    terms <- .opal_index_terms(index_obs, walk$vulnerable, p, inputs, walk$vulnerable_unfished)
     sum(terms) - RTMB::dnorm(p$u, 0, 1, log = TRUE)
   }
   .opal_index_residuals(inputs, c(t$parameters, list(u = 0)),
@@ -709,7 +721,7 @@ s300_index_stock <- function(sd) {
         at$rdev_est[1L] <- v
         walk <- .opal_engine(at, inputs)
         stopifnot(walk$penalty == 0)
-        drop(.opal_index_expected(walk$vulnerable, at, inputs)$mean)
+        drop(.opal_index_expected(walk$vulnerable, at, inputs, walk$vulnerable_unfished)$mean)
       }, 1)
     },
     residual = function(y) {
