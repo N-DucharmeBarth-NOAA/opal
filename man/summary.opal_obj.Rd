@@ -20,7 +20,8 @@
 \value{
 \code{summary()} returns a compact list (stage, scientific version,
 number of parameters, objective, \code{checks}, \code{mcmc}, \code{at_bounds},
-\code{at_bounds_labelled}, \code{failed_on}, \code{attempts}, \code{metadata} and \code{phases}).
+\code{at_bounds_labelled}, \code{failed_on}, \code{attempts}, \code{metadata} and \code{phases};
+for the new engine also \code{forms}, a table of the form of each curve).
 \code{failed_on} names every reason a failed, current fit check has stored (an
 error, the optimiser, the gradient, the Hessian, bounds, the population,
 biology and catch; empty otherwise), which \code{print()} shows on a line of its

@@ -105,27 +105,28 @@
 
 # The choices that are not values: each is a named form, never the preset (R4).
 .opal_engine_options <- function(cfg) {
-  setting <- function(name, default = NULL) .opal_setting(cfg, name) %||% default
+  # Not called `setting`: that is a verb, and the signature of the engine would take in its code.
+  set_to <- function(name, default = NULL) .opal_setting(cfg, name) %||% default
   weight <- function(component) .opal_scalar_lambda(cfg$likelihood, component)
-  list(n_age = as.integer(setting("n_age")),
-       first_age = .opal_whole_steps(setting("min_age") / setting("dt")),
+  list(n_age = as.integer(set_to("n_age")),
+       first_age = .opal_whole_steps(set_to("min_age") / set_to("dt")),
        # opal 0.2.0 counts the ages of growth from 1, whatever `min_age` is (#360).
        first_growth_age = 1,
-       growth_plus_group = setting("growth_plus_group", "none"),
-       initial_state = setting("initial_state", "equilibrium"),
+       growth_plus_group = set_to("growth_plus_group", "none"),
+       initial_state = set_to("initial_state", "equilibrium"),
        initial_f_pulses = 1L,
-       catch_method = setting("catch_method"),
+       catch_method = set_to("catch_method"),
        # The age classes with spawning output (R23): fish do not spawn in the step in which
        # they recruit, or, as in opal 0.2.0, the youngest class counts in B0 only.
-       spawning_classes = if (identical(setting("preset"), "legacy")) "all" else
+       spawning_classes = if (identical(set_to("preset"), "legacy")) "all" else
          "from_second",
        # What the penalty on catch that cannot be taken reads (R29): the largest harvest
        # rate at age, or, as opal 0.2.0, the sum of the fleets' rates.
-       penalty_reads = if (identical(setting("preset"), "legacy")) "sum_of_rates" else
+       penalty_reads = if (identical(set_to("preset"), "legacy")) "sum_of_rates" else
          "largest_rate",
        # The fish that a fleet with selectivity at length takes of an age (R58): with the
        # lengths and weight of the selected ones, or, as in opal 0.2.0, of all fish of the age.
-       length_within_age = if (identical(setting("preset"), "legacy")) "average" else
+       length_within_age = if (identical(set_to("preset"), "legacy")) "average" else
          "selected",
        # Fish beyond the length bins (#304): the lengths of each age are cut at the bins and
        # rescaled, or the fish count in the first and last bin.
@@ -134,8 +135,9 @@
        # varies them separately; not settings.
        cap_eps = 0.001,
        catch_penalty_eps = 0.001,
-       catchability_unit = "centred",
-       prior_mapped_only = isTRUE(setting("prior_mapped_only")),
+       # What `log_cpue_q` is relative to (R37).
+       catchability_unit = .opal_catchability_unit(cfg),
+       prior_mapped_only = isTRUE(set_to("prior_mapped_only")),
        lambda_recruitment = weight("recruitment"),
        lambda_initial_recruitment = weight("initial_recruitment"),
        lambda_prior = weight("prior"),
@@ -648,32 +650,36 @@
   biology <- curves$biology[[.opal_engine_first_biology(inputs$events)]]
   unfished <- .opal_survivorship(exp(-biology$natural_mortality), .opal_first_entry(inputs))
   output <- unfished * biology$spawning_potential
+  # The spawning potential, where it is given, takes the place of its three factors.
+  given <- !anyNA(inputs$biology$spawning_potential)
   if (!(sum(output) > 0)) {
     .opal_abort("setup_parameter_value", paste(
       "Spawning output is zero at every age at the starting values, so B0 cannot be reached.",
-      "Maturity, fecundity and the sex ratio at age are multiplied: give them values above 0",
-      "at an age in common."))
+      if (given) "Give the spawning potential at age (`spawning_potential`) a value above 0." else
+        paste("Maturity, fecundity and the sex ratio at age are multiplied: give them values above",
+              "0 at an age in common.")))
   }
   if (all_classes) return(0)
   others <- sum(output[-1L, ])
   if (!(others > 1e-12 * sum(output))) {
     .opal_abort("setup_spawning_youngest_only", paste(
       "No age class but the youngest has spawning output, and fish do not spawn in the step",
-      "in which they recruit, so the stock cannot replace itself. Check maturity and",
-      "fecundity at age, or use shorter time steps (`dt`)."))
+      "in which they recruit, so the stock cannot replace itself. Check",
+      if (given) "the spawning potential" else "maturity and fecundity",
+      "at age, or use shorter time steps (`dt`)."))
   }
   sum(output[1L, ]) / sum(output)
 }
 
-# opal_setup() calls this when the new engine is the default (#301, part D): until then its
-# models run by default on the engine of 0.2.0, where the youngest class counts.
+# Said by opal_setup() for a model of this engine; in that of 0.2.0 the youngest class counts.
 .opal_engine_spawning_message <- function(inputs) {
   share <- .opal_engine_youngest_spawning(inputs)
   if (share > 0.001) {
     .opal_inform("setup_spawning_youngest", sprintf(paste(
       "Fish do not spawn in the step in which they recruit: the youngest age class, %s%% of",
       "the unfished spawning output at the starting values, is left out of B0 and of spawning",
-      "output. Shorter time steps (`dt`) leave out less."), format(signif(100 * share, 2))))
+      "output. Shorter time steps (`dt`) leave out less."),
+      if (share >= 0.995) "over 99" else format(signif(100 * share, 2))))
   }
   invisible(share)
 }

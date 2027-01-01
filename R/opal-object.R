@@ -591,7 +591,8 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
   }
   do.call(RTMB::MakeADFun, c(list(
     func = cmb(opal_model, data), parameters = parameters, map = map,
-    random = random, silent = silent), x$makeadfun_args))
+    # Without random effects NULL: for character() RTMB makes a second tape that nothing uses.
+    random = if (length(random)) random, silent = silent), x$makeadfun_args))
 }
 
 # Builds an object's RTMB runtime, in one of three modes:
@@ -1470,7 +1471,8 @@ opal_report <- function(x) {
 #' @param ... Unused arguments.
 #' @return `summary()` returns a compact list (stage, scientific version,
 #'   number of parameters, objective, `checks`, `mcmc`, `at_bounds`,
-#'   `at_bounds_labelled`, `failed_on`, `attempts`, `metadata` and `phases`).
+#'   `at_bounds_labelled`, `failed_on`, `attempts`, `metadata` and `phases`;
+#'   for the new engine also `forms`, a table of the form of each curve).
 #'   `failed_on` names every reason a failed, current fit check has stored (an
 #'   error, the optimiser, the gradient, the Hessian, bounds, the population,
 #'   biology and catch; empty otherwise), which `print()` shows on a line of its
@@ -1518,6 +1520,7 @@ summary.opal_obj <- function(object, ...) {
     failed_on = .opal_check_failed_on(object),
     attempts = length(object$mcmc_history), metadata = object$provenance$metadata,
     phases = .opal_phases_summary(object)),
+    if (.opal_is_v7(object)) list(forms = .opal_curve_forms(object)),
     # Of a point of a profile only.
     if (!is.null(object[["pinned"]])) list(held = .opal_held_text(object))),
     class = c("summary.opal_obj", "list"))
@@ -1531,6 +1534,7 @@ print.summary.opal_obj <- function(x, ...) {
   if (!is.null(x$engine)) {
     cat("Engine: ", x$engine, " (", x$scientific_version, ")\n", sep = "")
   }
+  if (NROW(x$forms)) cat("Forms:", .opal_forms_text(x$forms), "\n")
   cat("Active parameters:", x$parameters, "\n")
   if (!is.null(x$objective)) cat("Objective:", format(x$objective), "\n")
   if (!is.null(x$held)) cat("Held by a profile:", x$held, "\n")

@@ -29,7 +29,13 @@ message_differences <- function() {
       "bin; setup_truncate_tails says so where that differs from the prediction.")),
     row("setup_dirichlet_empty", "event_walk", "both", paste(
       "New advice on a Dirichlet with empty bins, which 0.2.0's engine never gave (its",
-      "messages stay as they are).")))
+      "messages stay as they are).")),
+    row("setup_spawning_youngest", "event_walk", "default", paste(
+      "Fish do not spawn in the step in which they recruit (R23); in 0.2.0 the youngest class",
+      "counts in B0.")),
+    row("setup_weight_of_selected", "event_walk", "default", paste(
+      "The new engine gives a fleet the lengths of the selected fish of an age (R58); 0.2.0",
+      "gives it those of all fish of the age, whose mean weight is right.")))
 }
 
 messages_config <- function(..., compositions = identity, preset = "legacy") {
@@ -51,6 +57,19 @@ messages_no_catch <- function() {
   engine_quiet(opal_data(data))
 }
 
+# Weight at age only, and selectivity at length.
+messages_weight_at_age <- function() {
+  data <- engine_data()
+  data$compositions <- NULL
+  bio <- biology(natural_mortality = 0.4, growth = c(L1 = 30, L2 = 80, k = 0.3, A1 = 1, A2 = 4),
+                 growth_cv = 0.1, maturity = 1, fecundity = c(0, 1, 2, 3), weight = c(1, 2, 3, 4),
+                 length_weight = NULL, steepness = 0.75, n_age = 4)
+  engine_quiet(opal_config(opal_data(fleets = data$fleets, catch = data$catch,
+                                     indices = data$indices),
+                           dt = 1, catch_method = "harvest_rate", biology = bio,
+                           length_bins = c(start = 10, width = 5, count = 20)))
+}
+
 messages_models <- function() {
   set <- function(...) function(rows) {
     rows[names(list(...))] <- list(...)
@@ -66,6 +85,7 @@ messages_models <- function() {
     swordfish = engine_swordfish(),
     albacore = engine_albacore(),
     at_age = engine_config_at_age(),
+    weight_at_age = messages_weight_at_age(),
     random = s301_random(s301_config(estimate = c("B0", "recruitment_deviation"))),
     kinds = spec348_rich_config(),
     no_catch = messages_config(data = messages_no_catch()),
