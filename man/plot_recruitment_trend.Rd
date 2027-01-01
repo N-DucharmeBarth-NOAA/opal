@@ -29,8 +29,9 @@ three data frames:
 (\code{n_informed}). \code{slope}, \code{se} and \code{p} are \code{NA} with fewer than three informed deviations;
 \item \code{deviations}, with one row for each: \code{label} as in \code{\link[=opal_estimates]{opal_estimates()}}, \code{t} (the time of
 spawning, in calendar years), \code{estimate}, \code{se}, \code{low}, \code{high} and \code{informed};
-\item \code{unfished}, with one row for each time: \code{year}, \code{step}, \code{t}, \code{value}, and for draws
-\code{low} and \code{high}.
+\item \code{unfished}, with one row for each time: \code{year}, \code{step}, \code{t}, \code{value} (the spawning output without
+fishing over B0; the median for draws), \code{low} and \code{high} (\code{NA} for a fit), and \code{no_deviations}, the
+same with all deviations 0.
 }
 }
 \description{
@@ -46,9 +47,17 @@ the line and its test. Without valid standard errors (see \code{\link[=opal_esti
 out, also not those at the end that no data reach, and the caption says so.
 
 \strong{The lower panel} has the spawning output that the same fit gives without any fishing, relative to
-B0. Without deviations it would stay at 1. It shows what the deviations do to the stock, for
-instance that the stock would have grown by half without the catches. It has a 95\% interval for
-draws only: a fit stores no standard error of this ratio.
+B0 (dashed, at 1). The dark line is the same model with all deviations 0, and nothing fitted again.
+The area between the two lines is what the deviations do to the stock, for instance that it
+would have grown by half without the catches. The deviations of the initial numbers at age are part
+of it.
+
+The dark line falls below B0 in most fits, because of the bias adjustment: recruitment is that of the
+stock-recruitment curve times \code{exp(deviation - b * sigma_r^2 / 2)}, so that with a deviation of 0
+and b above 0 it is below the curve. Where the data inform the deviations well, recruitment varies around the
+curve and the stock with deviations around B0. For draws b is 1, and their deviations
+vary with the full \code{sigma_r}, so that their stock varies around B0 also where the data say little.
+Draws have a 95\% interval (dotted); a fit stores no standard error of this ratio.
 
 \strong{The test} is the t-test of the slope. In simulations of 30 years in which recruitment had no
 trend it gave p below 0.1 in 12.5\% of the data sets. It found a catchability that grows by 3\% a year in

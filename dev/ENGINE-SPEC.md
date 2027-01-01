@@ -1879,8 +1879,10 @@ Each estimate counts once: fixed deviations not at all, those that share one at 
 times. Deviations with a standard error above 0.8 times the SD of their density, `sigma_r /
 sqrt(lambda)`, are left out. No autocorrelation in the test: in simulations the plain test gave p below
 0.1 in 12.5% of data sets without a trend, and one with autocorrelation in 15%; the
-autocorrelation is reported. The unfished spawning output over B0 is that of the same fit. It is
-no part of `opal_check()`.
+autocorrelation is reported. The unfished spawning output over B0 is that of the same fit. Beside it stands
+that of the same model with every deviation 0, initial and fixed ones too (project lead, 2027-01-01): it
+is below B0 by the bias adjustment, and the area between the two is what the deviations do. For draws it is the
+median over the draws. The trend is no part of `opal_check()`.
 
 ### 10.2 ADREPORT
 

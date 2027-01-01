@@ -102,7 +102,49 @@ test_that("random deviations, and the draws of a chain", {
     exp(values[, "log_B0"])
   expect_equal(unlist(r$unfished[3, c("low", "value", "high")], use.names = FALSE),
                unname(stats::quantile(ratio, c(0.025, 0.5, 0.975))), tolerance = 1e-9)
+  # The model of each draw with deviations of 0.
+  context <- .opal_posterior_context(m)
+  none <- vapply(seq_len(nrow(values)), function(i) {
+    p <- .opal_draw_parameters(m)(values[i, ])
+    p$rdev_est <- 0 * p$rdev_est
+    s <- .opal_table_ssb(.opal_engine(p, context$inputs, keep_history = TRUE), p, context$inputs,
+                         m$config, "step")
+    s$value[s$quantity == "dynamic_unfished_spawning_biomass"][3] / exp(p$log_B0)
+  }, 1)
+  expect_equal(r$unfished$no_deviations[3], stats::median(none), tolerance = 1e-6)
   expect_no_error(ggplot2::ggplot_build(plot_recruitment_trend(m, source = "mcmc")))
+})
+
+test_that("the dark line is the model with all deviations 0, and falls by the bias adjustment", {
+  # Estimated, shared, fixed at another value, and initial deviations: all are 0 in the line.
+  x <- trend_fit()
+  r <- get_recruitment_trend(x)$unfished
+  cfg <- engine_quiet(init_from(x$config, x))
+  k <- cfg$parameters$parameter %in% c("recruitment_deviation", "initial_deviation")
+  expect_true(all(c("recruitment_deviation", "initial_deviation") %in% cfg$parameters$parameter[k]))
+  cfg$parameters$init[k] <- 0
+  s <- get_ssb(engine_quiet(opal_obj(opal_setup(cfg, engine = "event_walk"))))
+  s <- s$value[s$quantity == "dynamic_unfished_spawning_biomass"] / exp(x$fit$parameters$log_B0)
+  expect_equal(r$no_deviations, s, tolerance = 1e-8)
+  expect_within(r$no_deviations[76], 0.88, 0.005)
+  expect_identical(names(r), c("year", "step", "t", "value", "low", "high", "no_deviations"))
+  cfg <- mcmc_config()
+  k <- which(cfg$parameters$parameter == "recruitment_deviation")
+  cfg$parameters$estimate[k[5]] <- FALSE
+  cfg$parameters$init[k[5]] <- 1
+  fixed <- s301_attach(cfg)
+  all <- fixed
+  all$fit$parameters$rdev_est <- 0 * all$fit$parameters$rdev_est
+  line <- s301_quiet(get_recruitment_trend(fixed))$unfished$no_deviations
+  s <- .opal_table_ssb(.opal_object_pass(all), all$fit$parameters, .opal_object_inputs(all), all$config,
+                       "step")
+  s <- s$value[s$quantity == "dynamic_unfished_spawning_biomass"]
+  expect_equal(line, s / exp(all$fit$parameters$log_B0), tolerance = 1e-9)
+  # Both lines and the area between them are drawn.
+  drawn <- ggplot2::ggplot_build(plot_recruitment_trend(x))$data
+  area <- Filter(function(d) all(c("ymin", "ymax") %in% names(d)) && nrow(d) == 76, drawn)[[1]]
+  expect_equal(area$ymin, r$no_deviations)
+  expect_equal(area$ymax, r$value)
 })
 
 test_that("sigma_r is that of the fit", {
