@@ -448,6 +448,10 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
       sum(bins) != length(value)) {
     return(cannot("its prepared fields do not fit together"))
   }
+  counted <- as.vector(rowsum(as.numeric(value), rep(seq_along(bins), bins)))
+  if (length(field("obs_flat")) && any(abs(counted - n) > 1e-6 * pmax(1, n))) {
+    return(cannot(sprintf("the sums of %s are not the sample sizes", name("obs_flat"))))
+  }
   constant <- field("addtocomp") %||% 1e-8
   # obs_prop has the constant twice.
   times <- if (length(field("obs_flat"))) 1L else 2L

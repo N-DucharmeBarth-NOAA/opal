@@ -132,7 +132,14 @@ test_that("a random effect that is not a deviation is said, and needs a prior", 
   free <- priors(random, "B0", prior = "none")
   for (engine in c("event_walk", "0.2.0")) refused(free, "B0", engine)
   refused(priors(random, "B0", prior = "normal", par1 = 800, par2 = 100, lambda = 0), "B0")
-  refused(weights(random, "prior", use = FALSE), "B0")
+  # A prior that is there needs its weight, by the call in the message.
+  for (off in list(weights(random, "prior", use = FALSE), weights(random, "prior", lambda = 0))) {
+    refused(off, "B0")
+    text <- conditionMessage(expect_error(s301_quiet(opal_setup(off, engine = "event_walk"))))
+    call <- regmatches(text, regexpr("weights\\(cfg[^)]*\\)", text))
+    expect_no_match(text, "priors(cfg", fixed = TRUE)
+    expect_s3_class(s301_object(eval(parse(text = call), list(cfg = off), asNamespace("opal"))), "opal_obj")
+  }
   steepness <- s301_quiet(parameter_values(cfg, "steepness", estimate = TRUE, random = TRUE))
   refused(priors(steepness, "steepness", prior = "none"), "steepness")
   # Catchability is integrated out with a flat prior on its logarithm, when it has no other.

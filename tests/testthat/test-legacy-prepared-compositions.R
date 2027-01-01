@@ -114,6 +114,36 @@ test_that("a size range, own bins, a cap and each distribution come back; both e
   }
 })
 
+test_that("sizes on half a fish are rounded as in the list, from the full one and the restored one", {
+  source <- setup_legacy_sources()$opakapaka
+  d <- source$data
+  lower <- d$len_bin_start + (seq_len(d$n_len) - 1) * d$len_bin_width
+  set.seed(3)
+  # Odd numbers of fish, halved by the adjustment.
+  counts <- t(vapply(seq_along(d$lf_year), function(i) {
+    as.numeric(stats::rmultinom(1L, 2L * sample(20:400, 1L) + 1L, d$lf_obs_in[i, ] + 0.01))
+  }, numeric(d$n_len)))
+  long <- data.frame(
+    fishery = rep(d$lf_fishery, each = d$n_len), ts = rep(d$lf_year, each = d$n_len),
+    year = rep(d$lf_year, each = d$n_len), month = 1, bin_lower = lower,
+    bin_upper = lower + d$len_bin_width, count = as.vector(t(counts)))
+  source$data <- prepared_quiet(prep_lf_data(
+    d, long, lf_switch = "dirichlet_multinomial", lf_var_adjust = rep(2, d$n_fishery),
+    lf_addtocomp = 1e-3))
+  expect_true(all(source$data$lf_n %% 1 == 0.5))
+  given <- s301_quiet(opal_rtmb(opal_obj(source$data, source$parameters, source$map), fresh = TRUE))
+  for (list in list(full = source, restored = prepared_only(source))) {
+    cfg <- prepared_quiet(prepared_import(list))
+    e <- prepared_engine(cfg)
+    by <- order(e$composition_records$fleet, e$composition_records$year)
+    n <- unlist(source$data$lf_n_int_fi)
+    expect_identical(e$composition_records$n[by], as.numeric(n))
+    expect_equal(sort(e$comp_obs), sort(as.numeric(source$data$lf_obs_ints)))
+    r <- s301_quiet(opal_rtmb(s301_object(cfg), fresh = TRUE))
+    expect_equal(as.numeric(r$fn(r$par)), as.numeric(given$fn(given$par)), tolerance = 1e-9)
+  }
+})
+
 test_that("where the proportions cannot be had back the import stops and says what is missing", {
   source <- setup_legacy_sources()$opakapaka
   refused <- function(source, text) {
@@ -130,6 +160,9 @@ test_that("where the proportions cannot be had back the import stops and says wh
   other <- prepared_only(source)
   other$data$lf_obs_flat <- other$data$lf_obs_flat[-1]
   refused(other, "do not fit together")
+  other <- prepared_only(source)
+  other$data$lf_n_fi[[1L]][1L] <- other$data$lf_n_fi[[1L]][1L] + 1
+  refused(other, "the sums of `lf_obs_flat` are not the sample sizes")
   # Compositions that the model does not use are not needed, and it is said.
   unused <- prepared_only(source, drop = "minbin")
   unused$data$lf_switch <- 0L
