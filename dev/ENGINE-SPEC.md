@@ -156,7 +156,17 @@ fitted object, keeps the fit and the draws, and runs `sdreport()` again
 (#303). *(proposed, #303)* It optimises nothing but the random effects at the
 stored estimates, and is an error (`update_outputs_objective`) when the model
 does not give the stored objective there. Functions that change the map themselves (`opal_profile()`) rebuild
-internally (R35).
+internally (R35): a point of a profile has the fit's `config` and
+`engine_inputs`, its own map and bounds, and an element `pinned`, part of the
+identity, with what is held (`at`: names, value and unit of `opal_estimates()`,
+and the place and value in the engine's vectors) and the parameter list that follows from the configuration
+(`configured`). Its configuration alone is another model, so whatever goes back
+from an object to its configuration looks at `pinned`. When the signature
+differs, the inputs that are made again get the same elements held before they
+are compared. A stored point (class `opal_point`) is without what describes the
+configuration (`config`, `engine_inputs`, `configuration`), which it has from
+its fit; `opal_derived()` puts these back, and a migration of an object migrates
+its stored points as whole ones.
 
 **R52. Simulation and residuals.** Every model can be simulated from and can
 give one-step-ahead residuals. No optimisation, likelihood form or estimation
@@ -296,7 +306,8 @@ afterwards, also after an error or an interruption; none is left as global
 state. *(proposed, #301)* The function that makes the tape of an object with
 random effects also tapes their Hessian, always compressed (#411): RTMB would tape
 it at the first value, under the setting of that moment. TMB's option cannot switch
-it off. The settings of RTMB's `TapeConfig()` are set and put back by each
+it off. The processes of chains that sample the marginal density tape it again, so
+there each evaluation is made under the setting, which is put back after it. The settings of RTMB's `TapeConfig()` are set and put back by each
 operation that needs one.
 
 **R9.** *(proposed, #296)* Constants that setup or the builder derives from
@@ -1425,6 +1436,9 @@ The rules one by one:
   2026-12-22). It pins its parameter inside an internal rebuild: the
   parameter's column, density, prior and b stay, so the objective at the
   estimate is that of the fit *(proposed, #373)*.
+* On this engine `opal_profile()` takes the name of one estimate in
+  `opal_estimates()` and values in its unit, and its results show both (decided
+  2026-12-31). A name of the engine is an error that gives the readable one.
 * `init_from()` given a fitted object also writes the b that the fit used into
   the `recruitment_bias_adjustment` and `initial_bias_adjustment` rows (1
   after a Laplace fit), and says when this replaces a ramp;
@@ -1503,7 +1517,8 @@ negative to positive, with b computed again at each value. The slope counts
   deviation blocks come from the engine, so they are what a new engine changes.
 
 *(proposed, #361)* The draws carry the b they were sampled with, as vectors in
-the MCMC record (for 0.2.x draws `bias_adj_y` and `init_bias_adj_a` of the
+the MCMC record (*(proposed, #301)* on this engine `x$mcmc$bias_adjustment`, with
+`recruitment` by settlement event and `initial` by initial age; for 0.2.x draws `bias_adj_y` and `init_bias_adj_a` of the
 stored data). Everything that evaluates a draw (`opal_posterior()`,
 `opal_check()`, MSY, projections, the `get_*()` tables) uses that b, not the
 fit's. Otherwise the draws of a penalised fit with a ramp would be sampled
@@ -1744,6 +1759,12 @@ model. F at a year of age is the unweighted mean over its classes.
 `get_recruitment()` leaves out a model year that is not complete: the
 deviation of the last step settles at the start of the year after the model,
 and one quarter alone would look like a collapse.
+
+*(proposed, #301)* `opal_check(scope = "mcmc")` and `opal_posterior()` evaluate the
+walk of every draw, with its history, on one tape that is made at the first draw:
+the same values but for rounding, and about 15 times as fast as in plain numbers on
+IO yellowfin. A draw that fails a check on the tape is judged in plain numbers.
+`opal_posterior()` summarises rows of the table `outputs`, with the columns of R44.
 
 ### 10.2 ADREPORT
 

@@ -1,4 +1,3 @@
-# Needs part C (`301-profiles-mcmc`): before it, functions of the first table are refused too.
 # Topic 12: the gate (design section 3).
 
 # The two tables of the design. A row that moves (#302 to #312) moves here.
@@ -9,10 +8,10 @@ s301_works <- c(
   "opal_diagnose", "opal_report", "opal_derived", "get_bounds", "check_estimability",
   "opal_estimates", "opal_data_weights", "opal_compare", "init_from",
   "opal_profile", "plot_opal_profile", "opal_jitter", "opal_multistart", "opal_grid",
-  "opal_grid_mcmc", "opal_grid_draws", "opal_mcmc", "opal_attach_mcmc")
+  "opal_grid_mcmc", "opal_grid_draws", "opal_mcmc", "opal_attach_mcmc", "opal_posterior")
 
 s301_refused <- c(
-  "opal_catchability", "opal_posterior",
+  "opal_catchability",
   "opal_project", "project_dynamics", "project_rec_devs", "project_selectivity",
   "get_cor_pairs", "get_par_table", "opal_par_index",
   "plot_biomass_spawning", "plot_catch", "plot_cpue", "plot_hrate", "plot_initial_numbers",

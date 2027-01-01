@@ -920,23 +920,23 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
 # already in `said` (an environment shared by the fits). A text that differs
 # between the models is given for each. With options(warn = 2) a warning stops
 # its fit, so none is held back: every such fit then fails, not the first ones only.
-.opal_say_once <- function(code, said) {
+# `every`: hold back any message or warning that was given, not only those named above.
+.opal_say_once <- function(code, said, every = FALSE) {
   repeated <- function(condition) {
     text <- conditionMessage(condition)
     known <- text %in% said$text
     said$text <- c(said$text, text)
     known
   }
+  messages <- c("opal_init_bias_adj_default", "opal_fit_sigma_r_estimated")
   withCallingHandlers(code,
     warning = function(w) {
-      if (inherits(w, .opal_fit_start_classes) && repeated(w) && getOption("warn") < 2) {
+      if ((every || inherits(w, .opal_fit_start_classes)) && repeated(w) &&
+          getOption("warn") < 2) {
         invokeRestart("muffleWarning")
       }
     },
-    opal_init_bias_adj_default = function(m) {
-      if (repeated(m)) invokeRestart("muffleMessage")
-    },
-    opal_fit_sigma_r_estimated = function(m) {
-      if (repeated(m)) invokeRestart("muffleMessage")
+    message = function(m) {
+      if ((every || inherits(m, messages)) && repeated(m)) invokeRestart("muffleMessage")
     })
 }

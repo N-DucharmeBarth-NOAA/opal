@@ -30,6 +30,7 @@ cmb <- function(f, d) function(p) f(p, d)
 #' @export
 #' 
 check_estimability <- function(obj, h) {
+  .opal_refuse_point(obj)
   old_tracemgc <- obj$env$tracemgc
   obj$env$tracemgc <- FALSE
   on.exit({

@@ -1,4 +1,3 @@
-# The tests of phases need part B2 (`301-fits`), those of opal_profile() part C.
 # Topic 6: constants that come from the map (design section 5, R9; ENGINE-SPEC R35).
 
 free <- c("B0", "catchability", "recruitment_deviation")
@@ -63,4 +62,58 @@ test_that("random deviations are held before the last phase and integrated in it
   joint <- s301_joint(b = rep(1, 5), prior = list(log_B0 = c(log(800), 0.5)))
   last <- s301_optimum(s301_tape(joint, random = "rdev_y"))
   expect_within(fit$fit$opt$objective, last$objective, tolerance = 1e-6)
+})
+
+# opal_profile() ----------------------------------------------------------------------------
+
+# One index value and priors that are normal on the scale of the estimates: the objective is a
+# quadratic in log B0 and log q, which do not touch each other (the index is centred).
+s301_quadratic_fit <- function() {
+  skip_if_not(s301_centred())
+  cfg <- s301_config(value = 1.3, sd = 0.1, estimate = c("B0", "catchability"))
+  cfg <- s301_lognormal(s301_lognormal(cfg, "B0", 800, 0.5), "catchability", 2, 0.1)
+  s301_fit(setting(cfg, "prior_mapped_only", TRUE))
+}
+
+test_that("the profile of a quadratic is the quadratic, and 0 at the estimate (R9, R35)", {
+  fit <- s301_quadratic_fit()
+  q <- s301_q_by_hand(280, 1.3, 0.1, median = 2, prior_sd = 0.1)
+  total <- q$total + s301_normal(log(800), log(800), 0.5)
+  expect_within(fit$fit$opt$objective, total, tolerance = 1e-8)
+
+  by_q <- q$log_q + c(-0.2, 0, 0.1)
+  by_B0 <- log(800) + c(-0.5, 0, 0.25)
+  # Names and units of opal_estimates() (decided 2026-12-31).
+  x <- s301_quiet(opal_profile(fit, "cpue:catchability", exp(by_q), name = "q"))
+  x <- s301_quiet(opal_profile(x, "B0", exp(by_B0), name = "B0"))
+  table <- opal_derived(x, "q")$table
+  # The precision of log q is 1 / 0.1^2 + 1 / 0.1^2 = 200.
+  expect_equal(table$value, exp(by_q), tolerance = 1e-12)
+  expect_within(table$objective, total + 200 * c(0.04, 0, 0.01) / 2, tolerance = 1e-7)
+  expect_within(table$delta, c(4, 0, 1), tolerance = 1e-7)
+  # Only the prior knows B0: a profile that loses the prior of the value it pins is flat.
+  expect_within(opal_derived(x, "B0")$table$delta, c(0.25, 0, 0.0625) / 0.25 / 2,
+                tolerance = 1e-7)
+  expect_true(all(opal_derived(x, "B0")$table$passes))
+  # The fit itself is not touched.
+  expect_identical(x$fit$opt, fit$fit$opt)
+  expect_identical(s301_target(x), s301_target(fit))
+})
+
+test_that("a profile over a deviation keeps its bias adjustment, also at 0 (R35)", {
+  cfg <- s301_lognormal(s301_config(estimate = free, rec_lambda = 1), "B0", 800, 0.5)
+  fit <- s301_fit(s301_quiet(parameter_values(cfg, "B0", lower = 350)))
+  estimate <- s301_par(fit, "rdev_est")[2]
+  x <- s301_quiet(opal_profile(fit, "recruitment_deviation[2002]", c(estimate, 0, 0.5),
+                               fit_args = list(newton_steps = 5L)))
+  table <- opal_derived(x, "profile")$table
+  expect_within(table$delta[1], 0, tolerance = 1e-7)
+  # The conditional optimum of the hand model with b = 1 in every step.
+  joint <- s301_joint(b = rep(1, 5), prior = list(log_B0 = c(log(800), 0.5)))
+  for (i in 2:3) {
+    tape <- s301_tape(joint, rdev_y = c(0, table$value[i], 0, 0, 0),
+                      map = list(rdev_y = factor(c(1, NA, 2, 3, 4))))
+    expect_within(table$objective[i], s301_optimum(tape)$objective, tolerance = 1e-6,
+                  info = paste("deviation", table$value[i]))
+  }
 })

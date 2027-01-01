@@ -12,7 +12,9 @@ opal_derived(x, name)
 \item{name}{Name of the analysis under \code{x$derived}.}
 }
 \value{
-The stored result after checking source identity and integrity.
+The stored result after checking source identity and integrity. The
+fits of a profile are whole objects; those under \code{x$derived} are stored
+without the configuration on the new engine (see \code{\link[=opal_profile]{opal_profile()}}).
 }
 \description{
 Retrieve a stored assessment analysis

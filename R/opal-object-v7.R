@@ -94,7 +94,9 @@
          config = .opal_obj_hash_kept(.opal_identity_config(x[["config"]])),
          engine_inputs = .opal_obj_hash_kept(x[["engine_inputs"]])),
     .opal_one_form(.opal_unmarked(
-      x[c("parameters", "map", "random", "makeadfun_args", "bounds")])))
+      x[c("parameters", "map", "random", "makeadfun_args", "bounds")])),
+    # Only a point of a profile has it.
+    if (!is.null(x$pinned)) list(pinned = .opal_one_form(x$pinned)))
 }
 
 # `x` without the mark on its parameter list (.opal_model_from_inputs()): it says what the list
@@ -307,10 +309,11 @@
   newer <- .opal_newer_config_format(x[["config"]])
   if (!is.null(newer)) .opal_abort("setup_config_format", newer)
   # opal_setup() has given the messages when the object was made.
-  now <- tryCatch(
-    suppressMessages(suppressWarnings(
-      .opal_model_from_inputs(.opal_engine_inputs(x[["config"]])))),
-    error = function(e) conditionMessage(e))
+  now <- tryCatch(suppressMessages(suppressWarnings({
+    .opal_configured_model(x)
+  })), error = function(e) conditionMessage(e))
+  # The parameters of a point of a profile are those of its fit.
+  if (!is.null(x[["pinned"]])) x$parameters <- x[["pinned"]]$configured
   if (is.list(now) && .opal_same_values(.opal_unmarked(unclass(x)[names(now)]),
                                          .opal_unmarked(now))) {
     return(invisible())
@@ -322,7 +325,8 @@
     ". Set the model up again and make a new object: ",
     "x <- opal_obj(opal_setup(x$config, engine = \"event_walk\")). Give `control`, ",
     "`makeadfun_args` and `metadata` again if you used them, and fit the new object if this ",
-    "one was fitted. opal_read(file) without rebuild = TRUE still gives the stored object."))
+    "one was fitted.", .opal_point_advice(x),
+    " opal_read(file) without rebuild = TRUE still gives the stored object."))
 }
 
 # Whether `a` and `b`, values or lists of them, are the same but for the last digits of the
@@ -364,6 +368,7 @@
       x$makeadfun_args)))
     .opal_runtime_tape_hessian_checked(object)
     model$report()
+    object$env$opal_report_outputs <- model$report
     object
   })
 }
@@ -401,15 +406,16 @@
   "model.")
 
 # `supplied`: the names of the arguments given, also those given as NULL.
-.opal_update_check_v7 <- function(supplied) {
+.opal_update_check_v7 <- function(supplied, x) {
   refused <- intersect(names(.opal_update_refused), supplied)
   if (!length(refused)) return(invisible())
   condition <- .opal_condition("update_configured", sprintf(paste(
     "opal_update(): %s cannot be changed on an object of the new engine: its configuration",
     "would no longer describe the model. Instead, %s. Then run opal_setup() again",
-    "and make a new object with opal_obj().%s"), .opal_enumerate(paste0("`", refused, "`"), 10L),
+    "and make a new object with opal_obj().%s%s"), .opal_enumerate(paste0("`", refused, "`"), 10L),
     .opal_enumerate(.opal_update_refused[refused], 10L),
-    if ("parameters" %in% refused) .opal_update_start_advice else ""))
+    if ("parameters" %in% refused) .opal_update_start_advice else "",
+    .opal_point_advice(x)))
   condition$argument <- refused
   stop(condition)
 }
