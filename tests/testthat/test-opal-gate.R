@@ -64,7 +64,6 @@ test_that("the runtime of a new object, and a list with one, are refused too (#3
   # From the cache, built again, and what opal_build() kept.
   for (r in list(opal_rtmb(x), opal_rtmb(x, fresh = TRUE))) {
     expect_false(is.null(gate_error(get_cor_pairs(r))))
-    expect_false(is.null(gate_error(get_par_table(r, x$parameters, x$map))))
     for (fn in c("project_dynamics", "project_rec_devs", "project_selectivity")) {
       expect_false(is.null(gate_error(getExportedValue("opal", fn)(list(), r))), info = fn)
     }
@@ -115,7 +114,6 @@ test_that("the mark of a runtime is not lost with its attributes (#301)", {
   r <- opal_rtmb(x)
   # Copies of the list of functions: all share the environment of the tape.
   for (copy in list(r[names(r)], c(r), utils::modifyList(r, list(a = 1)), unclass(r))) {
-    expect_false(is.null(gate_error(get_par_table(copy, x$parameters, x$map))))
     expect_false(is.null(gate_error(get_cor_pairs(copy))))
     # The old form of opal_fit(), which would label the result as a fit of 0.2.0.
     opt <- list(par = r$par, objective = 1, convergence = 0L)
@@ -267,7 +265,6 @@ test_that("functions that never work on a new object name what does the same (#3
 
 test_that("without the gated argument a function says what it said before (#301)", {
   expect_error(init_from(1), class = "opal_legacy_argument")
-  expect_error(get_par_table(), "\"parameters\" is missing")
   expect_error(get_bounds(), "\"obj\" is missing")
 })
 
@@ -307,6 +304,8 @@ test_that("the functions that work are not stopped, and every row names an expor
     check_estimability = function() s301_quiet(check_estimability(opal_rtmb(fit))),
     opal_parameter_names = function() opal_parameter_names(x),
     opal_estimates = function() opal_estimates(fit, sdreport = FALSE),
+    opal_fit_summary = function() s301_quiet(opal_fit_summary(fit)),
+    opal_par_index = function() opal_par_index(fit, "log_cpue_q"),
     opal_catchability = function() opal_catchability(fit),
     opal_data_weights = function() opal_data_weights(fit),
     opal_compare = function() opal_compare(fit, fit),
@@ -410,7 +409,7 @@ test_that("no function reads `x$engine` of an object, which is its engine_inputs
   names <- Filter(function(n) is.function(opal[[n]]), ls(opal, all.names = TRUE))
   reads <- vapply(names, function(n) paste(element_reads(opal[[n]], "engine"), collapse = ", "), "")
   reads <- reads[reads != "" & reads != ".opal_parameter_spec"]
-  # A setup, a summary and the gate's condition.
+  # A setup, two summaries and the gate's condition.
   expect_identical(reads, c(.opal_gate_stop = "condition", opal_obj = "data",
-                            print.opal_setup = "x", print.summary.opal_obj = "x"))
+                            print.opal_fit_summary = "m", print.opal_setup = "x", print.summary.opal_obj = "x"))
 })

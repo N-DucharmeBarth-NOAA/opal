@@ -661,8 +661,8 @@ Compare initial and estimated parameter values:
 #| echo: true
 #| message: false
 #| eval: true
-par_table <- get_par_table(obj, parameters, map, lower = Lwr, upper = Upr, grad_tol = 1e-2)
-par_table
+# No standard errors: they need the large Hessian.
+opal_estimates(fit, sdreport = FALSE, deviations = FALSE)
 ```
 
 The selectivity diagnostics below isolate the active selectivity parameters with

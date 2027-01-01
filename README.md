@@ -106,7 +106,7 @@ next generation of tuna stock assessment software**.
 - **Estimation and diagnostics**: Fit an `opal_obj` with `opal_fit()`
   and check it with `opal_check()`; estimability checks,
   correlated-parameter detection, and parameter tables
-  (`check_estimability()`, `get_cor_pairs()`, `get_par_table()`).
+  (`check_estimability()`, `get_cor_pairs()`, `opal_estimates()`).
   Observations are marked with RTMB’s `OBS()`, which supports simulation
   with `obj$simulate()` and one-step-ahead residuals.
 - **Bayesian inference**: No-U-turn sampling with

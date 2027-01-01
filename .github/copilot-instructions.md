@@ -196,7 +196,7 @@ The PR description must include the step 1 failure and explain why the new value
 
 - Run `check_estimability(obj)` after fitting to detect non-identifiable parameters via Hessian eigenvalue analysis.
 - Run `get_cor_pairs(obj, threshold = 0.95)` to find highly correlated parameter pairs.
-- Use `get_par_table()` to review initial vs estimated values, gradients, and bounds proximity.
+- Use `opal_fit_summary(x)` for one page on a fit, and `opal_estimates(x)` for its parameters: start, estimate, standard error, bounds and gradient.
 - Use `obj$simulate()` with RTMB's `OBS()` mechanism for simulation-based diagnostics.
 
 ## AI edit guidance

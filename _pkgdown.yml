@@ -84,6 +84,7 @@ reference:
       - opal_phase_records
       - opal_par_index
       - opal_estimates
+      - opal_fit_summary
       - opal_parameter_names
       - opal_update
       - opal_attach_fit
@@ -190,7 +191,6 @@ reference:
       - check_bounds
       - check_estimability
       - get_cor_pairs
-      - get_par_table
       - extract_fixed
   - title: Model components
     desc: Lower-level functions used by the assessment model and advanced workflows. The natural-mortality plot takes a data list and an RTMB runtime.

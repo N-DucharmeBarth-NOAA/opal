@@ -264,7 +264,7 @@ test_that("opal_estimates() on real fits: standard errors, sdreport = FALSE, inv
   e <- e[e$parameter %in% "selectivity", ]
   expect_identical(nrow(e), 5L)
   expect_true(all(is.finite(e$se)))
-  expect_identical(names(e), c("label", "quantity", "parameter", "version", "target", "group",
+  expect_identical(names(e)[1:20], c("label", "quantity", "parameter", "version", "target", "group",
                                "index", "slot", "year", "step_in_year", "age", "unit", "estimate",
                                "se", "se_method", "effect", "shared", "at_bound", "origin",
                                "engine_name"))

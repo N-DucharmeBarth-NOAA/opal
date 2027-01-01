@@ -47,7 +47,7 @@
   opal_report = "works", opal_derived = "works", get_bounds = "works",
   check_estimability = "works",
 
-  opal_parameter_names = "works", opal_estimates = "works", opal_data_weights = "works", opal_compare = "works",
+  opal_parameter_names = "works", opal_estimates = "works", opal_fit_summary = "works", opal_data_weights = "works", opal_compare = "works",
   init_from = "works",
 
   get_composition_fit = "works", get_index_fit = "works",
@@ -63,7 +63,7 @@
   opal_catchability = "works", opal_posterior = "works",
   opal_project = "#310", project_dynamics = "#310", project_rec_devs = "#310",
   project_selectivity = "#310",
-  get_cor_pairs = "#310", get_par_table = "#311", opal_par_index = "#311",
+  get_cor_pairs = "#310", opal_par_index = "works",
   plot_biomass_spawning = "works", plot_catch = "works", plot_cpue = "works",
   plot_hrate = "works", plot_initial_numbers = "works", plot_natural_mortality = "works",
   plot_recruitment = "works",

@@ -22,8 +22,10 @@ expect_same_outputs <- function(model, steps = 5L) {
   old$engine_name <- sub("^rdev_y", "rdev_est", old$engine_name)
   expect_identical(nrow(e$new), nrow(e$old))
   expect_identical(anyDuplicated(e$new$label), 0L)
-  numbers <- c("estimate", "se")
+  # The engines keep a parameter in other places, and round their gradients differently.
+  numbers <- c("estimate", "se", "start", "lower", "upper", "gradient", "internal", "place")
   expect_identical(e$new[setdiff(names(old), numbers)], old[setdiff(names(old), numbers)])
+  expect_equal(e$new[c("start", "lower", "upper")], old[c("start", "lower", "upper")])
   # opal_baseline ends with two estimates at a bound: then neither engine gives an error.
   expect_identical(anyNA(e$new$se), model == "opal_baseline")
   expect_identical(anyNA(e$new$se), any(e$new$at_bound))
