@@ -169,6 +169,10 @@ get_mean_size_fit <- function(x) {
     geom_point(aes(y = .data$shown, shape = .data$fitted), colour = .opal_colours[["truth"]]) +
     geom_line(aes(y = .data$line, group = .data$run), colour = blue, linewidth = 0.8)
   if (nrow(lone)) {
+    if (quantiles) {
+      p <- p + geom_linerange(aes(ymin = .data$expected_q10, ymax = .data$expected_q90), data = lone,
+                              colour = blue, alpha = 0.25, linewidth = 3)
+    }
     p <- p + geom_point(aes(y = .data$line), data = lone, colour = blue, shape = 95, size = 6)
   }
   p <- p + scale_shape_manual(values = c(`TRUE` = 16, `FALSE` = 1), guide = "none") +
