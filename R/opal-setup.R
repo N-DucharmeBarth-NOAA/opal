@@ -1563,7 +1563,8 @@ print.opal_setup <- function(x, ...) {
         "Growth version '%s' has the same reference age twice (growth_ref_age_1 = growth_ref_age_2 = %s); %s divides by their difference, so give two different ages.",
         version, format(a1),
         if (v$form[k] == "cessation") "the spread of length at age" else "the curve"))
-    } else if (!is.na(a1) && !is.na(a2) && steps(a1) > steps(a2)) {
+    } else if (!is.na(a1) && !is.na(a2) && steps(a1) > steps(a2) &&
+                 !.opal_ages_in_any_order(cfg)) {
       issue("setup_parameter_value", sprintf(
         "Growth version '%s' has growth_ref_age_1 = %s years after growth_ref_age_2 = %s years; the first reference age has to be the younger one.",
         version, format(a1), format(a2)))
@@ -1578,6 +1579,7 @@ print.opal_setup <- function(x, ...) {
     }
   }
   .opal_setup_check_first_ages(cfg, issue)
+  .opal_setup_check_old_import(cfg, issue)
   .opal_setup_check_growth_ages(cfg, issue, value)
 }
 
@@ -1627,6 +1629,27 @@ print.opal_setup <- function(x, ...) {
       }
     }
   }
+}
+
+# An import runs with its first reference age after the second, as in opal 0.2.0: the curve through
+# the two lengths is the same. Not with the SD on a line, which is held outside these ages and so
+# needs their order.
+.opal_ages_in_any_order <- function(cfg) {
+  v <- cfg$versions
+  used <- .opal_versions_in_use(cfg, "growth_variability")
+  form <- v$form[v$quantity == "growth_variability" & v$version %in% used]
+  !is.null(cfg$legacy) && all(form == "cv")
+}
+
+# An import saved before #360, when the `index` of a K multiplier counted from the source's
+# `min_age`. It has no `growth_first_age`, which an import with another `min_age` than 1 has now.
+.opal_setup_check_old_import <- function(cfg, issue) {
+  source <- cfg$legacy$values$data$min_age %||% 1
+  if (source == 1 || !is.null(.opal_setting(cfg, "growth_first_age")) ||
+        !length(.opal_rows_in_use(cfg, "growth_k_multiplier"))) return(invisible(NULL))
+  issue("setup_legacy_import", sprintf(
+    "This configuration was imported by an earlier version of opal, which gave the K multipliers of a model with min_age = %s the numbers of other age classes. Import the model again with opal_from_legacy().",
+    format(source)))
 }
 
 # The first age class is 0 or one step old (R43), and growth has another first age only in an

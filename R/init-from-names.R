@@ -119,10 +119,10 @@
   class <- .opal_whole_steps(ages[1] / dt) - first + 1
   if (length(.opal_rows_in_use(cfg, "growth_k_multiplier")) &&
         !(class %in% seq_len(.opal_setting(cfg, "n_age")))) {
-    return(paste(
-      "`cfg` cannot have those of the fit: with K multipliers the first one has to be the age of",
-      "one of its age classes. Build `cfg` with the first age class of the fit, or give it",
-      "growth_L1 and growth_L2 at its own ages."))
+    return(paste0(
+      "`cfg` cannot have those of the fit: with K multipliers the first one has to be the age of ",
+      "one of its age classes. Give `cfg` growth_L1 and growth_L2 at its own ages",
+      if (class == 0) ", or build it with opal_config(min_age = 0)", "."))
   }
   sprintf(paste(
     "To have that of the fit: cfg <- parameter_values(cfg, \"growth_ref_age_1\", init = %s);",

@@ -377,6 +377,11 @@ test_that("init_from() gives no calls that setup refuses", {
   said <- ages_said(cfg, fit)
   expect_match(said, "`cfg` cannot have those of the fit: with K multipliers", fixed = TRUE)
   expect_no_match(said, "parameter_values(", fixed = TRUE)
+  expect_match(said, "or build it with opal_config(min_age = 0).", fixed = TRUE)
+  # An age between two classes is none of a class with another first age either.
+  between <- ages_said(cfg, ages_fit(engine_config(bio(1.5))))
+  expect_match(between, "at its own ages.", fixed = TRUE)
+  expect_no_match(between, "opal_config(", fixed = TRUE)
   # Without multipliers, or from age 0 on, the calls work.
   for (cfg in list(engine_config(bio(1)), engine_multipliers(engine_config(bio(1), min_age = 0)))) {
     done <- follow_growth_advice(cfg, ages_said(cfg, fit))
@@ -389,6 +394,43 @@ test_that("setup refuses a first reference age after the second", {
   cfg <- engine_quiet(parameter_values(engine_config(), "growth_ref_age_1", init = 6))
   expect_match(conditionMessage(setup_error(cfg)),
                "growth_ref_age_1 = 6 years after growth_ref_age_2 = 5 years", fixed = TRUE)
+  # An import runs with them in any order, as in 0.2.0: 80 cm at 5 years and 20 cm at 1 year are
+  # the same curve.
+  source <- engine_source(engine_config(), 1)
+  other <- source
+  other$data[c("A1", "A2")] <- source$data[c("A2", "A1")]
+  other$parameters[c("log_L1", "log_L2", "log_CV1", "log_CV2")] <-
+    source$parameters[c("log_L2", "log_L1", "log_CV2", "log_CV1")]
+  import <- function(source) engine_import(engine_config(), 1, source)
+  mean <- function(x) .opal_engine_growth_at_start(age0_setup(import(x))$engine_inputs)
+  expect_equal(mean(other), mean(source), tolerance = 1e-12)
+  direct <- engine_quiet(opal_rtmb(opal_obj(other$data, other$parameters, map = other$map)))
+  obj <- engine_quiet(opal_rtmb(opal_obj(setup_quiet(import(other)))))
+  expect_identical(obj$fn(direct$par), direct$fn(direct$par))
+  # With the SD on a line, held outside these ages, the order matters.
+  expect_match(conditionMessage(setup_error(engine_quiet(form(
+    import(other), "growth_variability", form = "sd")))), "has to be the younger one", fixed = TRUE)
+})
+
+test_that("an import with K multipliers saved by an earlier version has to be made again", {
+  cfg <- engine_import(engine_multipliers(engine_config()), 0)
+  expect_s3_class(setup_quiet(cfg), "opal_setup")
+  # As it was saved: no `growth_first_age`, and `index` one class too high.
+  earlier <- cfg
+  earlier$settings <- cfg$settings[cfg$settings$setting != "growth_first_age", ]
+  k <- earlier$parameters$parameter == "growth_k_multiplier"
+  earlier$parameters$index[k] <- earlier$parameters$index[k] + 1L
+  for (engine in c("0.2.0", "event_walk")) {
+    expect_error(engine_quiet(opal_setup(earlier, engine = engine)),
+                 "min_age = 0 the numbers of other age classes. Import the model again",
+                 fixed = TRUE, class = "opal_setup_legacy_import")
+  }
+  # Without multipliers it runs, and so does an import with one step whose first age was edited.
+  earlier$parameters <- earlier$parameters[!k, ]
+  expect_s3_class(setup_quiet(earlier), "opal_setup")
+  edited <- engine_import(engine_multipliers(engine_config()), 1)
+  edited$settings$value[[which(edited$settings$setting == "min_age")]] <- 0
+  expect_s3_class(setup_quiet(edited), "opal_setup")
 })
 
 test_that("the message on the start of the grid reads every growth", {

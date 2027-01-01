@@ -299,3 +299,15 @@ test_that("reference ages are given together, in order, and may have one length"
     expect_true(all(is.nan(x[2:3])))
   }
 })
+
+test_that("setup reads the SD from the versions in use", {
+  cfg <- cvo_config()
+  sd <- function(cfg) .opal_config_sd_at_age(cfg, .opal_config_growth_curve(cfg))
+  # Rows of versions that nothing uses, before those in use.
+  unused <- cfg$parameters[cfg$parameters$quantity %in% c("growth", "growth_variability"), ]
+  unused$version <- "unused"
+  unused$init <- unused$init * 2
+  more <- cfg
+  more$parameters <- rbind(unused, cfg$parameters)
+  expect_identical(sd(more), sd(cfg))
+})
