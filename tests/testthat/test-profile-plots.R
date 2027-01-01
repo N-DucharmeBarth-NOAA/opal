@@ -174,6 +174,21 @@ test_that("fleets have their labels, and one label of two fleets stays two lines
                    c(setup$fleets[1], paste("Fleet", seq_len(n)[-1])))
 })
 
+test_that("lines have the order of the fleets and colours of their own", {
+  labels <- c(a = "First", b = "Second", c = "Third")
+  expect_identical(.opal_ordered_lines(c("cpue", "Third", "First", "B0"), labels),
+                   c("cpue", "First", "Third", "B0"))
+  for (n in c(1, 6, 7, 25)) {
+    colours <- .opal_line_colours(paste("line", seq_len(n)))
+    expect_named(colours, paste("line", seq_len(n)))
+    expect_identical(anyDuplicated(colours), 0L)
+    expect_setequal(colours, .opal_label_colours(paste("line", seq_len(n))))
+  }
+  # Neighbours are not neighbours in the sequence.
+  at <- match(colours, .opal_label_colours(names(colours)))
+  expect_gt(min(abs(diff(at))), 1)
+})
+
 test_that("a value that was not fitted is a gap, and a failed check a cross", {
   x <- plots_profile()
   result <- x$derived$profile$result

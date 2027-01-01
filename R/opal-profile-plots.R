@@ -177,7 +177,7 @@
   d$value <- result$table$value[d$point]
   d$passes <- result$table$passes[d$point]
   d$panel <- factor(d$panel, unique(d$panel))
-  thin <- unique(d$line[!d$sum])
+  thin <- .opal_ordered_lines(unique(d$line[!d$sum]), .opal_profile_fleet_labels(x))
   thick <- unique(d$line[d$sum])
   shown <- c(thick, thin)
   # Two of the first colours are blue, so more than three lines differ in their type too.
@@ -194,11 +194,13 @@
     layer(d$sum, 1.3) + layer(!d$sum, 0.6) +
     ggplot2::geom_point(ggplot2::aes(shape = .data$passes), size = 2, na.rm = TRUE) +
     ggplot2::scale_colour_manual(values = c(stats::setNames(rep("black", length(thick)), thick),
-                                            .opal_label_colours(thin)), breaks = shown) +
+                                            .opal_line_colours(thin)), breaks = shown) +
     ggplot2::scale_linetype_manual(
       values = c(stats::setNames(rep("solid", length(thick)), thick),
                  stats::setNames(rep_len(type, length(thin)), thin)), breaks = shown) +
     ggplot2::scale_shape_manual(values = c(`FALSE` = 4, `TRUE` = 16)) +
+    ggplot2::scale_x_continuous(breaks = scales::breaks_extended(4), labels = scales::label_comma(),
+                                guide = ggplot2::guide_axis(check.overlap = TRUE)) +
     ggplot2::labs(x = .opal_profile_axis(result), y = "Change in negative log-likelihood",
                   colour = NULL, linetype = NULL, shape = "Checks pass",
                   caption = paste(strwrap(caption, 100), collapse = "\n")) +
@@ -206,6 +208,24 @@
     .opal_theme()
   if (any(nzchar(lines$panel))) plot <- plot + ggplot2::facet_wrap(~panel, scales = "free_y")
   plot
+}
+
+# `lines` with the fleets among them in the order of the configuration, where the first of them is.
+.opal_ordered_lines <- function(lines, labels) {
+  k <- which(lines %in% labels)
+  lines[k] <- intersect(labels, lines)
+  lines
+}
+
+# The colours of .opal_label_colours(). Those of many lines are a sequence, from which neighbours take
+# distant ones.
+.opal_line_colours <- function(lines) {
+  colours <- .opal_label_colours(lines)
+  n <- length(lines)
+  if (n > length(.opal_discrete_colours)) {
+    colours[] <- colours[order((seq_len(n) - 1L) %% 4L, seq_len(n))]
+  }
+  colours
 }
 
 # The lines that a plot leaves out, for its caption.

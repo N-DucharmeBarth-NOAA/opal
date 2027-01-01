@@ -355,6 +355,13 @@ knitr::kable(opal_derived(assessment, "profile")$table, digits = 3)
 plot_opal_profile(assessment)
 ```
 
+The profile also has the objective of each point by component. The plot by component shows which data, penalties or priors determine the parameter: each line is the change from its own lowest value.
+
+```{r}
+#| label: profile-components
+plot_opal_profile(assessment, type = "components")
+```
+
 A grid makes alternative assumptions explicit. Checkpoints are reusable only
 when the scientific target, starting state, fitting controls, and validation
 contract match. Failed scenarios remain in the result.
