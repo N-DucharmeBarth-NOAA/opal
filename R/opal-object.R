@@ -1485,6 +1485,11 @@ opal_report <- function(x) {
 #'   `at_bounds_labelled` names each parameter at its bound by its label (as in
 #'   [opal_estimates()]) with its value in table units (`fleet_3:peak 195.3 cm
 #'   (par_sel[3])`, `B0 8444 t (log_B0)`); `at_bounds` keeps the engine names.
+#'   Of a sampled model with a current check of its draws, `mcmc$diagnostics` has
+#'   the smallest effective sample size and the largest R-hat, each with its
+#'   parameter or quantity, the divergences, the iterations at the largest tree
+#'   depth and the limits of the check, and `print()` shows them (see
+#'   [opal_check()]).
 #'   Of a point of a profile (see [opal_profile()]) `held` says what it holds.
 #'   Print methods return invisibly.
 #' @export
@@ -1509,7 +1514,8 @@ summary.opal_obj <- function(object, ...) {
     objective = object$fit$opt$objective, checks = stats::setNames(checks, c("fit", "mcmc")),
     mcmc = if (is.null(object$mcmc)) NULL else list(chains = object$mcmc$chains,
       retained = object$mcmc$iter,
-      predates_fit = !identical(object$mcmc$fit_id, object$identity$fit)),
+      predates_fit = !identical(object$mcmc$fit_id, object$identity$fit),
+      diagnostics = .opal_mcmc_summary(object)),
     at_bounds = at_bounds, at_bounds_labelled = .opal_sel_label_bounds(object, at_bounds),
     # What the current fit check stored (#388); nothing is computed here.
     failed_on = .opal_check_failed_on(object),
@@ -1542,7 +1548,9 @@ print.summary.opal_obj <- function(x, ...) {
   if (length(x$failed_on)) cat("Failed on:", paste(x$failed_on, collapse = "; "), "\n")
   .opal_phases_print(x$phases)
   if (!is.null(x$mcmc)) {
-    cat("MCMC:", x$mcmc$chains, "chains;", x$mcmc$retained, "retained iterations\n")
+    cat("MCMC: ", .opal_number_of(x$mcmc$chains, "chain"), "; ",
+        .opal_number_of(x$mcmc$retained, "retained iteration"), "\n", sep = "")
+    .opal_mcmc_summary_print(x$mcmc$diagnostics)
     if (x$mcmc$predates_fit) cat("MCMC predates the current optimisation.\n")
   }
   invisible(x)
