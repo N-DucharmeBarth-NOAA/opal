@@ -1909,8 +1909,14 @@ print.opal_setup <- function(x, ...) {
     issue("setup_random_density", sprintf(paste(
       "'%s' is a random effect without a density: what is not a deviation needs a prior with a",
       "weight for that. To estimate it as usual: cfg <- parameter_values(cfg, \"%s\", random = FALSE).",
-      "To keep it random, give it a prior with priors(cfg, \"%s\", ...)."),
-      parameter, parameter, parameter))
+      "To keep it random, %s."),
+      parameter, parameter, if (weight || pt$prior[none & pt$parameter == parameter][1L] == "none") {
+        paste0(sprintf("give it a prior with priors(cfg, \"%s\", ...)", parameter), if (!weight) {
+          " and the priors a weight: weights(cfg, \"prior\", use = TRUE, lambda = 1)"
+        })
+      } else {
+        "give the priors a weight: weights(cfg, \"prior\", use = TRUE, lambda = 1)"
+      }))
   }
 }
 
