@@ -409,9 +409,11 @@
 
 # Double normal: peak at the mode, a short plateau, ascending and descending
 # widths with selectivity 0.5 at the half-mode lengths, start and end at the
-# form's fixed defaults.
+# form's fixed defaults. A mode in the first bin gives a peak half a bin above its midpoint: at the
+# midpoint itself, the edge of the grid, the ascending limb is undefined and opal_setup() stops.
 .opal_start_double_normal <- function(g) {
   plateau <- -4
+  g$peak <- max(g$peak, g$x[1L] + g$step / 2)
   peak2 <- g$peak + g$step +
     (0.99 * g$x[length(g$x)] - g$peak - g$step) / (1 + exp(-plateau))
   down <- max(g$right - peak2, g$step)

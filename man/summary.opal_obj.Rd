@@ -20,7 +20,7 @@
 \value{
 \code{summary()} returns a compact list (stage, scientific version,
 number of parameters, objective, \code{checks}, \code{mcmc}, \code{at_bounds},
-\code{at_bounds_labelled}, \code{failed_on}, \code{attempts}, \code{metadata} and \code{phases};
+\code{at_bounds_labelled}, \code{off_grid}, \code{failed_on}, \code{attempts}, \code{metadata} and \code{phases};
 for the new engine also \code{forms}, a table of the form of each curve).
 \code{failed_on} names every reason a failed, current fit check has stored (an
 error, the optimiser, the gradient, the Hessian, bounds, the population,
@@ -32,6 +32,9 @@ found at a bound (empty when none, or when the check is missing or stale).
 For an object made from a configuration (\code{opal_obj(opal_setup(cfg))}),
 \code{at_bounds_labelled} names each parameter at its bound by its label (as in
 \code{\link[=opal_estimates]{opal_estimates()}}) with its value in table units (\verb{fleet_3:peak 195.3 cm (par_sel[3])}, \verb{B0 8444 t (log_B0)}); \code{at_bounds} keeps the engine names.
+\code{off_grid} has the estimated locations of selectivity curves (such as \code{l50} or \code{peak}) that lie
+outside the bins of the model: there the curve is flat, rising or falling over all fish, and the
+data say little about the location.
 Of a point of a profile (see \code{\link[=opal_profile]{opal_profile()}}) \code{held} says what it holds.
 Print methods return invisibly.
 }

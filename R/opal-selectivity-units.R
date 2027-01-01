@@ -378,6 +378,28 @@
     name, version, shown(x), grid$unit, shown(grid$xmin), shown(grid$xmax), grid$unit, what))
 }
 
+# The estimated locations of a fit's selectivity curves (a 50% point, a peak) that lie outside the
+# midpoints of the model's bins, with their value and the grid: for summary(). opal_setup() says it
+# of the starting values (.opal_sel_outside()). There the curve has one limb over the grid, so it
+# tells little of the location itself (#390). Empty without a fit, and where the fit has no names.
+.opal_sel_off_grid <- function(x) {
+  if (is.null(x$fit$opt$par)) return(character())
+  tryCatch({
+    rows <- .opal_named_rows(x)$rows
+    rows <- rows[rows$parameter %in% "selectivity" & rows$kind %in% "loc", , drop = FALSE]
+    grids <- if (.opal_is_v7(x)) .opal_sel_grids(x[["config"]]) else .opal_sel_fit_context(x)$sel_grids
+    value <- .opal_sel_to_natural(rows$value, rows$kind, rows$mu, rows$s)
+    shown <- function(v) format(signif(v, 4))
+    out <- vapply(seq_len(nrow(rows)), function(i) {
+      grid <- grids[[rows$quantity[i]]]
+      if (is.null(grid) || (value[i] >= grid$xmin && value[i] <= grid$xmax)) return(NA_character_)
+      sprintf("%s %s %s (bin midpoints %s to %s %s)", rows$label[i], shown(value[i]), grid$unit,
+              shown(grid$xmin), shown(grid$xmax), grid$unit)
+    }, "")
+    out[!is.na(out)]
+  }, error = function(e) character())
+}
+
 # The version-level checks of the selectivity rows: no grid, a grid that is not
 # equally spaced under a form that needs it, the form's own `check`, a width the
 # grid cannot inform.

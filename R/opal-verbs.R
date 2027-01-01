@@ -259,9 +259,11 @@
     }
     if (length(miss)) {
       .opal_abort("verb_value", sprintf(
-        "%s(): '%s' is not a slot of form \"%s\" (version '%s'); slots: %s.", verb, miss[1],
+        "%s(): '%s' is not a slot of form \"%s\" (version '%s'); slots: %s.%s", verb, miss[1],
         versions$form[k], versions$version[k],
-        paste(if (age) tab$age else have, collapse = ", ")))
+        # The engine's places that the form does not use have names, but mean nothing.
+        paste((if (age) tab$age else have)[tab$kind != "unused"], collapse = ", "),
+        .opal_versions_with_slot(versions, miss[1])))
     }
   }
   # The name each row is matched by: the slot as shown, or, for selectivity_age,
@@ -283,6 +285,17 @@
   i <- all_rows
   i[all_rows] <- !is.na(used)
   list(i = i, slot = used[!is.na(used)])
+}
+
+# Which of several `versions` have `slot`, as advice: without `version` a call is for all of them.
+.opal_versions_with_slot <- function(versions, slot) {
+  has <- vapply(seq_len(nrow(versions)), function(k) {
+    tab <- .opal_form_slots(versions$quantity[k], versions$form[k])
+    tab <- tab[tab$kind != "unused", , drop = FALSE]
+    slot %in% c(tab$slot, if (versions$quantity[k] == "selectivity_age") tab$age)
+  }, NA)
+  if (!any(has)) return("")
+  sprintf(" Choose the versions that have it: version = %s.", deparse1(unique(versions$version[has])))
 }
 
 # A value of a verb given per slot (length 1, or one value per name of
