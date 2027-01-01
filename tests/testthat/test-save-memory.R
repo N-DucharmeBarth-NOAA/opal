@@ -90,6 +90,22 @@ test_that("both ways give the same objective, gradient and fit", {
   expect_equal(with$gradient, without$gradient, tolerance = 1e-9)
   expect_equal(with$fit$fit$opt$par, without$fit$fit$opt$par, tolerance = 1e-6)
   expect_equal(with$fit$fit$opt$objective, without$fit$fit$opt$objective, tolerance = 1e-10)
+  # The standard errors, of the estimates and of the reported quantities (residuals: #312).
+  errors <- function(run, save) {
+    withr::local_options(opal.save_memory = save)
+    opal_clear_cache()
+    seen <- taped_with(fit <- s301_quiet(opal_update(run$fit, outputs = run$fit$config$outputs)))
+    expect_gt(length(seen), 0L)
+    expect_true(all(seen == save))
+    list(estimates = s301_quiet(opal_estimates(fit))$se,
+         outputs = opal_derived(fit, "outputs")$se)
+  }
+  se_with <- errors(with, TRUE)
+  se_without <- errors(without, FALSE)
+  expect_length(se_with$estimates, 7L)
+  expect_true(all(is.finite(se_with$estimates)))
+  expect_gt(sum(is.finite(se_with$outputs)), 5L)
+  expect_equal(se_with, se_without, tolerance = 1e-5)
   # No object knows of it.
   expect_identical(with$fit$identity$target, without$fit$identity$target)
   expect_identical(names(with$fit), names(without$fit))
@@ -291,6 +307,28 @@ test_that("sampling tapes no Hessian without the compression that it does not us
   expect_gt(length(seen), 0L)
   expect_true(all(seen == 1))
   expect_identical(getOption("opal.save_memory"), FALSE)
+})
+
+test_that("what opal_mcmc() refuses is refused before the large Hessian is taped (#411)", {
+  fit <- s301_fit(memory_model(), newton_steps = 0L)
+  fixed <- s301_object(s301_random(s301_config(estimate = "recruitment_deviation", rec_lambda = 1)))
+  withr::local_options(opal.save_memory = FALSE)
+  refused <- function(x, text, ...) {
+    opal_clear_cache()
+    seen <- taped_with(expect_error(
+      s301_quiet(opal_mcmc(x, laplace = TRUE, ...)), text, fixed = TRUE))
+    expect_false(any(seen == 0), info = text)
+  }
+  refused(fit, "use metric = \"unit\"", metric = "dense", cores = 1)
+  refused(fit, "use metric = 'unit'", cores = 1)
+  refused(fixed, "no fixed effect is estimated", metric = "unit", cores = 1)
+  refused(fit, "`chains` must be one whole number", metric = "unit", chains = 0)
+  refused(fit, "non-portable", metric = "unit", cores = 1, control = list(f = function(x) x))
+  # The numbers are still looked at before the metric.
+  refused(fit, "`chains` must be one whole number", metric = "dense", chains = 0)
+  local_mocked_bindings(.opal_has_package = function(name) FALSE,
+                        .opal_check_installed = function(cores) invisible())
+  refused(fit, "'callr' and 'future'", metric = "unit", cores = 2)
 })
 
 test_that("a wrong value of the option does not fail the check of a good fit", {

@@ -167,8 +167,7 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
   args <- utils::modifyList(list(
     init = init, metric = "stan", skip_optimization = TRUE, laplace = FALSE,
     num_samples = 500L, num_warmup = 1000L, chains = 4L, cores = 4L), supplied)
-  object <- if (isTRUE(args$laplace)) opal_rtmb(x, fresh = TRUE) else
-    .opal_saving_memory(opal_rtmb(x, fresh = TRUE))
+  # Everything that can be refused comes before the runtime, whose Hessian can need much memory.
   snuts <- !is.function(sampler)
   if (snuts) {
     args <- .opal_snuts_counts(args)
@@ -179,11 +178,12 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
   }
   # Not length(x$random): a random vector can have only fixed elements.
   random <- .opal_obj_has_random(x)
-  if (!length(object$env$last.par.best)) {
+  n_fixed <- length(x$build$active_names)
+  if (!random && !n_fixed) {
     .opal_abort("mcmc_nothing_estimated", paste(
       "opal_mcmc(): nothing is estimated in this model, so it has no posterior."))
   }
-  if (isTRUE(args$laplace) && (!random || !length(object$par))) {
+  if (isTRUE(args$laplace) && (!random || !n_fixed)) {
     .opal_abort("mcmc_laplace_effects", sprintf(paste(
       "opal_mcmc(): laplace = TRUE samples the fixed effects, with the random effects integrated",
       "out, and in this model no %s effect is estimated. Use laplace = FALSE."),
@@ -193,6 +193,11 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
     stop("SparseNUTS's stan metric requires joint sampling; use metric = 'unit' for Laplace sampling.", call. = FALSE)
   }
   bounds <- x$bounds
+  # Without laplace = TRUE it has nothing to refuse, so these bounds are those of the run.
+  if (snuts) .opal_check_laplace_metric(bounds, args)
+  .opal_obj_portable(args, "sampler settings")
+  object <- if (isTRUE(args$laplace)) opal_rtmb(x, fresh = TRUE) else
+    .opal_saving_memory(opal_rtmb(x, fresh = TRUE))
   if (random && !isTRUE(args$laplace)) {
     # Sampling the joint density requires a full parameter vector and bounds.
     parameters <- object$env$parList(par = object$env$last.par.best)
@@ -204,7 +209,6 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
     bounds$lower[fixed] <- x$bounds$lower
     bounds$upper[fixed] <- x$bounds$upper
   }
-  if (snuts) .opal_check_laplace_metric(bounds, args)
   if (.opal_is_v7(x)) object$env$opal_report_outputs(FALSE)
   if (any(is.finite(c(bounds$lower, bounds$upper)))) {
     args$lower <- unname(bounds$lower)
@@ -219,7 +223,6 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
   settings$sampler <- if (is.function(sampler)) {
     list(type = "function", signature = .opal_text_checksum(.opal_function_text(sampler)))
   } else list(type = "package", name = "SparseNUTS::sample_snuts")
-  .opal_obj_portable(settings, "sampler settings")
   .opal_warn_tempered(x)
   # Parameters at a bound at the fitted point (#288): their posterior is
   # truncated by the bounds. Warned once the arguments are validated (#328).

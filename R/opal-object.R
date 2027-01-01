@@ -624,6 +624,8 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
       stop("Rebuilt active parameter layout differs.", call. = FALSE)
     }
     object$env$value.best <- Inf
+    # Else a Hessian that cannot be taped gives NaN, an objective that "differs" (#411).
+    .opal_runtime_tape_hessian_checked(object)
     value <- .opal_stored_objective(object, x)
     if (!isTRUE(all.equal(as.numeric(value), as.numeric(x$fit$opt$objective),
                          tolerance = 1e-6))) {
