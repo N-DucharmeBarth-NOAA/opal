@@ -12,7 +12,8 @@ s301_works <- c(
   "get_composition_fit", "get_index_fit", "get_mean_size_fit", "plot_composition", "plot_cpue",
   "plot_mean_size", "get_ssb", "get_numbers", "get_catch", "get_f", "get_recruitment",
   "get_selectivity", "plot_biomass_spawning", "plot_catch", "plot_hrate", "plot_initial_numbers",
-  "plot_natural_mortality", "plot_recruitment")
+  "plot_natural_mortality", "plot_recruitment", "get_recruitment_trend",
+  "plot_recruitment_trend")
 
 s301_refused <- c(
   "opal_catchability",

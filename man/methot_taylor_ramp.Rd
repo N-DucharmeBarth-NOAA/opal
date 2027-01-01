@@ -123,6 +123,7 @@ Other assessment diagnostics:
 \code{\link[=plot_mean_size]{plot_mean_size()}},
 \code{\link[=plot_osa_residuals]{plot_osa_residuals()}},
 \code{\link[=plot_osa_sdnr]{plot_osa_sdnr()}},
-\code{\link[=plot_prior_posterior]{plot_prior_posterior()}}
+\code{\link[=plot_prior_posterior]{plot_prior_posterior()}},
+\code{\link[=plot_recruitment_trend]{plot_recruitment_trend()}}
 }
 \concept{assessment diagnostics}

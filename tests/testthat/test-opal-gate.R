@@ -330,6 +330,11 @@ test_that("the functions that work are not stopped, and every row names an expor
     plot_initial_numbers = function() plot_initial_numbers(fit),
     plot_natural_mortality = function() plot_natural_mortality(fit),
     plot_recruitment = function() plot_recruitment(fit),
+    get_recruitment_trend = function() get_recruitment_trend(fit),
+    # This model has no deviation to estimate.
+    plot_recruitment_trend = function() {
+      expect_error(plot_recruitment_trend(fit), class = "opal_no_deviations")
+    },
     opal_grid = function() s301_quiet(opal_grid(x, list(a = x$config))),
     opal_profile = function() s301_quiet(opal_profile(fit, "cpue:catchability", 1)),
     plot_opal_profile = function() {

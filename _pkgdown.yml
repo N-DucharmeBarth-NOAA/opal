@@ -109,6 +109,7 @@ reference:
       - plot_osa_residuals
       - plot_composition
       - plot_mean_size
+      - plot_recruitment_trend
       - plot_prior_posterior
       - opal_posterior
       - opal_derived
