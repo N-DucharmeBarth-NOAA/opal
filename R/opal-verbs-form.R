@@ -52,7 +52,8 @@
 #'     version (named after it, form `"none"`) in its `version_map` rows,
 #'     with a message;
 #'   * catchability: `"estimated"`: `catchability` at the index's scale
-#'     (the geometric mean of its values, with the setting `catchability_unit =
+#'     (the geometric mean of its values, in the years or seasons of the
+#'     version when [vary()] gave the index several; with the setting `catchability_unit =
 #'     "uncentred"` over the unfished vulnerable stock at the starting values;
 #'     bounds 0.001 to 10 times it, with that setting 0.001 to 1000 times it),
 #'     estimated;

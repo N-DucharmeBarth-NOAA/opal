@@ -396,8 +396,7 @@
   low <- exp(centres$level - pmax(centres$centre, centres$unfished))
   high <- exp(centres$level - pmin(centres$centre, centres$unfished))
   far <- q$init < low / 10 | q$init > high * 10 | q$lower > high | q$upper < low
-  # A value that several versions share is far for all of them.
-  k <- which(q$estimate & centres$value %in% centres$value[far])
+  k <- which(q$estimate & far)
   if (!length(k)) return(invisible())
   number <- function(x) vapply(signif(x[k], 3), format, "")
   .opal_inform("setup_catchability_start", sprintf(paste(
