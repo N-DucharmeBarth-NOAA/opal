@@ -220,3 +220,96 @@ test_that("simulated data and residuals are those of each fleet's distribution",
   expect_identical(residuals(fit$config, "fleet_1"), residuals(all("dirichlet_multinomial"), "fleet_1"))
   expect_false(identical(mixed, residuals(all("dirichlet_multinomial"), "fleet_3")))
 })
+
+test_that("fleets with the Dirichlet and the Dirichlet-multinomial cannot share a theta", {
+  cfg <- engine_config()
+  theta <- cfg$parameters$parameter == "length_comp_theta"
+  cfg$parameters$share[theta] <- "s"
+  set <- function(cfg) fleet_quiet(opal_setup(cfg, engine = "event_walk"))
+  expect_s3_class(set(cfg), "opal_setup")
+  mixed <- fleet_weights(cfg, target = "b", distribution = "dirichlet", add_to_comp = 1e-3)
+  error <- expect_error(set(mixed), class = "opal_setup_share_conflict")
+  expect_match(conditionMessage(error), "dirichlet_multinomial ('a') and dirichlet ('b')", fixed = TRUE)
+  # Each with its own, held, of one distribution, or with one of the fleets out of use.
+  own <- mixed
+  own$parameters$share[theta] <- c("s", "t")
+  held <- fleet_quiet(parameter_values(mixed, "length_comp_theta", estimate = FALSE))
+  for (ok in list(own, held, fleet_weights(mixed, target = "a", distribution = "dirichlet"),
+                  fleet_weights(mixed, target = "b", use = FALSE))) {
+    expect_s3_class(set(ok), "opal_setup")
+  }
+  # A multinomial fleet beside them has no theta.
+  beside <- fleet_weights(cfg, target = "b", distribution = "multinomial")
+  expect_length(opal_obj(set(beside))$parameters$log_lf_tau, 1L)
+})
+
+test_that("the comparison names the fleet whose likelihood differs", {
+  # One fit under each configuration, at the starting values.
+  at_start <- function(cfg) {
+    x <- fleet_quiet(opal_build(opal_obj(opal_setup(cfg, engine = "event_walk"))))
+    r <- fleet_quiet(opal_rtmb(x, fresh = TRUE))
+    fleet_quiet(opal_attach_fit(x, list(par = r$par, objective = as.numeric(r$fn(r$par)),
+                                        convergence = 0L), check = FALSE))
+  }
+  cfg <- engine_config()
+  base <- at_start(cfg)
+  said <- function(other) {
+    conditionMessage(expect_message(opal_compare(base = base, other = at_start(other)),
+                                    class = "opal_compare_objective"))
+  }
+  one <- fleet_weights(cfg, target = "b", distribution = "multinomial")
+  expect_match(said(one), "'other' (length composition of 'b')", fixed = TRUE)
+  expect_match(said(fleet_weights(cfg, target = "a", n_cap = 3)), "length composition of 'a'", fixed = TRUE)
+  # All of them need no names.
+  expect_match(said(fleet_weights(cfg, distribution = "multinomial")), "'other' (length composition)",
+               fixed = TRUE)
+  # The column has the terms, as before.
+  table <- fleet_quiet(opal_compare(base = base, other = at_start(one)))
+  expect_identical(table$differs[2L], "length_composition")
+})
+
+test_that("weight compositions: each fleet its own, and apart from its lengths", {
+  data <- engine_data()
+  edges <- c(0, 1, 2, 4, 8, 16)
+  weight <- expand.grid(bin = 1:5, year = 2001:2005, fleet = c("a", "b"), stringsAsFactors = FALSE)
+  weight <- data.frame(fleet = weight$fleet, type = "weight", year = weight$year, month = NA_integer_,
+                       bin_lower = edges[weight$bin], bin_upper = edges[weight$bin + 1L],
+                       count = 3 + weight$bin %% 3 + (weight$fleet == "b") * (weight$year %% 2))
+  cfg <- engine_config(data = fleet_quiet(opal_data(
+    fleets = data$fleets, catch = data$catch, indices = data$indices,
+    compositions = rbind(data$compositions[names(weight)], weight))))
+  set <- function(cfg, target, ...) {
+    cfg <- fleet_quiet(weights(cfg, "weight_composition", target = target, ...))
+    for (theta in intersect(c("length_comp_theta", "weight_comp_theta"), cfg$parameters$parameter)) {
+      cfg <- fleet_quiet(parameter_values(cfg, theta, init = 2, estimate = FALSE))
+    }
+    cfg
+  }
+  terms <- function(cfg) {
+    inputs <- fleet_quiet(opal_setup(cfg, engine = "event_walk"))$engine_inputs
+    pass <- .opal_numeric_pass(inputs$parameters, inputs)
+    r <- inputs$composition_records
+    tapply(.opal_composition_terms(inputs$comp_obs, pass, inputs$parameters, inputs),
+           paste(r$type, r$fleet), sum)
+  }
+  none <- terms(set(cfg, c("a", "b"), lambda = 1))
+  options <- list(list(distribution = "multinomial"), list(distribution = "dirichlet", add_to_comp = 0.01),
+                  list(n_cap = 3), list(add_to_comp = 0.05))
+  for (option in options) {
+    mixed <- do.call(set, c(list(cfg, "a"), option))
+    of <- terms(mixed)
+    all <- terms(do.call(set, c(list(cfg, c("a", "b")), option)))
+    expect_identical(of[["weight a"]], all[["weight a"]], info = names(option)[1L])
+    expect_false(isTRUE(all.equal(of[["weight a"]], none[["weight a"]])), info = names(option)[1L])
+    for (same in c("weight b", "length a", "length b")) {
+      expect_identical(of[[same]], none[[same]], info = paste(names(option)[1L], same))
+    }
+    x <- fleet_runtime(mixed)
+    expect_true(is.finite(x$value) && all(is.finite(x$gradient)))
+  }
+  # Only the row of this fleet and this component goes.
+  multinomial <- fleet_quiet(weights(cfg, "weight_composition", target = "a", distribution = "multinomial"))
+  p <- multinomial$parameters
+  expect_identical(p$target[p$parameter == "weight_comp_theta"], "b")
+  expect_setequal(p$target[p$parameter == "length_comp_theta"], c("a", "b"))
+})

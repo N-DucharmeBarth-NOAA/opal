@@ -1859,6 +1859,7 @@ print.opal_setup <- function(x, ...) {
         "Parameter '%s' elements sharing '%s' differ in %s.", r$parameter[1], r$share[1],
         .opal_enumerate(what)))
     }
+    .opal_setup_check_shared_theta(cfg, r, issue)
     # Selectivity rows hold natural values: rows of different slot kinds (a
     # location and a width, a width and a probability) map to different
     # engine values, so one shared estimate would not be the value written
@@ -1889,6 +1890,28 @@ print.opal_setup <- function(x, ...) {
         r$share[1], .opal_enumerate(unique(r$quantity), quote = TRUE)))
     }
   }
+}
+
+# The estimated rows `r` of `parameters` share a value. A theta of the Dirichlet-multinomial is the
+# concentration itself, that of the Dirichlet the concentration for each fish of the sample, so
+# fleets with the one and with the other have no theta in common.
+.opal_setup_check_shared_theta <- function(cfg, r, issue) {
+  parameter <- r$parameter[1L]
+  component <- c(length_comp_theta = "length_composition",
+                 weight_comp_theta = "weight_composition")[parameter]
+  if (is.na(component)) return(invisible(NULL))
+  lik <- cfg$likelihood[cfg$likelihood$component == component & cfg$likelihood$use %in% TRUE &
+                          cfg$likelihood$distribution %in% .opal_dirichlet_distributions, ]
+  lik <- lik[lik$target %in% r$target[r$estimate %in% TRUE], , drop = FALSE]
+  of <- split(lik$target, factor(lik$distribution, unique(lik$distribution)))
+  if (length(of) < 2L) return(invisible(NULL))
+  issue("setup_share_conflict", sprintf(paste(
+    "Parameter '%s' elements sharing '%s' belong to fleets with different distributions: %s. Theta",
+    "is the concentration of a sample in the Dirichlet-multinomial and the concentration for each",
+    "fish of it in the Dirichlet, so one value cannot be both. Give these fleets one distribution,",
+    "or each distribution its own label in cfg$parameters$share."),
+    parameter, r$share[1L], paste(sprintf("%s (%s)", names(of), vapply(
+      of, .opal_enumerate, "", quote = TRUE)), collapse = " and ")))
 }
 
 # Whether the rows `pt` are deviations, which have a density of their own as random effects.

@@ -810,7 +810,9 @@ spawning <- function(cfg, pool = "stock", group = "all", fraction = NULL,
 #' the log scale, fixed by [get_map()]). An existing row (a change between
 #' the two Dirichlet distributions, or the same distribution again) is kept
 #' as it is. Change it with `parameter_values(cfg, "length_comp_theta",
-#' target = , estimate = )` and [priors()].
+#' target = , estimate = )` and [priors()]. By way of the multinomial the row
+#' is a new one: a start, a prior, bounds or a `share` of your own are lost and have to
+#' be given again.
 #'
 #' **One value per target.** `lambda`, `var_adjust` and `n_cap` take a single
 #' value (every target), a vector the length of `target` (in its order), or
@@ -840,7 +842,9 @@ spawning <- function(cfg, pool = "stock", group = "all", fraction = NULL,
 #' and `tails`. A case for it is a fleet whose theta of the Dirichlet-multinomial
 #' ends at its upper bound: its samples scatter no more than random samples of
 #' fish, which is what the multinomial says. Give that fleet the multinomial, and
-#' the others keep their theta:
+#' the others keep their theta. Fleets with the Dirichlet and with the
+#' Dirichlet-multinomial cannot share a theta, which means something else in each
+#' (`opal_setup_share_conflict`):
 #'
 #' `cfg <- weights(cfg, "length_composition", target = "trawl", distribution = "multinomial")`
 #'

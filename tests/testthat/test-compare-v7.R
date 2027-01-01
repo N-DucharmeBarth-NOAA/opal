@@ -66,7 +66,8 @@ test_that("other observations give no `delta`, other weights or priors one with 
   cfg <- engine_config()
   cfg <- s301_lognormal(cfg, "B0", 800, 0.5)
   base <- names_attach(cfg)
-  differ <- function(change, term) {
+  # `of`: the fleet, where only one differs.
+  differ <- function(change, term, of = "") {
     changed <- s301_quiet(change(cfg))
     x <- names_attach(changed)
     expect_identical(compare_differ(x, base), term)
@@ -74,7 +75,7 @@ test_that("other observations give no `delta`, other weights or priors one with 
     if (term == compare_same) return(expect_identical(nrow(said), 0L))
     expect_identical(said$class, "opal_compare_objective")
     none <- startsWith(term, "NA: ")
-    words <- gsub(", ", " and ", gsub("_", " ", sub("NA: ", "", term)))
+    words <- paste0(gsub(", ", " and ", gsub("_", " ", sub("NA: ", "", term))), of)
     expect_match(said$text, sprintf(if (none) {
       "The objective cannot be compared for 'x' (%s): the observations"
     } else {
@@ -99,7 +100,7 @@ test_that("other observations give no `delta`, other weights or priors one with 
   # Not fitted in one of them, with its observations.
   differ(function(cfg) weights(cfg, "index", lambda = 0), "index")
   differ(function(cfg) weights(cfg, "length_composition", target = "a", lambda = 0),
-         "length_composition")
+         "length_composition", " of 'a'")
   # Only the reason is named, not the prior of the dispersion, which goes with the distribution.
   differ(function(cfg) weights(cfg, "length_composition", distribution = "multinomial"),
          "NA: length_composition")
@@ -116,7 +117,7 @@ test_that("other observations give no `delta`, other weights or priors one with 
     count <- intersect(c("count", "value", "n"), names(cfg$data$compositions))[1]
     cfg$data$compositions[[count]][k] <- rev(cfg$data$compositions[[count]][k])
     cfg
-  }, "NA: length_composition")
+  }, "NA: length_composition", " of 'a'")
 })
 
 test_that("another sample size is another weight, whatever the distribution makes of it", {

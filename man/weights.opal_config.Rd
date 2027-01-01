@@ -118,7 +118,9 @@ and back restores the default model. Under the legacy preset it is fixed
 at 1 with no prior, as opal 0.2.0's \code{log_lf_tau} and \code{log_wf_tau} (0 on
 the log scale, fixed by \code{\link[=get_map]{get_map()}}). An existing row (a change between
 the two Dirichlet distributions, or the same distribution again) is kept
-as it is. Change it with \code{parameter_values(cfg, "length_comp_theta", target = , estimate = )} and \code{\link[=priors]{priors()}}.
+as it is. Change it with \code{parameter_values(cfg, "length_comp_theta", target = , estimate = )} and \code{\link[=priors]{priors()}}. By way of the multinomial the row
+is a new one: a start, a prior, bounds or a \code{share} of your own are lost and have to
+be given again.
 
 \strong{One value per target.} \code{lambda}, \code{var_adjust} and \code{n_cap} take a single
 value (every target), a vector the length of \code{target} (in its order), or
@@ -147,7 +149,9 @@ it again, with no further edit.
 and \code{tails}. A case for it is a fleet whose theta of the Dirichlet-multinomial
 ends at its upper bound: its samples scatter no more than random samples of
 fish, which is what the multinomial says. Give that fleet the multinomial, and
-the others keep their theta:
+the others keep their theta. Fleets with the Dirichlet and with the
+Dirichlet-multinomial cannot share a theta, which means something else in each
+(\code{opal_setup_share_conflict}):
 
 \code{cfg <- weights(cfg, "length_composition", target = "trawl", distribution = "multinomial")}
 
