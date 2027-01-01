@@ -171,9 +171,12 @@
 }
 
 # The key of a runtime in the cache of the session. That of the new engine also depends on the
-# table of outputs, which its RTMB::sdreport() reports.
+# table of outputs, which its RTMB::sdreport() reports, and with random effects on the option
+# opal.save_memory: a runtime made under the other value would hide a change of it.
 .opal_obj_runtime_id <- function(x) {
-  .opal_obj_hash(c(x$identity, if (.opal_is_v7(x)) list(outputs = .opal_outputs_id(x[["config"]]))))
+  v7 <- .opal_is_v7(x)
+  .opal_obj_hash(c(x$identity, if (v7) list(outputs = .opal_outputs_id(x[["config"]])),
+                   if (v7 && .opal_obj_has_random(x)) list(save_memory = .opal_save_memory())))
 }
 
 .opal_obj_stage <- function(x) {
@@ -622,6 +625,8 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
       stop("Rebuilt active parameter layout differs.", call. = FALSE)
     }
     object$env$value.best <- Inf
+    # Else a Hessian that cannot be taped gives NaN, an objective that "differs" (#411).
+    .opal_runtime_tape_hessian_checked(object)
     value <- .opal_stored_objective(object, x)
     if (!isTRUE(all.equal(as.numeric(value), as.numeric(x$fit$opt$objective),
                          tolerance = 1e-6))) {
@@ -749,7 +754,7 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
   }
   same <- identical(first[c("stage", "error")], retry[c("stage", "error")])
   if (same && identical(retry$stage, "hessian")) {
-    .opal_stop_hessian(effects, retry$error, " at the start")
+    .opal_stop_hessian(object, effects, retry$error, " at the start")
   }
   reason <- if (same) {
     if (!identical(retry$stage, "inner") || nzchar(retry$error)) {
@@ -1059,11 +1064,29 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
 }
 
 # The error for a random-effect Hessian that could not be taped (#267).
-.opal_stop_hessian <- function(effects, error, where = "") {
-  stop("Taping the Hessian of the random effects (", effects, ") failed", where,
-       ", even when retried: ", error, "\nThis is usually a lack of ",
-       "memory: free memory (e.g. start a new R session), use a machine with ",
-       "more memory, or estimate fewer random effects.", call. = FALSE)
+.opal_stop_hessian <- function(object, effects, error, where = "") {
+  .opal_abort("hessian_taping", paste0(
+    "Taping the Hessian of the random effects (", effects, ") failed", where,
+    ", even when retried: ", error, "\nThis is usually a lack of ",
+    "memory: free memory (e.g. start a new R session), use a machine with ",
+    "more memory, or estimate fewer random effects.", .opal_save_memory_advice(object)))
+}
+
+# How to save most of the memory of the Hessian where that is off (#411), else "". The engine of
+# 0.2.0 takes TMB's own setting, which opal does not change for it.
+.opal_save_memory_advice <- function(object) {
+  if (.opal_is_new_runtime(object)) {
+    if (.opal_save_memory()) return("")
+    return(paste("\nThe option opal.save_memory is FALSE. Set options(opal.save_memory = TRUE), which",
+                 "saves most of the memory, and try again."))
+  }
+  if (TMB::config(DLL = "RTMB")$tmbad.sparse_hessian_compress != 0) return("")
+  paste0(
+    "\nMost of the memory can be saved. Run this before the build, and again in each new R session:\n",
+    "  TMB::config(tmbad.sparse_hessian_compress = 1, DLL = \"RTMB\")\n",
+    "Or use the new engine, which saves it by default: opal_setup(cfg, engine = \"event_walk\"), with ",
+    "`cfg` the configuration of the model (opal_from_legacy() makes it from a data list).",
+    if (isFALSE(getOption("opal.save_memory"))) " Set options(opal.save_memory = TRUE) for it.")
 }
 
 # Tapes a random-effect runtime's Hessian without evaluating anything (a
@@ -1086,7 +1109,7 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
             "once (", first, ") and succeeded when retried.")
     return(invisible(object))
   }
-  .opal_stop_hessian(effects, retry)
+  .opal_stop_hessian(object, effects, retry)
 }
 
 # The error TMB's try() last caught, or "" if none since `marker` was set.
@@ -1374,10 +1397,11 @@ opal_rtmb <- function(x, fresh = FALSE) {
 # Whether `x` has random effects that are estimated: a random block whose map
 # fixes every element gives a fixed-effect runtime (TMB drops it from
 # `random`), which keeps the fixed-effect start check.
-.opal_obj_has_random <- function(x) {
-  any(vapply(x$random, function(name) {
-    is.null(x$map[[name]]) || any(!is.na(x$map[[name]]))
-  }, logical(1)))
+.opal_obj_has_random <- function(x) .opal_any_random(x$random, x$map)
+
+# Whether `map` leaves an element of the blocks `random` to be estimated.
+.opal_any_random <- function(random, map) {
+  any(vapply(random, function(name) is.null(map[[name]]) || any(!is.na(map[[name]])), logical(1)))
 }
 
 #' Report a configured or fitted Opal model

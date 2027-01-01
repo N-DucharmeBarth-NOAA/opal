@@ -80,8 +80,10 @@ warning of class \code{opal_mcmc_chains_failed}. After an interrupt the processe
 can run on for a while. On an object set up with \code{engine = "event_walk"} the
 error \code{opal_mcmc_installed_opal} says when the opal that is loaded is not the
 installed one, as after \code{devtools::load_all()}; \code{cores = 1} works always.
-There \code{laplace = TRUE} also uses TMB's compression of the Hessian of the
-random effects in these processes, which saves most of their memory.
+There \code{laplace = TRUE} also saves memory in these processes, as described in
+\code{\link[=opal_fit]{opal_fit()}} ("Memory with random effects"): with
+\code{options(opal.save_memory = FALSE)} the session and each of them need the
+full memory. Sampling with \code{laplace = FALSE} does not use that option.
 
 With a bound on one side only a chain can fail to start, above all for a
 parameter whose value on the engine's scale is not near 0, such as \code{log_B0}.

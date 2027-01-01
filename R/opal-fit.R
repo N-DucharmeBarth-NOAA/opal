@@ -476,10 +476,33 @@
 #' For a model set up with `opal_setup(engine = "event_walk")`, a fit whose model
 #' does not take all of the catch warns (class `opal_fit_catch_not_taken`), with
 #' the fleet, the step and the percentage of the catch, when more than a
-#' millionth of a catch is missing. Its random effects always use TMB's
-#' compression of the Hessian, which saves time and memory and changes no
-#' result. TMB's own option (`tmbad.sparse_hessian_compress`) cannot switch it
-#' off, and has its value again after the fit.
+#' millionth of a catch is missing.
+#'
+#' **Memory with random effects.** For a model set up with
+#' `opal_setup(engine = "event_walk")` opal saves memory by TMB's compression
+#' of the Hessian of the random effects. Leave that on for fits: a fit of the
+#' Opakapaka example with 75 random deviations took about as long either way on
+#' most machines tried, because the model is built several times, and needs
+#' 4.4 GB instead of 0.8 without it. A long chain with `laplace = TRUE`, which
+#' samples the fixed effects only (see [opal_mcmc()]), can gain: one chain of
+#' 150 iterations on that model took 58 minutes instead of 72, with 2.7 GB
+#' instead of 0.7. `options(opal.save_memory = FALSE)` switches it off for what
+#' the session builds from then on; no object stores it. Results agree to
+#' rounding.
+#'
+#' Without it a fit takes about 750 bytes times the number of operations of
+#' the model times the number of random effects. The Opakapaka example has
+#' about 75,000 operations and the Indian Ocean yellowfin model 870,000.
+#' Several starts, profiles and grids take more, since the session keeps up to
+#' four built models ([opal_clear_cache()]). A message of class
+#' `opal_memory_estimate` gives the estimate for your model when it is above
+#' 4 GB, once in a session, and again for a model that needs clearly more. Each
+#' R process needs its own.
+#'
+#' The engine of opal 0.2.0 does not save memory by itself. There, run
+#' `TMB::config(tmbad.sparse_hessian_compress = 1, DLL = "RTMB")` before the
+#' model is built, in each session. TMB's option has no effect on the new
+#' engine.
 #'
 #' The legacy call `opal_fit(data, obj, opt, ...)` remains available to capture
 #' an already fitted RTMB model. Arguments marked legacy below apply only to
