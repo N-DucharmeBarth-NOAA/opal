@@ -59,14 +59,18 @@ opal_attach_mcmc <- function(x, mcmc, settings = list(), check = TRUE,
   if (check) x <- .opal_run_check(x, "mcmc", check_args)
   # A failed or unchecked run does not replace draws that passed, if they pass its limits too.
   failed <- !isTRUE(x$validation$mcmc$passes)
-  rejected <- failed && .opal_draws_pass(old, x$validation$mcmc$settings)
+  judged <- if (failed) .opal_draws_judged(old, x$validation$mcmc$settings)
+  rejected <- isTRUE(judged$passes)
+  before <- old
+  # A check that was made again for this stays with the draws.
+  if (!is.null(judged$validation)) old$validation$mcmc <- judged$validation
   archived <- if (rejected) x else old
   selected <- if (rejected) old else x
   if (!is.null(archived$mcmc)) {
     selected$mcmc_history <- c(old$mcmc_history, list(list(
       status = if (rejected) "not_selected" else "previous",
       mcmc = archived$mcmc, validation = archived$validation$mcmc)))
-    if (failed) .opal_warn_draws_chosen(rejected, old, checked = check)
+    if (failed) .opal_warn_draws_chosen(judged, before, checked = check)
   }
   .opal_obj_seal(selected)
 }

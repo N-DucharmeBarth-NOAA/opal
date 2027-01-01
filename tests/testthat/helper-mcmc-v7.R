@@ -21,6 +21,14 @@ mcmc_stored <- function(m) {
   m$payload_id <- .opal_obj_hash(unclass(m)[setdiff(names(m), "payload_id")])
   m
 }
+# `x` with the check of its draws as an earlier version stored it, without the quantities.
+mcmc_checked_before <- function(x) {
+  record <- x$validation$mcmc
+  record$metrics$quantities <- NULL
+  record$payload_id <- .opal_obj_hash(record[setdiff(names(record), "payload_id")])
+  x$validation$mcmc <- record
+  .opal_obj_seal(x)
+}
 # What opal_mcmc() gives to a sampler.
 mcmc_given <- function(x, ...) {
   given <- NULL

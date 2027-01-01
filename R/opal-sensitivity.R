@@ -792,6 +792,15 @@ opal_grid_draws <- function(grid, n_per_model, seed = 123L) {
         stop("Every grid member requires a current passing posterior check; '",
              names(grid$models)[i], "' has none.", call. = FALSE)
       }
+      # Checked here, which can take minutes for each member, that would be lost: the grid is not
+      # returned.
+      if (is.null(x$validation$mcmc$metrics$quantities)) {
+        .opal_abort("grid_draws_check", sprintf(paste(
+          "opal_grid_draws(): the draws of scenario '%s' were checked by an earlier version of",
+          "opal, with other limits and without spawning biomass and depletion. Check them again:",
+          "grid$models <- lapply(grid$models, opal_check, scope = \"mcmc\")"),
+          names(grid$models)[i]))
+      }
       ids <- .opal_posterior_context(x)$ids
       count <- rep(n_per_model %/% x$mcmc$chains, x$mcmc$chains)
       if (n_per_model %% x$mcmc$chains) count[seq_len(n_per_model %% x$mcmc$chains)] <- count[seq_len(n_per_model %% x$mcmc$chains)] + 1L

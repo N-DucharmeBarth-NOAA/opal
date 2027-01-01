@@ -37,34 +37,136 @@ test_that("earlier draws stay in place of a failed run only if they pass its lim
   expect_match(chosen(run(first, 5, 20L, check = FALSE)), "were not checked and are not used",
                fixed = TRUE)
   expect_identical(y$mcmc, first$mcmc)
-  # With other tolerances of biology the earlier draws are judged again.
-  strict <- utils::modifyList(first$validation$mcmc$settings, list(catch_tolerance = 1e-5))
-  expect_true(.opal_draws_pass(first, strict))
-  expect_false(.opal_draws_pass(first, utils::modifyList(strict, list(min_ess = 400))))
+  # With other tolerances of biology the earlier draws are judged again: the error of the catch is
+  # about 1e-8 here.
+  judge <- function(x, ...) {
+    .opal_draws_judged(x, utils::modifyList(first$validation$mcmc$settings, list(...)))
+  }
+  loose <- judge(first, catch_tolerance = 1e-5)
+  expect_true(loose$passes)
+  expect_identical(loose$validation$settings$catch_tolerance, 1e-5)
+  expect_false(judge(first, catch_tolerance = 1e-13)$passes)
   # And so are those of a check of an earlier version, which has no quantities.
-  old <- first
-  record <- old$validation$mcmc
-  record$metrics$quantities <- NULL
-  record$payload_id <- .opal_obj_hash(record[setdiff(names(record), "payload_id")])
-  old$validation$mcmc <- record
-  old <- .opal_obj_seal(old)
-  expect_true(.opal_draws_pass(old, first$validation$mcmc$settings))
-  m <- first$validation$mcmc$metrics
+  old <- mcmc_checked_before(first)
+  again <- judge(old)
+  expect_true(again$passes)
+  expect_identical(again$validation$metrics$quantities, first$validation$mcmc$metrics$quantities)
   smallest <- function(z) min(z$ess_bulk, z$ess_tail)
-  between <- utils::modifyList(first$validation$mcmc$settings, list(
-    min_ess = mean(c(smallest(m$parameters), smallest(m$quantities)))))
+  between <- function(m) mean(c(smallest(m$parameters), smallest(m$quantities)))
+  m <- first$validation$mcmc$metrics
   expect_lt(smallest(m$quantities), smallest(m$parameters))
-  expect_false(.opal_draws_pass(old, between))
-  expect_false(.opal_draws_pass(first, between))
-  # The other way round: a parameter that was sampled worse than the quantities.
+  expect_false(judge(old, min_ess = between(m))$passes)
+  expect_false(judge(first, min_ess = between(m))$passes)
+  # The other way round: a parameter that was sampled worse than the quantities. Nothing is judged
+  # again for what the stored numbers rule out.
   run(start, 3, 120L, check_args = limits(50))
   m <- y$validation$mcmc$metrics
   expect_lt(smallest(m$parameters), smallest(m$quantities))
-  between$min_ess <- mean(c(smallest(m$parameters), smallest(m$quantities)))
-  expect_false(.opal_draws_pass(y, between))
+  local({
+    local_mocked_bindings(.opal_check_draws = function(...) stop("judged again"), .package = "opal")
+    expect_false(judge(y, min_ess = between(m))$passes)
+    expect_false(judge(mcmc_checked_before(y), min_ess = between(m), catch_tolerance = 1)$passes)
+    expect_false(judge(first, min_ess = 400, catch_tolerance = 1)$passes)
+  })
   # A run that passes says nothing.
   expect_length(chosen(run(first, 7, 130L, check_args = limits(50))), 0L)
   expect_identical(y$mcmc$iter, 130L)
+})
+
+test_that("a check that was made again stays with the draws, and the warning has its reason", {
+  chosen <- function(said) said$text[said$class == "opal_mcmc_draws_chosen"]
+  start <- s301_object(mcmc_config(), engine = "0.2.0")
+  first <- mcmc_checked_before(mcmc_quiet(start, sampler = mock_opal_sampler, seed = 13, chains = 2,
+                                          num_samples = 120L,
+                                          check_args = list(min_ess = 50, max_rhat = 1.05)))
+  run <- function(...) {
+    s301_conditions(y <<- opal_mcmc(first, sampler = mock_opal_sampler, seed = 5, chains = 2,
+                                    num_samples = 20L, check_args = list(max_rhat = 1.05, ...)))
+  }
+  y <- NULL
+  run(min_ess = 60)
+  expect_identical(y$mcmc, first$mcmc)
+  expect_s3_class(y$validation$mcmc$metrics$quantities, "data.frame")
+  expect_identical(summary(y)$checks$mcmc, "passed")
+  # The same two limits that the parameters passed, but not the quantities (78).
+  said <- chosen(run(min_ess = 100))
+  expect_identical(y$mcmc$iter, 20L)
+  expect_match(said, paste("passed their check, but fail it when it is made as for the new ones,",
+                           "also of spawning biomass and depletion. The chains: effective sample",
+                           "size down to"), fixed = TRUE)
+  expect_match(said, "below 100. They are in `mcmc_history`", fixed = TRUE)
+  expect_no_match(said, "limits of this one")
+  expect_false(y$mcmc_history[[1]]$validation$passes)
+  # Other tolerances.
+  now <- opal_check(first, "mcmc", min_ess = 50, max_rhat = 1.05)
+  first <- now
+  said <- chosen(run(min_ess = 50, catch_tolerance = 1e-13))
+  expect_match(said, "as for the new ones. 240 of 240 draws fail the checks of biology", fixed = TRUE)
+  expect_match(said, "catch_reconstruction. They are in", fixed = TRUE)
+})
+
+test_that("draws without an R-hat or an effective sample size get the reason", {
+  x <- s301_object(mcmc_config())
+  sampled <- function(n, chains, change = identity) {
+    m <- mock_opal_sampler(s301_quiet(opal_rtmb(x)), chains = chains, num_samples = n,
+                           num_warmup = 0L)
+    m$samples <- change(m$samples)
+    y <- s301_quiet(opal_attach_mcmc(x, m))
+    expect_identical(y$validation$mcmc$passes, FALSE)
+    list(y = y, m = y$validation$mcmc$metrics, text = .opal_mcmc_failed_text(y, y$validation$mcmc))
+  }
+  # B1: nearly all draws of a parameter are the same. The low numbers of others are said too.
+  few <- function(s) {
+    s[, , "log_cpue_q"] <- 0
+    s[c(5, 20), , "log_cpue_q"] <- -0.01
+    s
+  }
+  r <- sampled(120L, 2L, few)
+  expect_match(r$text, paste("the effective sample size of 'cpue:catchability' is not known, since",
+                             "nearly all its draws are the same"), fixed = TRUE)
+  expect_match(r$text, "effective sample size down to [0-9]+ .*, below 400")
+  # B2: two chains that stand at different values, and four, two at two.
+  for (at in list(c(650, 670), c(650, 650, 670, 670))) {
+    r <- sampled(100L, length(at), function(s) {
+      s[, , "log_B0"] <- rep(log(at), each = 100L)
+      s[, , grep("^rdev", dimnames(s)[[3L]])] <- 0
+      s
+    })
+    expect_match(r$text, "the chains stand at different values of 'B0'", fixed = TRUE)
+    expect_match(r$text, "'recruitment_deviation[2001]' is the same in every draw", fixed = TRUE)
+    expect_no_match(r$text, "too few|not finite|not known, since")
+    expect_true(all(r$m$quantities$finite))
+    expect_true(all(r$m$quantities$rhat == Inf))
+  }
+  # Each chain moves once, at the same time.
+  once <- array(rep(1:2, each = 50), c(100, 2, 1))
+  expect_identical(s301_quiet(.opal_draw_diagnostics(once))$rhat, Inf)
+  expect_false(.opal_chains_stand(array(1, c(100, 2, 1))))
+  expect_false(.opal_chains_stand(array(c(rep(1:2, each = 50), stats::rnorm(100)), c(100, 2, 1))))
+  # Too few iterations: with 3 no R-hat, with 5 no effective sample size.
+  for (n in c(2L, 3L, 5L)) {
+    r <- sampled(n, 4L)
+    expect_match(r$text, "too few iterations for an R-hat and an effective sample size", fixed = TRUE)
+    expect_match(r$text, "Sample again with longer chains", fixed = TRUE)
+    expect_no_match(r$text, "not finite|the same")
+  }
+})
+
+test_that("the posterior package's note on the sample size comes once", {
+  x <- mcmc_attach(s301_object(mcmc_config()), mcmc_draws(s301_object(mcmc_config()), n = 40L))
+  said <- s301_conditions(opal_check(x, "mcmc"))$text
+  expect_length(grep("ESS has been capped", said), 1L)
+})
+
+test_that("a grid that an earlier version checked has to be checked again for its draws", {
+  x <- mcmc_quiet(s301_object(mcmc_config()), sampler = mock_opal_sampler, seed = 12,
+                  num_samples = 200L)
+  grid <- structure(list(models = list(a = x, b = mcmc_checked_before(x))), class = "opal_grid")
+  expect_error(opal_grid_draws(grid, 4), "the draws of scenario 'b' were checked by an earlier",
+               class = "opal_grid_draws_check")
+  # What it says.
+  grid$models <- lapply(grid$models, opal_check, scope = "mcmc")
+  expect_identical(nrow(opal_grid_draws(grid, 4)), 8L)
 })
 
 test_that("a parameter that never moves is named as such", {
@@ -77,11 +179,6 @@ test_that("a parameter that never moves is named as such", {
     "The chains: 1 divergence; 1 iteration at the largest tree depth;",
     "'cpue:catchability' is the same in every draw."), fixed = TRUE)
   expect_output(print(y), "sample size: not known ('cpue:catchability')", fixed = TRUE)
-  few <- s301_quiet(opal_attach_mcmc(x, list(samples = m$samples[1:2, , , drop = FALSE])))
-  expect_match(.opal_mcmc_failed_text(few, few$validation$mcmc), "the same in every draw|too few")
-  few$mcmc$samples[, , "log_cpue_q"] <- 1:4
-  parameters <- few$validation$mcmc$metrics$parameters
-  expect_match(.opal_no_rhat_text(few, parameters), "too few iterations")
   one <- mock_opal_sampler(s301_quiet(opal_rtmb(x)), chains = 1L, num_samples = 20L)
   expect_output(print(s301_quiet(opal_attach_mcmc(x, one))),
                 "MCMC: 1 chain; 20 retained iterations", fixed = TRUE)

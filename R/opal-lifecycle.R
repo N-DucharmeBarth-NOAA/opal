@@ -1005,8 +1005,11 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 #'
 #' **Quantities of interest.** The limits on R-hat and effective sample size
 #' apply also to spawning biomass and to static and dynamic depletion at every
-#' time step, since these can mix worse than every parameter. The table
-#' `metrics$quantities` has the numbers. It says how well a quantity was sampled,
+#' time step, since these can mix worse than every parameter. (A data list with
+#' seasons for the engine of opal 0.2.0, made without `opal_setup()`, has them
+#' once a year, and so has its check.) The table `metrics$quantities` has the
+#' numbers, and in `finite` whether a quantity is finite in every draw; one that
+#' is not fails the check. It says how well a quantity was sampled,
 #' not what its value is; for that see [opal_posterior()]. A quantity that is
 #' the same in every draw, such as static depletion before any fishing, is left
 #' out. With `opal_mcmc(laplace = TRUE)` there is no such table, because the
@@ -1018,6 +1021,9 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 #'   with a larger `num_warmup` and `num_samples`. If one parameter or quantity
 #'   stays far behind the others, look at its prior, its bounds and the data that
 #'   inform it.
+#' * A parameter that is the same in every draw, or chains that stand at
+#'   different values (an infinite R-hat): the sampler could not move. Look at the
+#'   starting values and the bounds.
 #' * Divergences: `control = list(adapt_delta = 0.95)`, or closer to 1, which
 #'   takes smaller steps. Longer chains do not remove them. If some remain, the
 #'   posterior has a shape that the sampler cannot follow: a more informative
@@ -1125,7 +1131,9 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
     .opal_warn_unidentified(x)
   } else character()
   if (scope == "fit") .opal_inform_init_bias_adj(x)
-  result <- tryCatch({
+  # The posterior package can say of the parameters and again of the quantities that it capped an
+  # effective sample size.
+  result <- tryCatch(.opal_say_once({
     if (scope == "fit") {
       object <- opal_rtmb(x, fresh = TRUE)
       par <- x$fit$opt$par
@@ -1238,7 +1246,7 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
         depth_hits == 0 && metrics$biology$passes && within(metrics$quantities)
     }
     list(passes = isTRUE(passes), metrics = metrics, error = NULL)
-  }, error = function(e) list(passes = FALSE,
+  }, new.env(), every = scope == "mcmc"), error = function(e) list(passes = FALSE,
     metrics = if (scope == "fit") list(status = "check failed") else list(),
     error = conditionMessage(e)))
   record <- c(result, list(identity = .opal_check_identity(x, scope),

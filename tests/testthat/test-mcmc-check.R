@@ -18,7 +18,7 @@ test_that("the table of quantities has the numbers of the draws of each, on both
   x <- mcmc_quiet(s301_object(mcmc_config(), engine = "0.2.0"), sampler = mock_opal_sampler,
                   seed = 3, num_samples = 100L, check = FALSE)
   q <- s301_quiet(opal_check(x, "mcmc"))$validation$mcmc$metrics$quantities
-  expect_named(q, c("label", "quantity", "element", "rhat", "ess_bulk", "ess_tail"))
+  expect_named(q, c("label", "quantity", "element", "finite", "rhat", "ess_bulk", "ess_tail"))
   for (name in paste0(c("spawning_biomass", "static_depletion", "dynamic_depletion"), "_y")) {
     of <- q[q$quantity == name, ]
     expect_identical(of$label, sprintf("%s[%d]", name, of$element))
@@ -35,7 +35,8 @@ test_that("the table of quantities has the numbers of the draws of each, on both
   dimnames(samples)[[3L]] <- mcmc_names(y)
   y <- s301_quiet(opal_attach_mcmc(y, list(samples = samples, warmup = x$mcmc$warmup)))
   new <- y$validation$mcmc$metrics$quantities
-  expect_named(new, c("label", "quantity", "year", "step", "t", "rhat", "ess_bulk", "ess_tail"))
+  expect_named(new, c("label", "quantity", "year", "step", "t", "finite", "rhat", "ess_bulk",
+                      "ess_tail"))
   expect_identical(paste0(new$quantity, "_y"), q$quantity)
   # Not exact: the two draws in the middle are as far from their median, but for rounding.
   expect_equal(new[c("rhat", "ess_bulk", "ess_tail")], q[c("rhat", "ess_bulk", "ess_tail")],
@@ -107,18 +108,22 @@ test_that("only a quantity that is the same in every draw is left out", {
   expect_gt(q$rhat[2L], 2)
   expect_false(.opal_chains_within(q[2L, ], 1.01, 1))
   expect_true(all(is.na(q$rhat[3:4])))
+  expect_identical(q$finite, c(TRUE, TRUE, FALSE, FALSE))
   none <- .opal_quantity_diagnostics(data.frame(label = "same"), values[, "same", drop = FALSE], 4L)
-  expect_identical(dim(none), c(0L, 4L))
+  expect_identical(dim(none), c(0L, 5L))
   expect_true(.opal_chains_within(none, 1.01, 400))
   # Of several that are not finite the message names one, and the worst is among the others.
   m <- list(parameters = data.frame(variable = "p", rhat = 1, ess_bulk = 500, ess_tail = 450),
             quantities = q, divergences = 0, treedepth_hits = 0, sampler_diagnostics_known = TRUE)
-  expect_identical(.opal_chains_worst(m)$max_rhat_of, "stuck")
-  x <- list(mcmc = list(chains = 4L))
+  expect_identical(.opal_chains_worst(.opal_chains_judged(m))$max_rhat_of, "stuck")
+  x <- list(mcmc = list(chains = 4L, iter = 100L, warmup = 0L,
+                        samples = array(mixed, c(100L, 4L, 1L), list(NULL, NULL, "p"))))
   limits <- list(max_rhat = 1.01, min_ess = 400)
   said <- .opal_mcmc_failed_text(x, list(metrics = m, settings = limits))
   expect_match(said, "'broken' is not finite in every draw", fixed = TRUE)
-  expect_match(said, "('stuck'), above 1.01; effective sample size down to 4 ('stuck')", fixed = TRUE)
+  expect_match(said, "the chains stand at different values of 'stuck'", fixed = TRUE)
+  expect_match(said, "effective sample size down to 4 ('stuck')", fixed = TRUE)
+  expect_no_match(said, "R-hat up to")
 })
 
 test_that("a draw that cannot be evaluated fails the check with its reason", {
@@ -141,10 +146,16 @@ test_that("400 is the default limit of the effective sample size, and a check ke
   expect_identical(summary(explored)$mcmc$diagnostics$limits$min_ess, 100)
   expect_output(print(explored), "), limit 100", fixed = TRUE)
   # A number just below the limit is not shown as the limit.
-  expect_identical(.opal_ess_text(399.6), "399")
-  expect_identical(.opal_rhat_text(1.0102), "1.011")
-  expect_identical(.opal_rhat_text(1.01), "1.010")
-  expect_identical(.opal_rhat_text(Inf), "Inf")
+  expect_identical(.opal_ess_text(399.6, 400), "399")
+  expect_identical(.opal_ess_text(400, 400), "400")
+  expect_identical(.opal_ess_text(674.9, 674.5), "674.9")
+  expect_identical(.opal_rhat_text(1.0102, 1.01), "1.011")
+  expect_identical(.opal_rhat_text(1.01, 1.01), "1.010")
+  expect_identical(.opal_rhat_text(1.01 + 5e-10, 1.01), "1.011")
+  # One within a limit with more decimals is not shown beyond it, nor the other way round.
+  expect_identical(.opal_rhat_text(1.00541, 1.0055), "1.0055")
+  expect_identical(.opal_rhat_text(1.00551, 1.0055), "1.0056")
+  expect_identical(.opal_rhat_text(Inf, 1.01), "Inf")
 })
 
 test_that("summary() shows how well the chains sampled, and no value of a quantity", {
@@ -164,7 +175,7 @@ test_that("summary() shows how well the chains sampled, and no value of a quanti
     shown <- utils::capture.output(print(x))
     expect_identical(utils::tail(shown, 3L), c(
       sprintf("Smallest effective sample size: %d ('%s'), limit 400", floor(d$min_ess), d$min_ess_of),
-      sprintf("Largest R-hat: %s ('%s'), limit 1.01", .opal_rhat_text(d$max_rhat), d$max_rhat_of),
+      sprintf("Largest R-hat: %s ('%s'), limit 1.01", .opal_rhat_text(d$max_rhat, 1.01), d$max_rhat_of),
       "Divergences: 0; iterations at the largest tree depth: 0"))
   }
   # Shown too when the check failed, and not once it is stale or was not run.

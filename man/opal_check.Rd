@@ -63,8 +63,11 @@ For a model set up with \code{opal_setup(engine = "event_walk")} the table
 
 \strong{Quantities of interest.} The limits on R-hat and effective sample size
 apply also to spawning biomass and to static and dynamic depletion at every
-time step, since these can mix worse than every parameter. The table
-\code{metrics$quantities} has the numbers. It says how well a quantity was sampled,
+time step, since these can mix worse than every parameter. (A data list with
+seasons for the engine of opal 0.2.0, made without \code{opal_setup()}, has them
+once a year, and so has its check.) The table \code{metrics$quantities} has the
+numbers, and in \code{finite} whether a quantity is finite in every draw; one that
+is not fails the check. It says how well a quantity was sampled,
 not what its value is; for that see \code{\link[=opal_posterior]{opal_posterior()}}. A quantity that is
 the same in every draw, such as static depletion before any fishing, is left
 out. With \code{opal_mcmc(laplace = TRUE)} there is no such table, because the
@@ -77,6 +80,9 @@ to try. All are arguments of \code{\link[=opal_mcmc]{opal_mcmc()}}.
 with a larger \code{num_warmup} and \code{num_samples}. If one parameter or quantity
 stays far behind the others, look at its prior, its bounds and the data that
 inform it.
+\item A parameter that is the same in every draw, or chains that stand at
+different values (an infinite R-hat): the sampler could not move. Look at the
+starting values and the bounds.
 \item Divergences: \code{control = list(adapt_delta = 0.95)}, or closer to 1, which
 takes smaller steps. Longer chains do not remove them. If some remain, the
 posterior has a shape that the sampler cannot follow: a more informative
