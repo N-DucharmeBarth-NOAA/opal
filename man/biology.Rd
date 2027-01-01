@@ -67,7 +67,7 @@ values derived from the data.
 \details{
 \strong{Units.} Lengths are in the model's length units (\code{"cm"} by default),
 weights in its mass units (\code{"kg"}), ages in years and rates per year
-(CONFIG-SPEC section 5.12). Age class \code{k} is the age \code{min_age + (k - 1) * dt} years, with \code{min_age = dt} (one step) by default.
+(CONFIG-SPEC section 5.12). Age class \code{k} is the age \code{min_age + (k - 1) * dt} years, with \code{min_age = dt} (one step) by default; \code{opal_config(min_age = 0)} makes the first class age 0.
 
 \strong{Growth.} \code{growth} is either the reference lengths at reference ages,
 \code{c(L1 = , L2 = , k = , A1 = , A2 = )} (the Schnute form opal uses: mean
@@ -80,7 +80,10 @@ parameters start at the cessation curve closest to the von Bertalanffy
 curve of \code{growth} (least squares at the age classes).
 
 \strong{Variability.} \code{growth_cv} is the CV of length at the first and
-second reference ages (one value for both). With \code{growth_variability = "sd"}, the SDs of length at the reference ages are written as well, at
+second reference ages (one value for both). Between these ages it is linear in
+mean length; at younger and older ages it is that of the nearest reference
+age, as in Stock Synthesis. Under the legacy preset the straight line goes on
+outside them, as in opal 0.2.0. With \code{growth_variability = "sd"}, the SDs of length at the reference ages are written as well, at
 the CV times the curve's length at \code{A1} and \code{A2} (SS3's
 \code{CV_Growth_Pattern = 2}).
 
@@ -100,9 +103,17 @@ maturity.
 }
 
 Natural mortality is annual. Without \code{fecundity} and
-\code{spawning_potential}, fecundity is the weight at length from
-\code{length_weight}, so spawning output is mature biomass and \code{B0} is in
-tonnes under the default units. \code{sex_ratio} (the fraction of spawning
+\code{spawning_potential}, fecundity is the weight (from \code{weight}, else from
+\code{length_weight}), so spawning output is mature biomass and \code{B0} is in
+tonnes under the default units. Its rows in \code{cfg$parameters} have no value
+(\code{init} is \code{NA}): \code{\link[=opal_setup]{opal_setup()}} calculates the weight of the
+configuration as it then is, so that it follows a change of growth, the
+length-weight relationship or a setting. With as many length bins as age
+classes it is the weight at age of the starting growth, also when growth is
+estimated. \code{opal_setup(cfg)$inputs$data$fecundity} shows the values (with
+\code{engine = "event_walk"}, \verb{$engine_inputs$constants$fecundity}). A value
+written in a row, with \code{\link[=parameter_values]{parameter_values()}} or in the table, is used as it is;
+\code{parameter_values(cfg, "fecundity", init = NA)} restores the default. \code{sex_ratio} (the fraction of spawning
 output counted, e.g. 0.5 for females only) is 1 by default.
 
 \strong{Ages.} \code{n_age} is the number of age classes; the last is a plus

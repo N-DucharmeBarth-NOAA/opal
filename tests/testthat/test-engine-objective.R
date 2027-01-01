@@ -403,6 +403,8 @@ test_that("0.2.0's engine runs a Dirichlet whose empty bins only the new engine 
     expect_true(all(is.finite(obj$gr())))
     obj$fn()
   }
+  # The value is from before the CV of length was held outside the reference ages (#360).
+  local_mocked_bindings(.opal_growth_cv_outside = function(cfg) "line")
   cfg <- config("truncate")
   # The objective is that of the commit before #300 (38afc87e), and the observations of the 0.2.0
   # engine are those of the pooled tails.

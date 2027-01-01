@@ -54,12 +54,17 @@ test_that("Richards at ages 2 to 6, with an SD that is held outside the referenc
   s299g_equal(b$sd, c(2, 2, 2 + 6 * (sqrt(2200) - 40) / 10, 8, 8))
 })
 
-test_that("Richards with a CV that is linear in length, outside the reference lengths too", {
+test_that("Richards with a CV that is linear in length, and outside the reference ages by the rule", {
   skip_on_cran()
   # The review has CVs of 0.1 and 0.2, which give a CV of -0.1 and an SD of -2 at age 2: the
   # CV form of 0.2.0 goes on below L1. 0.15 and 0.2 keep every SD positive.
-  b <- s299g_curves(s299g_richards("cv", c(0.15, 0.2)))$biology[[1]]
-  s299g_equal(b$sd, s299g_L * (0.15 + 0.05 * (s299g_L - 40) / 10))
+  e <- s299g_richards("cv", c(0.15, 0.2))
+  e$options$growth_cv_outside <- "line"
+  s299g_equal(s299g_curves(e)$biology[[1]]$sd, s299g_L * (0.15 + 0.05 * (s299g_L - 40) / 10))
+  # The default preset: 0.15 at age 2, below A1 = 3, and 0.2 at 6, beyond A2 = 5 (#360).
+  e$options$growth_cv_outside <- "held"
+  s299g_equal(s299g_curves(e)$biology[[1]]$sd,
+              s299g_L * c(0.15, 0.15, 0.15 + 0.05 * (s299g_L[3] - 40) / 10, 0.2, 0.2))
 })
 
 test_that("growth cessation with an age offset, and its lengths at the reference ages", {
@@ -129,11 +134,11 @@ test_that("a form gets its options, the ages of the model and the mean length at
   e <- replace_values(e, vs, c("s299_sel", "cutoff"))
 
   curves <- s299g_curves(e)
-  # Ages 2 to 7 in the model; growth counts its ages from 1 (#360), so that the mean lengths
-  # are those at 1 to 6: L1 = 20 at age 1, L2 = 80 at age 5, k = 0.3 (the review reads them
+  # Ages 2 to 7 in the model, and in its growth (#360), so that the mean lengths are those at
+  # these ages: L1 = 20 at age 1, L2 = 80 at age 5, k = 0.3 (the review reads them
   # from the engine).
   r <- exp(-0.3)
-  L <- 20 + 60 * (1 - r^(0:5)) / (1 - r^4)
+  L <- 20 + 60 * (1 - r^(1:6)) / (1 - r^4)
   s299g_equal(curves$biology[[1]]$natural_mortality, 0.1 * (2:7) + 0.02 * L)
   s299g_equal(curves$selectivity[[1]][[e$selectivity$selectivity[of_vs]]],
               c(0, 0, 0, 0.8, 0.8, 0.8))

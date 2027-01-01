@@ -1074,10 +1074,10 @@ test_that("SD at age, spawning potential and selectivity at age by hand, first a
     engine_quiet(form(engine_config(bio), "selectivity_age", form = "logistic"))))$config))
   w <- s299_engine(x)
   # L1 = 20 at age 1, L2 = 80 at age 5, k = 0.3; the CV is linear in length from 0.1 to 0.12
-  # between them and, as in 0.2.0, goes on outside under the CV form (age 6 is longer than L2).
+  # between them, and that of age 5 at age 6 (decided 2026-12-31, #360).
   r <- exp(-0.3)
   L <- 20 + 60 * (1 - r^(0:5)) / (1 - r^4)
-  s299_equal(w$biology[[1]]$sd, L * (0.1 + 0.02 * (L - 20) / 60))
+  s299_equal(w$biology[[1]]$sd, L * c(0.1 + 0.02 * (L[1:5] - 20) / 60, 0.12))
   # Sex ratio x maturity x fecundity, without the youngest class.
   s299_equal(w$biology[[1]]$spawning_potential,
              c(0, 0.5 * 0.6 * 3, 0.4 * 0.7 * 4, 0.3 * 0.8 * 5, 0.2 * 0.9 * 6, 0.1 * 1 * 7))

@@ -127,7 +127,7 @@ expect_equal_adapter <- function(cfg, tolerance = 1e-12) {
   }
   if (!is.null(data$k_mult_ages)) {
     k <- e$version_values[e$version_values$parameter == "log_k_mult", ]
-    expect_equal(k$index[order(k$position)] + e$options$first_age - 1, data$k_mult_ages)
+    expect_equal(k$index[order(k$position)] + e$options$first_growth_age - 1, data$k_mult_ages)
   }
   # What the message on bias adjustments reads.
   new <- .opal_bias_engine_inputs(e)
@@ -219,49 +219,74 @@ test_that("ages, forms and units: other growth, dt and min_age equal the adapter
   expect_equal(e$constants$M, rep(0.05, 24))
   expect_equal(exp(e$parameters$log_k), 0.075)
   expect_equal(e$options$first_age, 1)
-  cfg <- engine_config()
-  cfg$settings$value[[which(cfg$settings$setting == "min_age")]] <- 0
-  e <- expect_equal_adapter(cfg)
+  # A model of 0.2.0 with min_age 0 counts the ages of growth from 1 all the same (#360).
+  e <- expect_equal_adapter(engine_import(engine_config(), 0))
   expect_identical(e$options$first_age, 0)
-  # Growth counts its ages from 1 all the same (#360).
   expect_identical(e$options$first_growth_age, 1)
   expect_identical(e$options$catchability_unit, "centred")
 })
 
-test_that("K multipliers count from the model's first age when min_age is 0", {
-  cfg <- engine_multipliers(engine_config())
-  cfg$settings$value[[which(cfg$settings$setting == "min_age")]] <- 0
-  # Index 2 to 4 are the ages 1 to 3 of growth.
+test_that("K multipliers of an import belong to the age classes, whatever min_age is", {
+  # 0.2.0 counts the ages of growth from 1: its multipliers at 2 to 4 are those of the classes 2
+  # to 4, also with min_age 0, where these are shown as 1 to 3 years old.
+  cfg <- engine_import(engine_multipliers(engine_config()), 0)
   e <- expect_equal_adapter(cfg)
   # Multipliers add up over the ages, and Linf has K of the oldest age (SS3).
-  k <- 0.3 * cumprod(c(0.9, 1.1, 1.2, 1, 1))
+  k <- 0.3 * cumprod(c(1, 0.9, 1.1, 1.2, 1))
   linf <- 20 + 60 / (1 - exp(-k[5] * (5 - 1)))
-  expect_equal(.opal_engine_growth_at_start(e)$mean,
-               linf + (20 - linf) * exp(-c(0, cumsum(k))), tolerance = 1e-10)
-  # The largest fish of setup's message is the one of the model's curve.
+  length <- linf + (20 - linf) * exp(-c(0, cumsum(k)))
+  expect_equal(.opal_engine_growth_at_start(e)$mean, length, tolerance = 1e-10)
+  # The largest fish of setup's message is the one of the model's curve, with the plus group's
+  # approximation as well. The CV is on the line from 0.1 at 20 cm to 0.12 at 80 cm.
   text <- function(cfg) {
     m <- setup_quiet(cfg)$messages
     m$text[m$id == "setup_bins_grid_short"]
   }
-  expect_match(text(cfg), "below 103.9 cm", fixed = TRUE)
+  top <- function(L) format(signif(L * (1 + 2 * (0.1 + 0.02 * (L - 20) / 60)), 4))
+  expect_match(text(cfg), sprintf("below %s cm", top(length[6])), fixed = TRUE)
+  j <- 0:6
+  plus <- sum(exp(-0.2 * j) * (length[6] + j / 6 * (linf - length[6]))) / sum(exp(-0.2 * j))
   expect_match(text(engine_quiet(setting(cfg, "growth_plus_group", "ss3_approximation"))),
-               "below 111.3 cm", fixed = TRUE)
-  # Index 1 is age 0, which the growth curve does not have.
-  first <- engine_multipliers(engine_config(), 1:3)
-  expect_s3_class(setup_quiet(first), "opal_setup")
-  first$settings <- cfg$settings
-  err <- setup_error(first)
-  expect_s3_class(err, "opal_setup_parameter_value")
-  expect_identical(err$phase, "values")
-  expect_match(conditionMessage(err), paste(
-    "Growth version 'base' has growth_k_multiplier rows at index 1 (age 0 years), but the",
-    "growth curve has the ages 1, 2, ..., 6 years only. Remove these rows."), fixed = TRUE)
-  # Several ages, each with the decimals it needs. The curve ends at 14 / 3 years.
-  bio <- engine_biology(growth = c(L1 = 20, L2 = 80, k = 0.3, A1 = 1, A2 = 5), n_age = 14)
-  late <- engine_multipliers(engine_config(bio, dt = 1 / 3), 12:14)
-  late$settings$value[[which(late$settings$setting == "min_age")]] <- 4 / 3
-  expect_match(conditionMessage(setup_error(late)),
-               "rows at index 12, 13 and 14 (age 5, 5.33333 and 5.66667 years)", fixed = TRUE)
+               sprintf("below %s cm", top(plus)), fixed = TRUE)
+})
+
+# Models that 0.2.0 runs, as its users have them: nothing is shifted.
+test_that("imports with min_age 0 or 3 and multipliers up to the oldest class run as in 0.2.0", {
+  source <- engine_source(engine_multipliers(engine_config()), 1)
+  k <- 0.3 * cumprod(c(1, 0.9, 1, 1.1, 1))
+  linf <- 20 + 60 / (1 - exp(-0.3 * 0.9 * 1.1 * 1.2 * 4))
+  for (min_age in c(0L, 3L)) {
+    d <- source$data
+    d$min_age <- min_age
+    d$age_a <- min_age + 0:5
+    d$k_mult_ages <- c(2L, 4L, 6L)
+    direct <- engine_quiet(opal_rtmb(opal_obj(d, source$parameters, map = source$map)))
+    cfg <- engine_quiet(opal_from_legacy(d, list(first_year = 2001, dt = 1), source$parameters,
+                                         source$map))
+    rows <- cfg$parameters[cfg$parameters$parameter == "growth_k_multiplier", , drop = FALSE]
+    expect_identical(rows$index, c(2L, 4L, 6L))
+    # Shown by the age of their classes.
+    shown <- .opal_row_elements(rows, cfg)$age
+    expect_identical(shown, as.numeric(min_age + c(1, 3, 5)))
+    # From the source's record, and from the tables alone.
+    tables <- cfg
+    tables$legacy <- NULL
+    for (x in list(cfg, tables)) {
+      setup <- setup_quiet(x)
+      expect_identical(as.integer(setup$inputs$data$k_mult_ages), c(2L, 4L, 6L))
+      obj <- engine_quiet(opal_rtmb(opal_obj(setup)))
+      expect_equal(obj$fn(obj$par), direct$fn(direct$par), tolerance = 1e-12)
+      e <- engine_quiet(opal_setup(x, engine = "event_walk"))$engine_inputs
+      expect_equal(.opal_engine_growth_at_start(e)$mean,
+                   linf + (20 - linf) * exp(-c(0, cumsum(k))), tolerance = 1e-10)
+      expect_equal(.opal_config_growth_curve(x, adjusted = TRUE),
+                   .opal_engine_growth_at_start(e)$mean, tolerance = 1e-12)
+    }
+    # A fit without a record of its names is named by the configuration alike.
+    fit <- engine_quiet(opal_obj(setup_quiet(cfg)))
+    named <- .opal_element_names("log_k_mult", 3L, .opal_names_context(fit))
+    expect_equal(c(named$index, named$age), c(c(2, 4, 6), shown))
+  }
 })
 
 test_that("priors: prior_mapped_only marks those of fixed elements", {
@@ -814,15 +839,18 @@ test_that("M by length needs length bins where the fish are", {
     expect_s3_class(e, "opal_setup_mortality_length_bins")
     expect_match(conditionMessage(e), "Natural mortality is given by length, but age class 1 (mean length 5.49) has almost no fish on the length bins (60 to 150), so its mortality would come out too low. Start the length bins lower, or give M by age.", fixed = TRUE)
   }
-  # Bins from 0 hold them all. With CVs of 0.1 and 0.3 the SD at age 1 is negative: the CV is on a
-  # line through both, 0.1 + 0.2 (5.5 - 50) / 20. The key is that of the SD without its sign.
+  # Bins from 0 hold them all. With CVs of 0.1 and 0.3 on a line through both, the rule of the
+  # legacy preset, the SD at age 1 is negative: 0.1 + 0.2 (5.5 - 50) / 20. The key is that of the
+  # SD without its sign.
   for (cv in list(c(0.1, 0.1), c(0.1, 0.3))) {
     cfg <- by_length(cv, start = 0, width = 10, count = 15)
     expect_s3_class(setup_quiet(cfg), "opal_setup")
     e <- .opal_engine_inputs(cfg)
-    expect_equal(.opal_engine_mortality_at_start(e)[[1]], rep(0.2, 6), tolerance = 1e-6)
+    for (rule in c("held", "line")) {
+      e$options$growth_cv_outside <- rule
+      expect_equal(.opal_engine_mortality_at_start(e)[[1]], rep(0.2, 6), tolerance = 1e-6)
+    }
   }
-  e <- .opal_engine_inputs(cfg)
   expect_lt(.opal_engine_growth_at_age(e$biology[1, ], e$parameters, e)$sd[1], 0)
   # Fish above bins that end at 40 cm. Age 3 (50 cm, SD 2.5) is 4 SD away, age 4 (62 cm) is 7.
   e <- setup_error(by_length(c(0.05, 0.05), start = 0, width = 10, count = 4))
@@ -1027,7 +1055,7 @@ test_that("a reference age that is a whole number of steps but for rounding is o
   expect_true(is.finite(engine_quiet(opal_build(opal_obj(setup)))$build$objective))
 })
 
-# The first age of the model places the K multipliers. By steps of 1, 2 or 4 months, 5 and
+# The multipliers belong to the classes 2 to 4, whatever the first age is. By steps of 1, 2 or 4 months, 5 and
 # 7 steps in years are not exactly 5 and 7 steps again.
 for (months in c(1, 2, 4)) {
   test_that(sprintf("K multipliers act at the right ages with steps of %g month(s)", months), {
@@ -1037,18 +1065,27 @@ for (months in c(1, 2, 4)) {
     for (first in c(5, 7)) {
       years <- first * months / 12
       expect_false(years / dt == first)
-      cfg <- engine_multipliers(engine_config(bio, dt = dt), 2:4)
-      cfg$settings$value[[which(cfg$settings$setting == "min_age")]] <- years
+      model <- engine_multipliers(engine_config(bio, dt = dt), 2:4)
+      cfg <- engine_import(model, first)
+      expect_equal(.opal_setting(cfg, "min_age"), years, tolerance = 1e-15)
       e <- expect_equal_adapter(cfg)
       expect_identical(e$options$first_age, first)
       expect_equal(.opal_engine_growth_at_start(e)$mean,
                    get_growth(12, 7, 10, 40, 50, log(0.3 * dt),
-                              log_k_mult = log(c(0.9, 1.1, 1.2)),
-                              k_mult_ages = first + 1:3), tolerance = 1e-12)
+                              log_k_mult = log(c(0.9, 1.1, 1.2)), k_mult_ages = 2:4),
+                   tolerance = 1e-12)
       inputs <- setup_quiet(cfg)$inputs
       expect_identical(inputs$data$min_age, first)
-      expect_identical(inputs$data$k_mult_ages, as.integer(first + 1:3))
+      expect_identical(inputs$data$k_mult_ages, 2:4)
       expect_equal(exp(inputs$parameters$log_k_mult), c(0.9, 1.1, 1.2))
+      # Growth has the ages of the model where it is not an import (#360).
+      model$settings$value[[which(model$settings$setting == "min_age")]] <- years
+      e <- .opal_engine_inputs(model)
+      expect_identical(c(e$options$first_age, e$options$first_growth_age), c(first, first))
+      expect_equal(.opal_engine_growth_at_start(e)$mean,
+                   get_growth(12, 7, 10, 40, 50, log(0.3 * dt), min_age = first,
+                              log_k_mult = log(c(0.9, 1.1, 1.2)),
+                              k_mult_ages = first + 1:3), tolerance = 1e-12)
     }
   })
 }
@@ -1058,8 +1095,10 @@ test_that("an imported model keeps the ages of its K multipliers after a verb", 
                         maturity = 1, n_age = 12)
   cfg <- engine_multipliers(engine_config(bio, dt = 1 / 12), 1:3)
   source <- setup_quiet(cfg)$inputs
-  # A 0.2.0 model whose first age is 7, with multipliers at the ages 7 to 9.
+  # A 0.2.0 model whose first age is 7, with multipliers at the classes 7 to 9.
   source$data$min_age <- 7L
+  # Nor has 0.2.0 the CV of the default preset outside the reference ages.
+  source$data$growth_cv_hold <- NULL
   source$data$age_a <- 7:18
   source$data$k_mult_ages <- 7:9
   imported <- engine_quiet(opal_from_legacy(source$data, list(first_year = 2001, dt = 1 / 12),

@@ -1296,7 +1296,7 @@ priors <- function(cfg, parameter, target = NULL, version = NULL, prior, par1 = 
   p$prior_par1[i] <- par1
   p$prior_par2[i] <- par2
   p$prior_lambda[i] <- lambda
-  p$origin[i] <- "user"
+  p$origin[i] <- .opal_origin_by_user(p[i, ])
   cfg$parameters <- p
   cfg
 }
@@ -1336,7 +1336,8 @@ priors <- function(cfg, parameter, target = NULL, version = NULL, prior, par1 = 
 #'   that centres the first of them on its old value again.
 #'
 #' @inheritParams priors
-#' @param init Starting (or fixed) value.
+#' @param init Starting (or fixed) value. For `"fecundity"`, `NA` restores the
+#'   default, the weight of the fish (see [biology()]), at the elements that have it.
 #' @param lower,upper Bounds (`-Inf`, `Inf` for none).
 #' @param estimate `TRUE` to estimate, `FALSE` to fix at `init`.
 #' @param phase First phase in which the element is free (`NA` is phase 1).
@@ -1388,7 +1389,13 @@ parameter_values <- function(cfg, parameter, target = NULL, version = NULL, init
   if (is.null(init) && is.null(lower) && is.null(upper) && is.null(estimate) && is.null(phase)) {
     .opal_verb_value(verb, "...", "at least one of init, lower, upper, estimate or phase")
   }
-  init <- .opal_verb_numeric(verb, init, "init", n, rule = "a finite number")
+  # NA restores the default fecundity, which opal_setup() calculates, at each element with it.
+  takes_na <- identical(parameter, "fecundity") && is.null(cfg$legacy) &&
+    (is.numeric(init) || is.logical(init))
+  restore <- if (takes_na) is.na(init) & !is.nan(init) else FALSE
+  init <- .opal_verb_numeric(verb, if (any(restore)) replace(init, restore, 0) else init, "init",
+                             n, rule = "a finite number")
+  if (any(restore)) init[restore] <- NA
   lower <- .opal_verb_numeric(verb, lower, "lower", n, finite = FALSE, rule = "a number (-Inf for none)")
   upper <- .opal_verb_numeric(verb, upper, "upper", n, finite = FALSE, rule = "a number (Inf for none)")
   estimate <- .opal_verb_logical(verb, estimate, "estimate", n)
@@ -1417,7 +1424,8 @@ parameter_values <- function(cfg, parameter, target = NULL, version = NULL, init
     }
   }
   if (any(p$lower[i] > p$upper[i])) .opal_verb_value(verb, "lower", "at most upper")
-  p$origin[i] <- "user"
+  if (any(restore)) p$origin[i][is.na(p$init[i])] <- .opal_default_origin(cfg)
+  p$origin[i] <- .opal_origin_by_user(p[i, ], valued = !is.null(init))
   if (!is.null(init) || !is.null(estimate)) p <- .opal_verb_deviation_bias(cfg, p, old, i)
   cfg$parameters <- p
   if (!is.null(init)) cfg <- .opal_verb_move_priors(cfg, default_prior)
@@ -1437,7 +1445,8 @@ parameter_values <- function(cfg, parameter, target = NULL, version = NULL, init
   last_year = "rebuild the configuration with opal_config(last_year = )",
   year_start_month = "rebuild the configuration with opal_config(year_start_month = )",
   n_age = "n_age is written by opal_config(biology = ); rebuild the configuration to change it",
-  min_age = "min_age follows dt; rebuild the configuration with opal_config(dt = )",
+  min_age = "rebuild the configuration with opal_config(min_age = )",
+  growth_first_age = "opal_from_legacy() writes it, and otherwise growth follows min_age: rebuild the configuration with opal_config(min_age = )",
   length_bin_start = "rebuild the configuration with opal_config(length_bins = )",
   length_bin_width = "rebuild the configuration with opal_config(length_bins = )",
   length_bin_count = "rebuild the configuration with opal_config(length_bins = )",
@@ -1455,11 +1464,7 @@ parameter_values <- function(cfg, parameter, target = NULL, version = NULL, init
 #' **Rows written:** `settings`: the row of (`name`, `target`), replaced or
 #' added (`value` a length-one value of the setting's type; whole numbers are
 #' stored as integers for integer settings). The settings are then checked
-#' as `opal_setup()` (#243) checks them (`setup_setting`). With
-#' `length_grid_tails` also `parameters`: a default fecundity at age (written
-#' by [opal_config()] when a model has as many length bins as ages) is
-#' calculated again by the new rule, unless growth or the length-weight
-#' relationship was changed since. One that you gave or edited stays.
+#' as `opal_setup()` (#243) checks them (`setup_setting`).
 #'
 #' **The unit of catchability.** `setting(cfg, "catchability_unit", )` also
 #' converts the `catchability` rows of `parameters` (`init`, bounds and the
@@ -1483,7 +1488,7 @@ parameter_values <- function(cfg, parameter, target = NULL, version = NULL, init
 #' one in numbers (`opal_setup_catchability_mixed`).
 #'
 #' The calendar, age and grid settings (`dt`, `first_year`, `last_year`,
-#' `year_start_month`, `min_age`, `n_age`, the `length_bin_*` and
+#' `year_start_month`, `min_age`, `growth_first_age`, `n_age`, the `length_bin_*` and
 #' `weight_bin_*` settings) and `preset` are fixed once they are set:
 #' per-step, per-age and per-bin rows depend on them. Rebuild the
 #' configuration with [opal_config()] to change them. One that has no row
@@ -1537,7 +1542,8 @@ setting <- function(cfg, name, value, target = NA_character_) {
       "setting(): 'config_format' records the format the configuration's tables were written in (%d in this version of opal); it is not changed by hand.",
       .opal_config_format))
   }
-  if (name %in% names(.opal_settings_read_only) && present) {
+  # `growth_first_age` is an import's only.
+  if (name %in% names(.opal_settings_read_only) && (present || name == "growth_first_age")) {
     .opal_abort("verb_setting_read_only", sprintf(
       "setting(): '%s' is fixed once it is set (the calendar, ages and grids set the per-step, per-age and per-bin rows); %s.",
       name, .opal_settings_read_only[[name]]))
@@ -1550,10 +1556,6 @@ setting <- function(cfg, name, value, target = NA_character_) {
   cfg$settings <- .opal_set_settings(s, stats::setNames(list(value), name), target)
   .opal_check_settings(cfg$settings)
   if (name == "catchability_unit") return(.opal_change_catchability_unit(before, value))
-  if (name == "length_grid_tails") {
-    old <- .opal_fecundity_of_other_tails(cfg)
-    if (!is.null(old)) cfg$parameters$init[old$rows] <- old$values
-  }
   if (name == "catch_method" && value != "harvest_rate") {
     .opal_inform("config_catch_method_stage", sprintf(
       "catch_method \"%s\" is not available on this engine until stage %s; the configuration is kept and will run then (opal_setup() stops until then).",

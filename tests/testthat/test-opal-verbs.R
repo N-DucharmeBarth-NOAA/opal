@@ -836,7 +836,7 @@ test_that("setting() sets a read-only setting that has no row yet (S5)", {
     value = c(s$value, list(10L))), nrow(s) + 1L)
   expect_identical(out, expected)
   expect_error(setting(out, "n_age", 12), class = "opal_verb_setting_read_only")
-  expect_error(setting(cfg, "min_age", 1), "min_age follows dt")
+  expect_error(setting(cfg, "min_age", 1), "rebuild the configuration with opal_config(min_age = )", fixed = TRUE)
 })
 
 test_that("move() writes rates into every movement version in use (N1)", {

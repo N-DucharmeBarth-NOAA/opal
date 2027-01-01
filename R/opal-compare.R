@@ -202,7 +202,8 @@
 #' When a fit was set up with `engine = "event_walk"` (see [opal_setup()]), the
 #' table has the `engine` of each fit, and the printed table names the engine,
 #' the rules and the forms of the curves in which the fits differ (attribute
-#' `rules`; `"(unknown)"` for the selectivities of a fit that does not name
+#' `rules`; for two fits of the 0.2.0 engine only the rule for the CV of length
+#' outside the reference ages, in which they can differ; `"(unknown)"` for the selectivities of a fit that does not name
 #' them).
 #'
 #' `delta` is then:
@@ -348,7 +349,7 @@ opal_compare <- function(..., what = c("fit", "diagnostics"), parameters = FALSE
   rownames(out) <- NULL
   structure(out, class = c("opal_comparison", "data.frame"), what = what,
             reference = labels[[reference]],
-            rules = if (new) .opal_compare_rules(fits))
+            rules = if (new) .opal_compare_rules(fits) else .opal_compare_cv_rule(fits))
 }
 
 # The list columns (par, active) left out of printed tables. `digits = 6` and

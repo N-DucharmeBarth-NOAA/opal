@@ -6,7 +6,7 @@ utils::globalVariables(c(
   "par_sel",
   "log_L1", "log_L2", "log_k", "log_k_mult", "k_mult_ages",
   "growth_plus_group_adjust", "log_CV1", "log_CV2",
-  "growth_sd_model", "log_SD1", "log_SD2",
+  "growth_sd_model", "growth_cv_hold", "log_SD1", "log_SD2",
   "growth_model", "growth_age_offset", "richards_b",
   "log_L0", "log_rmax", "log_k_gc", "t50_gc",
   "n_age", "min_age", "max_age", 
@@ -46,6 +46,7 @@ opal_globals <- function() {
     .is_growth_model = .is_growth_model,
     .validate_growth_options = .validate_growth_options,
     get_sd_at_age = get_sd_at_age,
+    .hold_outside = .hold_outside,
     .is_growth_sd_model = .is_growth_sd_model,
     get_weight_at_length = get_weight_at_length,
     get_maturity_at_age = get_maturity_at_age,
@@ -153,13 +154,15 @@ opal_model <- function(parameters, data) {
 
   # Module 2: SD of length-at-age. "cv" (default): CV linear in mean length
   # (SS3 CV_Growth_Pattern 0). "sd": SD linear in mean length, held constant
-  # below A1 and from A2 (SS3 CV_Growth_Pattern 2).
+  # below A1 and from A2 (SS3 CV_Growth_Pattern 2). `growth_cv_hold`: so is the CV.
   growth_sd_model <- if (exists("growth_sd_model", inherits = FALSE)) growth_sd_model else "cv"
   if (identical(growth_sd_model, "sd")) {
     sd_a <- get_sd_at_age(mu_a, L_ref1, L_ref2, sd_model = "sd",
                           log_SD1 = log_SD1, log_SD2 = log_SD2, A1 = A1, A2 = A2)
   } else {
-    sd_a <- get_sd_at_age(mu_a, L_ref1, L_ref2, log_CV1, log_CV2)
+    hold <- exists("growth_cv_hold", inherits = FALSE) && isTRUE(growth_cv_hold)
+    sd_a <- get_sd_at_age(mu_a, L_ref1, L_ref2, log_CV1, log_CV2,
+                          A1 = if (hold) A1, A2 = if (hold) A2)
   }
 
   # Shared PLA — computed once and reused for weight, maturity, selectivity
