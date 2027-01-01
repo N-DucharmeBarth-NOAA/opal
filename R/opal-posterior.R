@@ -10,13 +10,18 @@
 #' Retrieve a stored assessment analysis
 #' @param x An `opal_obj`.
 #' @param name Name of the analysis under `x$derived`.
+#' @param names For a profile on the new engine: `"readable"` names with values in
+#'   the unit of [opal_estimates()], or `"internal"` ones with values on the scale
+#'   of the engine. By default those that [opal_profile()] was called with; a
+#'   profile has both.
 #' @return The stored result after checking source identity and integrity. The
 #'   fits of a profile are whole objects; those under `x$derived` are stored
 #'   without the configuration on the new engine (see [opal_profile()]).
 #' @family assessment workflow
 #' @export
-opal_derived <- function(x, name) {
+opal_derived <- function(x, name, names = NULL) {
   validate_opal_obj(x, results = TRUE)
+  if (!is.null(names)) names <- .opal_names_choice("opal_derived", x, names)
   record <- x$derived[[name]]
   if (is.null(record) && identical(name, "outputs") && .opal_is_v7(x)) .opal_outputs_missing(x)
   if (is.null(record)) stop("No stored analysis named '", name, "'.", call. = FALSE)
@@ -26,7 +31,12 @@ opal_derived <- function(x, name) {
       !.opal_obj_hash_matches(record$payload_id, record[setdiff(names(record), "payload_id")])) {
     stop("Stored analysis is stale or has been modified; recompute it.", call. = FALSE)
   }
-  .opal_points(record$result, .opal_point_whole, x = x)
+  result <- record$result
+  if (!is.null(names) && !(is.list(result) && "reference_objective" %in% names(result))) {
+    .opal_abort("names_argument", sprintf(
+      "opal_derived(): `names` is for a profile, which '%s' is not. Leave it out.", name))
+  }
+  .opal_points(.opal_profile_shown(result, names), .opal_point_whole, x = x)
 }
 
 #' Summarise posterior parameters and derived model quantities

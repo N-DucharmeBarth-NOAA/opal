@@ -33,7 +33,9 @@
 opal_attach_mcmc <- function(x, mcmc, settings = list(), check = TRUE,
                              check_args = list()) {
   validate_opal_obj(x, results = TRUE)
-  x <- opal_build(x)
+  # Of the runtimes made for sampling only the one that laplace = TRUE samples follows the option
+  # opal.save_memory: the others have no use for a fast Hessian.
+  x <- .opal_saving_memory(opal_build(x))
   .opal_obj_flag(check, "check")
   .opal_validate_named_list(settings, "settings")
   .opal_obj_portable(settings, "settings")
@@ -120,8 +122,10 @@ opal_attach_mcmc <- function(x, mcmc, settings = list(), check = TRUE,
 #' can run on for a while. On an object set up with `engine = "event_walk"` the
 #' error `opal_mcmc_installed_opal` says when the opal that is loaded is not the
 #' installed one, as after `devtools::load_all()`; `cores = 1` works always.
-#' There `laplace = TRUE` also uses TMB's compression of the Hessian of the
-#' random effects in these processes, which saves most of their memory.
+#' There `laplace = TRUE` also saves memory in these processes, as described in
+#' [opal_fit()] ("Memory with random effects"): with
+#' `options(opal.save_memory = FALSE)` the session and each of them need the
+#' full memory. Sampling with `laplace = FALSE` does not use that option.
 #'
 #' With a bound on one side only a chain can fail to start, above all for a
 #' parameter whose value on the engine's scale is not near 0, such as `log_B0`.
@@ -146,7 +150,9 @@ opal_attach_mcmc <- function(x, mcmc, settings = list(), check = TRUE,
 opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
                       check_args = list(), ...) {
   validate_opal_obj(x, results = TRUE)
-  x <- opal_build(x)
+  # Of the runtimes made for sampling only the one that laplace = TRUE samples follows the option
+  # opal.save_memory: the others have no use for a fast Hessian.
+  x <- .opal_saving_memory(opal_build(x))
   .opal_obj_flag(check, "check")
   .opal_validate_named_list(check_args, "check_args")
   supplied <- list(...)
@@ -161,10 +167,10 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
   fun <- if (is.function(sampler)) sampler else if (identical(sampler, "snuts")) {
     SparseNUTS::sample_snuts
   } else stop("Unknown sampler; supply 'snuts' or a function.", call. = FALSE)
-  object <- opal_rtmb(x, fresh = TRUE)
   args <- utils::modifyList(list(
     init = init, metric = "stan", skip_optimization = TRUE, laplace = FALSE,
     num_samples = 500L, num_warmup = 1000L, chains = 4L, cores = 4L), supplied)
+  # Everything that can be refused comes before the runtime, whose Hessian can need much memory.
   snuts <- !is.function(sampler)
   if (snuts) {
     args <- .opal_snuts_counts(args)
@@ -175,11 +181,12 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
   }
   # Not length(x$random): a random vector can have only fixed elements.
   random <- .opal_obj_has_random(x)
-  if (!length(object$env$last.par.best)) {
+  n_fixed <- length(x$build$active_names)
+  if (!random && !n_fixed) {
     .opal_abort("mcmc_nothing_estimated", paste(
       "opal_mcmc(): nothing is estimated in this model, so it has no posterior."))
   }
-  if (isTRUE(args$laplace) && (!random || !length(object$par))) {
+  if (isTRUE(args$laplace) && (!random || !n_fixed)) {
     .opal_abort("mcmc_laplace_effects", sprintf(paste(
       "opal_mcmc(): laplace = TRUE samples the fixed effects, with the random effects integrated",
       "out, and in this model no %s effect is estimated. Use laplace = FALSE."),
@@ -189,6 +196,11 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
     stop("SparseNUTS's stan metric requires joint sampling; use metric = 'unit' for Laplace sampling.", call. = FALSE)
   }
   bounds <- x$bounds
+  # Without laplace = TRUE it has nothing to refuse, so these bounds are those of the run.
+  if (snuts) .opal_check_laplace_metric(bounds, args)
+  .opal_obj_portable(args, "sampler settings")
+  object <- if (isTRUE(args$laplace)) opal_rtmb(x, fresh = TRUE) else
+    .opal_saving_memory(opal_rtmb(x, fresh = TRUE))
   if (random && !isTRUE(args$laplace)) {
     # Sampling the joint density requires a full parameter vector and bounds.
     parameters <- object$env$parList(par = object$env$last.par.best)
@@ -200,7 +212,6 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
     bounds$lower[fixed] <- x$bounds$lower
     bounds$upper[fixed] <- x$bounds$upper
   }
-  if (snuts) .opal_check_laplace_metric(bounds, args)
   if (.opal_is_v7(x)) object$env$opal_report_outputs(FALSE)
   if (any(is.finite(c(bounds$lower, bounds$upper)))) {
     args$lower <- unname(bounds$lower)
@@ -215,7 +226,6 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
   settings$sampler <- if (is.function(sampler)) {
     list(type = "function", signature = .opal_text_checksum(.opal_function_text(sampler)))
   } else list(type = "package", name = "SparseNUTS::sample_snuts")
-  .opal_obj_portable(settings, "sampler settings")
   .opal_warn_tempered(x)
   # Parameters at a bound at the fitted point (#288): their posterior is
   # truncated by the bounds. Warned once the arguments are validated (#328).
@@ -232,7 +242,7 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
   # SparseNUTS changes settings of TMB.
   tape_settings <- TMB::config(DLL = "RTMB")
   on.exit(do.call(TMB::config, c(tape_settings, list(DLL = "RTMB"))), add = TRUE)
-  run <- if (snuts && isTRUE(args$laplace)) .opal_laplace_run(x, object, args) else
+  run <- if (isTRUE(args$laplace)) .opal_laplace_run(x, object, args, snuts) else
     c(list(obj = object), args)
   started <- FALSE
   said <- character()
@@ -255,6 +265,10 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
       target_id = x$identity$target, fit_id = x$identity$fit)))
     advice <- if (snuts) .opal_one_bound_advice(x, bounds)
     if (processes && started) {
+      if (.opal_is_v7(x) && isTRUE(args$laplace) && !.opal_save_memory()) {
+        advice <- paste0(advice, " The option opal.save_memory is FALSE: with TRUE each process ",
+                         "needs much less memory.")
+      }
       .opal_warn_chains_failed(result, advice, .opal_process_reasons(reasons, said))
     } else
       warning("MCMC failed; previous results retained: ", conditionMessage(result), advice,
@@ -365,17 +379,18 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
   sub("[.]$", "", utils::head(unique(substr(reasons, 1L, 300L)), 3L))
 }
 
-# What SparseNUTS::sample_snuts() gets to sample the marginal density of `x`, whose runtime is
-# `object`. Its processes tape the Hessian of the random effects again, at their first value, so
-# on the new engine each evaluation is made under the tape settings of opal (#411).
+# What a sampler gets to sample the marginal density of `x`, whose runtime is `object`. Processes of
+# a sampler tape the Hessian of the random effects again, at their first value, so on the new
+# engine each evaluation is made under the tape settings of opal (#411). The rest is for
+# SparseNUTS::sample_snuts() (`snuts`).
 #
 # With `laplace = TRUE` and `skip_optimization = TRUE` SparseNUTS 1.0.2 has no estimates to name
 # and stops. The unit metric needs none, so it gets the marginal density as a model without random
 # effects. For such a model its metrics "unit" and "stan" are one and the same, but "stan" asks for
 # no standard errors.
-.opal_laplace_run <- function(x, object, args) {
-  if (.opal_is_v7(x)) object[c("fn", "gr")] <- lapply(object[c("fn", "gr")], .opal_compressed)
-  if (identical(args$metric, "unit") && isTRUE(args$skip_optimization)) {
+.opal_laplace_run <- function(x, object, args, snuts = TRUE) {
+  if (.opal_is_v7(x)) object[c("fn", "gr")] <- lapply(object[c("fn", "gr")], .opal_in_tape_settings)
+  if (snuts && identical(args$metric, "unit") && isTRUE(args$skip_optimization)) {
     env <- object$env
     object$env <- list2env(list(DLL = env$DLL, beSilent = env$beSilent, random = NULL,
                                 last.par.best = env$last.par.best[-env$random]))
@@ -384,9 +399,11 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
   c(list(obj = object), args)
 }
 
-.opal_compressed <- function(f) {
+# The option of the session goes along: the process of a chain does not have it.
+.opal_in_tape_settings <- function(f, save_memory = .opal_save_memory()) {
   force(f)
-  function(...) .opal_with_tape_settings(f(...))
+  force(save_memory)
+  function(...) .opal_with_tape_settings(f(...), save_memory)
 }
 
 # StanEstimators starts the processes of parallel chains with two packages that it only suggests, and
@@ -555,7 +572,7 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
   gradient <- x$fit$diagnostics$optimisation$gradient
   if (is.null(gradient) || length(gradient) != length(par) ||
       !identical(names(gradient), names(par))) {
-    gradient <- tryCatch(as.vector(opal_rtmb(x, fresh = TRUE)$gr(par)),
+    gradient <- tryCatch(as.vector(.opal_saving_memory(opal_rtmb(x, fresh = TRUE))$gr(par)),
                          error = function(e) NULL)
     if (is.null(gradient)) return(none)
   }

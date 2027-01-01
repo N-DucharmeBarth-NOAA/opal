@@ -99,7 +99,7 @@ test_that("benchmark operations cover the required assessment workloads", {
     Sys.setenv(OPAL_BENCHMARK_FULL_FITS = full), add = TRUE)
   Sys.setenv(OPAL_BENCHMARK_FULL_FITS = "true")
   Sys.unsetenv("OPAL_BENCHMARK_CASES")
-  expect_length(benchmark_cases(), 26L)
+  expect_length(benchmark_cases(), 43L)
   expect_true(all(c("bet_trajectory", "io_yft_fit_evals", "opal_model_plain") %in%
                     benchmark_cases()))
   Sys.setenv(OPAL_BENCHMARK_FULL_FITS = "false")
@@ -449,7 +449,11 @@ test_that("the committed baseline covers every workload and regression metric", 
     paste0("opaka_", c("makeadfun", "fn", "gr", "fit", "report", "sdreport")),
     paste0("bet_", c("makeadfun", "fn", "gr", "trajectory", "fit", "sdreport")),
     paste0("io_yft_", c("makeadfun", "fn", "gr", "trajectory", "fit_evals")),
-    "opal_model_plain", benchmark_r_side_cases()
+    "opal_model_plain", benchmark_r_side_cases(),
+    paste0("opaka_walk_", c("makeadfun", "fn", "gr", "fit", "report", "setup")),
+    paste0("io_yft_walk_", c("makeadfun", "fn", "gr", "setup")),
+    paste0("bet_walk_", c("makeadfun", "fn", "gr", "fit")),
+    paste0("opaka_random_walk_", c("makeadfun", "fn", "gr"))
   )
   expect_setequal(unique(results$case), cases)
   expect_false(anyDuplicated(results[c("case", "metric")]) > 0L)
@@ -459,12 +463,13 @@ test_that("the committed baseline covers every workload and regression metric", 
                       "peak_rss_bytes") %in% results$metric[results$case == case]),
                 info = case)
   }
-  for (case in c("opaka_fit", "bet_fit", "io_yft_fit_evals")) {
+  for (case in c("opaka_fit", "bet_fit", "io_yft_fit_evals", "opaka_walk_fit", "bet_walk_fit")) {
     expect_true(all(c("fn_evals", "gr_evals", "iterations") %in%
                       results$metric[results$case == case]), info = case)
   }
   expect_setequal(results$case[results$metric == "instructions"],
-                  c("opaka_fn", "opaka_gr", "io_yft_fn", "io_yft_gr"))
+                  c("opaka_fn", "opaka_gr", "io_yft_fn", "io_yft_gr", "opaka_walk_fn",
+                    "opaka_walk_gr", "io_yft_walk_fn", "io_yft_walk_gr"))
   expect_true(all(c("git_sha", "R", "platform", "packages", "source_md5",
                     "instruction_measurement") %in% names(baseline$metadata)))
   expect_no_error(benchmark_check_baseline(results))
@@ -623,7 +628,7 @@ test_that("the R-side cases are named per model and smoke gates the setup cases"
   }
   expect_identical(benchmark_case_exports("opaka_fn"), character())
   expect_identical(benchmark_case_datasets("io_yft_fn"), benchmark_model_datasets("io_yft"))
-  expect_identical(benchmark_single_run_cases(), "io_yft_setup")
+  expect_identical(benchmark_single_run_cases(), c("io_yft_setup", "io_yft_walk_setup"))
   # Setup split: NA without the internal adapter, never a failure.
   expect_identical(unname(benchmark_setup_split(NULL, 1)), c(NA_real_, NA_real_))
   # Validation is the median of each kept iteration's total minus its adapter

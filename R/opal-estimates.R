@@ -159,6 +159,8 @@
 #' for annual steps), so a row can be given back to the verbs. With
 #' `year_start_month` other than 1 the model year differs from the calendar
 #' year (a model year is named by the calendar year it ends in).
+#' @seealso [opal_parameter_names()] for the readable and internal names of all
+#'   parameters, also those that are fixed.
 #' @family assessment workflow
 #' @export
 opal_estimates <- function(fit, cfg = NULL, sdreport = NULL, max_distance = 0.01) {
