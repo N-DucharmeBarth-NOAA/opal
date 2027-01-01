@@ -526,3 +526,16 @@ test_that("a fixed parameter is answered with a grid, whose call works", {
                                         class = "opal_profile_parameter"))
   expect_no_match(text, "opal_grid")
 })
+
+test_that("the parts add up also with the uncentred catchability and hyperstability", {
+  cfg <- s301_quiet(setting(plots_profile()$config, "catchability_unit", "uncentred"))
+  k <- cfg$parameters$parameter == "index_hyperstability"
+  cfg$parameters$init[k] <- 0.7
+  fit <- s301_attach(cfg)
+  terms <- .opal_profile_terms(fit)
+  sums <- tapply(terms$fleets$objective, terms$fleets$component, sum)
+  expect_equal(as.vector(sums), as.vector(terms$terms[names(sums)]), tolerance = 1e-10)
+  expect_equal(sum(terms$terms), fit$fit$opt$objective, tolerance = 1e-10)
+  expect_gt(abs(sums[["index"]] - .opal_profile_terms(s301_attach(plots_profile()$config))$terms[["index"]]),
+            1)
+})
