@@ -309,8 +309,7 @@
 #'   its interval is approximate because fitted parameters and finite samples
 #'   affect calibration. Catch is conditioned on and has no observation likelihood; process priors are not observations.
 #' @section Models set up with engine = "event_walk":
-#' What is said above on conditioning, the order of observations and the SDNR holds here too. What
-#' differs:
+#' What is said above on conditioning, the order of the bins and the SDNR holds here too. What differs:
 #'
 #' * **The table** has a row for every index value and every composition bin of the data, also those
 #'   that the fit does not use. `dataset`, `type` (`"index"`, `"length"` or `"weight"`),
@@ -319,6 +318,9 @@
 #'   the data, `step` the model's time step and `t` the time in years. `observed` and `predicted`
 #'   are index values, or proportions as the likelihood has them; `n` is the sample size in the
 #'   likelihood and `fish` the whole fish in the bin that the residual is calculated with.
+#' * **Order.** Observations are in order of time, the values of all indices together. With random
+#'   effects and several indices the residuals of an index therefore differ from those of the engine of
+#'   opal 0.2.0, which takes the rows as they stand in the data: each is given other values before it.
 #' * **Whole fish.** A multinomial or Dirichlet-multinomial sample is rounded to the nearest whole
 #'   number of fish, which are divided over the bins so that they keep this total. A sample that
 #'   counts as less than one fish (after `n_cap`, `var_adjust` and the weight) has no residual: such

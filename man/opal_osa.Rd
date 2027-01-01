@@ -169,8 +169,7 @@ affect calibration. Catch is conditioned on and has no observation likelihood; p
 }
 \section{Models set up with engine = "event_walk"}{
 
-What is said above on conditioning, the order of observations and the SDNR holds here too. What
-differs:
+What is said above on conditioning, the order of the bins and the SDNR holds here too. What differs:
 \itemize{
 \item \strong{The table} has a row for every index value and every composition bin of the data, also those
 that the fit does not use. \code{dataset}, \code{type} (\code{"index"}, \code{"length"} or \code{"weight"}),
@@ -179,6 +178,9 @@ that the fit does not use. \code{dataset}, \code{type} (\code{"index"}, \code{"l
 the data, \code{step} the model's time step and \code{t} the time in years. \code{observed} and \code{predicted}
 are index values, or proportions as the likelihood has them; \code{n} is the sample size in the
 likelihood and \code{fish} the whole fish in the bin that the residual is calculated with.
+\item \strong{Order.} Observations are in order of time, the values of all indices together. With random
+effects and several indices the residuals of an index therefore differ from those of the engine of
+opal 0.2.0, which takes the rows as they stand in the data: each is given other values before it.
 \item \strong{Whole fish.} A multinomial or Dirichlet-multinomial sample is rounded to the nearest whole
 number of fish, which are divided over the bins so that they keep this total. A sample that
 counts as less than one fish (after \code{n_cap}, \code{var_adjust} and the weight) has no residual: such

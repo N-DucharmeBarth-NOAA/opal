@@ -239,3 +239,34 @@ test_that("the progress counts what is done, and the calculation leaves TMB's se
   expect_equal(seen, 1)
   expect_identical(TMB::config(DLL = "RTMB"), before)
 })
+
+test_that("with random recruitment the residuals are those of the 0.2.0 engine in the same order", {
+  inputs <- opal_example_inputs()
+  data <- inputs$data
+  inputs$map$rdev_y <- NULL
+  data$sel_fa_external <- NULL
+  data$n_season <- 1L
+  data$catch_obs_ysf <- data$catch_obs_ysf[, 1L, , drop = FALSE] * 0.2
+  # In order of time, which is the order of the new engine.
+  data$cpue_data <- data$cpue_data[data$cpue_data$ts <= 12L, ]
+  data$cpue_data <- data$cpue_data[order(data$cpue_data$ts, data$cpue_data$index), ]
+  data[grep("^wf_", names(data))] <- NULL
+  length <- cbind(data.frame(fishery = 1L, year = 2001:2012, month = 1L, ts = 1:12)[c(2, 5, 9), ],
+                  `20` = c(3, 0, 5), `40` = 9, `60` = c(4, 6, 0))
+  data <- s301_quiet(prep_lf_data(data, length, lf_switch = "multinomial"))
+  cfg <- s301_random(s301_quiet(opal_from_legacy(data, list(first_year = 2001, dt = 1),
+                                                 inputs$parameters, inputs$map)))
+  one <- function(engine) {
+    fit <- s301_quiet(opal_fit(opal_obj(opal_setup(cfg, engine = engine)), check = FALSE))
+    osa_table(osa_quiet(fit))
+  }
+  old <- one("0.2.0")
+  new <- one("event_walk")
+  expect_identical(unique(new$source), "RTMB marginal OSA")
+  of <- function(z, type) z$residual[z$type == type][order(z$dataset[z$type == type],
+                                                           z$year[z$type == type],
+                                                           z$bin_lower[z$type == type])]
+  expect_equal(of(new, "index"), of(old, "cpue"), tolerance = 1e-4)
+  # Whole numbers of fish are not rounded, so the random points in their ranges are the same too.
+  expect_equal(of(new, "length"), of(old, "lf"), tolerance = 1e-4)
+})
