@@ -351,6 +351,20 @@ test_that("laplace = TRUE samples with the full adjustment of a block that the f
   }
 })
 
+test_that("joint sampling of a model with random effects has the full adjustment of penalised ones", {
+  ages <- function(b) function(cfg) {
+    cfg <- parameter_values(initial_state(cfg, deviations = TRUE), "initial_deviation",
+                            estimate = TRUE)
+    random_recruitment(parameter_values(cfg, "initial_bias_adjustment", init = b))
+  }
+  density <- function(b) {
+    obj <- mcmc_given(s301_object(deviation_config(ages(b))))$obj
+    expect_length(obj$env$random, 0L)
+    c(obj$fn(obj$par), obj$fn(obj$par + 0.01))
+  }
+  expect_equal(density(0.3), density(1), tolerance = 1e-10)
+})
+
 test_that("draws keep their adjustment, and it is in their checksum", {
   cfg <- s301_config(estimate = c("catchability", "recruitment_deviation"), rec_lambda = 1)
   cfg <- engine_quiet(parameter_values(cfg, "recruitment_bias_adjustment", init = 1:5 / 10))
