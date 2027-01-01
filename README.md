@@ -93,8 +93,9 @@ next generation of tuna stock assessment software**.
   by rebinning from length); and user-specified priors.
 - **Estimation and multiple minima**:
   `opal_fit(verbose = , start = , newton_steps = )` fits from the
-  supplied or a chosen start and optionally (default `newton_steps = 0`)
-  polishes the optimum with Newton steps; `opal_jitter()` and
+  supplied or a chosen start and polishes the optimum with Newton steps:
+  on request or, for a model of the new engine, by itself when the
+  gradient asks for it; `opal_jitter()` and
   `opal_multistart()` refit from jittered starts to look for multiple
   minima. Phased estimation (`opal_phases()`, `opal_update(phases = )`)
   brings parameters in step by step; `opal_compare()` tabulates fits of
