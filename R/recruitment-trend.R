@@ -12,18 +12,28 @@
 #' **The upper panel** has the estimated deviations with 95% intervals and a straight line fitted to them by
 #' least squares. Points are pale where the data say little about a deviation: its standard error is
 #' above 0.8 times the standard deviation that the model gives to deviations. These are left out of
-#' the line and its test. Without valid standard errors no deviation is left out.
+#' the line and its test. Without valid standard errors (see [opal_estimates()]) no deviation is left
+#' out, also not those at the end that no data reach, and the caption says so.
 #'
 #' **The lower panel** has the spawning output that the same fit gives without any fishing, relative to
-#' B0. Without deviations it would stay at 1. It shows what the deviations do to the stock, for
-#' instance that the stock would have grown by half without the catches. It has a 95% interval for
-#' draws only: a fit stores no standard error of this ratio.
+#' B0 (dashed, at 1). The dark line is the same model with all deviations 0, and nothing fitted again.
+#' The area between the two lines is what the deviations do to the stock, for instance that it
+#' would have grown by half without the catches. The deviations of the initial numbers at age are part
+#' of it.
+#'
+#' The dark line falls below B0 in most fits, because of the bias adjustment: recruitment is that of the
+#' stock-recruitment curve times `exp(deviation - b * sigma_r^2 / 2)`, so that with a deviation of 0
+#' and b above 0 it is below the curve. Where the data inform the deviations well, recruitment varies around the
+#' curve and the stock with deviations around B0. For draws b is 1, and their deviations
+#' vary with the full `sigma_r`, so that their stock varies around B0 also where the data say little.
+#' Draws have a 95% interval (dotted); a fit stores no standard error of this ratio.
 #'
 #' **The test** is the t-test of the slope. In simulations of 30 years in which recruitment had no
 #' trend it gave p below 0.1 in 12.5% of the data sets. It found a catchability that grows by 3% a year in
 #' 48% and one that grows by 6% in 91% of them. The test takes the deviations as independent: where
-#' recruitment is correlated from year to year it finds a trend more often than it should. The
-#' first-order autocorrelation is given for this reason.
+#' recruitment is correlated from year to year it finds a trend too often. In 30 correlated values
+#' without a trend it gives p below 0.1 in 10, 17, 28 and 40% of cases at a first-order autocorrelation
+#' of 0, 0.2, 0.4 and 0.6. Judge p beside the autocorrelation, which is given for this reason.
 #'
 #' **This is no verdict on a model.** The limit of 0.1 is that of the paper, which calls it arbitrary, and
 #' [opal_check()] does not use it. A real change in the productivity of the stock looks the same.
@@ -50,8 +60,9 @@
 #'     (`n_informed`). `slope`, `se` and `p` are `NA` with fewer than three informed deviations;
 #'   * `deviations`, with one row for each: `label` as in [opal_estimates()], `t` (the time of
 #'     spawning, in calendar years), `estimate`, `se`, `low`, `high` and `informed`;
-#'   * `unfished`, with one row for each time: `year`, `step`, `t`, `value`, and for draws
-#'     `low` and `high`.
+#'   * `unfished`, with one row for each time: `year`, `step`, `t`, `value` (the spawning output without
+#'     fishing over B0; the median for draws), `low` and `high` (`NA` for a fit), and `no_deviations`, the
+#'     same with all deviations 0.
 #' @references Merino, G., Urtizberea, A., Fu, D., Winker, H., Cardinale, M., Lauretta, M.V.,
 #'   Murua, H., Kitakado, T., Arrizabalaga, H., Scott, R., Pilling, G., Minte-Vera, C., Xu, H.,
 #'   Laborda, A., Erauskin-Extramiana, M. and Santiago, J. 2022. Investigating trends in process error
@@ -81,7 +92,7 @@ plot_recruitment_trend <- function(x, source = "fit", labels = NULL) {
   one <- length(parts) == 1L
   text <- vapply(parts, function(p) .opal_trend_text(p$trend), "")
   above <- "Recruitment deviations"
-  below <- "Unfished spawning output\nwith these deviations / B0"
+  below <- "Unfished / B0"
   # A model of a list has its numbers in its strip, a single one below the title of the plot.
   strip <- paste0(labels, "\n", text)
   bind <- function(name, panel) do.call(rbind, lapply(seq_along(parts), function(j) {
@@ -109,24 +120,34 @@ plot_recruitment_trend <- function(x, source = "fit", labels = NULL) {
     p <- p + geom_line(data = lines, aes(y = .data$y, colour = .data$found), linewidth = 1) +
       scale_colour_manual(values = c(`TRUE` = .opal_colours[["coral"]], `FALSE` = grey), guide = "none")
   }
-  caption <- paste0("Points: ", if (source == "fit") "estimates" else "means of the draws",
-                    " with 95% intervals;\npale: the data say little, not in the line.\n",
-                    "Line: linear trend, in red where p is below 0.1")
+  # A model without valid standard errors: no intervals, and every deviation counts.
+  no_se <- vapply(parts, function(p) all(is.na(p$deviations$se)), TRUE)
+  caption <- paste0(
+    "Points: ", if (source == "fit") "estimates" else "means of the draws",
+    if (!all(no_se)) " with 95% intervals;\npale: the data say little, not in the line",
+    if (any(no_se)) paste0(".\n", if (!all(no_se)) "Without intervals: ",
+                           "no valid standard errors, so\nall deviations are in the line"),
+    ".\nLine: linear trend, in red where p is below 0.1",
+    if (source == "mcmc") "\n(the test of the means, without their intervals)")
   if (one) {
     d <- bind("unfished", below)
+    blue <- .opal_colours[["blue"]]
+    p <- p + geom_ribbon(data = d, aes(ymin = .data$no_deviations, ymax = .data$value), fill = blue,
+                         alpha = 0.2) +
+      geom_line(data = d, aes(y = .data$no_deviations), colour = grey, linewidth = 0.6)
     if (!all(is.na(d$low))) {
-      p <- p + geom_ribbon(data = d, aes(ymin = .data$low, ymax = .data$high),
-                           fill = .opal_colours[["blue"]], alpha = 0.2)
+      p <- p + geom_line(data = d, aes(y = .data$low), colour = blue, linetype = "dotted") +
+        geom_line(data = d, aes(y = .data$high), colour = blue, linetype = "dotted")
     }
-    p <- p + geom_line(data = d, aes(y = .data$value), colour = .opal_colours[["blue"]],
-                       linewidth = 0.8) +
+    p <- p + geom_line(data = d, aes(y = .data$value), colour = blue, linewidth = 0.8) +
       # From 0, as a biomass.
       geom_blank(data = data.frame(panel = factor(below, c(above, below)), y = 0),
                  aes(y = .data$y), inherit.aes = FALSE) +
       facet_wrap(~panel, ncol = 1L, scales = "free_y", strip.position = "left") +
       labs(subtitle = text)
-    caption <- paste0(caption, ".\nBelow: the stock without any fishing; without\n",
-                      "deviations it would stay at 1")
+    caption <- paste0(caption, ".\nBelow: the stock without any fishing. Blue: with the\n",
+                      "deviations; dark: all deviations 0. The area between\nis what the deviations do. ",
+                      if (source == "mcmc") "Dotted: 95% interval. ", "Dashed: B0")
   } else {
     p <- p + facet_wrap(~model)
   }
@@ -203,18 +224,19 @@ get_recruitment_trend <- function(x, source = "fit") {
     slope <- sum(t * k$estimate) / sum(t^2)
     residual <- k$estimate - mean(k$estimate) - slope * t
     se <- sqrt(sum(residual^2) / (n - 2) / sum(t^2))
-    p <- 2 * stats::pt(-abs(slope / se), n - 2)
+    # Deviations that are all equal have no trend.
+    p <- if (diff(range(k$estimate)) < 1e-12) 1 else 2 * stats::pt(-abs(slope / se), n - 2)
     # Of neighbours only: a deviation that is left out has none.
     z <- k$estimate - mean(k$estimate)
     neighbour <- which(diff(match(k$label, d$label)) == 1L)
-    correlation <- sum(z[neighbour] * z[neighbour + 1L]) / sum(z^2)
+    if (p < 1) correlation <- sum(z[neighbour] * z[neighbour + 1L]) / sum(z^2)
   }
   data.frame(slope = 10 * slope, se = 10 * se, p = p, autocorrelation = correlation,
              sd = if (n > 1L) stats::sd(k$estimate) else NA_real_, sigma_r = sigma_r,
              n = nrow(d), n_informed = n)
 }
 
-# Spawning output without fishing over B0.
+# Spawning output without fishing over B0, with the deviations and with all of them 0.
 .opal_trend_unfished <- function(x, source) {
   ratio <- function(d) {
     of <- function(q) d$value[d$quantity == q]
@@ -225,9 +247,11 @@ get_recruitment_trend <- function(x, source = "fit") {
   d <- get_ssb(x, source = source)
   out <- d[d$quantity == "dynamic_unfished_spawning_biomass", c("year", "step", "t"), drop = FALSE]
   value <- ratio(d)
+  none <- .opal_trend_no_deviations(x, source, ratio)
   if (source == "fit") {
     out$value <- value
-    out$low <- out$high <- NA_real_
+    out$low <- NA_real_
+    out$high <- NA_real_
   } else {
     q <- vapply(split(value, factor(out$step, unique(out$step))), stats::quantile, numeric(3L),
                 probs = c(0.5, 0.025, 0.975), names = FALSE)
@@ -235,9 +259,43 @@ get_recruitment_trend <- function(x, source = "fit") {
     out$value <- q[1L, ]
     out$low <- q[2L, ]
     out$high <- q[3L, ]
+    none <- apply(none, 1L, stats::median)
   }
+  out$no_deviations <- as.numeric(none)
   row.names(out) <- NULL
   out
+}
+
+# `ratio()` of the table of get_ssb() for the model with all deviations 0, also those that are
+# fixed at another value: a column for the fit or for each draw.
+.opal_trend_no_deviations <- function(x, source, ratio) {
+  blocks <- intersect(c("rdev_est", "init_rdev_a"), names(x$parameters))
+  inputs <- .opal_object_inputs(x)
+  of <- function(pass, parameters, inputs) {
+    ratio(.opal_table_ssb(pass, parameters, inputs, x[["config"]], "step"))
+  }
+  zero <- function(parameters) {
+    parameters[blocks] <- lapply(parameters[blocks], function(v) 0 * v)
+    parameters
+  }
+  if (source == "fit") {
+    parameters <- zero(x$fit$parameters)
+    return(of(.opal_numeric_pass(parameters, inputs), parameters, inputs))
+  }
+  # As draws of a model without them, whose walk is taped once.
+  x$parameters <- zero(x$parameters)
+  context <- .opal_posterior_context(x)
+  drawn <- rep(names(x$parameters), vapply(names(x$parameters), function(name) {
+    nlevels(x$map[[name]] %||% factor(seq_along(x$parameters[[name]])))
+  }, 1L))
+  values <- context$values[, !drawn %in% blocks, drop = FALSE]
+  x$map[blocks] <- lapply(x$parameters[blocks], function(v) factor(rep(NA, length(v))))
+  parameters <- .opal_draw_parameters(x)
+  walk <- if (ncol(values)) .opal_taped_walk(x, context$inputs, values[1L, ]) else
+    function(p) .opal_engine(parameters(p), context$inputs, keep_history = TRUE)
+  vapply(seq_len(nrow(values)), function(i) {
+    of(walk(values[i, ]), parameters(values[i, ]), context$inputs)
+  }, numeric(nrow(.opal_state_times(inputs))))
 }
 
 # The ends of the line through the informed deviations; `found` where p is below 0.1.

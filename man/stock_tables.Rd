@@ -51,7 +51,8 @@ model that is not split and for a sum), those of the table, \code{value}, and \c
 \code{"dynamic_depletion"}), and \code{units}. \code{\link[=opal_derived]{opal_derived()}} has the standard errors of these;
 \item \code{get_numbers()}: \code{age}, and \code{units}, the count unit of the model;
 \item \code{get_catch()}: \code{fleet}, \code{age} (\code{NA} for all ages together) and \code{units}. The catch that the
-model takes, in the unit of the data;
+model takes, in the unit of the data. A step without catch of a fleet has no row, so a
+mean over the rows is one of the steps with catch;
 \item \code{get_f()}: \code{fleet} (\code{NA} for all together), \code{age} and \code{quantity};
 \item \code{get_recruitment()}: \code{pool}, \code{spawning_step} (\code{NA} for the youngest fish of the
 initial state) and \code{units}. Recruits have the time at which they enter the population;

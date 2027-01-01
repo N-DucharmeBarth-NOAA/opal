@@ -102,7 +102,87 @@ test_that("random deviations, and the draws of a chain", {
     exp(values[, "log_B0"])
   expect_equal(unlist(r$unfished[3, c("low", "value", "high")], use.names = FALSE),
                unname(stats::quantile(ratio, c(0.025, 0.5, 0.975))), tolerance = 1e-9)
+  # The model of each draw with deviations of 0.
+  context <- .opal_posterior_context(m)
+  none <- vapply(seq_len(nrow(values)), function(i) {
+    p <- .opal_draw_parameters(m)(values[i, ])
+    p$rdev_est <- 0 * p$rdev_est
+    s <- .opal_table_ssb(.opal_engine(p, context$inputs, keep_history = TRUE), p, context$inputs,
+                         m$config, "step")
+    s$value[s$quantity == "dynamic_unfished_spawning_biomass"][3] / exp(p$log_B0)
+  }, 1)
+  expect_equal(r$unfished$no_deviations[3], stats::median(none), tolerance = 1e-6)
   expect_no_error(ggplot2::ggplot_build(plot_recruitment_trend(m, source = "mcmc")))
+})
+
+test_that("the dark line is the model with all deviations 0, and falls by the bias adjustment", {
+  # Estimated, shared, fixed at another value, and initial deviations: all are 0 in the line.
+  x <- trend_fit()
+  r <- get_recruitment_trend(x)$unfished
+  cfg <- engine_quiet(init_from(x$config, x))
+  k <- cfg$parameters$parameter %in% c("recruitment_deviation", "initial_deviation")
+  expect_true(all(c("recruitment_deviation", "initial_deviation") %in% cfg$parameters$parameter[k]))
+  cfg$parameters$init[k] <- 0
+  s <- get_ssb(engine_quiet(opal_obj(opal_setup(cfg, engine = "event_walk"))))
+  s <- s$value[s$quantity == "dynamic_unfished_spawning_biomass"] / exp(x$fit$parameters$log_B0)
+  expect_equal(r$no_deviations, s, tolerance = 1e-8)
+  expect_within(r$no_deviations[76], 0.88, 0.005)
+  expect_identical(names(r), c("year", "step", "t", "value", "low", "high", "no_deviations"))
+  cfg <- mcmc_config()
+  k <- which(cfg$parameters$parameter == "recruitment_deviation")
+  cfg$parameters$estimate[k[5]] <- FALSE
+  cfg$parameters$init[k[5]] <- 1
+  fixed <- s301_attach(cfg)
+  all <- fixed
+  all$fit$parameters$rdev_est <- 0 * all$fit$parameters$rdev_est
+  line <- s301_quiet(get_recruitment_trend(fixed))$unfished$no_deviations
+  s <- .opal_table_ssb(.opal_object_pass(all), all$fit$parameters, .opal_object_inputs(all), all$config,
+                       "step")
+  s <- s$value[s$quantity == "dynamic_unfished_spawning_biomass"]
+  expect_equal(line, s / exp(all$fit$parameters$log_B0), tolerance = 1e-9)
+  # Both lines and the area between them are drawn.
+  drawn <- ggplot2::ggplot_build(plot_recruitment_trend(x))$data
+  area <- Filter(function(d) all(c("ymin", "ymax") %in% names(d)) && nrow(d) == 76, drawn)[[1]]
+  expect_equal(area$ymin, r$no_deviations)
+  expect_equal(area$ymax, r$value)
+})
+
+test_that("sigma_r is that of the fit", {
+  cfg <- s301_free(mcmc_config(), "sigma_r")
+  x <- s301_attach(cfg, shift = 0.2)
+  expect_false(isTRUE(all.equal(x$fit$parameters$log_sigma_r, x$parameters$log_sigma_r)))
+  r <- s301_quiet(get_recruitment_trend(x))
+  expect_equal(r$trend$sigma_r, exp(x$fit$parameters$log_sigma_r))
+  # Away from the optimum there are no standard errors: the plot says that all deviations count.
+  expect_true(all(is.na(r$deviations$se)) && all(r$deviations$informed))
+  p <- s301_quiet(plot_recruitment_trend(x))
+  expect_match(p$labels$caption, "no valid standard errors, so\nall deviations are in the line")
+  expect_no_match(p$labels$caption, "pale")
+})
+
+test_that("the line is red below 0.1, points without information are pale", {
+  part <- function(p) {
+    list(trend = data.frame(slope = 1, p = p),
+         deviations = data.frame(t = 1:3, estimate = 1:3, informed = TRUE))
+  }
+  expect_identical(.opal_trend_line(part(0.07))$found, c(TRUE, TRUE))
+  expect_identical(.opal_trend_line(part(0.12))$found, c(FALSE, FALSE))
+  skip_on_cran()
+  x <- trend_fit()
+  d <- get_recruitment_trend(x)$deviations
+  drawn <- ggplot2::ggplot_build(plot_recruitment_trend(x))$data[[3]]
+  expect_equal(drawn$alpha, ifelse(d$informed, 1, 0.3))
+  expect_true(any(drawn$alpha < 1))
+})
+
+test_that("deviations that are all equal have no trend", {
+  d <- data.frame(label = letters[1:5], t = 1:5, estimate = 0.1, informed = TRUE)
+  trend <- .opal_trend_test(d, 0.6)
+  expect_identical(trend$p, 1)
+  expect_equal(trend$slope, 0)
+  expect_true(is.na(trend$autocorrelation))
+  expect_match(.opal_trend_text(trend), "p = 1.000")
+  expect_false(.opal_trend_line(list(trend = trend, deviations = d))$found[1])
 })
 
 test_that("several recruitments a year have a point each, at their time", {

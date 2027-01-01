@@ -29,8 +29,9 @@ three data frames:
 (\code{n_informed}). \code{slope}, \code{se} and \code{p} are \code{NA} with fewer than three informed deviations;
 \item \code{deviations}, with one row for each: \code{label} as in \code{\link[=opal_estimates]{opal_estimates()}}, \code{t} (the time of
 spawning, in calendar years), \code{estimate}, \code{se}, \code{low}, \code{high} and \code{informed};
-\item \code{unfished}, with one row for each time: \code{year}, \code{step}, \code{t}, \code{value}, and for draws
-\code{low} and \code{high}.
+\item \code{unfished}, with one row for each time: \code{year}, \code{step}, \code{t}, \code{value} (the spawning output without
+fishing over B0; the median for draws), \code{low} and \code{high} (\code{NA} for a fit), and \code{no_deviations}, the
+same with all deviations 0.
 }
 }
 \description{
@@ -42,18 +43,28 @@ residuals of the fit do not show this, because the fit is good: the deviations m
 \strong{The upper panel} has the estimated deviations with 95\% intervals and a straight line fitted to them by
 least squares. Points are pale where the data say little about a deviation: its standard error is
 above 0.8 times the standard deviation that the model gives to deviations. These are left out of
-the line and its test. Without valid standard errors no deviation is left out.
+the line and its test. Without valid standard errors (see \code{\link[=opal_estimates]{opal_estimates()}}) no deviation is left
+out, also not those at the end that no data reach, and the caption says so.
 
 \strong{The lower panel} has the spawning output that the same fit gives without any fishing, relative to
-B0. Without deviations it would stay at 1. It shows what the deviations do to the stock, for
-instance that the stock would have grown by half without the catches. It has a 95\% interval for
-draws only: a fit stores no standard error of this ratio.
+B0 (dashed, at 1). The dark line is the same model with all deviations 0, and nothing fitted again.
+The area between the two lines is what the deviations do to the stock, for instance that it
+would have grown by half without the catches. The deviations of the initial numbers at age are part
+of it.
+
+The dark line falls below B0 in most fits, because of the bias adjustment: recruitment is that of the
+stock-recruitment curve times \code{exp(deviation - b * sigma_r^2 / 2)}, so that with a deviation of 0
+and b above 0 it is below the curve. Where the data inform the deviations well, recruitment varies around the
+curve and the stock with deviations around B0. For draws b is 1, and their deviations
+vary with the full \code{sigma_r}, so that their stock varies around B0 also where the data say little.
+Draws have a 95\% interval (dotted); a fit stores no standard error of this ratio.
 
 \strong{The test} is the t-test of the slope. In simulations of 30 years in which recruitment had no
 trend it gave p below 0.1 in 12.5\% of the data sets. It found a catchability that grows by 3\% a year in
 48\% and one that grows by 6\% in 91\% of them. The test takes the deviations as independent: where
-recruitment is correlated from year to year it finds a trend more often than it should. The
-first-order autocorrelation is given for this reason.
+recruitment is correlated from year to year it finds a trend too often. In 30 correlated values
+without a trend it gives p below 0.1 in 10, 17, 28 and 40\% of cases at a first-order autocorrelation
+of 0, 0.2, 0.4 and 0.6. Judge p beside the autocorrelation, which is given for this reason.
 
 \strong{This is no verdict on a model.} The limit of 0.1 is that of the paper, which calls it arbitrary, and
 \code{\link[=opal_check]{opal_check()}} does not use it. A real change in the productivity of the stock looks the same.
