@@ -103,6 +103,7 @@ test_that("a failed process says what went wrong in it (#301)", {
     local_mocked_bindings(sample_snuts = function(obj, ...) {
       # `change` acts in the processes only, below what opal gives to the sampler.
       inner <- environment(obj[[what]])
+      expect_false(is.null(inner$evaluated))
       before <- inner$f
       inner$f <- change(before)
       real(obj, ...)
