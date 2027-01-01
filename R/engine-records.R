@@ -303,7 +303,8 @@
   counted <- empty > 0 & lik$lambda[sample] != 0
   count <- function(k) {
     text <- paste0(samples$type[sample[k]], " samples of '", samples$fleet[sample[k]], "'")
-    n <- tapply(empty[k], text, sum)
+    # In the order of the samples, not of the alphabet, which differs between languages.
+    n <- tapply(empty[k], factor(text, unique(text)), sum)
     .opal_enumerate(paste(n, "in the", names(n)), 10L)
   }
   if (any(counted & none)) {

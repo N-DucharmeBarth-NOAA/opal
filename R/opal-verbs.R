@@ -801,6 +801,11 @@ spawning <- function(cfg, pool = "stock", group = "all", fraction = NULL,
 #' whose samples may have been capped before the import. A prepared data list
 #' given straight to [opal_obj()] is not checked.
 #'
+#' On the new engine (`opal_setup(cfg, engine = "event_walk")`), under the
+#' default preset, `"truncate"` leaves the fish outside the range out of the
+#' data as well, so both sides compare the same bins and there is no warning.
+#' The legacy preset keeps the rule above on both engines.
+#'
 #' **Choosing a composition likelihood.** An empty bin means something else to
 #' each distribution.
 #' * The multinomial reads the fish that there are; with the default
@@ -811,6 +816,12 @@ spawning <- function(cfg, pool = "stock", group = "all", fraction = NULL,
 #' * The Dirichlet cannot have a proportion of 0. An empty bin gets
 #'   `add_to_comp`, which then counts as a measured proportion: the smaller the
 #'   constant, the smaller the sample size that such a sample seems to support.
+#'   For example, with expected shares of 0.10, 0.33, 0.41, 0.155 and 0.005 in
+#'   five bins and 0.10, 0.35, 0.40, 0.15 and 0 observed, the sample supports a
+#'   sample size of 315 with a constant of 1e-3, 81 with 1e-5 and 37 with 1e-8,
+#'   and 1,454 with the last two bins pooled. These are the numbers of the new
+#'   engine (`opal_setup(cfg, engine = "event_walk")`), which adds the constant
+#'   once; that of opal 0.2.0 adds it twice.
 #'   So pool the tails (`min_size` and `max_size` with `tails = "accumulate"`),
 #'   use wider bins when bins in the middle are empty, or choose the constant
 #'   knowing this. With an empty bin and `add_to_comp = 0` the likelihood is
@@ -852,7 +863,11 @@ spawning <- function(cfg, pool = "stock", group = "all", fraction = NULL,
 #'   this engine the predicted side adds it to the predicted catch in the
 #'   model's number unit (`count_units`) before normalising, not to proportions,
 #'   so its effect depends on that unit; the correction is planned for stage 1b
-#'   (#352).
+#'   (#352). On the new engine (`opal_setup(cfg, engine = "event_walk")`),
+#'   under the default preset, it is added to proportions: observed and
+#'   predicted for the multinomial and the Dirichlet, only predicted for the
+#'   Dirichlet-multinomial, which reads a trace of fish in an empty bin as
+#'   evidence. Stock Synthesis adds it to the data of that one as well.
 #' @param min_size,max_size Compositions: lower edges of the first and last
 #'   model bins kept (`NA`: the grid's ends).
 #' @param tails Compositions: what the prediction does with fish outside
