@@ -316,7 +316,7 @@ test_that("a table of outputs keeps draws, and a point of a profile takes it fro
   x <- s301_quiet(opal_profile(fit, "B0", c(700, 900)))
   y <- s301_quiet(opal_update(mcmc_attach(x), outputs = outputs_table(mcmc_config())))
   expect_silent(validate_opal_obj(y, results = TRUE))
-  expect_s3_class(opal_attach_mcmc(y, y$mcmc, check = FALSE), "opal_obj")
+  expect_s3_class(s301_quiet(opal_attach_mcmc(y, y$mcmc, check = FALSE)), "opal_obj")
   x <- s301_quiet(opal_update(x, outputs = outputs_table(mcmc_config())))
   point <- opal_derived(x, "profile")$fits[[2L]]
   expect_silent(validate_opal_obj(point, results = TRUE))

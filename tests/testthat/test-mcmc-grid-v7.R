@@ -72,7 +72,7 @@ test_that("a failed check of the chains says why, on both engines (#301)", {
     divergent <- why(function(m) { m$sampler_params[[1]][11:13, "divergent__"] <- 1; m })
     expect_match(divergent, "The chains: 3 divergences.", fixed = TRUE)
     deep <- why(function(m) { m$sampler_params[[2]][20, "treedepth__"] <- 10; m })
-    expect_match(deep, "1 iterations at the largest tree depth", fixed = TRUE)
+    expect_match(deep, "1 iteration at the largest tree depth", fixed = TRUE)
     # One chain elsewhere.
     apart <- why(function(m) { m$samples[, 2, "log_B0"] <- m$samples[, 2, "log_B0"] + 0.1; m })
     expect_match(apart, sprintf("R-hat up to [0-9.]+ \\('%s'\\), above 1.01", label))
