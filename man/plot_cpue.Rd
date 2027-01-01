@@ -62,9 +62,10 @@ Plot observed and predicted CPUE by season and fishery.
 }
 \details{
 The points are the observations, with their 95\% interval: 1.96 standard
-deviations of the log on either side, in which the extra standard deviation of
-the index and its likelihood weight are included (see \code{\link[=get_index_fit]{get_index_fit()}}). Open
-points have a weight of 0 and are not fitted. The line is what the model expects; \code{\link[=get_index_fit]{get_index_fit()}}
+deviations of the log on either side, with the likelihood weight of the index (see
+\code{\link[=get_index_fit]{get_index_fit()}}). An index with an extra standard deviation has two bars: the thick
+one is from the standard deviation given with the data alone, the thin one has the extra
+one too. Open points have a weight of 0 and are not fitted. The line is what the model expects; \code{\link[=get_index_fit]{get_index_fit()}}
 gives these numbers for a model of the new engine.
 
 For a model built with \code{\link[=opal_setup]{opal_setup()}} the time axis is calendar
