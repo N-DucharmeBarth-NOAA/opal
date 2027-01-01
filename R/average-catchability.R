@@ -109,7 +109,8 @@
 }
 
 # The bounds of `versions` that the user gave, if any, with what does hold a value in the fit: a
-# prior, unless the user has one that counts.
+# prior, unless the user has one that counts. After init_from() the start and B0 are new, so without
+# the default prior opal's own bounds cannot be told from others: the text is right for both.
 .opal_inform_averaged_bounds <- function(cfg, inputs, versions) {
   rows <- cfg$parameters[.opal_catchability_rows(cfg), , drop = FALSE]
   q <- rows[rows$version %in% versions, , drop = FALSE]
@@ -124,9 +125,10 @@
              if (no_weight) "cfg <- weights(cfg, \"prior\", use = TRUE, lambda = 1)")
   .opal_inform("setup_average_catchability_bounds", paste(c(sprintf(paste(
     "The bounds of catchability of %s have no effect in the fit, because opal averages over it.",
-    "They hold in opal_mcmc() without laplace = TRUE."), .opal_enumerate(q$version, 10L, quote = TRUE)),
+    "They hold in opal_mcmc() without laplace = TRUE. Those that init_from() kept from opal's",
+    "defaults need nothing."), .opal_enumerate(q$version, 10L, quote = TRUE)),
     if (length(calls)) sprintf(
-      "To keep it in a range in the fit, give it an informative prior: %s.",
+      "To keep catchability in a range in the fit, give it an informative prior: %s.",
       paste(calls, collapse = "; ")),
     if (no_weight) paste(
       "The priors of this configuration have no weight, and the call of weights() gives it to all",

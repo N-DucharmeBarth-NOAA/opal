@@ -373,6 +373,24 @@ test_that("bounds of the user with the span of the default ones are reported", {
   }
 })
 
+test_that("after init_from() the message on bounds is right for opal's own ones too", {
+  cfg <- s301_quiet(form(ac_config(), "catchability", "cpue", "estimated"))
+  said <- function(cfg) {
+    seen <- ac_ids(cfg)
+    seen$text[seen$class == "opal_setup_average_catchability_bounds"]
+  }
+  # With the default prior opal knows its bounds.
+  fit <- ac_fit(ac_config(B0 = 2000))
+  expect_length(said(s301_quiet(init_from(cfg, fit))), 0L)
+  # Without it they look like those of the user: the text says that there is nothing to do.
+  bare <- ac_edit(cfg, prior = "none", prior_par1 = NA, prior_par2 = NA)
+  expect_length(said(bare), 0L)
+  filled <- s301_quiet(init_from(bare, fit))
+  expect_identical(ac_q(filled)[c("lower", "upper")], ac_q(bare)[c("lower", "upper")])
+  expect_match(said(filled), "Those that init_from() kept from opal's defaults need nothing.",
+               fixed = TRUE)
+})
+
 test_that("the advice about a prior works for a shared value and a prior that is wide or without weight", {
   id <- "opal_setup_average_catchability_bounds"
   text <- function(cfg) {
