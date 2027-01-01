@@ -167,9 +167,9 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
     args <- .opal_snuts_counts(args)
     # One chain, say, needs no process of its own.
     if (!"cores" %in% names(supplied)) args$cores <- min(args$cores, args$chains)
+    if (.opal_is_v7(x)) .opal_check_installed(args$cores)
     .opal_check_parallel_packages(args$cores)
   }
-  if (snuts && .opal_is_v7(x)) .opal_check_installed(args$cores)
   # Not length(x$random): a random vector can have only fixed elements.
   random <- .opal_obj_has_random(x)
   if (!length(object$env$last.par.best)) {
