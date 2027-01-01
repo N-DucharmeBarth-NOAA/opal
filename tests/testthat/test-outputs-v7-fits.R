@@ -492,3 +492,24 @@ test_that("a failure of sdreport() gives the values and says so (#303)", {
                  class = "opal_outputs_no_se")
   expect_true(all(is.na(opal_derived(x, "outputs")$se)))
 })
+
+test_that("several starts calculate the outputs of the fit that is returned only (#301, #303)", {
+  cfg <- outputs_config()
+  cfg$outputs <- outputs_table(cfg)
+  x <- s301_object(cfg)
+  store <- .opal_store_outputs
+  calls <- 0L
+  local_mocked_bindings(.opal_store_outputs = function(...) {
+    calls <<- calls + 1L
+    store(...)
+  })
+  runs <- s301_quiet(opal_multistart(x, opal_jitter(x, 2, scale = 0.05, seed = 1), keep = "all"))
+  expect_identical(calls, 1L)
+  expect_length(runs$fits, 3L)
+  for (fit in runs$fits) expect_null(fit$derived$outputs)
+  expect_identical(nrow(opal_derived(runs$fit, "outputs")), nrow(outputs_of(runs$fit, cfg$outputs)))
+  # And a fit after it has them again.
+  calls <- 0L
+  expect_false(is.null(s301_fit(x)$derived$outputs))
+  expect_identical(calls, 1L)
+})

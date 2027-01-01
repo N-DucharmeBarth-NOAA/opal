@@ -6,7 +6,7 @@
 \usage{
 opal_posterior(
   x,
-  quantities = c("spawning_biomass_y", "static_depletion_y", "dynamic_depletion_y"),
+  quantities = NULL,
   probs = c(0.025, 0.5, 0.975),
   draws = NULL,
   name = "posterior"
@@ -15,7 +15,12 @@ opal_posterior(
 \arguments{
 \item{x}{An \code{opal_obj} with posterior draws.}
 
-\item{quantities}{Numeric report names to summarise.}
+\item{quantities}{Numeric report names to summarise. By default the spawning
+biomass and both depletions: \code{"spawning_biomass_y"}, \code{"static_depletion_y"}
+and \code{"dynamic_depletion_y"}. For an object set up with
+\code{opal_setup(engine = "event_walk")} they are names in the column \code{quantity}
+of its table of outputs, \code{x$config$outputs}, by default those of the rows
+that a fit reports: spawning biomass, the unfished one, and both depletions.}
 
 \item{probs}{Distinct, increasing quantile probabilities between zero and one.}
 
@@ -27,6 +32,11 @@ opal_posterior(
 An updated object. \code{\link[=opal_derived]{opal_derived()}} returns long-form \code{parameters}
 and \code{reports} summaries, report dimensions, draw identifiers, and the
 source MCMC validation status. Element indices follow R's column order.
+With \code{engine = "event_walk"}, \code{parameters} also has the \code{label} of each
+parameter in \code{\link[=opal_estimates]{opal_estimates()}}, its values being on the engine's scale, and
+\code{reports} has the columns of \code{opal_derived(x, "outputs")} (year, step, time,
+partition, quantity, units and so on) with the summary of the draws in place
+of the value and its standard error, and no dimensions.
 }
 \description{
 Evaluates each selected joint draw using its own biological inputs and
@@ -58,6 +68,7 @@ Other assessment workflow:
 \code{\link[=opal_multistart]{opal_multistart()}},
 \code{\link[=opal_obj]{opal_obj()}},
 \code{\link[=opal_par_index]{opal_par_index()}},
+\code{\link[=opal_parameter_names]{opal_parameter_names()}},
 \code{\link[=opal_phase_records]{opal_phase_records()}},
 \code{\link[=opal_phases]{opal_phases()}},
 \code{\link[=opal_project]{opal_project()}},

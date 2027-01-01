@@ -104,7 +104,8 @@
 # Fitted opal_objs from `...` (or one list of them), named.
 .opal_compare_inputs <- function(...) {
   fits <- list(...)
-  if (length(fits) == 1L && is.list(fits[[1L]]) && !inherits(fits[[1L]], "opal_obj")) {
+  if (length(fits) == 1L && is.list(fits[[1L]]) &&
+      !inherits(fits[[1L]], c("opal_obj", "opal_point"))) {
     fits <- fits[[1L]]
   }
   if (!length(fits)) stop("Supply at least one fitted opal_obj.", call. = FALSE)
@@ -116,12 +117,13 @@
   for (i in seq_along(fits)) {
     fit <- fits[[i]]
     if (is.null(fit)) {
-      stop("`", labels[[i]], "` is NULL (a failed opal_multistart() start?).", call. = FALSE)
+      stop("`", labels[[i]], "` is NULL (a failed start of opal_multistart() or scenario of opal_grid()?).", call. = FALSE)
     }
     if (!inherits(fit, "opal_obj")) {
+      .opal_refuse_point(fits[[i]])
       stop("`", labels[[i]], "` is not an opal_obj.", call. = FALSE)
     }
-    validate_opal_obj(fit)
+    .opal_name_member(validate_opal_obj(fit), sprintf("`%s`", labels[[i]]))
     if (is.null(fit$fit$opt)) {
       stop("`", labels[[i]], "` is not fitted; run opal_fit() first.", call. = FALSE)
     }

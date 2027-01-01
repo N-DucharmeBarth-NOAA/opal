@@ -1304,6 +1304,7 @@ priors <- function(cfg, parameter, target = NULL, version = NULL, prior, par1 = 
 #' @param estimate `TRUE` to estimate, `FALSE` to fix at `init`.
 #' @param phase First phase in which the element is free (`NA` is phase 1).
 #' @return The configuration.
+#' @seealso [opal_parameter_names()] for all names of parameters.
 #' @family configuration verbs
 #' @examples
 #' # `year` is the calendar year; timing within it is `month` or `season`.

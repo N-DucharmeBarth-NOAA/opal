@@ -4,15 +4,22 @@
 \alias{opal_derived}
 \title{Retrieve a stored assessment analysis}
 \usage{
-opal_derived(x, name)
+opal_derived(x, name, names = NULL)
 }
 \arguments{
 \item{x}{An \code{opal_obj}.}
 
 \item{name}{Name of the analysis under \code{x$derived}.}
+
+\item{names}{For a profile on the new engine: \code{"readable"} names with values in
+the unit of \code{\link[=opal_estimates]{opal_estimates()}}, or \code{"internal"} ones with values on the scale
+of the engine. By default those that \code{\link[=opal_profile]{opal_profile()}} was called with; a
+profile has both.}
 }
 \value{
-The stored result after checking source identity and integrity.
+The stored result after checking source identity and integrity. The
+fits of a profile are whole objects; those under \code{x$derived} are stored
+without the configuration on the new engine (see \code{\link[=opal_profile]{opal_profile()}}).
 }
 \description{
 Retrieve a stored assessment analysis
@@ -36,6 +43,7 @@ Other assessment workflow:
 \code{\link[=opal_multistart]{opal_multistart()}},
 \code{\link[=opal_obj]{opal_obj()}},
 \code{\link[=opal_par_index]{opal_par_index()}},
+\code{\link[=opal_parameter_names]{opal_parameter_names()}},
 \code{\link[=opal_phase_records]{opal_phase_records()}},
 \code{\link[=opal_phases]{opal_phases()}},
 \code{\link[=opal_posterior]{opal_posterior()}},

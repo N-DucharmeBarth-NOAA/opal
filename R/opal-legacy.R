@@ -2186,6 +2186,7 @@ init_from <- function(cfg, fit) {
   if (!inherits(cfg, "opal_config")) {
     .opal_abort("legacy_argument", "init_from(): `cfg` must be an opal_config object.")
   }
+  .opal_refuse_point(fit)
   if (inherits(fit, "opal_fit") && !inherits(fit, "opal_obj")) {
     .opal_abort("legacy_argument", paste0(
       "init_from(): `fit` is an old opal_fit object; read it with opal_read() (which migrates it) ",

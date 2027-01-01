@@ -10,21 +10,36 @@ opal_profile(
   values,
   element = 1L,
   fit_args = list(),
-  name = "profile"
+  name = "profile",
+  names = c("readable", "internal")
 )
 }
 \arguments{
 \item{x}{A fitted \code{opal_obj}.}
 
-\item{parameter}{Name of a parameter block, on its stored scale.}
+\item{parameter}{Name of a parameter block, on its stored scale. For a fit of
+the new engine (\code{opal_setup(engine = "event_walk")}) the name of one
+estimate, its \code{label} in \code{\link[=opal_estimates]{opal_estimates()}}, such as \code{"B0"},
+\code{"recruitment_deviation[2003]"} or \code{"longline:l50"}; with \code{names = "internal"} the name of the engine's vector, such as \code{"log_B0"}.}
 
-\item{values}{Distinct finite profile values on that scale.}
+\item{values}{Distinct finite profile values on that scale. On the new engine
+in the unit that \code{\link[=opal_estimates]{opal_estimates()}} gives, such as tonnes; with \code{names = "internal"} on the scale of the engine, such as the logarithm.}
 
-\item{element}{One-based element within the block, in R column order.}
+\item{element}{One-based element within the block, in R column order. On the
+new engine only with \code{names = "internal"}: a readable name is that of one
+estimate.}
 
 \item{fit_args}{Named arguments passed to \code{\link[=opal_fit]{opal_fit()}}.}
 
 \item{name}{Name of the stored result.}
+
+\item{names}{For a fit of the new engine: \code{"readable"}, the default, or
+\code{"internal"} names of parameters. The values belong to the name: tonnes for
+\code{"B0"}, a logarithm for \code{"log_B0"}. It holds for what you give, for the
+messages and for the results, but these can be shown either way: see
+\code{names} of \code{\link[=opal_derived]{opal_derived()}} and \code{\link[=plot_opal_profile]{plot_opal_profile()}}. All names are in
+\code{\link[=opal_parameter_names]{opal_parameter_names()}}. A fit of the engine of opal 0.2.0 has internal names
+only.}
 }
 \value{
 An updated object containing a table, component contributions,
@@ -61,11 +76,35 @@ conditional map fixes. Each conditional fit starts from the fitted
 values of \code{x}.
 }
 
+On the new engine (\code{opal_setup(engine = "event_walk")}) the components are
+the terms of \code{opal_report()$objective_terms}. The conditional fits are
+stored without the configuration, which is that of \code{x}; \code{\link[=opal_derived]{opal_derived()}}
+gives them whole. In such a fit \code{pinned$at} has what is held, by name, value
+and unit. It keeps its prior, its density and its bias adjustment, as in
+\code{x}. When several rows of the configuration share the estimate, any of their
+names holds them all, and a message says so. The
+configuration of such a fit, \code{config}, does not say that they are held. A
+message says when a point has a lower objective than \code{x}, whose fit is then
+not at its optimum, or when no value could be fitted.
+
 A conditional fit passes when the optimiser converged, the maximum
 absolute gradient of the parameters not held at a bound
 (\code{max_gradient_kkt}, as in \code{\link[=opal_check]{opal_check()}}) is at most \code{1e-3}, and
 \code{\link[=opal_diagnose]{opal_diagnose()}} passes. The table also reports \code{max_gradient}, the
-maximum over all parameters.
+maximum over all parameters. The optimiser often stops with a larger
+gradient in a model with many parameters; \code{fit_args = list(newton_steps = 5)} then brings it down, except with random effects.
+}
+\examples{
+\dontrun{
+# A fit of the new engine: names and units of opal_estimates().
+opal_estimates(fit)[, c("label", "estimate", "unit")]
+fit <- opal_profile(fit, "B0", c(500, 600, 700))
+opal_derived(fit, "profile")$table
+plot_opal_profile(fit)
+# The same profile by internal name, and one that was asked for in this form.
+opal_derived(fit, "profile", names = "internal")$table
+fit <- opal_profile(fit, "rdev_est", c(-0.2, 0, 0.2), element = 3, names = "internal")
+}
 }
 \seealso{
 Other assessment sensitivity:

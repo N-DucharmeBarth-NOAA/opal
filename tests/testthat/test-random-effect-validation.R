@@ -283,6 +283,20 @@ test_that("a failure to tape the random-effect Hessian is reported as such (#267
                       "the start, even when retried: .*bad_alloc.*lack of memory: free memory"))
 })
 
+test_that("rebuilding a fit names a Hessian that cannot be taped, not its objective (#411)", {
+  fitted <- opal_fit(small_opal_object(TRUE), check = FALSE)
+  rebuilt <- opal_rtmb(fitted, fresh = TRUE)
+  expect_equal(as.numeric(rebuilt$fn(rebuilt$par)), as.numeric(fitted$fit$opt$objective),
+               tolerance = 1e-10)
+  # The real failure: TMB catches it in the inner optimisation and returns NaN.
+  local_mocked_bindings(sparseHessianFun = function(...) {
+    stop("Caught exception 'std::bad_alloc' in function 'MakeADHessObject2'")
+  }, .package = "TMB")
+  expect_error(opal_rtmb(fitted, fresh = TRUE),
+               "Taping the Hessian of the random effects \\(rdev_y\\) failed, even when retried",
+               class = "opal_hessian_taping")
+})
+
 test_that("start attempts that fail differently are both reported (#267)", {
   x <- small_opal_object(TRUE)
   failing <- opal_obj(x$data, x$parameters, x$map, random = "rdev_y", bounds = x$bounds,

@@ -12,7 +12,8 @@ opal_jitter(
   method = c("uniform", "normal"),
   seed = NULL,
   include_start = TRUE,
-  around = c("start", "fit")
+  around = c("start", "fit"),
+  names = c("readable", "internal")
 )
 }
 \arguments{
@@ -22,20 +23,35 @@ opal_jitter(
 \item{n}{Number of jittered starts.}
 
 \item{scale}{Jitter scale: a positive number, or a vector named by
-parameter (e.g. \code{c(log_B0 = 0.5, par_sel = 0.2)}). With a named vector,
-parameters not named are not jittered.}
+parameter (e.g. \code{c(log_B0 = 0.5, par_sel = 0.2)}, or on the new engine
+\code{c(B0 = 0.5, selectivity = 0.2)}). With a named vector, parameters not named
+are not jittered. The numbers are on the scale of the engine whatever the
+form of the names: 0.1 for \code{B0} is about 10\%, because its logarithm is
+estimated (\code{\link[=opal_parameter_names]{opal_parameter_names()}} has the scales).}
 
-\item{parameters}{Optional names of the parameters to jitter (names of
-\code{opal_rtmb(x)$par}); the others keep their values.}
+\item{parameters}{Optional names of the parameters to jitter; the others
+keep their values. On the new engine a readable name: a parameter for all its
+estimates (\code{"recruitment_deviation"}), a quantity (\code{"selectivity_length"})
+or the label of one estimate in \code{\link[=opal_estimates]{opal_estimates()}}
+(\code{"recruitment_deviation[2003]"}). With internal names, those of
+\code{opal_rtmb(x)$par}.}
 
 \item{method}{\code{"uniform"} or \code{"normal"}.}
 
-\item{seed}{Optional integer seed for the draws.}
+\item{seed}{Optional integer seed for the draws. The two engines have the
+parameters in another order, so one seed gives them other starts.}
 
 \item{include_start}{Include the unjittered centre as the first start.}
 
 \item{around}{Centre on the object's starting values (\code{"start"}, from
 \code{x$parameters}) or on its fitted optimum (\code{"fit"}).}
+
+\item{names}{For an object of the new engine
+(\code{opal_setup(engine = "event_walk")}): \code{"readable"}, the default, or
+\code{"internal"} names in \code{scale} and \code{parameters}. The starts have internal
+names in both cases, with their values on the engine's scale, as
+\code{\link[=opal_fit]{opal_fit()}} takes them. An object of the engine of opal 0.2.0 has internal
+names only.}
 }
 \value{
 A named list of named numeric vectors: \code{start} (the centre, if
@@ -100,6 +116,7 @@ Other assessment workflow:
 \code{\link[=opal_multistart]{opal_multistart()}},
 \code{\link[=opal_obj]{opal_obj()}},
 \code{\link[=opal_par_index]{opal_par_index()}},
+\code{\link[=opal_parameter_names]{opal_parameter_names()}},
 \code{\link[=opal_phase_records]{opal_phase_records()}},
 \code{\link[=opal_phases]{opal_phases()}},
 \code{\link[=opal_posterior]{opal_posterior()}},

@@ -159,6 +159,8 @@
 #' for annual steps), so a row can be given back to the verbs. With
 #' `year_start_month` other than 1 the model year differs from the calendar
 #' year (a model year is named by the calendar year it ends in).
+#' @seealso [opal_parameter_names()] for the readable and internal names of all
+#'   parameters, also those that are fixed.
 #' @family assessment workflow
 #' @export
 opal_estimates <- function(fit, cfg = NULL, sdreport = NULL, max_distance = 0.01) {
@@ -225,7 +227,8 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL, max_distance = 0.01
       tryCatch(suppressWarnings(summary(sdreport, "fixed")), error = function(e) NULL)
     }
     ignored <- .opal_sdreport_ignores_fixed(sdreport, par)
-    if (!ignored && !is.null(est) && nrow(est) == length(par)) se[] <- est[, "Std. Error"]
+    # Of no fixed effects the summary has no columns.
+    if (length(par) && !ignored && !is.null(est) && nrow(est) == length(par)) se[] <- est[, "Std. Error"]
     if (!is.null(sdreport) && length(fit$random)) {
       est <- tryCatch(suppressWarnings(summary(sdreport, "random")), error = function(e) NULL)
       if (!is.null(est)) random_se <- unname(est[, "Std. Error"])

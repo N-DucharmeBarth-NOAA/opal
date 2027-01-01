@@ -94,7 +94,9 @@
          config = .opal_obj_hash_kept(.opal_identity_config(x[["config"]])),
          engine_inputs = .opal_obj_hash_kept(x[["engine_inputs"]])),
     .opal_one_form(.opal_unmarked(
-      x[c("parameters", "map", "random", "makeadfun_args", "bounds")])))
+      x[c("parameters", "map", "random", "makeadfun_args", "bounds")])),
+    # Only a point of a profile has it.
+    if (!is.null(x$pinned)) list(pinned = .opal_one_form(x$pinned)))
 }
 
 # `x` without the mark on its parameter list (.opal_model_from_inputs()): it says what the list
@@ -307,10 +309,11 @@
   newer <- .opal_newer_config_format(x[["config"]])
   if (!is.null(newer)) .opal_abort("setup_config_format", newer)
   # opal_setup() has given the messages when the object was made.
-  now <- tryCatch(
-    suppressMessages(suppressWarnings(
-      .opal_model_from_inputs(.opal_engine_inputs(x[["config"]])))),
-    error = function(e) conditionMessage(e))
+  now <- tryCatch(suppressMessages(suppressWarnings({
+    .opal_configured_model(x)
+  })), error = function(e) conditionMessage(e))
+  # The parameters of a point of a profile are those of its fit.
+  if (!is.null(x[["pinned"]])) x$parameters <- x[["pinned"]]$configured
   if (is.list(now) && .opal_same_values(.opal_unmarked(unclass(x)[names(now)]),
                                          .opal_unmarked(now))) {
     return(invisible())
@@ -322,7 +325,8 @@
     ". Set the model up again and make a new object: ",
     "x <- opal_obj(opal_setup(x$config, engine = \"event_walk\")). Give `control`, ",
     "`makeadfun_args` and `metadata` again if you used them, and fit the new object if this ",
-    "one was fitted. opal_read(file) without rebuild = TRUE still gives the stored object."))
+    "one was fitted.", .opal_point_advice(x),
+    " opal_read(file) without rebuild = TRUE still gives the stored object."))
 }
 
 # Whether `a` and `b`, values or lists of them, are the same but for the last digits of the
@@ -358,25 +362,75 @@
   inputs <- .opal_engine_inputs_at(x, parameters, map, random)
   # The reported quantities are not on this tape, but on that of RTMB::sdreport().
   model <- .opal_objective_for_reports()
+  # A model without random effects has no such Hessian, whatever the option says.
+  save_memory <- !.opal_any_random(random, map) || .opal_save_memory()
   .opal_with_tape_settings({
     object <- .opal_mark_new_runtime(do.call(.opal_engine_object, c(
       list(inputs = inputs, objective = model$objective, silent = silent),
       x$makeadfun_args)))
+    if (!save_memory) .opal_message_memory(object)
     .opal_runtime_tape_hessian_checked(object)
     model$report()
+    object$env$opal_report_outputs <- model$report
     object
-  })
+  }, save_memory)
 }
 
-# Evaluates `code` with TMB's compression of the Hessian of random effects (#411), and puts all
-# settings of TMB back, also after an error or an interruption (R8): RTMB::MakeADFun(silent = TRUE)
-# changes some of them too. Compressed, the tape of a model with many random deviations takes a
-# sixth of the memory, and an eighth of the time to make.
-.opal_with_tape_settings <- function(code) {
+# Evaluates `code` with or without TMB's compression of the Hessian of random effects (#411), and
+# puts all settings of TMB back, also after an error or an interruption (R8):
+# RTMB::MakeADFun(silent = TRUE) changes some of them too. Compressed, the memory of that tape does
+# not grow with the number of random effects, and it is made in less time; a gradient takes 1.5
+# to 3 times as long.
+.opal_with_tape_settings <- function(code, save_memory = .opal_save_memory()) {
+  force(save_memory)
   old <- TMB::config(DLL = "RTMB")
   on.exit(do.call(TMB::config, c(old, list(DLL = "RTMB"))))
-  TMB::config(tmbad.sparse_hessian_compress = 1L, DLL = "RTMB")
+  TMB::config(tmbad.sparse_hessian_compress = as.integer(save_memory), DLL = "RTMB")
   code
+}
+
+# The option `opal.save_memory`: a choice of computing that no object stores.
+.opal_save_memory <- function() {
+  save <- getOption("opal.save_memory", TRUE)
+  if (!is.logical(save) || length(save) != 1L || is.na(save)) {
+    .opal_abort("memory_option", "The option `opal.save_memory` must be TRUE or FALSE.")
+  }
+  save
+}
+
+# Evaluates `code` with the saving of memory on, whatever the option says: for a runtime whose
+# Hessian is not used, or hardly.
+.opal_saving_memory <- function(code) {
+  old <- options(opal.save_memory = TRUE)
+  on.exit(options(old))
+  code
+}
+
+# The bytes that the Hessian of `n` random effects takes without the compression, for a tape of
+# `operations`: 239 and 282 bytes for each pair of the two were measured on two models (#411).
+.opal_hessian_bytes <- function(operations, n) 250 * operations * n
+
+# Said before the Hessian of a model is taped without the compression, when a fit will take more
+# than 4 GB: once in a session, and again only when a model needs over a tenth more than was said,
+# so that a grid or a profile does not repeat it for each member. A fit, which makes the tapes again, held three times the
+# estimate for the Hessian on Opakapaka (4.4 against 1.4 GB).
+.opal_message_memory <- function(object, limit = 4) {
+  n <- length(object$env$random)
+  if (!n) return(invisible(NULL))
+  operations <- nrow(RTMB::GetTape(object)$data.frame())
+  gb <- 3 * .opal_hessian_bytes(operations, n) / 1e9
+  if (gb <= limit || gb <= 1.1 * .opal_cache_state$memory_said) return(invisible(NULL))
+  kept <- .opal_cache_limit()
+  .opal_cache_state$memory_said <- gb
+  .opal_inform("memory_estimate", sprintf(paste(
+    "The option opal.save_memory is FALSE: with its %d random effects a fit of this model will need",
+    "about %s GB of memory, and several starts, profiles and grids more%s. Each R process needs its",
+    "own. options(opal.save_memory = TRUE) saves most of it."), n, format(signif(gb, 2)),
+    if (kept == 0) "" else paste(", since the session keeps", if (is.infinite(kept)) {
+      "every built model"
+    } else {
+      paste("up to", kept, if (kept == 1) "built model" else "built models")
+    })))
 }
 
 # opal_update() -------------------------------------------------------------------------
@@ -401,15 +455,16 @@
   "model.")
 
 # `supplied`: the names of the arguments given, also those given as NULL.
-.opal_update_check_v7 <- function(supplied) {
+.opal_update_check_v7 <- function(supplied, x) {
   refused <- intersect(names(.opal_update_refused), supplied)
   if (!length(refused)) return(invisible())
   condition <- .opal_condition("update_configured", sprintf(paste(
     "opal_update(): %s cannot be changed on an object of the new engine: its configuration",
     "would no longer describe the model. Instead, %s. Then run opal_setup() again",
-    "and make a new object with opal_obj().%s"), .opal_enumerate(paste0("`", refused, "`"), 10L),
+    "and make a new object with opal_obj().%s%s"), .opal_enumerate(paste0("`", refused, "`"), 10L),
     .opal_enumerate(.opal_update_refused[refused], 10L),
-    if ("parameters" %in% refused) .opal_update_start_advice else ""))
+    if ("parameters" %in% refused) .opal_update_start_advice else "",
+    .opal_point_advice(x)))
   condition$argument <- refused
   stop(condition)
 }

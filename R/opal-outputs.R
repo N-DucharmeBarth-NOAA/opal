@@ -223,7 +223,7 @@
 # the random effects at the estimates.
 .opal_store_outputs <- function(x) {
   failure <- NULL
-  x <- tryCatch(.opal_keep_hessian(x), error = function(e) {
+  if (length(x$fit$opt$par)) x <- tryCatch(.opal_keep_hessian(x), error = function(e) {
     failure <<- conditionMessage(e)
     x
   })
@@ -246,17 +246,23 @@
       "The reported quantities have no standard errors: %s. %s", why, advice))
     none
   }
+  # With random effects only, the covariance is that of these.
+  no_fixed <- !length(x$fit$opt$par)
+  if (no_fixed && !.opal_obj_has_random(x)) {
+    return(say("nothing is estimated in this model", "Its values are those at the starting values."))
+  }
   if (!is.null(failure)) {
     return(say(paste0("the Hessian could not be calculated (", trimws(failure), ")"),
                "Check the fit with opal_check()."))
   }
-  if (!.opal_hessian_usable(x)) {
+  if (!no_fixed && !.opal_hessian_usable(x)) {
     problems <- .opal_hessian_problems(x)
     return(say(problems$why, problems$advice))
   }
+  hessian <- if (no_fixed) matrix(0, 0L, 0L) else record$hessian
   started <- proc.time()[["elapsed"]]
   se <- tryCatch(suppressWarnings(.opal_at_fit(x, function(object) {
-    RTMB::sdreport(object, par.fixed = x$fit$opt$par, hessian.fixed = record$hessian)$sd
+    RTMB::sdreport(object, par.fixed = x$fit$opt$par, hessian.fixed = hessian)$sd
   })), error = function(e) conditionMessage(e))
   if (is.character(se)) {
     return(say(paste0("RTMB::sdreport() failed (", trimws(se), ")"),
@@ -309,7 +315,7 @@
            morph = of("morph"), quantity = all(row$quantity), target = all(asked$target[i]),
            age_lower = all(asked$age_lower[i]), age_upper = all(asked$age_upper[i]),
            units = all(.opal_output_unit(row, cfg, inputs)),
-           value = .opal_output_no_nan(.opal_output_value(row, pass, inputs)),
+           value = .opal_output_numbers(row, pass, inputs),
            se = all(NA_real_))), length(p))
   }
   if (nrow(asked)) return(do.call(rbind, lapply(seq_len(nrow(asked)), one)))
@@ -321,8 +327,17 @@
   .opal_output_table(cfg, inputs, pass)[0L, ]
 }
 
-# Depletion of a partition that does not spawn is 0 / 0.
-.opal_output_no_nan <- function(value) replace(value, is.nan(value), NA_real_)
+# The values of a row in plain numbers. The depletion of a partition that does not spawn is 0 / 0, so
+# NA. Anything else that is no number stays what it is, for the caller to find.
+.opal_output_numbers <- function(row, walk, inputs) {
+  value <- .opal_output_value(row, walk, inputs)
+  if (!row$quantity %in% c("static_depletion", "dynamic_depletion")) return(value)
+  of <- function(quantity) .opal_output_value(replace(row, "quantity", quantity), walk, inputs)
+  unfished <- if (row$quantity == "static_depletion") .opal_output_unfished(row, walk) else
+    of("dynamic_unfished_spawning_biomass")
+  none <- of("spawning_biomass") == 0 & unfished == 0
+  replace(value, none %in% TRUE, NA_real_)
+}
 
 # When the values of a row are: `year` (model year), `step` and the calendar time `t`. The end
 # of the last step is the start of the step after it, as opal 0.2.0 labels it (R44).
@@ -363,10 +378,22 @@
     !any(out$by_partition)
 }
 
+# For opal_multistart(), which gives them to the fit that it returns and not to those of every
+# start: `code`, a fit, without its outputs.
+.opal_outputs_state <- new.env(parent = emptyenv())
+.opal_outputs_state$left_out <- FALSE
+
+.opal_without_outputs <- function(code) {
+  old <- .opal_outputs_state$left_out
+  on.exit(.opal_outputs_state$left_out <- old)
+  .opal_outputs_state$left_out <- TRUE
+  code
+}
+
 # After a fit: the outputs, when the table asks for others than the default ones, which would
 # make every fit take longer. The fit is kept whatever happens here.
 .opal_outputs_after_fit <- function(x) {
-  if (!.opal_is_v7(x)) return(x)
+  if (!.opal_is_v7(x) || .opal_outputs_state$left_out) return(x)
   if (.opal_asks_default_outputs(x[["config"]]$outputs)) return(x)
   tryCatch(.opal_store_outputs(x), error = function(e) {
     .opal_warn("outputs_failed", paste0(

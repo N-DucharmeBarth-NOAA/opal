@@ -100,10 +100,33 @@ Observed catch that is NA, NaN or infinite is an error of class
 For a model set up with \code{opal_setup(engine = "event_walk")}, a fit whose model
 does not take all of the catch warns (class \code{opal_fit_catch_not_taken}), with
 the fleet, the step and the percentage of the catch, when more than a
-millionth of a catch is missing. Its random effects always use TMB's
-compression of the Hessian, which saves time and memory and changes no
-result. TMB's own option (\code{tmbad.sparse_hessian_compress}) cannot switch it
-off, and has its value again after the fit.
+millionth of a catch is missing.
+
+\strong{Memory with random effects.} For a model set up with
+\code{opal_setup(engine = "event_walk")} opal saves memory by TMB's compression
+of the Hessian of the random effects. Leave that on for fits: a fit of the
+Opakapaka example with 75 random deviations took about as long either way on
+most machines tried, because the model is built several times, and needs
+4.4 GB instead of 0.8 without it. A long chain with \code{laplace = TRUE}, which
+samples the fixed effects only (see \code{\link[=opal_mcmc]{opal_mcmc()}}), can gain: one chain of
+150 iterations on that model took 58 minutes instead of 72, with 2.7 GB
+instead of 0.7. \code{options(opal.save_memory = FALSE)} switches it off for what
+the session builds from then on; no object stores it. Results agree to
+rounding.
+
+Without it a fit takes about 750 bytes times the number of operations of
+the model times the number of random effects. The Opakapaka example has
+about 75,000 operations and the Indian Ocean yellowfin model 870,000.
+Several starts, profiles and grids take more, since the session keeps up to
+four built models (\code{\link[=opal_clear_cache]{opal_clear_cache()}}). A message of class
+\code{opal_memory_estimate} gives the estimate for your model when it is above
+4 GB, once in a session, and again for a model that needs clearly more. Each
+R process needs its own.
+
+The engine of opal 0.2.0 does not save memory by itself. There, run
+\code{TMB::config(tmbad.sparse_hessian_compress = 1, DLL = "RTMB")} before the
+model is built, in each session. TMB's option has no effect on the new
+engine.
 
 The legacy call \code{opal_fit(data, obj, opt, ...)} remains available to capture
 an already fitted RTMB model. Arguments marked legacy below apply only to
@@ -254,6 +277,7 @@ Other assessment workflow:
 \code{\link[=opal_multistart]{opal_multistart()}},
 \code{\link[=opal_obj]{opal_obj()}},
 \code{\link[=opal_par_index]{opal_par_index()}},
+\code{\link[=opal_parameter_names]{opal_parameter_names()}},
 \code{\link[=opal_phase_records]{opal_phase_records()}},
 \code{\link[=opal_phases]{opal_phases()}},
 \code{\link[=opal_posterior]{opal_posterior()}},

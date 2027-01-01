@@ -95,7 +95,7 @@ opal_update <- function(x, data, parameters, map, random, bounds, control,
   supplied$x <- NULL
   # After this no part of the model of a v7 object can change but `makeadfun_args`, and what
   # is said of `data` below compares NULL with NULL.
-  if (.opal_is_v7(x)) .opal_update_check_v7(names(supplied))
+  if (.opal_is_v7(x)) .opal_update_check_v7(names(supplied), x)
   if (!missing(outputs) && !.opal_is_v7(x)) .opal_update_refuse_outputs()
   configuration <- c("data", "parameters", "map", "random", "bounds", "makeadfun_args")
   for (name in intersect(names(supplied), configuration)) {
@@ -117,7 +117,7 @@ opal_update <- function(x, data, parameters, map, random, bounds, control,
   if (!missing(priors)) x$data["priors"] <- list(priors)
   if (!missing(lambdas)) x$data["lambdas"] <- list(lambdas)
   if (!missing(control)) x["control"] <- list(control)
-  if (!missing(phases)) x["phases"] <- list(phases)
+  if (!missing(phases)) x["phases"] <- list(.opal_phases_plain(phases))
   if (!missing(metadata)) {
     .opal_validate_named_list(metadata, "metadata")
     x$provenance$metadata <- utils::modifyList(x$provenance$metadata, metadata)
@@ -209,6 +209,19 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   if (check) .opal_outputs_after_fit(x) else x
 }
 
+# The object `x`, in which nothing is estimated, with its starting values as the fit and the
+# check of it, for a table that has such a model beside fitted ones.
+.opal_attach_start <- function(x, check = TRUE, check_args = list()) {
+  x <- opal_build(x)
+  # As at the start of a fit.
+  warned <- .opal_warn_bias_below_one(x)
+  x <- .opal_muffle_init_note(
+    .opal_attach_fit(x, list(par = opal_rtmb(x)$par, objective = x$build$objective,
+                             convergence = 0L), check = check, check_args = check_args,
+                     estimates = FALSE), warned)
+  if (check) .opal_outputs_after_fit(x) else x
+}
+
 # `random_start`: the random-effect values (length of the runtime's random
 # vector) to retry from. The attach starts from the configured random effects,
 # as for any first fit (#261); only if the attach evaluation errors (a
@@ -219,11 +232,12 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 # converged. An attach that does not fail is unchanged. After a retry,
 # `last_par_best` can differ from a first attach's in about the 9th digit, and
 # the retry is recorded in `diagnostics$optimisation$attach`.
+# `estimates`: whether the model has to have something to estimate (.opal_attach_start()).
 .opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
-                             diagnostics = list(), random_start = NULL) {
+                             diagnostics = list(), random_start = NULL, estimates = TRUE) {
   .opal_validate_named_list(diagnostics, "diagnostics")
   .opal_obj_portable(diagnostics, "diagnostics")
-  .opal_check_estimates_any(x, "opal_attach_fit")
+  if (estimates) .opal_check_estimates_any(x, "opal_attach_fit")
   x <- opal_build(x)
   .opal_obj_flag(check, "check")
   # Building the runtime is outside the retry: a construction error (taping the
@@ -327,6 +341,9 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   x
 }
 
+# The control of nlminb() for an object without its own.
+.opal_default_control <- list(eval.max = 10000L, iter.max = 10000L)
+
 # Fit an opal_obj: opal_fit()'s object path. Kept as named steps (arguments,
 # start, passes, Newton polish, attach and check) so that changes to one step
 # (start values, progress output, per-pass records, phases) touch one place.
@@ -345,7 +362,7 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   if (verbose >= 1L && start$supplied) {
     .opal_progress("start ", if (is.null(start$label)) "supplied" else start$label)
   }
-  effective_control <- .opal_fit_or(x$control, list(eval.max = 10000L, iter.max = 10000L))
+  effective_control <- .opal_fit_or(x$control, .opal_default_control)
   # Everything before the first pass: control update, opal_build(), the tape.
   build <- proc.time()[["elapsed"]] - started
   # Phases before the last (#186); with one phase, nothing changes.
@@ -403,7 +420,7 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
     ". opal_report(x) and opal_diagnose(x) give the model at its starting values. ",
     "To estimate a parameter, set it in the configuration, for example with ",
     "cfg <- parameter_values(cfg, \"B0\", estimate = TRUE), and run opal_setup() and opal_obj() ",
-    "again."))
+    "again.", .opal_point_advice(x)))
 }
 
 # Validates opal_fit()'s object-path arguments; returns the verbosity level.
@@ -979,6 +996,9 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 #' sample sizes within the thresholds, known sampler diagnostics, no
 #' divergences, and no maximum-tree-depth hits. Missing sampler diagnostics
 #' prevent a passing MCMC check, even if imported parameter draws are usable.
+#' For a model set up with `opal_setup(engine = "event_walk")` the table
+#' `metrics$parameters` also has the `label` of each parameter in
+#' [opal_estimates()].
 #'
 #' **Convergence at bounds.** A parameter is held at a bound when it lies
 #' within a small tolerance of the bound (`1e-6` of the bound range, or
@@ -1059,6 +1079,9 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
   .opal_check_thresholds(gradient_tolerance, max_rhat, min_ess, stop_on_failure)
   if (scope == "fit" && is.null(x$fit$opt)) stop("No fitted optimum to check.", call. = FALSE)
   if (scope == "mcmc" && is.null(x$mcmc)) stop("No posterior to check.", call. = FALSE)
+  # Before the check, in which an error only fails it.
+  if (scope == "mcmc" && .opal_is_v7(x)) .opal_check_engine_inputs(x)
+  if (scope == "fit" && .opal_is_v7(x) && .opal_obj_has_random(x)) .opal_save_memory()
   # Identifiability depends on the configuration, not the posterior, so it is
   # checked (and warned about) only by fit checks.
   lambda_issues <- if (scope == "fit") {
@@ -1069,8 +1092,11 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
     if (scope == "fit") {
       object <- opal_rtmb(x, fresh = TRUE)
       par <- x$fit$opt$par
-      gradient <- object$gr(par)
-      hessian <- .opal_fit_hessian(object, par)
+      # A model in which nothing is estimated (opal_grid(), opal_profile()) has no gradient and
+      # no Hessian; the other checks are those of a fit.
+      nothing <- !length(par) && .opal_is_v7(x)
+      gradient <- if (nothing) numeric() else object$gr(par)
+      hessian <- if (nothing) matrix(0, 0L, 0L) else .opal_fit_hessian(object, par)
       # Parameters held at a bound (#288): a constrained optimum. The gradient
       # and the positive-definite Hessian are judged on the free parameters
       # (second-order KKT conditions), as SS3 accepts convergence at bounds.
@@ -1088,7 +1114,7 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
         hessian_error <<- conditionMessage(e)
         FALSE
       })
-      positive_full <- hessian_positive(hessian)
+      positive_full <- nothing || hessian_positive(hessian)
       # The error recorded is that of the test that decides: a full-Hessian
       # error is dropped when the reduced Hessian decides (#328).
       if (any(active)) hessian_error <- NULL
@@ -1097,12 +1123,16 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
       # Kept once for every function that needs the covariance of the estimates.
       if (.opal_is_v7(x)) x$fit$hessian <- .opal_hessian_record(x, hessian, gradient, positive)
       object$env$last.par.best <- x$fit$last_par_best
-      estimability <- tryCatch(check_estimability(object, hessian), error = identity)
-      x$fit$estimability <- .opal_compact_estimability(estimability,
+      estimability <- if (!nothing) {
+        tryCatch(check_estimability(object, hessian), error = identity)
+      }
+      if (!nothing) x$fit$estimability <- .opal_compact_estimability(estimability,
         .opal_expand_parameter_names(names(par)), names(par))
       diagnosis <- .opal_model_diagnosis(x, object, x$fit$last_par_best, penalty_tolerance,
                                          catch_tolerance, x$fit$parameters)
-      kkt <- .opal_kkt_gradient(par, gradient, x$bounds$lower, x$bounds$upper)
+      kkt <- if (nothing) {
+        list(max_gradient = 0, max_gradient_kkt = 0, kkt_masked = character())
+      } else .opal_kkt_gradient(par, gradient, x$bounds$lower, x$bounds$upper)
       metrics <- list(convergence = x$fit$opt$convergence,
         max_gradient = kkt$max_gradient, max_gradient_kkt = kkt$max_gradient_kkt,
         kkt_masked = kkt$kkt_masked,
@@ -1160,9 +1190,13 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
           depth_hits <- depth_hits + sum(params[, "treedepth__"] >= m$max_treedepth)
         }
       }
-      metrics <- list(parameters = as.data.frame(diagnostics), divergences = divergent,
+      parameters <- as.data.frame(diagnostics)
+      if (.opal_is_v7(x)) parameters$label <- .opal_draw_labels(x, parameters$variable)
+      metrics <- list(parameters = parameters, divergences = divergent,
                       treedepth_hits = depth_hits, sampler_diagnostics_known = sampler_known)
-      metrics$biology <- .opal_check_draws(x, penalty_tolerance, catch_tolerance)
+      metrics$biology <- if (.opal_obj_has_random(x) && m$parameter_scope != "complete") {
+        .opal_draws_not_checked()
+      } else .opal_check_draws(x, penalty_tolerance, catch_tolerance)
       passes <- m$chains >= 2L && all(is.finite(diagnostics$rhat)) &&
         all(diagnostics$rhat <= max_rhat) && all(is.finite(diagnostics$ess_bulk)) &&
         all(is.finite(diagnostics$ess_tail)) && all(diagnostics$ess_bulk >= min_ess) &&
@@ -1198,6 +1232,7 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
   }
   if (!record$passes) {
     message <- paste0("The ", scope, " check failed; results are retained.",
+                      if (scope == "mcmc") .opal_mcmc_failed_text(x, record),
                       if (!is.null(record$error)) paste0(" ", record$error),
                       if (!is.null(record$metrics$hessian_error)) {
                         paste0(" The Hessian test failed: ", record$metrics$hessian_error)

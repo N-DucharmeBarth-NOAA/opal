@@ -19,6 +19,8 @@ opal_attach_mcmc(x, mcmc, settings = list(), check = TRUE, check_args = list())
 }
 \value{
 An updated \code{opal_obj}. Previous selected draws are retained in history.
+Stored analyses of the fit, such as a profile, stay; those of the previous
+draws, such as \code{\link[=opal_posterior]{opal_posterior()}}, do not.
 }
 \description{
 Validate and store posterior draws for the object's current configuration.
@@ -31,6 +33,15 @@ A failed or unchecked import does not replace a previously checked, passing
 posterior; inspect \code{x$mcmc_history} for unselected attempts. Parameter-only
 imports lack sampler diagnostics, so a passing MCMC check requires richer
 sampler output. Full joint draws are required for random-effect projections.
+
+The names are those of the engine's vectors, as in \code{x$mcmc$par_names} of a
+sampled object, and the values are on the engine's scale. On an object set up
+with \code{opal_setup(engine = "event_walk")}, draws that opal has stored,
+\code{y$mcmc}, are refused when \code{y} is another model. A matrix or an array has
+only names, so opal cannot see that its draws are of a model with other data
+or priors, and draws that went through \code{\link[=opal_as_tmbfit]{opal_as_tmbfit()}} no longer know
+their model. The bias adjustments of the model are stored with the draws,
+which are always evaluated with them.
 }
 \seealso{
 Other assessment workflow:
@@ -51,6 +62,7 @@ Other assessment workflow:
 \code{\link[=opal_multistart]{opal_multistart()}},
 \code{\link[=opal_obj]{opal_obj()}},
 \code{\link[=opal_par_index]{opal_par_index()}},
+\code{\link[=opal_parameter_names]{opal_parameter_names()}},
 \code{\link[=opal_phase_records]{opal_phase_records()}},
 \code{\link[=opal_phases]{opal_phases()}},
 \code{\link[=opal_posterior]{opal_posterior()}},

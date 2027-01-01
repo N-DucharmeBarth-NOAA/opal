@@ -10,11 +10,18 @@
 #' Retrieve a stored assessment analysis
 #' @param x An `opal_obj`.
 #' @param name Name of the analysis under `x$derived`.
-#' @return The stored result after checking source identity and integrity.
+#' @param names For a profile on the new engine: `"readable"` names with values in
+#'   the unit of [opal_estimates()], or `"internal"` ones with values on the scale
+#'   of the engine. By default those that [opal_profile()] was called with; a
+#'   profile has both.
+#' @return The stored result after checking source identity and integrity. The
+#'   fits of a profile are whole objects; those under `x$derived` are stored
+#'   without the configuration on the new engine (see [opal_profile()]).
 #' @family assessment workflow
 #' @export
-opal_derived <- function(x, name) {
+opal_derived <- function(x, name, names = NULL) {
   validate_opal_obj(x, results = TRUE)
+  if (!is.null(names)) names <- .opal_names_choice("opal_derived", x, names)
   record <- x$derived[[name]]
   if (is.null(record) && identical(name, "outputs") && .opal_is_v7(x)) .opal_outputs_missing(x)
   if (is.null(record)) stop("No stored analysis named '", name, "'.", call. = FALSE)
@@ -24,7 +31,12 @@ opal_derived <- function(x, name) {
       !.opal_obj_hash_matches(record$payload_id, record[setdiff(names(record), "payload_id")])) {
     stop("Stored analysis is stale or has been modified; recompute it.", call. = FALSE)
   }
-  record$result
+  result <- record$result
+  if (!is.null(names) && !(is.list(result) && "reference_objective" %in% names(result))) {
+    .opal_abort("names_argument", sprintf(
+      "opal_derived(): `names` is for a profile, which '%s' is not. Leave it out.", name))
+  }
+  .opal_points(.opal_profile_shown(result, names), .opal_point_whole, x = x)
 }
 
 #' Summarise posterior parameters and derived model quantities
@@ -32,13 +44,23 @@ opal_derived <- function(x, name) {
 #' Evaluates each selected joint draw using its own biological inputs and
 #' reports. Summaries are stored in the portable assessment object.
 #' @param x An `opal_obj` with posterior draws.
-#' @param quantities Numeric report names to summarise.
+#' @param quantities Numeric report names to summarise. By default the spawning
+#'   biomass and both depletions: `"spawning_biomass_y"`, `"static_depletion_y"`
+#'   and `"dynamic_depletion_y"`. For an object set up with
+#'   `opal_setup(engine = "event_walk")` they are names in the column `quantity`
+#'   of its table of outputs, `x$config$outputs`, by default those of the rows
+#'   that a fit reports: spawning biomass, the unfished one, and both depletions.
 #' @param probs Distinct, increasing quantile probabilities between zero and one.
 #' @param draws Optional retained draw indices, in iteration-within-chain order.
 #' @param name Name of the stored result.
 #' @return An updated object. [opal_derived()] returns long-form `parameters`
 #'   and `reports` summaries, report dimensions, draw identifiers, and the
 #'   source MCMC validation status. Element indices follow R's column order.
+#'   With `engine = "event_walk"`, `parameters` also has the `label` of each
+#'   parameter in [opal_estimates()], its values being on the engine's scale, and
+#'   `reports` has the columns of `opal_derived(x, "outputs")` (year, step, time,
+#'   partition, quantity, units and so on) with the summary of the draws in place
+#'   of the value and its standard error, and no dimensions.
 #' @details Summaries never establish posterior acceptance. Non-finite report
 #'   values cause an error, rather than silently discarding draws. Marginal
 #'   posterior samples lacking random effects cannot be used. Use
@@ -46,21 +68,23 @@ opal_derived <- function(x, name) {
 #' @family assessment workflow
 #' @export
 opal_posterior <- function(x,
-    quantities = c("spawning_biomass_y", "static_depletion_y", "dynamic_depletion_y"),
-    probs = c(0.025, 0.5, 0.975), draws = NULL, name = "posterior") {
-  .opal_gate("opal_posterior", list(x))
+    quantities = NULL, probs = c(0.025, 0.5, 0.975), draws = NULL, name = "posterior") {
   if (!is.numeric(probs) || !length(probs) || any(!is.finite(probs)) ||
       any(probs < 0 | probs > 1) || is.unsorted(probs, strictly = TRUE)) stop("Invalid quantile probabilities.")
+  if (.opal_is_v7(x)) return(.opal_posterior_v7(x, quantities, probs, draws, name))
+  if (is.null(quantities)) {
+    quantities <- c("spawning_biomass_y", "static_depletion_y", "dynamic_depletion_y")
+  }
   if (!is.character(quantities) || !length(quantities) || anyDuplicated(quantities)) stop("Supply distinct report names.")
   context <- .opal_posterior_context(x, draws)
-  first <- context$object$report(context$values[1L, ])
+  first <- context$report(context$values[1L, ])
   if (!all(quantities %in% names(first)) || any(!vapply(first[quantities], is.numeric, logical(1)))) {
     stop("All requested quantities must be numeric model reports.", call. = FALSE)
   }
   dimensions <- lapply(first[quantities], function(z) if (is.null(dim(z))) length(z) else dim(z))
   reports <- lapply(first[quantities], function(z) matrix(NA_real_, nrow(context$values), length(z)))
   for (i in seq_len(nrow(context$values))) {
-    r <- if (i == 1L) first else context$object$report(context$values[i, ])
+    r <- if (i == 1L) first else context$report(context$values[i, ])
     for (quantity in quantities) {
       z <- r[[quantity]]
       if (length(z) != ncol(reports[[quantity]]) || any(!is.finite(z))) {
@@ -69,24 +93,96 @@ opal_posterior <- function(x,
       reports[[quantity]][i, ] <- as.numeric(z)
     }
   }
-  summarise <- function(values, quantity) {
-    out <- data.frame(quantity = quantity, element = seq_len(ncol(values)),
-      mean = colMeans(values), sd = apply(values, 2L, stats::sd))
-    q <- vapply(seq_len(ncol(values)), function(i) stats::quantile(values[, i], probs,
-      names = FALSE), numeric(length(probs)))
-    q <- t(matrix(q, nrow = length(probs)))
-    colnames(q) <- paste0("q", format(probs, trim = TRUE, scientific = FALSE))
-    out <- cbind(out, q)
-    rownames(out) <- NULL
-    out
-  }
-  parameter_summary <- summarise(context$values, "parameter")
-  parameter_summary$parameter <- colnames(context$values)
-  result <- list(parameters = parameter_summary,
-    reports = do.call(rbind, Map(summarise, reports, names(reports))),
+  result <- list(parameters = .opal_posterior_parameters(context$values, probs),
+    reports = do.call(rbind, Map(.opal_posterior_elements, reports, names(reports), list(probs))),
     dimensions = dimensions, draws = context$ids, probs = probs,
     validation = summary(x)$checks$mcmc)
   .opal_store_derived(x, name, result, "mcmc", list(quantities = quantities, probs = probs, draws = draws))
+}
+
+# The mean, SD and quantiles of each column of `values`, which has a row for each draw.
+.opal_posterior_summary <- function(values, probs) {
+  out <- data.frame(mean = colMeans(values), sd = apply(values, 2L, stats::sd))
+  # A value that a model does not have is NA in every draw.
+  q <- vapply(seq_len(ncol(values)), function(i) {
+    if (anyNA(values[, i])) rep(NA_real_, length(probs)) else
+      stats::quantile(values[, i], probs, names = FALSE)
+  }, numeric(length(probs)))
+  q <- t(matrix(q, nrow = length(probs)))
+  colnames(q) <- paste0("q", format(probs, trim = TRUE, scientific = FALSE))
+  out <- cbind(out, q)
+  rownames(out) <- NULL
+  out
+}
+
+.opal_posterior_elements <- function(values, quantity, probs) {
+  cbind(data.frame(quantity = quantity, element = seq_len(ncol(values))),
+        .opal_posterior_summary(values, probs))
+}
+
+.opal_posterior_parameters <- function(values, probs) {
+  out <- .opal_posterior_elements(values, "parameter", probs)
+  out$parameter <- colnames(values)
+  out
+}
+
+# The same on the new engine. What it reports are rows of the table `outputs`, in the form that they
+# have for a fit (.opal_output_table(), R44) with the summary of the draws in place of the value and
+# its standard error.
+.opal_posterior_v7 <- function(x, quantities, probs, draws, name) {
+  rows <- .opal_posterior_rows(x[["config"]]$outputs, quantities)
+  context <- .opal_posterior_context(x, draws)
+  outputs <- .opal_draw_outputs(x, context, rows)
+  parameters <- .opal_posterior_parameters(context$values, probs)
+  parameters$label <- .opal_draw_labels(x, parameters$parameter)
+  result <- list(parameters = parameters,
+                 reports = cbind(outputs$keys, .opal_posterior_summary(outputs$values, probs)),
+                 draws = context$ids, probs = probs, validation = summary(x)$checks$mcmc)
+  .opal_store_derived(x, name, result, "mcmc",
+                      list(quantities = quantities, probs = probs, draws = draws))
+}
+
+# The values of `rows`, of a table `outputs`, for the draws of `context`: `keys` says what each value
+# is, with the columns of the outputs of a fit, and `values` has a row for each draw and a column for
+# each row of `keys`.
+.opal_draw_outputs <- function(x, context, rows) {
+  cfg <- x[["config"]]
+  cfg$outputs <- rows
+  inputs <- context$inputs
+  inputs$outputs <- .opal_engine_outputs(cfg, inputs)
+  first <- context$walk(context$values[1L, ])
+  table <- .opal_output_table(cfg, inputs, first)
+  values <- matrix(NA_real_, nrow(context$values), nrow(table))
+  for (i in seq_len(nrow(values))) {
+    walk <- if (i == 1L) first else context$walk(context$values[i, ])
+    value <- unlist(lapply(inputs$outputs, .opal_output_numbers, walk, inputs))
+    # NA is what the model does not have.
+    wrong <- which(is.nan(value) | is.infinite(value))
+    if (length(wrong)) {
+      stop("Invalid report at retained draw ", context$ids$draw[i], ": ",
+           table$quantity[wrong[1L]], call. = FALSE)
+    }
+    values[i, ] <- value
+  }
+  list(keys = table[setdiff(names(table), c("value", "se"))], values = values)
+}
+
+# The rows of the table `outputs` with one of `quantities`, or by default those that a fit reports.
+# A summary of draws needs no standard error, so named rows can have `adreport` FALSE.
+.opal_posterior_rows <- function(outputs, quantities) {
+  if (is.null(quantities)) return(outputs[outputs$adreport, , drop = FALSE])
+  unknown <- setdiff(quantities, outputs$quantity)
+  if (!is.character(quantities) || !length(quantities) || anyDuplicated(quantities) ||
+      length(unknown)) {
+    .opal_abort("posterior_quantities", sprintf(paste(
+      "opal_posterior(): `quantities` must be distinct names in the column `quantity` of",
+      "x$config$outputs: %s.%s Add rows with opal_update(x, outputs = ), which keeps the draws."),
+      .opal_enumerate(outputs$quantity, 10L, quote = TRUE), if (is.character(unknown) &&
+        length(unknown)) paste0(" Not ", .opal_enumerate(unknown, quote = TRUE), ".") else ""))
+  }
+  out <- outputs[outputs$quantity %in% quantities, , drop = FALSE]
+  out$adreport <- TRUE
+  out
 }
 
 #' Plot observed and fitted compositions
