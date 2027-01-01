@@ -617,7 +617,8 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
   }
   do.call(RTMB::MakeADFun, c(list(
     func = cmb(opal_model, data), parameters = parameters, map = map,
-    random = random, silent = silent), x$makeadfun_args))
+    # Without random effects NULL: for character() RTMB makes a second tape that nothing uses.
+    random = if (length(random)) random, silent = silent), x$makeadfun_args))
 }
 
 # Builds an object's RTMB runtime, in one of three modes:
@@ -1540,7 +1541,8 @@ opal_report <- function(x) {
 #' @return `summary()` returns a compact list (stage, scientific version,
 #'   number of parameters, objective, `checks`, `mcmc`, `at_bounds`,
 #'   `at_bounds_labelled`, `failed_on`, `max_gradient`, `newton`, `attempts`,
-#'   `metadata` and `phases`). `newton` has the Newton steps of a fit of the new
+#'   `metadata` and `phases`; for the new engine also `forms`, a table of the form of
+#'   each curve). `newton` has the Newton steps of a fit of the new
 #'   engine, who asked for them (`by`, `"opal"` or `"user"`) and the largest gradient
 #'   before and after; `NULL` without any. The number of parameters is that of the
 #'   estimated fixed effects; it is `NA` only for an object whose parameters or map
@@ -1588,6 +1590,7 @@ summary.opal_obj <- function(object, ...) {
     newton = .opal_summary_newton(object),
     attempts = length(object$mcmc_history), metadata = object$provenance$metadata,
     phases = .opal_phases_summary(object)),
+    if (.opal_is_v7(object)) list(forms = .opal_curve_forms(object)),
     # Of a point of a profile only.
     if (!is.null(object[["pinned"]])) list(held = .opal_held_text(object))),
     class = c("summary.opal_obj", "list"))
@@ -1601,6 +1604,7 @@ print.summary.opal_obj <- function(x, ...) {
   if (!is.null(x$engine)) {
     cat("Engine: ", x$engine, " (", x$scientific_version, ")\n", sep = "")
   }
+  if (NROW(x$forms)) cat("Forms:", .opal_forms_text(x$forms), "\n")
   cat("Active parameters:", if (is.na(x$parameters)) "not known before opal_build()" else
     x$parameters, "\n")
   if (!is.null(x$objective)) cat("Objective:", format(x$objective), "\n")

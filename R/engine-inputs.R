@@ -648,32 +648,36 @@
   biology <- curves$biology[[.opal_engine_first_biology(inputs$events)]]
   unfished <- .opal_survivorship(exp(-biology$natural_mortality), .opal_first_entry(inputs))
   output <- unfished * biology$spawning_potential
+  # The spawning potential, where it is given, takes the place of its three factors.
+  given <- !anyNA(inputs$biology$spawning_potential)
   if (!(sum(output) > 0)) {
     .opal_abort("setup_parameter_value", paste(
       "Spawning output is zero at every age at the starting values, so B0 cannot be reached.",
-      "Maturity, fecundity and the sex ratio at age are multiplied: give them values above 0",
-      "at an age in common."))
+      if (given) "Give the spawning potential at age (`spawning_potential`) a value above 0." else
+        paste("Maturity, fecundity and the sex ratio at age are multiplied: give them values above",
+              "0 at an age in common.")))
   }
   if (all_classes) return(0)
   others <- sum(output[-1L, ])
   if (!(others > 1e-12 * sum(output))) {
     .opal_abort("setup_spawning_youngest_only", paste(
       "No age class but the youngest has spawning output, and fish do not spawn in the step",
-      "in which they recruit, so the stock cannot replace itself. Check maturity and",
-      "fecundity at age, or use shorter time steps (`dt`)."))
+      "in which they recruit, so the stock cannot replace itself. Check",
+      if (given) "the spawning potential" else "maturity and fecundity",
+      "at age, or use shorter time steps (`dt`)."))
   }
   sum(output[1L, ]) / sum(output)
 }
 
-# opal_setup() calls this when the new engine is the default (#301, part D): until then its
-# models run by default on the engine of 0.2.0, where the youngest class counts.
+# Said by opal_setup() for a model of this engine; in that of 0.2.0 the youngest class counts.
 .opal_engine_spawning_message <- function(inputs) {
   share <- .opal_engine_youngest_spawning(inputs)
   if (share > 0.001) {
     .opal_inform("setup_spawning_youngest", sprintf(paste(
       "Fish do not spawn in the step in which they recruit: the youngest age class, %s%% of",
       "the unfished spawning output at the starting values, is left out of B0 and of spawning",
-      "output. Shorter time steps (`dt`) leave out less."), format(signif(100 * share, 2))))
+      "output. Shorter time steps (`dt`) leave out less."),
+      if (share >= 0.995) "over 99" else format(signif(100 * share, 2))))
   }
   invisible(share)
 }
