@@ -111,7 +111,7 @@ test_that("a plot by component has the change from the lowest value of each line
   index <- r$components$objective[r$components$component == "index"]
   expect_equal(d$change[d$line == "Indices"], index - min(index), tolerance = 1e-10)
   expect_identical(p$labels$x, "B0")
-  expect_match(p$labels$y, "negative log-likelihood")
+  expect_match(p$labels$y, "negative log-likelihood, priors and penalties")
   # At the estimate of the fit, in each form of the names.
   at <- function(p) p$layers[[1]]$data$xintercept
   estimate <- names_estimates(x)
@@ -490,4 +490,30 @@ test_that("0.2.0's engine has the plot by component, and wrong arguments are sai
   expect_match(plots_error(.opal_profile_panels("weight_composition", data.frame(component = "index"))),
                "no term of \"weight_composition\" that counts. It has \"index\"", fixed = TRUE)
   expect_match(plots_error(.opal_profile_panels(NULL, NULL)), "nothing to show by fleet", fixed = TRUE)
+})
+
+test_that("a fixed parameter is answered with a grid, whose call works", {
+  fit <- s301_fit(s301_config())
+  said <- function(...) conditionMessage(expect_error(opal_profile(fit, ...),
+                                                      class = "opal_profile_parameter"))
+  text <- said("steepness", 0.7)
+  expect_match(text, "'steepness' is not estimated in this fit, so it has no profile. ", fixed = TRUE)
+  expect_identical(sub("^.*To compare", "", said("log_h", log(0.7), names = "internal")),
+                   sub("^.*To compare", "", text))
+  call <- sub("[.]\\s*$", "", sub("^.*for example ", "", text))
+  grid <- s301_quiet(eval(parse(text = call), list(x = fit)))
+  expect_identical(grid$summary$model, c("as_fitted", "lower"))
+  expect_true(all(is.na(grid$summary$error)))
+  expect_equal(exp(grid$models$lower$fit$parameters$log_h[[1]]), 0.675, tolerance = 1e-12)
+  expect_equal(grid$models$as_fitted$fit$opt$objective, fit$fit$opt$objective, tolerance = 1e-6)
+  # One of several values, and one that is 0: in words.
+  for (label in c("recruitment_deviation[2003]", "a:a50", "cpue:index_creep")) {
+    expect_match(said(label, 0.1), "with a configuration for each: see ?opal_grid.", fixed = TRUE)
+  }
+  # opal_grid() takes no point of a profile.
+  point <- opal_derived(profile_quiet(s301_fit(s301_config(estimate = c("B0", "catchability"))),
+                                      "cpue:catchability", 1), "profile")$fits[[1]]
+  text <- conditionMessage(expect_error(opal_profile(point, "steepness", 0.7),
+                                        class = "opal_profile_parameter"))
+  expect_no_match(text, "opal_grid")
 })

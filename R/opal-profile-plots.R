@@ -235,7 +235,7 @@
     ggplot2::scale_shape_manual(values = shape, breaks = shown, limits = shown) +
     ggplot2::scale_x_continuous(breaks = scales::breaks_extended(4), labels = .opal_axis_numbers,
                                 guide = ggplot2::guide_axis(check.overlap = TRUE)) +
-    ggplot2::labs(x = .opal_profile_axis(result), y = "Change in negative log-likelihood",
+    ggplot2::labs(x = .opal_profile_axis(result), y = "Change in objective\n(negative log-likelihood, priors and penalties)",
                   colour = NULL, linetype = NULL, shape = NULL, caption = paste(strwrap(caption, 100), collapse = "\n")) +
     .opal_theme()
   if (any(nzchar(lines$panel))) {

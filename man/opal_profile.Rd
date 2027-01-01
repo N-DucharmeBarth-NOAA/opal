@@ -66,7 +66,9 @@ then re-optimises the remaining parameters using the usual two-pass fit.
 \details{
 This profiles the complete penalised objective, including priors
 and process penalties; it is a likelihood profile only when those terms
-are absent. Fixed effects can be profiled in a Laplace model, but random
+are absent. A parameter that the fit does not estimate has no profile: compare
+fits at values that you give with \code{\link[=opal_grid]{opal_grid()}}. Fixed effects can be profiled in a
+Laplace model, but random
 effect blocks cannot. Shared map elements are fixed together. The
 original fit is the reference; a negative objective difference indicates
 that a conditional fit improved on it. Failed points are never interpolated.

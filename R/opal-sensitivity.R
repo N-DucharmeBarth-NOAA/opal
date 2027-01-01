@@ -39,7 +39,9 @@
 #'   examples of [opal_derived()]), and [plot_opal_profile()] draws them.
 #' @details This profiles the complete penalised objective, including priors
 #'   and process penalties; it is a likelihood profile only when those terms
-#'   are absent. Fixed effects can be profiled in a Laplace model, but random
+#'   are absent. A parameter that the fit does not estimate has no profile: compare
+#'   fits at values that you give with [opal_grid()]. Fixed effects can be profiled in a
+#'   Laplace model, but random
 #'   effect blocks cannot. Shared map elements are fixed together. The
 #'   original fit is the reference; a negative objective difference indicates
 #'   that a conditional fit improved on it. Failed points are never interpolated.
@@ -260,7 +262,9 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
     problem("'", own[k], if (NROW(at)) sprintf(
       "' is held at %s by this point of a profile. Profile another estimate, or this one in the fit.",
       format(signif(if (readable) at$value[1L] else at$engine_value[1L], 5))) else
-        "' is not estimated in this fit, so it has no profile.")
+        "' is not estimated in this fit, so it has no profile.",
+      # A grid of a point would not know what the point holds.
+      if (!NROW(at) && is.null(held)) .opal_grid_instead(x, e[k, ], ctx$dt))
   }
   # The one that was named first: it is the name in all texts.
   same <- c(k, setdiff(which(e$block == e$block[k] & e$position %in% e$position[k]), k))
@@ -320,6 +324,21 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
   list(parameter = vector, element = at$position[1L], mapped_elements = at$position,
        labels = if (several) sprintf("%s[%d]", vector, at$position) else vector,
        values = vapply(held, function(at) at$engine_value[1L], 1))
+}
+
+# How to compare fits at values of a parameter that is fixed, the row `row` of the elements of `x`:
+# the call, where the parameter has one value and 10% less than it is inside the bounds.
+.opal_grid_instead <- function(x, row, dt) {
+  text <- " To compare fits at values that you give, use opal_grid()"
+  p <- x[["config"]]$parameters
+  p <- p[p$parameter == row$parameter, , drop = FALSE]
+  value <- signif(0.9 * .opal_table_values(row, dt)$estimate, 3)
+  if (nrow(p) != 1L || row$value == 0 || !is.finite(value) || value <= p$lower || value >= p$upper) {
+    return(paste0(text, " with a configuration for each: see ?opal_grid."))
+  }
+  sprintf(paste0(text, ", for example opal_grid(x, list(as_fitted = x$config, lower = ",
+                 "parameter_values(x$config, \"%s\", init = %s)))."), row$parameter,
+          format(value, scientific = FALSE))
 }
 
 # The internal name of each element with its place in the vector, as 0.2.0's engine has it in the
