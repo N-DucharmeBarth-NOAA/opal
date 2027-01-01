@@ -485,7 +485,7 @@
 #' most machines tried, because the model is built several times, and needs
 #' 4.4 GB instead of 0.8 without it. A long chain with `laplace = TRUE`, which
 #' samples the fixed effects only (see [opal_mcmc()]), can gain: one chain of
-#' 150 iterations on that model took 58 minutes instead of 72, with 3.2 GB
+#' 150 iterations on that model took 58 minutes instead of 72, with 2.7 GB
 #' instead of 0.7. `options(opal.save_memory = FALSE)` switches it off for what
 #' the session builds from then on; no object stores it. Results agree to
 #' rounding.

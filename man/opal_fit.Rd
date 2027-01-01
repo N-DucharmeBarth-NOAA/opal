@@ -109,7 +109,7 @@ Opakapaka example with 75 random deviations took about as long either way on
 most machines tried, because the model is built several times, and needs
 4.4 GB instead of 0.8 without it. A long chain with \code{laplace = TRUE}, which
 samples the fixed effects only (see \code{\link[=opal_mcmc]{opal_mcmc()}}), can gain: one chain of
-150 iterations on that model took 58 minutes instead of 72, with 3.2 GB
+150 iterations on that model took 58 minutes instead of 72, with 2.7 GB
 instead of 0.7. \code{options(opal.save_memory = FALSE)} switches it off for what
 the session builds from then on; no object stores it. Results agree to
 rounding.
