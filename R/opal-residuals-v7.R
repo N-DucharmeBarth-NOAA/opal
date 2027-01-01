@@ -64,7 +64,7 @@
   residuals$source <- source
   row.names(residuals) <- NULL
   .opal_osa_warn(residuals)
-  if (!is.null(drawn)) .opal_inform_draw(x[["config"]]$data$indices$year, draw$evaluation, max_hours)
+  if (!is.null(drawn)) .opal_inform_draw(chosen$indices$year, draw$evaluation, max_hours)
   result <- list(residuals = residuals, summary = .opal_osa_summary(residuals, conf), conf = conf,
                  conditioning = if (is.null(drawn)) {
                    "Fitted parameters; other observation streams held observed"
