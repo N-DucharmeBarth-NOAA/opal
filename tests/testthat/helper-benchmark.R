@@ -349,6 +349,43 @@ benchmark_round_hold <- function(round) {
   if (round < 1L) 0 else amounts[(round - 1L) %% length(amounts) + 1L]
 }
 
+# The second step: a case whose peak RSS is over the limit after its rounds is measured once more
+# at each of these ten amounts, between those above, and the median of all its rounds decides.
+# There is no third step. Five levels are few: dev ad188e19 had low ones at all five amounts, and
+# equivalent code failed against it in 1 of 20 comparisons.
+benchmark_second_holds <- function() seq(0.15, 1.95, by = 0.2)
+
+# The cases that this is for: those gated on peak RSS alone (benchmark_memory_rule()).
+benchmark_has_second_step <- function(case) !benchmark_is_r_side(case)
+
+# The median peak RSS of a case over `rounds` (the rows of rounds.csv), and whether HEAD is over
+# the limit by the rule of every other metric of the A/B.
+benchmark_peak_medians <- function(rounds, case) {
+  x <- rounds[rounds$case == case & rounds$metric == "peak_rss_bytes" & rounds$round > 0L, ]
+  vapply(c(base = "base", head = "head"), function(version) {
+    stats::median(x$value[x$version == version])
+  }, numeric(1))
+}
+
+benchmark_peak_over <- function(medians, tolerance = benchmark_tolerance()) {
+  row <- function(value) {
+    data.frame(case = "case", metric = "peak_rss_bytes", value = value, units = "bytes")
+  }
+  !compare_to_baseline(row(medians[["head"]]), row(medians[["base"]]), tolerance,
+                       same_runner = TRUE)$pass
+}
+
+# One line for the log and the summary: the medians after both steps.
+benchmark_second_step_text <- function(case, n, first, all, tolerance) {
+  text <- function(x) {
+    sprintf("%.1f against %.1f MiB (%+.1f%%)", x[["head"]] / 1024^2, x[["base"]] / 1024^2,
+            100 * (x[["head"]] / x[["base"]] - 1))
+  }
+  sprintf("%s: peak RSS of HEAD against BASE, median of %d rounds %s, of all %d rounds %s: %s",
+          case, n, text(first), n + length(benchmark_second_holds()), text(all),
+          if (benchmark_peak_over(all, tolerance)) "over the limit" else "within the limit")
+}
+
 # Held as a package holds its code and data: many small vectors, of 1 KB with their place in
 # the list, so that the cells and the vectors of R's heap both move.
 benchmark_hold <- function(mb) {
