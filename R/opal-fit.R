@@ -121,18 +121,21 @@
 # 0.2.3, whose recruitment priors came after the dynamics (that order matters
 # only for simulate(), #356), and `_356`, that of opal 0.2.4 and later until the
 # CV of length could be held outside the reference ages (`growth_cv_hold`, #360),
-# which no data of theirs ask for. They count only while opal_model() is the one they
+# which no data of theirs ask for. `_360`, that from then until the function that it calls for
+# selectivity had another name (#311): nothing else differs. They count only while opal_model() is the one they
 # were compared with (`current`), so a later change of it must be compared anew.
 # Each has two values, because .opal_text_checksum() writes the text with the
 # system's line ends: LF, and CRLF as on Windows. The CRLF values were calculated
 # on Linux from the same text with CRLF line ends, not tried on Windows.
 .opal_equivalent_signatures <- list(
-  current = c(lf = "83632012ce4d7964b0454fa646c14c7b",
-              crlf = "79545b8248019824946eb1066d322234"),
+  current = c(lf = "2d7a1479f65a3586c9696c40893810a7",
+              crlf = "4d51bfa80c35ae3ac68444a3aa76c0c7"),
   earlier = c(lf = "2474a488ded56f0666bc51793ce127fb",
               crlf = "aa398708a97d185c3bed357074a7b8bc",
               lf_356 = "edd474ef83b700dd17ebdd15d6a3bcfc",
-              crlf_356 = "4b96f17387d3a12be2fff771344c4d7f"))
+              crlf_356 = "4b96f17387d3a12be2fff771344c4d7f",
+              lf_360 = "83632012ce4d7964b0454fa646c14c7b",
+              crlf_360 = "79545b8248019824946eb1066d322234"))
 
 .opal_signature_matches <- function(saved, current) {
   identical(saved, current) ||

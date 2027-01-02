@@ -329,7 +329,7 @@ selectivity-at-age:
 
 ```{r}
 #| label: sel-check
-sel0 <- get_selectivity(d_age, p_age$par_sel, pla = NULL, len_mid = d_age$len_mid,
+sel0 <- opal:::.opal_v6_selectivity(d_age, p_age$par_sel, pla = NULL, len_mid = d_age$len_mid,
                         age_a = d_age$age_a)[, 1, ]
 s0 <- data.frame(fishery = rep(seq_len(nrow(sel0)), times = ncol(sel0)),
                  age = rep(d_age$age_a, each = nrow(sel0)), sel = as.vector(sel0))

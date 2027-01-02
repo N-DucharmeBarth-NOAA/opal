@@ -464,8 +464,7 @@ check_estimability(obj = obj_aspm)
 #| label: aspm-par-table
 #| echo: true
 #| message: false
-get_par_table(obj_aspm, parameters_aspm, map_aspm,
-              lower = Lwr_aspm, upper = Upr_aspm, grad_tol = 1e-2, digits = 2L)
+opal_estimates(assessment_aspm, deviations = FALSE)
 ```
 
 ## CPUE fit
@@ -524,7 +523,7 @@ Compare initial and estimated parameter values:
 #| label: opt-results
 #| echo: true
 #| message: false
-get_par_table(obj, parameters, map, lower = Lwr, upper = Upr, grad_tol = 1e-2, digits = 2L)
+opal_estimates(assessment, deviations = FALSE)
 ```
 
 ## Diagnostics
@@ -1244,7 +1243,7 @@ check_estimability(obj = obj_lf)
 #| label: lf-par-table
 #| echo: true
 #| message: false
-get_par_table(obj_lf, parameters, map_lf,lower = Lwr_lf, upper = Upr_lf, grad_tol = 1e-2, digits = 2L,include="all_est")
+opal_estimates(assessment_lf)
 ```
 
 ## Length composition fits
@@ -1490,9 +1489,7 @@ sum(obj_cc$report()$lp_lf)
 #| echo: true
 #| message: false
 #| error: true
-get_par_table(obj_cc, parameters, map_cc,
-              lower = Lwr_cc, upper = Upr_cc, grad_tol = 1e-2, digits = 2L,
-              include = "all_est")
+opal_estimates(assessment_cc)
 check_estimability(obj = obj_cc)
 ```
 

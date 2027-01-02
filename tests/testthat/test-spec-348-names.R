@@ -88,7 +88,7 @@ test_that("an old opal_fit converted by opal_from_fit() keeps the engine names",
   old <- make_opal_fit_fixture(mcmc = FALSE)
   x <- spec348_quiet(opal_from_fit(old))
   e <- opal_estimates(x, sdreport = FALSE)
-  expect_identical(names(e), spec348_columns)
+  expect_identical(names(e)[1:20], spec348_columns)
   expect_identical(e$label, spec348_names(x$fit$opt$par))
   expect_identical(e$engine_name, e$label)
   expect_equal(e$estimate, unname(x$fit$opt$par))

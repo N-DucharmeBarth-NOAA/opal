@@ -1880,8 +1880,8 @@ between the reference ages `A1` and `A2`. Outside them:
 All six functions are **new** (#311) and return a long `data.frame` from the
 numeric pass (R25), at the fit or per MCMC draw. *(proposed, #311)* Each is
 called as `get_ssb(x, by = "step", source = "fit")`: `by` is `"step"` or
-`"year"`, and `source` is `"fit"`, `"mcmc"` (a column `draw`) or the name of a
-stored projection (R46).
+`"year"`, and `source` is `"fit"`, `"mcmc"` (a column `draw`) or, from #310 on, the name of a
+stored projection (R46). `draws` chooses draws. `get_selectivity()` has no `by`.
 
 **R61. Partition columns.** *(proposed, #301)* Every public table or report of a value at age or
 at length has these columns from its first version, also while every model has one partition, so
@@ -1896,9 +1896,16 @@ that a model with sexes changes no layout:
 
 **R44.** *(proposed, #311)* Common columns first: `year` (model year), `step`,
 `t` (calendar time of the value), the partition columns of R61, then the
-columns below, then `value`; `draw` is added for draws. The table of reported
+columns below, `units` where the values have one, then `value`; `draw` is added for draws. The table of reported
 quantities (R45) has the same order, with `se` after `value` *(proposed, #303)*. Partitions add rows,
-not columns.
+not columns: `get_numbers()`, `get_f()`, `get_selectivity()` and the catch at age have rows by
+partition, the others are sums.
+
+*(decided 2026-12-30)* The functions of 0.2.0's engine that had the names `get_recruitment()` and
+`get_selectivity()` are internal, `.opal_v6_recruitment()` and `.opal_v6_selectivity()`, until #309.
+
+*(proposed, #311)* `plot_biomass_spawning()` and `plot_recruitment()` have a 95% band: from the standard
+errors that the fit stores (R45) or that are calculated for the plot, lognormal, or with `source = "mcmc"` the quantiles of the draws.
 
 | Function | Further columns | Kind | By year |
 |---|---|---|---|
@@ -1920,10 +1927,15 @@ fraction removed by each removal, and `"fishing_mortality"`: for each removal,
 `-log(1 - H)` with H its total harvest rate at age after the cap (`H * cap` in
 section 5), divided among fleets in proportion to their rates (0 where H is
 0); summed over the removals of a step, divided by `dt`, and averaged over the
-steps of a year. The harvest rate has no annual form. `get_recruitment()`
+steps of a year, those without a removal counting as 0. The harvest rate has no annual form, and
+with several removals in a step a row for each, at its own time. `get_catch()` adds those of a step, and
+every other flow by step has the time at which the step begins *(2027-01-02)*; with
+`by_age = TRUE` it also has the numbers at age by partition. `get_selectivity()` gives a curve once,
+at the first step for which it holds. `get_recruitment()`
 gives recruits at the time they enter the population (deviation s at step s +
-1), with the spawning step in the column `spawning_step`; age class 1 of the
-initial state is the first row, with `spawning_step` NA. Average and apical F
+1), with the spawning step, from `settlement`, in the column `spawning_step`; age class 1 of the
+initial state is the first row, with `spawning_step` NA, as where no recruits or those of several
+spawnings enter. Fleets are in the order of the data, those without any catch left out. Average and apical F
 are stage 3.
 
 *(proposed, #311)* For annual tables, class a (from 1) belongs to the year of
@@ -1980,6 +1992,18 @@ constant of R32 and R54 and the pooled tails included. Every property of a sampl
   columns made from the report of 0.2.0's engine. `plot_composition()` adds the samples of a fleet, sex and set of bins (those of
   the likelihood) with their effective sample sizes `1 / k` as weights, which is what they count for in the
   fit. `plot_cpue()` gives each index a y scale that its seasons share. Bars are 95% intervals.
+
+**R64. Trend of the recruitment deviations.** *(decided 2027-01-01: two panels, the t-test; the rest
+proposed, #311)* After Merino et al. (2022). `get_recruitment_trend(x)` fits a straight line by least
+squares to the estimated deviations over the time of their spawning and gives the t-test of its slope.
+Each estimate counts once: fixed deviations not at all, those that share one at the mean of their
+times. Deviations with a standard error above 0.8 times the one that they would have without data are left
+out; that SD comes from the objective's own density, so that a shared one counts as often as there. No autocorrelation in the test: in simulations the plain test gave p below
+0.1 in 12.5% of data sets without a trend, and one with autocorrelation in 15%; the
+autocorrelation of the residuals from the line is reported, over consecutive spawnings *(2027-01-02)*. The unfished spawning output over B0 is that of the same fit. Beside it stands
+that of the same model with every deviation 0, initial and fixed ones too (project lead, 2027-01-01): it
+is below B0 by the bias adjustment, and the area between the two is what the deviations do. For draws it is the
+median over the draws. The trend is no part of `opal_check()`.
 
 ### 10.2 ADREPORT
 
@@ -2390,6 +2414,7 @@ it in the code (`.github/CONTRIBUTING.md`).
 | R7, R52 | One-step-ahead residuals | Thygesen et al. (2017); for compositions, Trijoulet et al. (2023); a random point in the range of a count: Dunn and Smyth (1996) | RTMB's `oneStepPredict()` and `OBS()`; TMB's `tmbprofile()` (Kristensen et al. 2016) |
 | R7 (`simulate()`) | A gamma of shape a below 1 as one of shape a + 1 times U^(1 / a), on the log scale | Marsaglia and Tsang (2000) | |
 | 9.1 | Fish beyond the length grid put in the end bins | | Stock Synthesis |
+| R64 | Trend of the recruitment deviations as a diagnostic, its t-test and the limit of 0.1 | Merino et al. (2022) | the paper; which deviations count, and the lower panel, are opal's own |
 | R63 | Observed against expected mean size of a sample, with the variance of size over the sample size | Francis (2011), method TA1.8 | the paper; the factor for the two Dirichlet likelihoods follows from their variances |
 | R34 | Deviations indexed by spawning step | | Stock Synthesis, MULTIFAN-CL (Fournier, Hampton and Sibert 1998) and opal 0.2.0 |
 | 5, R12 (stage 10) | Catch equation of continuous F | Baranov (1918) | Stock Synthesis's hybrid method |
@@ -2424,6 +2449,8 @@ it in the code (`.github/CONTRIBUTING.md`).
   A.M., Minte-Vera, C.V. and Campana, S.E. (2018). The growth cessation model:
   a growth model for species showing a near cessation in growth with
   application to bigeye tuna (Thunnus obesus). Marine Biology 165, 76.
+* Merino, G. et al. (2022). Investigating trends in process error as a diagnostic for
+  integrated fisheries stock assessments. Fisheries Research 256, 106478.
 * Methot, R.D. and Taylor, I.G. (2011). Adjusting for bias due to variability
   of estimated recruitments in fishery assessment models. Canadian Journal of
   Fisheries and Aquatic Sciences 68, 1744-1760.

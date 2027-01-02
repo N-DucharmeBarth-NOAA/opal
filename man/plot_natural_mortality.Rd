@@ -4,16 +4,22 @@
 \alias{plot_natural_mortality}
 \title{Plot natural mortality}
 \usage{
-plot_natural_mortality(data, object)
+plot_natural_mortality(data, object = NULL)
 }
 \arguments{
-\item{data}{A model data list passed to \code{MakeADFun}.}
+\item{data}{An \code{opal_obj}, or a model data list passed to \code{MakeADFun}.}
 
-\item{object}{The AD object created using \code{MakeADFun}.}
+\item{object}{Omit for Opal objects. The AD object created using \code{MakeADFun}.}
 }
 \value{
 A \code{ggplot2} object.
 }
 \description{
 Plot natural mortality (M) by age.
+}
+\details{
+For a model built with \code{\link[=opal_setup]{opal_setup()}} age is in years and natural
+mortality is a rate for a year, that of the first step when it changes over
+time. A data list and its RTMB object plot in the engine's age classes and
+steps.
 }

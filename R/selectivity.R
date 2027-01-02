@@ -1,7 +1,7 @@
 #' Logistic selectivity as a function of length
 #'
 #' @param len Numeric vector of length-bin midpoints, or of ages for an
-#'   age-based fishery (`sel_basis_f = 2`); see [get_selectivity()].
+#'   age-based fishery (`sel_basis_f = 2`).
 #' @param par Numeric vector of length 6 containing selectivity parameters.
 #'   Only the first two entries are used: `par[1]` (a) and `par[2]` (b).
 #'   `a` is the inflection point on the real line, transformed via
@@ -74,7 +74,7 @@ log_2pow_m1 <- function(g) {
 #' for the remaining columns.
 #'
 #' @param len Numeric vector of length-bin midpoints, or of ages for an
-#'   age-based fishery (`sel_basis_f = 2`); see [get_selectivity()].
+#'   age-based fishery (`sel_basis_f = 2`).
 #' @param par Numeric vector of length 6 containing selectivity parameters.
 #' @return Numeric vector of selectivity values in [0, 1).
 #' @references Maunder, M. (2025). Double Richards selectivity. Unpublished
@@ -131,7 +131,7 @@ double_richards_natural <- function(len, par) {
 #' Selectivity-at-length for a single fishery, dispatched on type code
 #'
 #' @param len Numeric vector of length-bin midpoints, or of ages for an
-#'   age-based fishery (`sel_basis_f = 2`); see [get_selectivity()].
+#'   age-based fishery (`sel_basis_f = 2`).
 #' @param par Numeric vector of length 6 containing selectivity parameters.
 #' @param sel_type Selectivity form: `"logistic"`, `"double_normal"` or
 #'   `"double_richards"`. The integer codes 1, 2 and 3 of earlier versions
@@ -171,7 +171,7 @@ sel_length <- function(len, par, sel_type) {
 #' selectivity is 1.
 #'
 #' @param x Numeric vector of length-bin midpoints, or of ages for an
-#'   age-based fishery (`sel_basis_f = 2`); see [get_selectivity()]. The
+#'   age-based fishery (`sel_basis_f = 2`). The
 #'   values must be equally spaced, because `x[2] - x[1]` is used as the bin
 #'   width.
 #' @param par Numeric vector of length 6 containing selectivity parameters.
@@ -302,6 +302,9 @@ get_pla <- function(len_lower, len_upper, mu_a, sd_a) {
 
 #' Compute selectivity-at-age from parametric selectivity curves
 #'
+#' Internal since [get_selectivity()] is the table of a model (#311). It goes with the engine
+#' of opal 0.2.0 (#309).
+#'
 #' Defines selectivity for each fishery as a parametric curve (logistic,
 #' double-normal, or double Richards) evaluated either on length or directly
 #' on age, chosen per fishery by `data$sel_basis_f`:
@@ -336,9 +339,8 @@ get_pla <- function(len_lower, len_upper, mu_a, sd_a) {
 #'   `seq(min_age, by = 1, length.out = n_age)`, as in \code{get_growth()}.
 #' @return 3D array `sel_fya` of dimensions `[n_fishery, n_year, n_age]`.
 #' @importFrom RTMB ADoverload
-#' @export
-#'
-get_selectivity <- function(data, par_sel, pla, len_mid, age_a = NULL) {
+#' @noRd
+.opal_v6_selectivity <- function(data, par_sel, pla, len_mid, age_a = NULL) {
   "[<-" <- ADoverload("[<-")
   "c" <- ADoverload("c")
   n_fishery <- data$n_fishery
