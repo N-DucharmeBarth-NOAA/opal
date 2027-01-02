@@ -294,7 +294,47 @@ choice of fleets or years or because they are of the other kind, split a call.
   years: 20 of 28, and with 0.6 5 of 28. The log values and their means are
   shifted by 100, because RTMB also integrates the mean, which fails near 0.
 * All residuals are calculated by default; `opal_osa()` (#312) gives the
-  expected time before it starts and shows its progress.
+  expected time before it starts and shows its progress. *(proposed, #312)*
+  Above `max_hours`, 24 by default, it stops before the calculation. The time is
+  taken from four residuals of each kind, calculated first, and the expected
+  number of evaluations: for a count the values whose probability at the fit is
+  within exp(25) of the observed one, for an index value 63. Where the time of one
+  evaluation near the fit already gives more than `max_hours`, it stops there.
+* **Checkpoints** *(proposed, #312)*. With a `directory` each call of RTMB, each
+  block of bins whose shapes are found beforehand, and the measured times are kept
+  in files named by a hash of the fit, the engine's signature, the checksum of the
+  code of the residuals, the versions of RTMB and TMB, and the arguments of the
+  piece. A file has a hash of its content and is made again if it does not fit. The same call of `opal_osa()` takes
+  the same way and reads them, so a run that was stopped gives the numbers of
+  one that was not.
+* **Fast residuals at one draw** (#312, decided 2027-01-01: the default with
+  random effects; the exact ones are the recommended last step). The random
+  effects are drawn once given all data, the fixed effects held at the fit, and
+  the residuals are those of the fixed-effect model at the draw. If the model is
+  true the draw and the data have the joint distribution of the model, so these
+  residuals are independent and standard normal; at the most likely random
+  effects they are too small. They are weak against a slow change that the
+  random effects take up. *(proposed)* The draw is the last step of two short
+  chains of SparseNUTS on the random effects alone, scaled by the Laplace
+  approximation, which must reach an R-hat of 1.1 and 40 effective draws; else
+  there is an error and no residual. A draw from the Laplace approximation alone
+  gave an index SDNR of 0.47 for 0.32 on Opakapaka. Averaged catchability is
+  drawn too, so its first value has a residual.
+* **Averaged catchability, exact residuals** (#444, #312). Without a prior the first value that
+  counts of each catchability in the random set has no predictive density, and
+  before it is known the density of every other value has no finite integral.
+  It is left out with the reason "informs catchability" and is given to all the
+  others, also to those before it in time. That changes none of them: the
+  integral over this catchability given its first value is the same constant
+  whatever the other random effects are. *(proposed)* opal's own default prior
+  counts as none here; one of the user gives the value a residual.
+* **Several deviations** (#312). Against integration on a grid, with two or
+  three recruitment deviations of SD 0.6 to 1.5, samples of 30 to 100 fish from
+  overlapping cohorts, outliers and weak cohorts: the largest error of about
+  5,800 composition residuals was 0.13. Starting from other random effects as a
+  check was tried and is not used: in artificial models (bins follow
+  exp(a + b u)) 15 of 516 were off by more than 0.3, most of them small
+  residuals, and four other starts noticed one of them and raised two false alarms.
 
 *(Proposed, #296.)* An internal builder (`.opal_engine_object()`:
 `MakeADFun()` on the inputs) makes the tape. The tests of #299 and #300 fit with a
