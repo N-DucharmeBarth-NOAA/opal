@@ -165,7 +165,7 @@ from the data; they are shown here once.
 cfg1 <- opal_config(io_yft_obs, dt = 0.25, catch_method = "harvest_rate", biology = bio)
 #> Defaults derived from the data: length bins from 10 cm (the smallest lower edge), width 5 cm (the bins of every length sample's most common width fall on it), 39 bins (to 205 cm, the largest upper edge). 1114 of 1241 length samples have edges off this grid; opal_setup() rebins them (composition_require_aligned = FALSE).
 #> Compositions: Dirichlet-multinomial for 'fishing_gi_1', 'fishing_gi_4', 'fishing_hd_1', 'fishing_ll_1', 'fishing_ll_2', 'fishing_ll_3', 'fishing_ll_4', 'fishing_other_1', 'fishing_other_4', 'fishing_bb_1' and 6 more, with the dispersion (theta) estimated per fleet from 1, so each fleet's samples are weighted by the data (effective n = n (1 + theta) / (n + theta)). After a fit, opal_data_weights() shows each data set's weight; weights(distribution = "multinomial") restores the multinomial.
-#> Defaults from the biological inputs: n_age 31 (age classes to 7.75 years, where 1% of an unfished cohort survives M = 0.6); fecundity as weight at length (spawning output is mature biomass); sex ratio 1 at every age (all spawning output counted).
+#> Defaults from the biological inputs: n_age 31 (age classes to 7.75 years, where 1% of an unfished cohort survives M = 0.6); fecundity as weight at length (calculated by opal_setup(); spawning output is mature biomass); sex ratio 1 at every age (all spawning output counted).
 #> Defaults derived from the data: catchability llcpue 42280 (the geometric mean of the index; bounds 0.001 to 10 times it); selectivity of 'fishing_gi_1', 'fishing_gi_4', 'fishing_hd_1', 'fishing_ll_1', 'fishing_ll_2' and 11 more from their compositions (50% at the lengths where the pooled composition is half its mode, full at the mode); selectivity of 'fishing_trol_2', without compositions of its own, from the compositions of all fleets; B0 15010000 (the spawning output of an unfished population of 20 times the largest annual catch, 852200 t in 2014, a multiple calibrated on the bundled models; catch in numbers weighed at the unfished mean weight).
 #> Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): B0 lognormal SD 1 (of the log), catchability lognormal SD 1.5 (of the log), selectivity normal SD 2 grid SDs (locations), lognormal SD 2 of the log (widths, shapes; 1 for the double normal's widths), logitnormal SD 2 on the logit (probabilities), growth_L1 lognormal SD 0.1 (of the log), growth_L2 lognormal SD 0.2 (of the log), growth_k lognormal SD 0.3 (of the log), growth_cv_1 lognormal SD 0.3 (of the log), growth_cv_2 lognormal SD 0.3 (of the log), length_comp_theta lognormal SD 2 (of the log). Change them with priors().
 cfg1
@@ -174,6 +174,8 @@ cfg1
 #> Catch method: harvest_rate
 #> Model units: lengths cm, masses kg, numbers 1000s (biomass t)
 #> Length bins: 10-205 cm by 5 (39)
+#> Ages: 0.25 to 7.75 years (31 classes)
+#> Fecundity: the weight of the fish, calculated by opal_setup() from length-weight
 #> Data: 17 fleets, 3642 catch rows, 1 index series, 45224 composition rows
 #> Tables (rows): calendar 256, settings 29, partitions 1, partition_groups 1, timing 1434, versions 43, version_map 43, recruitment 1, spawning 1, parameters 786, likelihood 21, outputs 6, phases 0
 ```
@@ -197,6 +199,7 @@ summary(cfg1)
 #> <opal_config> summary
 #> Calendar: model years 1952-2015, dt = 0.25 (256 steps)
 #> Length grid: 10-205 cm by 5 (39 bins)
+#> Fecundity: the weight of the fish, calculated by opal_setup() from length-weight
 #> 
 #> Fleets
 #>            fleet    type      selectivity        versions shared_with
@@ -304,7 +307,7 @@ setup1
 #>     cfg <- weights(cfg, "length_composition", distribution = "multinomial")
 #>   [message] setup_bias_adjustment: The recruitment deviations are penalised fixed effects with a bias adjustment of 1: such a fit overstates unfished biomass (B0). After opal_fit(), opal_bias_adjust() refits with the Methot-Taylor adjustment.
 #>   [warning] composition_no_catch: 69 of 1241 composition samples are in steps where their fleet has no catch, so they are compared with a flat composition: 'fishing_bb_1': 24 length samples, in step 125 (model year 1983, step 1 of 4), step 126 (model year 1983, step 2 of 4), step 127 (model year 1983, step 3 of 4) and 21 more steps; 'fishing_ps_2': 29 length samples, in step 121 (model year 1982, step 1 of 4), step 122 (model year 1982, step 2 of 4), step 124 (model year 1982, step 4 of 4) and 26 more steps; 'fishing_ps_4': 16 length samples, in step 134 (model year 1985, step 2 of 4), step 135 (model year 1985, step 3 of 4), step 138 (model year 1986, step 2 of 4) and 13 more steps. Check for missing catch or a sample in the wrong step.
-#>   [message] setup_defaults: Estimated parameters starting from opal's defaults (origin "default" or "data"): stock_recruit 1, selectivity_length 34, catchability 1, composition_dispersion 16, recruitment_deviation 256. Change them with parameter_values() and priors(), or by editing cfg$parameters.
+#>   [message] setup_defaults: Estimated parameters starting from opal's defaults (origin "default" or "data"): stock_recruit 1, selectivity_length 34, catchability 1, composition_dispersion 16, recruitment_deviation 256. Change them with parameter_values() and priors(), or by editing cfg$parameters. Fecundity is the weight of the fish, calculated by opal_setup() from length-weight; its rows in cfg$parameters have no value (init NA).
 setup1$messages[, c("phase", "kind", "id")]
 #>         phase    kind                      id
 #> 1  likelihood message     setup_bins_rebinned
@@ -949,7 +952,7 @@ cfg_pope <- opal_config(io_yft_obs, dt = 0.25, catch_method = "pope", biology = 
 #> catch_method "pope" is not available on this engine until stage 6 (Pope's approximation with data-driven pulses); the configuration is kept and will run then (opal_setup() stops until then).
 #> Defaults derived from the data: length bins from 10 cm (the smallest lower edge), width 5 cm (the bins of every length sample's most common width fall on it), 39 bins (to 205 cm, the largest upper edge). 1114 of 1241 length samples have edges off this grid; opal_setup() rebins them (composition_require_aligned = FALSE).
 #> Compositions: Dirichlet-multinomial for 'fishing_gi_1', 'fishing_gi_4', 'fishing_hd_1', 'fishing_ll_1', 'fishing_ll_2', 'fishing_ll_3', 'fishing_ll_4', 'fishing_other_1', 'fishing_other_4', 'fishing_bb_1' and 6 more, with the dispersion (theta) estimated per fleet from 1, so each fleet's samples are weighted by the data (effective n = n (1 + theta) / (n + theta)). After a fit, opal_data_weights() shows each data set's weight; weights(distribution = "multinomial") restores the multinomial.
-#> Defaults from the biological inputs: n_age 31 (age classes to 7.75 years, where 1% of an unfished cohort survives M = 0.6); fecundity as weight at length (spawning output is mature biomass); sex ratio 1 at every age (all spawning output counted).
+#> Defaults from the biological inputs: n_age 31 (age classes to 7.75 years, where 1% of an unfished cohort survives M = 0.6); fecundity as weight at length (calculated by opal_setup(); spawning output is mature biomass); sex ratio 1 at every age (all spawning output counted).
 #> Defaults derived from the data: catchability llcpue 42280 (the geometric mean of the index; bounds 0.001 to 10 times it); selectivity of 'fishing_gi_1', 'fishing_gi_4', 'fishing_hd_1', 'fishing_ll_1', 'fishing_ll_2' and 11 more from their compositions (50% at the lengths where the pooled composition is half its mode, full at the mode); selectivity of 'fishing_trol_2', without compositions of its own, from the compositions of all fleets; B0 15010000 (the spawning output of an unfished population of 20 times the largest annual catch, 852200 t in 2014, a multiple calibrated on the bundled models; catch in numbers weighed at the unfished mean weight).
 #> Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): B0 lognormal SD 1 (of the log), catchability lognormal SD 1.5 (of the log), selectivity normal SD 2 grid SDs (locations), lognormal SD 2 of the log (widths, shapes; 1 for the double normal's widths), logitnormal SD 2 on the logit (probabilities), growth_L1 lognormal SD 0.1 (of the log), growth_L2 lognormal SD 0.2 (of the log), growth_k lognormal SD 0.3 (of the log), growth_cv_1 lognormal SD 0.3 (of the log), growth_cv_2 lognormal SD 0.3 (of the log), length_comp_theta lognormal SD 2 (of the log). Change them with priors().
 tryCatch(opal_setup(cfg_pope), error = function(e) cat(conditionMessage(e), "\n"))

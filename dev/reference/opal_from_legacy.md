@@ -119,6 +119,16 @@ and
 give while it runs describe choices the import makes, not the user's,
 and are not shown.
 
+**First age class.** opal 0.2.0 counts the ages of growth from 1,
+whatever `data$min_age` is, while selectivity at age and the ages that
+are shown start at `min_age`. An import keeps this, on both engines:
+when `min_age` is not 1 the setting `growth_first_age` holds the age of
+growth, and
+[`opal_setup()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md)
+says that the two differ. In a configuration made with
+[`opal_config()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_config.md)
+all ages follow its `min_age`.
+
 ## See also
 
 [`opal_config()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_config.md),
@@ -136,8 +146,9 @@ cfg
 #> Catch method: harvest_rate
 #> Model units: lengths cm, masses kg, numbers 1000s (biomass t)
 #> Length bins: 5-90 cm by 5 (17)
+#> Ages: 0 to 43 years (44 classes)
 #> Data: 3 fleets, 150 catch rows, 2 index series, 1394 composition rows
-#> Tables (rows): calendar 75, settings 29, partitions 1, partition_groups 1, timing 167, versions 16, version_map 16, recruitment 1, spawning 1, parameters 404, likelihood 8, outputs 6, phases 0 
+#> Tables (rows): calendar 75, settings 30, partitions 1, partition_groups 1, timing 167, versions 16, version_map 16, recruitment 1, spawning 1, parameters 404, likelihood 8, outputs 6, phases 0 
 head(cfg$parameters[, c("quantity", "parameter", "version", "init", "estimate")])
 #>            quantity    parameter version         init estimate
 #> 1     stock_recruit           B0   stock 8.103084e+03     TRUE

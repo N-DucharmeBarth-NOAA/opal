@@ -43,12 +43,7 @@ added (`value` a length-one value of the setting's type; whole numbers
 are stored as integers for integer settings). The settings are then
 checked as
 [`opal_setup()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md)
-(#243) checks them (`setup_setting`). With `length_grid_tails` also
-`parameters`: a default fecundity at age (written by
-[`opal_config()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_config.md)
-when a model has as many length bins as ages) is calculated again by the
-new rule, unless growth or the length-weight relationship was changed
-since. One that you gave or edited stays.
+(#243) checks them (`setup_setting`).
 
 **The unit of catchability.** `setting(cfg, "catchability_unit", )` also
 converts the `catchability` rows of `parameters` (`init`, bounds and the
@@ -77,10 +72,10 @@ for an index in weight and one in numbers
 (`opal_setup_catchability_mixed`).
 
 The calendar, age and grid settings (`dt`, `first_year`, `last_year`,
-`year_start_month`, `min_age`, `n_age`, the `length_bin_*` and
-`weight_bin_*` settings) and `preset` are fixed once they are set:
-per-step, per-age and per-bin rows depend on them. Rebuild the
-configuration with
+`year_start_month`, `min_age`, `growth_first_age`, `n_age`, the
+`length_bin_*` and `weight_bin_*` settings) and `preset` are fixed once
+they are set: per-step, per-age and per-bin rows depend on them. Rebuild
+the configuration with
 [`opal_config()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_config.md)
 to change them. One that has no row yet (e.g. `n_age` of a configuration
 built without

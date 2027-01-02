@@ -120,10 +120,11 @@ See Details.</p></dd>
 
 <dt id="arg-a-a-">A1, A2<a class="anchor" aria-label="anchor" href="#arg-a-a-"></a></dt>
 <dd><p>Integer (data). Optional positions in <code>mu_a</code> of the
-reference ages. When both are supplied, the SD at positions below
-<code>A1</code> is held at its value at <code>L1</code>, and the SD at positions
-<code>A2</code> and above at its value at <code>L2</code>. When <code>NULL</code>
-(default), the linear form is extrapolated to all ages.</p></dd>
+reference ages, both or none, with <code>A1</code> &lt; <code>A2</code>. When supplied, the CV (<code>"cv"</code>) or the SD
+(<code>"sd"</code>) at positions below <code>A1</code> is held at its value at
+<code>L1</code>, and at positions <code>A2</code> and above at its value at
+<code>L2</code>. (opal 0.2.4 and earlier held the SD under <code>"cv"</code> too.)
+When <code>NULL</code> (default), the linear form is extrapolated to all ages.</p></dd>
 
 </dl></div>
     <div class="section level2">
@@ -148,8 +149,9 @@ which is SS3's <code>CV_Growth_Pattern = 2</code> (SD = f(LAA)).</p></dd>
 </dl><p>Under both patterns, SS3 holds the CV (or SD) at its young value for ages
 below <code>A1</code> and at its old value for ages at or above <code>A2</code>
 (<code>SS_ALK.tpl</code>, SS_Label_Info_16.5.3). Supply <code>A1</code> and <code>A2</code>
-to do the same. <code><a href="opal_model.html">opal_model</a></code> supplies them under <code>"sd"</code>
-only, so <code>"cv"</code> objectives are unchanged.</p>
+to do the same. <code><a href="opal_model.html">opal_model</a></code> supplies them under <code>"sd"</code>,
+and under <code>"cv"</code> when <code>data$growth_cv_hold</code> is <code>TRUE</code>, which
+<code><a href="opal_setup.html">opal_setup</a></code> sets for models of the default preset.</p>
 <p>When SS3's <code>Growth_Age_for_L2 = 999</code>, its upper reference length is
 Linf, but the SD is still held at the old value from the oldest age. With
 <code>A2</code> set to the oldest age, <code>"sd"</code> then matches SS3 at

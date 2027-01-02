@@ -161,6 +161,7 @@ argument that is not an <code>opal_config</code>, or another <code>engine</code>
 <span class="r-in"><span>                        <span class="fu"><a href="opaka_quickstart_inputs.html">opaka_quickstart_inputs</a></span><span class="op">(</span><span class="op">)</span><span class="op">$</span><span class="va">parameters</span>,</span></span>
 <span class="r-in"><span>                        <span class="fu"><a href="opaka_quickstart_inputs.html">opaka_quickstart_inputs</a></span><span class="op">(</span><span class="op">)</span><span class="op">$</span><span class="va">map</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">setup</span> <span class="op">&lt;-</span> <span class="fu">opal_setup</span><span class="op">(</span><span class="va">cfg</span><span class="op">)</span></span></span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> The first age class is shown as age 0 years (min_age) and has a mean length of 19.2 cm, which growth gives to age 1 year: this model was imported from opal 0.2.0, which counts the ages of growth, and with them the reference ages A1 and A2, from one step. If the fish are too long for the age shown, A1 and A2 were meant as ages that count from min_age: cfg &lt;- parameter_values(cfg, "growth_ref_age_1", init = 1); cfg &lt;- parameter_values(cfg, "growth_ref_age_2", init = 44). If the length is right, the same calls with init = 0 and init = 43 end this message.</span>
 <span class="r-in"><span><span class="va">setup</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> &lt;opal_setup&gt; for the opal 0.2.0 engine</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Calendar: model years 1949-2023, dt = 1 (75 steps); catch method harvest_rate</span>
@@ -168,7 +169,8 @@ argument that is not an <code>opal_config</code>, or another <code>engine</code>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Indices: index_1 and index_2</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Parameters: 404 rows, 127 estimated (a shared element counts once)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Parameter rows by origin: data 0, default 0, preset 404, user 0 </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Messages: none</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Messages (1):</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   [message] setup_growth_ages: The first age class is shown as age 0 years (min_age) and has a mean length of 19.2 cm, which growth gives to age 1 year: this model was imported from opal 0.2.0, which counts the ages of growth, and with them the reference ages A1 and A2, from one step. If the fish are too long for the age shown, A1 and A2 were meant as ages that count from min_age: cfg &lt;- parameter_values(cfg, "growth_ref_age_1", init = 1); cfg &lt;- parameter_values(cfg, "growth_ref_age_2", init = 44). If the length is right, the same calls with init = 0 and init = 43 end this message.</span>
 <span class="r-in"><span><span class="va">obj</span> <span class="op">&lt;-</span> <span class="fu"><a href="opal_obj.html">opal_obj</a></span><span class="op">(</span><span class="va">setup</span><span class="op">)</span></span></span>
 </code></pre></div>
     </div>

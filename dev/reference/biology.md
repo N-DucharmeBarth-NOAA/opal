@@ -93,7 +93,7 @@ An `opal_biology` object: the validated inputs, for
 weights in its mass units (`"kg"`), ages in years and rates per year
 (CONFIG-SPEC section 5.12). Age class `k` is the age
 `min_age + (k - 1) * dt` years, with `min_age = dt` (one step) by
-default.
+default; `opal_config(min_age = 0)` makes the first class age 0.
 
 **Growth.** `growth` is either the reference lengths at reference ages,
 `c(L1 = , L2 = , k = , A1 = , A2 = )` (the Schnute form opal uses: mean
@@ -106,10 +106,13 @@ whose parameters start at the cessation curve closest to the von
 Bertalanffy curve of `growth` (least squares at the age classes).
 
 **Variability.** `growth_cv` is the CV of length at the first and second
-reference ages (one value for both). With `growth_variability = "sd"`,
-the SDs of length at the reference ages are written as well, at the CV
-times the curve's length at `A1` and `A2` (SS3's
-`CV_Growth_Pattern = 2`).
+reference ages (one value for both). Between these ages it is linear in
+mean length; at younger and older ages it is that of the nearest
+reference age, as in Stock Synthesis. Under the legacy preset the
+straight line goes on outside them, as in opal 0.2.0. With
+`growth_variability = "sd"`, the SDs of length at the reference ages are
+written as well, at the CV times the curve's length at `A1` and `A2`
+(SS3's `CV_Growth_Pattern = 2`).
 
 **Vectors.** `natural_mortality`, `maturity`, `fecundity`, `weight`,
 `spawning_potential` and `sex_ratio` each take
@@ -129,10 +132,23 @@ times the curve's length at `A1` and `A2` (SS3's
   maturity.
 
 Natural mortality is annual. Without `fecundity` and
-`spawning_potential`, fecundity is the weight at length from
-`length_weight`, so spawning output is mature biomass and `B0` is in
-tonnes under the default units. `sex_ratio` (the fraction of spawning
-output counted, e.g. 0.5 for females only) is 1 by default.
+`spawning_potential`, fecundity is the weight (from `weight`, else from
+`length_weight`), so spawning output is mature biomass and `B0` is in
+tonnes under the default units. Its rows in `cfg$parameters` have no
+value (`init` is `NA`):
+[`opal_setup()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md)
+calculates the weight of the configuration as it then is, so that it
+follows a change of growth, the length-weight relationship or a setting.
+With as many length bins as age classes it is the weight at age of the
+starting growth, also when growth is estimated.
+`opal_setup(cfg)$inputs$data$fecundity` shows the values (with
+`engine = "event_walk"`, `$engine_inputs$constants$fecundity`). A value
+written in a row, with
+[`parameter_values()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/parameter_values.md)
+or in the table, is used as it is;
+`parameter_values(cfg, "fecundity", init = NA)` restores the default.
+`sex_ratio` (the fraction of spawning output counted, e.g. 0.5 for
+females only) is 1 by default.
 
 **Ages.** `n_age` is the number of age classes; the last is a plus
 group. Without `n_age` and without a vector at age, it covers the ages
@@ -168,7 +184,7 @@ dat <- opal_data(
                        year = 2001:2010, value = seq(1.5, 0.8, length.out = 10),
                        sd_log = 0.2))
 cfg <- opal_config(dat, dt = 1, catch_method = "harvest_rate", biology = bio)
-#> Defaults from the biological inputs: length bins 0-205 cm by 5 (no length compositions: to 3 SDs above the mean length of the oldest age class, 153.9 cm); fecundity as weight at length (spawning output is mature biomass); sex ratio 1 at every age (all spawning output counted).
+#> Defaults from the biological inputs: length bins 0-205 cm by 5 (no length compositions: to 3 SDs above the mean length of the oldest age class, 153.9 cm); fecundity as weight at length (calculated by opal_setup(); spawning output is mature biomass); sex ratio 1 at every age (all spawning output counted).
 #> Defaults derived from the data: catchability longline_cpue 1.128 (the geometric mean of the index; bounds 0.001 to 10 times it); B0 4388 (the spawning output of an unfished population of 20 times the largest annual catch, 300 t in 2010, a multiple calibrated on the bundled models).
 #> Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): B0 lognormal SD 1 (of the log), catchability lognormal SD 1.5 (of the log), selectivity normal SD 2 grid SDs (locations), lognormal SD 2 of the log (widths, shapes; 1 for the double normal's widths), logitnormal SD 2 on the logit (probabilities), growth_L1 lognormal SD 0.1 (of the log), growth_L2 lognormal SD 0.2 (of the log), growth_k lognormal SD 0.3 (of the log), growth_cv_1 lognormal SD 0.3 (of the log), growth_cv_2 lognormal SD 0.3 (of the log). Change them with priors().
 cfg$parameters[cfg$parameters$quantity %in% c("growth", "stock_recruit"),

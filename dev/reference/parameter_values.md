@@ -51,7 +51,10 @@ parameter_values(
 
 - init:
 
-  Starting (or fixed) value.
+  Starting (or fixed) value. For `"fecundity"`, `NA` restores the
+  default, the weight of the fish (see
+  [`biology()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/biology.md)),
+  at the elements that have it.
 
 - lower, upper:
 

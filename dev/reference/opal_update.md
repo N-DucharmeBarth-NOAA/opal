@@ -177,6 +177,7 @@ summary(labelled)
 cfg <- opal_from_legacy(inputs$data, list(first_year = 1949, dt = 1),
                         inputs$parameters, inputs$map)
 fit <- opal_fit(opal_obj(opal_setup(cfg, engine = "event_walk")), newton_steps = 5)
+#> The first age class is shown as age 0 years (min_age) and has a mean length of 19.2 cm, which growth gives to age 1 year: this model was imported from opal 0.2.0, which counts the ages of growth, and with them the reference ages A1 and A2, from one step. If the fish are too long for the age shown, A1 and A2 were meant as ages that count from min_age: cfg <- parameter_values(cfg, "growth_ref_age_1", init = 1); cfg <- parameter_values(cfg, "growth_ref_age_2", init = 44). If the length is right, the same calls with init = 0 and init = 43 end this message.
 #> All parameters are estimable
 outputs <- fit$config$outputs
 row <- outputs$quantity == "numbers"

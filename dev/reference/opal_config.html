@@ -80,7 +80,8 @@ hidden.</p>
 <span>  year_start_month <span class="op">=</span> <span class="fl">1L</span>,</span>
 <span>  first_year <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  last_year <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  length_bins <span class="op">=</span> <span class="cn">NULL</span></span>
+<span>  length_bins <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  min_age <span class="op">=</span> <span class="cn">NULL</span></span>
 <span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># S3 method for class 'opal_config'</span></span>
@@ -141,6 +142,11 @@ start in January.</p></dd>
 <dt id="arg-length-bins">length_bins<a class="anchor" aria-label="anchor" href="#arg-length-bins"></a></dt>
 <dd><p>The model's length bins, <code>c(start = , width = , count = )</code> in the model's length units (<code>"cm"</code>); <code>NULL</code> derives them from the
 length compositions.</p></dd>
+
+
+<dt id="arg-min-age">min_age<a class="anchor" aria-label="anchor" href="#arg-min-age"></a></dt>
+<dd><p>Age in years of the first age class, the one that recruits
+enter: 0, or one step (<code>dt</code>, the default, <code>NULL</code>). See First age class.</p></dd>
 
 
 <dt id="arg-x">x<a class="anchor" aria-label="anchor" href="#arg-x"></a></dt>
@@ -218,6 +224,26 @@ engine reports). Blocks, seasons, mirrors and
 partition-specific versions are rows of <code>cfg$version_map</code>. Each row of
 these tables and of <code>cfg$timing</code> says who wrote it in <code>origin</code>
 (<code>"default"</code>, <code>"preset"</code>, <code>"data"</code> or <code>"user"</code>).</p>
+<p><strong>First age class.</strong> Age class <code>k</code> has the age <code>min_age + (k - 1) * dt</code> years.
+With <code>min_age = 0</code> the recruits are fish of age 0, as in Stock Synthesis. All
+ages of a model follow it: the reference ages of growth, <code>growth_t50</code>,
+<code>growth_age_offset</code> and the K multipliers, vectors at age, selectivity at age,
+and the ages that tables and plots show. A model with <code>min_age = 0</code> equals one
+with <code>min_age = dt</code> whose ages are all one step higher, except for two formulas of
+Stock Synthesis that read the age of the oldest class itself:
+<code>growth_plus_group = "ss3_approximation"</code> and, slightly, double normal
+selectivity at age.
+Below the first reference age the growth curve goes on, so a fish of age 0 can
+differ from that of Stock Synthesis, which grows it in a straight line from the
+first length bin, and <code><a href="biology.html">biology()</a></code> stops when its mean length is not above 0.
+<code>min_age = 0</code> needs the new engine (<code>opal_setup(cfg, engine = "event_walk")</code>):
+that of opal 0.2.0 counts the ages of growth from one step. A model imported by
+<code><a href="opal_from_legacy.html">opal_from_legacy()</a></code> keeps its growth, counted from one step.</p>
+<p><strong>CV of length.</strong> With growth variability <code>"cv"</code>, fish younger than the first
+reference age have its CV and those of the second and older that of the second,
+as in Stock Synthesis. The legacy preset continues the straight line between
+the two, as opal 0.2.0 does, and <code><a href="opal_setup.html">opal_setup()</a></code> warns where that gives an SD not
+above 0.</p>
 <p><strong>Length bins.</strong> The model's length bins are uniform, set by the settings
 <code>length_bin_start</code>, <code>length_bin_width</code> and <code>length_bin_count</code> (in
 <code>length_units</code>). By default they come from the length compositions (with
@@ -241,8 +267,7 @@ natural mortality at length are those of the middle of the bin, also for the
 fish counted in it from beyond. The two hardly differ when the bins cover the
 fish. Change it with <code>setting(cfg, "length_grid_tails", "accumulate")</code>;
 the starting value of B0 that <code>opal_config()</code> has already written stays as it
-is, while a default fecundity at age, which is fixed, follows the setting,
-unless growth or the length-weight relationship was changed since.
+is.
 When the new engine becomes the default one, the default preset will change to
 <code>"accumulate"</code>; the legacy preset keeps <code>"renormalise"</code>.</p>
 <p><strong>The unit of catchability.</strong> The setting <code>catchability_unit</code> says what the

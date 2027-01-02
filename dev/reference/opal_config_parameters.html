@@ -122,8 +122,9 @@ preset writes them for its Dirichlet-multinomial (see Compositions below).</p>
 variability, natural mortality, maturity, fecundity, sex ratio and
 length-weight rows of version <code>"base"</code> from the inputs (see <code><a href="biology.html">biology()</a></code>),
 and per spawning pool <code>B0</code> (estimated), <code>steepness</code> and <code>sigma_r</code>
-(fixed). Rules fill what the inputs leave out: fecundity is weight at
-length (spawning output is mature biomass), the sex ratio 1, the growth
+(fixed). Rules fill what the inputs leave out: fecundity is the weight
+(spawning output is mature biomass; <code>init</code> is <code>NA</code>, because <code><a href="opal_setup.html">opal_setup()</a></code>
+calculates it, see <code><a href="biology.html">biology()</a></code>), the sex ratio 1, the growth
 SDs (growth variability <code>"sd"</code>) the CVs times the curve's lengths at the
 reference ages, and cessation growth starts at the cessation curve
 closest to the von Bertalanffy curve of the inputs.</p>

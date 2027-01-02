@@ -59,11 +59,12 @@ get_sd_at_age(
 
 - A1, A2:
 
-  Integer (data). Optional positions in `mu_a` of the reference ages.
-  When both are supplied, the SD at positions below `A1` is held at its
-  value at `L1`, and the SD at positions `A2` and above at its value at
-  `L2`. When `NULL` (default), the linear form is extrapolated to all
-  ages.
+  Integer (data). Optional positions in `mu_a` of the reference ages,
+  both or none, with `A1` \< `A2`. When supplied, the CV (`"cv"`) or the
+  SD (`"sd"`) at positions below `A1` is held at its value at `L1`, and
+  at positions `A2` and above at its value at `L2`. (opal 0.2.4 and
+  earlier held the SD under `"cv"` too.) When `NULL` (default), the
+  linear form is extrapolated to all ages.
 
 ## Value
 
@@ -89,7 +90,10 @@ ages below `A1` and at its old value for ages at or above `A2`
 (`SS_ALK.tpl`, SS_Label_Info_16.5.3). Supply `A1` and `A2` to do the
 same.
 [`opal_model`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_model.md)
-supplies them under `"sd"` only, so `"cv"` objectives are unchanged.
+supplies them under `"sd"`, and under `"cv"` when `data$growth_cv_hold`
+is `TRUE`, which
+[`opal_setup`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md)
+sets for models of the default preset.
 
 When SS3's `Growth_Age_for_L2 = 999`, its upper reference length is
 Linf, but the SD is still held at the old value from the oldest age.

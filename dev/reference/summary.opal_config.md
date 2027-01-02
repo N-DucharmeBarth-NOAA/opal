@@ -44,7 +44,8 @@ row per version with parametric selectivity: its slots by name in
 natural units, estimated ones starred, with priors, and the derived
 quantity such as `L95` or `peak2`) (data frames), `n_estimated` (fixed
 effects), `n_random` (random effects), `settings` (a data frame of the
-non-default settings), `calendar` and `length_grid` (text).
+non-default settings), `calendar` and `length_grid` (text), and
+`fecundity` (text, only when it is opal's default, the weight).
 
 ## See also
 

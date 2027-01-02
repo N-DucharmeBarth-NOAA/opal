@@ -160,7 +160,8 @@ as always.</p>
 <p>When a fit was set up with <code>engine = "event_walk"</code> (see <code><a href="opal_setup.html">opal_setup()</a></code>), the
 table has the <code>engine</code> of each fit, and the printed table names the engine,
 the rules and the forms of the curves in which the fits differ (attribute
-<code>rules</code>; <code>"(unknown)"</code> for the selectivities of a fit that does not name
+<code>rules</code>; for two fits of the 0.2.0 engine only the rule for the CV of length
+outside the reference ages, in which they can differ; <code>"(unknown)"</code> for the selectivities of a fit that does not name
 them).</p>
 <p><code>delta</code> is then:</p><ul><li><p><code>NA</code> where the fits have other observations (values, years and steps,
 series and fleets, the edges of bins, the proportions of a composition),
@@ -244,8 +245,8 @@ differences are on the engine scale of the reference.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span>              TRUE         TRUE        2        1            2         target</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>              TRUE         TRUE        2        2            2         target</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  max_gradient_opt max_gradient_kkt n_kkt_masked elapsed_build elapsed_total</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>       7.32764e-12      7.32764e-12            0         0.436         0.669</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>       8.13549e-12      8.13549e-12            0         0.224         0.726</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       7.32764e-12      7.32764e-12            0         0.720         1.092</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       8.13549e-12      8.13549e-12            0         0.374         1.140</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  fn_evals gr_evals attach_retried max_abs_par_diff largest_diff</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       197      134          FALSE      0.00000e+00         &lt;NA&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       273      189          FALSE      1.55431e-15   par_sel[5]</span>
@@ -258,8 +259,8 @@ differences are on the engine scale of the reference.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  two phases     1                  log_B0, log_cpue_q, init_rdev_a     47</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  two phases     2 log_B0, log_cpue_q, par_sel, rdev_y, init_rdev_a    127</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  objective max_gradient max_gradient_kkt n_passes elapsed</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>    2062.07   0.00152843       0.00152843        2   0.255</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>    1832.41   0.00589793       0.00589793        2   0.074</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    2062.07   0.00152843       0.00152843        2   0.389</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    1832.41   0.00589793       0.00589793        2   0.104</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> (list columns not shown: par, active)</span>
 <span class="r-in"><span><span class="co"># }</span></span></span>
 </code></pre></div>
