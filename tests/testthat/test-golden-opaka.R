@@ -1,5 +1,8 @@
 ref_path <- test_path("_reference", "opaka-quickstart.rds")
 
+# The reference is of the model with a fixed copy of inputs, not of the bundled example (#433).
+golden_obj <- function(...) opaka_obj(opaka_fixed_inputs(), ...)
+
 test_that("opaka quickstart reference exists", {
   expect_true(file.exists(ref_path))
 })
@@ -15,7 +18,7 @@ test_that("opaka quickstart reference matches the current scientific-model contr
 
 test_that("opaka quickstart active-parameter layout matches reference", {
   ref <- readRDS(ref_path)
-  expect_identical(names(opaka_obj()$par), ref$par_names)
+  expect_identical(names(golden_obj()$par), ref$par_names)
 })
 
 for (point in c("start", "mle")) {
@@ -24,7 +27,7 @@ for (point in c("start", "mle")) {
     {
       skip_on_cran()
       ref <- readRDS(ref_path)[[point]]
-      obj <- opaka_obj()
+      obj <- golden_obj()
       tol <- reference_tolerance()
 
       expect_equal(obj$fn(ref$par), ref$nll, tolerance = tol, label = "nll")
@@ -63,13 +66,13 @@ test_that("bundled opaka quickstart fit is compatible and reproduces its objecti
 
 test_that("the golden model built through opal_from_legacy() and the adapter matches the reference", {
   skip_on_cran()
-  inputs <- opaka_inputs()
+  inputs <- opaka_fixed_inputs()
   cfg <- opal_from_legacy(inputs$data, list(first_year = 1949, dt = 1), inputs$parameters,
                           inputs$map)
   adapted <- .opal_adapter(cfg)
   expect_identical(adapted[c("data", "parameters", "map")], inputs[c("data", "parameters", "map")])
   obj <- opaka_obj(data = adapted$data, parameters = adapted$parameters, map = adapted$map)
-  direct <- opaka_obj()
+  direct <- golden_obj()
   ref <- readRDS(ref_path)
   for (point in c("start", "mle")) {
     par <- ref[[point]]$par
