@@ -313,3 +313,22 @@ test_that("weight compositions: each fleet its own, and apart from its lengths",
   expect_identical(p$target[p$parameter == "weight_comp_theta"], "b")
   expect_setequal(p$target[p$parameter == "length_comp_theta"], c("a", "b"))
 })
+
+test_that("a profile by fleet has the term of each fleet under its own distribution", {
+  fit <- fleet_mixed_fit()
+  e <- opal_estimates(fit, sdreport = FALSE)
+  x <- fleet_quiet(opal_profile(fit, "B0", signif(e$estimate[e$label == "B0"] * c(0.95, 1.05), 4)))
+  result <- opal_derived(x, "profile")
+  expect_true(all(result$table$passes))
+  for (i in 1:2) {
+    point <- result$fits[[i]]
+    w <- opal_data_weights(point)
+    w <- w[w$component == "length_composition", ]
+    expect_identical(w$distribution, c("dirichlet_multinomial", "multinomial"))
+    terms <- .opal_profile_terms(point)$fleets
+    terms <- terms[terms$component == "length_composition", ]
+    expect_equal(terms$objective[match(w$target, terms$target)], w$nll, tolerance = 1e-10)
+  }
+  expect_s3_class(fleet_quiet(plot_opal_profile(x, type = "fleets", component = "length_composition")),
+                  "ggplot")
+})
