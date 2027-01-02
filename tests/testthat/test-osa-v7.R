@@ -116,6 +116,10 @@ test_that("a random effect without a distribution or a prior stops the residuals
   cfg$parameters$estimate[cfg$parameters$parameter == "catchability"] <- TRUE
   x <- s301_attach(cfg)
   expect_error(osa_quiet(x), class = "opal_osa_no_prior", "log_B0.*is random")
+  # Also the fast ones, and before anything is drawn.
+  testthat::with_mocked_bindings(
+    expect_error(opal_osa(x), class = "opal_osa_no_prior", "log_B0.*neither fast nor exact"),
+    .opal_draw_random_effects = function(...) stop("drawn"), .package = "opal")
   inputs <- .opal_object_inputs(x)
   inputs$priors <- data.frame(parameter = "log_B0", position = 1L, distribution = "normal",
                               par1 = 6, par2 = 1, lambda = 1, use = TRUE)
@@ -301,6 +305,7 @@ test_that("a choice of fleets or years changes no number, and an unknown one is 
   expect_true(all(some$reason[!chosen & all$include] == "not calculated"))
   expect_error(opal_osa(x, fleets = "nobody"), class = "opal_osa_argument", "fleet_1")
   expect_error(opal_osa(x, years = 1800), class = "opal_osa_argument")
+  expect_error(opal_osa(x, method = "exact"), class = "opal_osa_argument", "one_step")
   expect_error(opal_osa(x, types = "weight"), class = "opal_osa_argument", "index and length")
   index <- osa_table(osa_quiet(x, types = "index"))
   expect_identical(index$residual[index$type == "index"], all$residual[all$type == "index"])
@@ -320,6 +325,22 @@ test_that("a choice of fleets or years changes no number, and an unknown one is 
   before <- .Random.seed
   osa_quiet(x)
   expect_identical(.Random.seed, before)
+})
+
+test_that("years without data between those with data are ignored, so that the printed call runs", {
+  cfg <- s301_config(estimate = "B0")
+  cfg$data$indices <- cfg$data$indices[cfg$data$indices$year %in% c(2001, 2003, 2005), ]
+  row.names(cfg$data$indices) <- NULL
+  x <- s301_attach(cfg)
+  expect_identical(osa_table(osa_quiet(x, years = 2001:2005)), osa_table(osa_quiet(x)))
+  some <- osa_table(osa_quiet(x, years = 2002:2005))
+  expect_identical(some$year[some$include], c(2003L, 2005L))
+  expect_error(opal_osa(x, years = c(2002, 2004)), class = "opal_osa_argument", "2001, 2003")
+  # Outside the range of the data a year is a mistake, as is one that is no year.
+  expect_error(opal_osa(x, years = 2003:2006), class = "opal_osa_argument", "Not '2006'")
+  expect_error(opal_osa(x, years = c(2001, 2002.5)), class = "opal_osa_argument", "2002.5")
+  expect_error(opal_osa(x, years = c("2001", "then")), class = "opal_osa_argument", "then")
+  expect_error(opal_osa(x, years = integer()), class = "opal_osa_argument")
 })
 
 test_that("the expected time is shown or stops a model with random effects, and none without", {
@@ -481,6 +502,7 @@ test_that("the draw has the distribution given all data, and the residuals are t
   chains <- .opal_draw_chains(target, 600L, 3L)
   q <- chains$samples[-seq_len(600), , "log_cpue_q"]
   expect_true(chains$settled)
+  expect_identical(chains$last, unname(chains$samples[1200, 1, seq_along(target$object$par)]))
   # Four standard errors of 300 independent draws.
   expect_equal(mean(q), sum(w * d) / sum(w), tolerance = 4 / sqrt(300 * sum(w)) / abs(mean(q)))
   expect_equal(stats::sd(q) * sqrt(sum(w)), 1, tolerance = 4 / sqrt(600))
@@ -540,7 +562,7 @@ test_that("chains that disagree are not taken for settled", {
   target <- list(object = list(par = c(a = 0)))
   testthat::local_mocked_bindings(.package = "SparseNUTS", sample_snuts = function(...) {
     TMB::config(optimize.instantly = 1L - before$optimize.instantly, DLL = "RTMB")
-    list(monitor = data.frame(rhat = now[1], ess_bulk = now[2]), samples = array(0, c(4, 2, 2)))
+    list(monitor = data.frame(rhat = now[1], ess_bulk = now[2]), samples = array(1:16, c(4, 2, 2)))
   })
   settled <- function(rhat, ess) {
     now <<- c(rhat, ess)
@@ -551,6 +573,8 @@ test_that("chains that disagree are not taken for settled", {
   before <- TMB::config(DLL = "RTMB")
   expect_true(settled(1.05, 60))
   expect_identical(TMB::config(DLL = "RTMB"), before)
+  # The draw is the last step: the first half of the steps are the warm-up.
+  expect_equal(.opal_draw_chains(target, 2L, 1L)$last, 4)
   expect_false(settled(1.2, 60))
   expect_false(settled(1.05, 30))
   expect_false(settled(NA, 60))
