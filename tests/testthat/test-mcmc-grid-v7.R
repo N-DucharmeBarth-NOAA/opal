@@ -62,16 +62,17 @@ test_that("a failed check of the chains says why, on both engines (#301)", {
     x <- s301_object(cfg, engine = engine)
     label <- if (engine == "event_walk") "B0" else "log_B0"
     good <- mock_opal_sampler(s301_quiet(opal_rtmb(x)), num_samples = 150L)
-    why <- function(change, ...) {
+    # Few draws, so with the limit for them.
+    why <- function(change, check_args = list(min_ess = 100)) {
       m <- change(good)
-      text <- s301_conditions(opal_attach_mcmc(x, m, ...))$text
+      text <- s301_conditions(opal_attach_mcmc(x, m, check_args = check_args))$text
       grep("mcmc check failed", text, value = TRUE)
     }
     expect_length(why(identity), 0L)
     divergent <- why(function(m) { m$sampler_params[[1]][11:13, "divergent__"] <- 1; m })
     expect_match(divergent, "The chains: 3 divergences.", fixed = TRUE)
     deep <- why(function(m) { m$sampler_params[[2]][20, "treedepth__"] <- 10; m })
-    expect_match(deep, "1 iterations at the largest tree depth", fixed = TRUE)
+    expect_match(deep, "1 iteration at the largest tree depth", fixed = TRUE)
     # One chain elsewhere.
     apart <- why(function(m) { m$samples[, 2, "log_B0"] <- m$samples[, 2, "log_B0"] + 0.1; m })
     expect_match(apart, sprintf("R-hat up to [0-9.]+ \\('%s'\\), above 1.01", label))

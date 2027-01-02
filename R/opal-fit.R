@@ -117,18 +117,22 @@
 }
 
 # The checksums of opal_model() that have the objective and report of this
-# version, and its gradient up to rounding: `earlier` is that of opal 0.1.5 to
-# 0.2.3, whose recruitment priors came after the dynamics. That order matters
-# only for simulate() (#356). They count only while opal_model() is the one they
+# version, and its gradient up to rounding. `earlier`: that of opal 0.1.5 to
+# 0.2.3, whose recruitment priors came after the dynamics (that order matters
+# only for simulate(), #356), and `_356`, that of opal 0.2.4 and later until the
+# CV of length could be held outside the reference ages (`growth_cv_hold`, #360),
+# which no data of theirs ask for. They count only while opal_model() is the one they
 # were compared with (`current`), so a later change of it must be compared anew.
 # Each has two values, because .opal_text_checksum() writes the text with the
 # system's line ends: LF, and CRLF as on Windows. The CRLF values were calculated
 # on Linux from the same text with CRLF line ends, not tried on Windows.
 .opal_equivalent_signatures <- list(
-  current = c(lf = "edd474ef83b700dd17ebdd15d6a3bcfc",
-              crlf = "4b96f17387d3a12be2fff771344c4d7f"),
+  current = c(lf = "83632012ce4d7964b0454fa646c14c7b",
+              crlf = "79545b8248019824946eb1066d322234"),
   earlier = c(lf = "2474a488ded56f0666bc51793ce127fb",
-              crlf = "aa398708a97d185c3bed357074a7b8bc"))
+              crlf = "aa398708a97d185c3bed357074a7b8bc",
+              lf_356 = "edd474ef83b700dd17ebdd15d6a3bcfc",
+              crlf_356 = "4b96f17387d3a12be2fff771344c4d7f"))
 
 .opal_signature_matches <- function(saved, current) {
   identical(saved, current) ||
@@ -464,7 +468,7 @@
 #'
 #' @details
 #' For the object workflow, use `opal_fit(assessment, n_passes = 2L,
-#' control = NULL, check = TRUE, check_args = list(), newton_steps = 0L,
+#' control = NULL, check = TRUE, check_args = list(), newton_steps = NULL,
 #' verbose = getOption("opal.verbose", 0L), start = NULL)`.
 #' Configuration comes from the object; change bounds, maps, or metadata with
 #' [opal_update()]. Omitting `control` uses the stored controls, or the Opal defaults.
@@ -522,10 +526,29 @@
 #' random effects the last pass is kept unchanged, with a warning. The record
 #' is stored in `assessment$fit$diagnostics$optimisation$newton`.
 #'
+#' By default (`newton_steps = NULL`) opal takes at most 5 such steps by itself
+#' for a model set up with `opal_setup(engine = "event_walk")` without random
+#' effects, and only when the last pass stopped with a gradient above the limit of
+#' the check (`check_args = list(gradient_tolerance = )`, else 0.001), without the
+#' parameters held at a bound. A message (class `opal_fit_newton_steps`) says so,
+#' and [summary.opal_obj()] shows it; the record then has `automatic = TRUE`. It
+#' does not depend on `check`. `newton_steps = 0` switches it off. On the engine of
+#' opal 0.2.0 the default takes none. There are none either when `nlminb()` stopped at
+#' its limit of iterations or evaluations: that fit is not finished, so go on with
+#' `opal_fit(fit)`. The record is that of the last call: a fit that is fitted again and
+#' needs no more steps has none.
+#'
+#' **Time of the steps.** Each step needs the Hessian: well under a second for a small
+#' model, 4 seconds for Indian Ocean yellowfin (310 parameters) and about 25 for the
+#' bundled bigeye model (294). For a long profile, a grid or many starts of such a
+#' model, `fit_args = list(newton_steps = 0)` (`newton_steps = 0` in
+#' [opal_multistart()]) saves that time. The message gives the time of the steps when
+#' it was above 5 seconds.
+#'
 #' `verbose` reports progress through [message()], so [suppressMessages()]
 #' silences it. At `1`, one line per `nlminb()` pass (objective, convergence
 #' code, maximum absolute gradient, iterations, elapsed time), one for the
-#' Newton polish when `newton_steps > 0` (steps, maximum gradient before and
+#' Newton polish when there is one (steps, maximum gradient before and
 #' after, why it stopped), and a final line with the total time and the
 #' [opal_check()] result. At `2`, also `nlminb()`'s iteration trace
 #' (`trace = 1`, unless `control` sets `trace`) and, for models with random
@@ -647,8 +670,9 @@
 #' @param optimizer Legacy only: non-empty character name of the optimiser used.
 #' @param n_passes Number of sequential optimisation passes for an `opal_obj`.
 #' @param newton_steps Maximum number of Newton steps after the last pass, for
-#'   an `opal_obj` with fixed effects only. The default `0` takes none. See
-#'   Details.
+#'   an `opal_obj` with fixed effects only. With the default `NULL` opal takes them
+#'   on the new engine when the gradient is above the limit of the check; `0`
+#'   takes none. See Details.
 #' @param check Run fitting diagnostics for an `opal_obj`.
 #' @param verbose Progress output for an `opal_obj`: `0` (silent), `1` (one
 #'   line per step) or `2` (also the optimiser traces); `TRUE` and `FALSE` are
@@ -676,7 +700,7 @@ opal_fit <- function(data, obj, opt, bounds = NULL, control = NULL,
                      metadata = list(), mcmc = NULL, mcmc_settings = list(),
                      derived = list(), makeadfun_args = list(),
                      optimizer = "nlminb", n_passes = 2L,
-                     check = TRUE, check_args = list(), newton_steps = 0L,
+                     check = TRUE, check_args = list(), newton_steps = NULL,
                      verbose = getOption("opal.verbose", 0L), start = NULL) {
   if (inherits(data, "opal_obj")) {
     if (!missing(obj) || !missing(opt)) {
@@ -691,6 +715,8 @@ opal_fit <- function(data, obj, opt, bounds = NULL, control = NULL,
                           newton_steps = newton_steps, verbose = verbose, start = start))
   }
   .opal_refuse_point(data)
+  if (inherits(data, c("opal_config", "opal_setup"))) .opal_stop_before_object("opal_fit", data)
+  .opal_refuse_saved_file(data)
   if (!missing(obj)) .opal_refuse_new_runtime(obj)
   if (!is.null(start)) {
     stop("`start` applies only to an opal_obj; use opal_attach_fit() ",

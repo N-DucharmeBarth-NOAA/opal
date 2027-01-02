@@ -52,12 +52,13 @@
 #   is a list with the option rows, `index` (as `par`: the index of each value), and
 #   what the table gives. All values may be on RTMB's tape: no branch on them.
 #     quantity             x                    options                      value
-#     growth               ages                 first_age (of the model),    list(length =
-#                                               plus_group                   mean length at x,
-#                                               ("none",                     reference_age =,
-#                                               "ss3_approximation")         reference_length =)
+#     growth               ages of growth       plus_group                   list(length =
+#                                               ("none",                     mean length at x,
+#                                               "ss3_approximation")         reference_age =,
+#                                                                            reference_length =)
 #     growth_variability   mean length at age   age, reference_age,          SD at age
-#                                               reference_length
+#                                               reference_length, cv_outside
+#                                               ("held", "line")
 #     natural_mortality,   ages, or the bin     length (mean length at age;  value at x
 #     maturity, fecundity, midpoints when the   NULL without length bins)
 #     weight, sex_ratio,   version's basis is

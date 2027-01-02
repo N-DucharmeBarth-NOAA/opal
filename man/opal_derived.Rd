@@ -11,13 +11,16 @@ opal_derived(x, name, names = NULL)
 
 \item{name}{Name of the analysis under \code{x$derived}.}
 
-\item{names}{For a profile on the new engine: \code{"readable"} names with values in
-the unit of \code{\link[=opal_estimates]{opal_estimates()}}, or \code{"internal"} ones with values on the scale
-of the engine. By default those that \code{\link[=opal_profile]{opal_profile()}} was called with; a
-profile has both.}
+\item{names}{For a profile or a posterior on the new engine: \code{"readable"} names
+with values in the unit of \code{\link[=opal_estimates]{opal_estimates()}}, or \code{"internal"} ones with values
+on the scale of the engine. By default those that \code{\link[=opal_profile]{opal_profile()}} was called
+with, and readable ones for a posterior; both are stored.}
 }
 \value{
-The stored result after checking source identity and integrity. The
+The stored result after checking source identity and integrity. When
+\code{name} is \code{"outputs"} and a fit of the new engine has none, they are
+calculated, with a message that says how to keep them in the object (see
+\code{\link[=opal_update]{opal_update()}}). The
 fits of a profile are whole objects; those under \code{x$derived} are stored
 without the configuration on the new engine. \code{\link[=opal_profile]{opal_profile()}} says what the tables of a
 profile are.

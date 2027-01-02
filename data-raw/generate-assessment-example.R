@@ -26,8 +26,7 @@ if (nzchar(previous)) {
   stopifnot(identical(x$mcmc$samples, old$mcmc$samples),
             identical(x$mcmc$sampler_params, old$mcmc$sampler_params))
 } else {
-  x <- opal_mcmc(x,seed=927,chains=4,cores=1,num_warmup=1000,num_samples=1000,
-                 adapt_delta=.95)
+  x <- opal_mcmc(x,seed=927,chains=4,cores=1,num_warmup=1000,num_samples=1000)
 }
 stopifnot(isTRUE(x$validation$mcmc$passes))
 # Store both the draw identities and verified analysis outputs for reproducibility.

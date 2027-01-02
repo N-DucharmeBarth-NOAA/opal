@@ -134,7 +134,9 @@ test_that("legacy identifiers migrate when updated or re-saved", {
     x <- opal_fit(small_opal_object(), check = FALSE)
     x <- opal_mcmc(x, sampler = mock_opal_sampler, chains = 2, seed = 123,
                    check_args = list(max_rhat = 1.1, min_ess = 10))
-    opal_mcmc(x, sampler = mock_opal_sampler, chains = 2, seed = 2, check = FALSE)
+    expect_warning(y <- opal_mcmc(x, sampler = mock_opal_sampler, chains = 2, seed = 2,
+                                  check = FALSE), class = "opal_mcmc_draws_chosen")
+    y
   })
   expect_match(sampled$identity$target, "^old")
   expect_length(sampled$mcmc_history, 1L)
@@ -218,7 +220,8 @@ test_that("MCMC uses an isolated runtime and preserves attempts and provenance",
   expect_warning(failed <- opal_mcmc(sampled, sampler = function(...) stop("mock failure")), "mock failure")
   expect_identical(failed$mcmc, sampled$mcmc)
   expect_identical(tail(failed$mcmc_history, 1)[[1]]$status, "error")
-  unchecked <- opal_mcmc(sampled, sampler = mock_opal_sampler, chains = 2, seed = 2, check = FALSE)
+  expect_warning(unchecked <- opal_mcmc(sampled, sampler = mock_opal_sampler, chains = 2, seed = 2,
+                                        check = FALSE), class = "opal_mcmc_draws_chosen")
   expect_identical(unchecked$mcmc, sampled$mcmc)
   expect_identical(tail(unchecked$mcmc_history, 1)[[1]]$status, "not_selected")
   bad <- sampled

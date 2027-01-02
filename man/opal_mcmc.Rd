@@ -25,7 +25,10 @@ opal_mcmc(
 \item{check_args}{Arguments passed to \code{\link[=opal_check]{opal_check()}}.}
 
 \item{...}{Named sampler settings, including seed, chains, cores,
-num_samples, and num_warmup. The obj, globals, lower, and upper arguments are reserved.}
+num_samples, num_warmup, adapt_delta and max_treedepth. The last two can also
+be given in \code{control}, as \code{\link[SparseNUTS:sample_snuts]{SparseNUTS::sample_snuts()}} takes them. A setting
+that it does not have is an error. The obj, globals, lower, and upper
+arguments are reserved.}
 }
 \value{
 An updated \code{opal_obj}, including portable samples and attempt history.
@@ -47,11 +50,20 @@ these: the check of such draws covers their convergence only, so it never
 passes, and the others stop.
 }
 \details{
+Sampled recruitment and initial-age deviations need the full bias adjustment, not
+that of a penalised fit (see \code{\link[=methot_taylor_ramp]{methot_taylor_ramp()}}). An object set up with
+\code{engine = "event_walk"} is sampled with it, whatever its configuration has; a
+message (\code{opal_mcmc_bias_adjustment}) says when the fit had another one. Its draws
+keep the adjustment that they were sampled with. Deviations with a weight (lambda)
+of 0 have no density and are refused (\code{opal_mcmc_deviation_weight}), unless they
+have a normal prior of their own, whose standard deviation the adjustment follows.
+
 Defaults are four chains, four cores, 1,000 warm-up iterations, and 500
 retained iterations per chain. Set \code{seed} and choose effort appropriate to
 the assessment. After sampling, inspect \code{x$validation$mcmc} and
-\code{x$mcmc_history}; a failed or unchecked attempt cannot replace a previously
-checked, passing posterior. \code{\link[=opal_as_tmbfit]{opal_as_tmbfit()}} exposes the selected samples
+\code{x$mcmc_history}. A failed or unchecked attempt does not replace a posterior
+that passed its check, if that one also passes the limits of the new check; a
+warning says which draws the object has. \code{\link[=opal_as_tmbfit]{opal_as_tmbfit()}} exposes the selected samples
 to SparseNUTS plotting and diagnostic tools. Non-unit likelihood or prior
 lambdas temper the posterior and are reported with a warning.
 

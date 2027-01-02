@@ -352,7 +352,8 @@ test_that("a model without anything to estimate stops the fit in plain words", {
   expect_match(conditionMessage(e), "opal_attach_fit(): there is nothing", fixed = TRUE)
   # Random effects alone are integrated out, but there is still nothing to optimise.
   random <- function(weight) {
-    cfg <- s301_config(rec_lambda = weight)
+    # The default preset refuses random deviations with a weight of 0 at setup (#361).
+    cfg <- s301_config(rec_lambda = weight, preset = if (weight == 0) "legacy" else "default")
     cfg$parameters$estimate <- cfg$parameters$parameter == "recruitment_deviation"
     s301_object(s301_random(cfg))
   }
@@ -450,64 +451,45 @@ test_that("the settings of TMB come back after an error and an interruption", {
 
 # Messages -------------------------------------------------------------------------------------
 
-test_that("a bias adjustment below 1 of integrated deviations is said once, without 0.2.0's advice", {
+test_that("integrated deviations have an adjustment of 1 whatever the rows say, which is said", {
   cfg <- v7_random()
   cfg$parameters$init[cfg$parameters$parameter == "recruitment_bias_adjustment"] <- c(0.5, 1, 1, 1, 1)
-  given <- s301_said(opal_fit(s301_object(cfg)), "bias_adjust_value")
-  expect_length(given, 1L)
-  expect_match(given, "1 of 5 recruitment deviations (recruitment_bias_adjustment, mean 0.9)",
-               fixed = TRUE)
-  expect_match(given, "make a new object with opal_obj().", fixed = TRUE)
-  expect_no_match(given, "opal_update|data\\$")
-  expect_length(s301_said(opal_fit(s301_object(v7_random())), "bias_adjust_value"), 0L)
+  x <- s301_object(cfg)
+  given <- s301_said(opal_setup(cfg, engine = "event_walk"), "setup_bias_adjustment_unused")
+  expect_match(given, "`recruitment_bias_adjustment` in the configuration (mean 0.5)", fixed = TRUE)
+  expect_identical(x$engine_inputs$settlement$bias_adjustment, rep(1, 5))
+  expect_length(s301_said(opal_fit(x), "bias_adjust_value"), 0L)
+  expect_length(s301_said(opal_setup(v7_random(), engine = "event_walk"),
+                          "setup_bias_adjustment_unused"), 0L)
   # Penalised deviations need no 1.
   cfg$parameters$random <- FALSE
-  expect_length(s301_said(opal_fit(s301_object(cfg)), "bias_adjust_value"), 0L)
+  expect_length(s301_said(opal_setup(cfg, engine = "event_walk"), "setup_bias_adjustment_unused"), 0L)
+  expect_equal(s301_object(cfg)$engine_inputs$settlement$bias_adjustment, c(0.5, 1, 1, 1, 1))
 })
 
-test_that("the warning on a bias adjustment gives calls that run, also where its rows are missing", {
+test_that("also initial deviations, shared ones and those without rows", {
   both <- s301_config(estimate = c("B0", "catchability", "recruitment_deviation"), rec_lambda = 1)
   both <- s301_quiet(initial_state(s301_lognormal(both, "B0", 800, 0.5), deviations = TRUE))
   both$parameters$estimate[both$parameters$parameter == "initial_deviation"] <- TRUE
   both <- s301_random(both)
   both$parameters$random[both$parameters$parameter == "initial_deviation"] <- TRUE
-  text <- function(cfg) .opal_bias_below_one(s301_object(cfg), sampled = FALSE)$text
-  # The indented lines of the warning, run on the configuration.
-  run <- function(cfg) {
-    lines <- grep("^  ", strsplit(text(cfg), "\n")[[1L]], value = TRUE)
-    env <- list2env(list(cfg = cfg), parent = globalenv())
-    s301_quiet(eval(parse(text = lines), env))
-    env$cfg
-  }
-  adjustment <- function(cfg, name) cfg$parameters$init[cfg$parameters$parameter == name]
   names <- c("recruitment_bias_adjustment", "initial_bias_adjustment")
   given <- both
   given$parameters$init[given$parameters$parameter %in% names] <- 0.5
-  # No rows: 0 for initial deviations, and 1 for recruitment, which is too much where steps share.
   missing <- both
   missing$parameters <- missing$parameters[!(missing$parameters$parameter %in% names), ]
   shared <- missing
   shared$parameters$share[which(shared$parameters$parameter == "recruitment_deviation")[1:2]] <- "d"
-  for (cfg in list(given, missing)) {
-    fixed <- run(cfg)
-    expect_identical(unique(adjustment(fixed, "initial_bias_adjustment")), 1)
-    expect_null(text(fixed))
+  for (cfg in list(given, missing, shared)) {
+    e <- s301_object(cfg)$engine_inputs
+    expect_identical(e$settlement$bias_adjustment, rep(1, 5))
+    expect_identical(e$initial_ages$bias_adjustment, rep(1, 3))
   }
-  expect_identical(adjustment(run(given), "recruitment_bias_adjustment"), rep(1, 5))
-  expect_no_match(text(given), "It has no", fixed = TRUE)
-  expect_no_match(text(given), "1/m, and 1", fixed = TRUE)
-  expect_match(text(shared), "It has no recruitment_bias_adjustment yet", fixed = TRUE)
-  expect_match(text(shared), "one value per step or age class: 1/m, and 1 for the others",
-               fixed = TRUE)
-  fixed <- run(shared)
-  expect_identical(adjustment(fixed, "recruitment_bias_adjustment"), rep(1, 5))
-  # The rows are copied from those of the deviations, without what makes those estimates.
-  added <- fixed$parameters[fixed$parameters$parameter == "recruitment_bias_adjustment", ]
-  expect_false(any(added$estimate | added$random))
-  expect_true(all(is.na(added$share) & is.na(added$phase) & added$prior == "none"))
-  fixed <- s301_quiet(parameter_values(fixed, "recruitment_bias_adjustment",
-                                       init = c(0.5, 0.5, 1, 1, 1)))
-  expect_null(text(fixed))
+  expect_match(s301_said(opal_setup(given, engine = "event_walk"), "setup_bias_adjustment_unused"),
+               "initial-age deviations are random effects", fixed = TRUE)
+  # Rows that are not there cannot be unused.
+  expect_length(s301_said(opal_setup(missing, engine = "event_walk"),
+                          "setup_bias_adjustment_unused"), 0L)
 })
 
 test_that("initial deviations without a bias adjustment are said on both engines", {
@@ -776,8 +758,8 @@ test_that("a fixed deviation that is not 0 acts with a bias adjustment of 1", {
   V <- s301_walk(rdev = c(0, 0.4, 0, 0, 0), b = c(0, 1, 0, 0, 0))$V
   by_hand <- s301_q_by_hand(V, c(1.3, 1.1, 0.9, 0.8, 1), c(0.1, 0.2, 0.2, 0.1, 0.4))
   expect_lt(abs(s301_par(fit, "log_cpue_q") - by_hand$log_q), 1e-7)
-  density <- 5 * (log(0.6) + 0.5 * log(2 * pi)) + 0.16 / 0.72
-  expect_lt(abs(fit$fit$opt$objective - by_hand$index - density), 1e-8)
+  # All five deviations are fixed, so the density counts none (R33).
+  expect_lt(abs(fit$fit$opt$objective - by_hand$index), 1e-8)
 })
 
 # `b` in the order of `a`, by name and element.
@@ -829,6 +811,8 @@ test_that("Opakapaka with random recruitment: one Laplace objective and gradient
   skip_on_cran()
   cfg <- walk_config("opakapaka")
   cfg$parameters$random[cfg$parameters$parameter == "recruitment_deviation"] <- TRUE
+  # The ramp of this model is for a penalised fit: the new engine takes 1 by itself (#361).
+  cfg$parameters$init[cfg$parameters$parameter == "recruitment_bias_adjustment"] <- 1
   tapes <- lapply(c("event_walk", "0.2.0"), function(engine) {
     engine_quiet(opal_rtmb(opal_obj(opal_setup(cfg, engine = engine))))
   })
