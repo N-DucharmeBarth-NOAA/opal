@@ -20,7 +20,7 @@
 \value{
 \code{summary()} returns a compact list (stage, scientific version,
 number of parameters, objective, \code{checks}, \code{mcmc}, \code{at_bounds},
-\code{at_bounds_labelled}, \code{failed_on}, \code{max_gradient}, \code{newton}, \code{attempts},
+\code{at_bounds_labelled}, \code{off_grid}, \code{failed_on}, \code{max_gradient}, \code{newton}, \code{attempts},
 \code{metadata} and \code{phases}; for the new engine also \code{forms}, a table of the form of
 each curve). \code{newton} has the Newton steps of a fit of the new
 engine, who asked for them (\code{by}, \code{"opal"} or \code{"user"}) and the largest gradient
@@ -38,6 +38,9 @@ found at a bound (empty when none, or when the check is missing or stale).
 For an object made from a configuration (\code{opal_obj(opal_setup(cfg))}),
 \code{at_bounds_labelled} names each parameter at its bound by its label (as in
 \code{\link[=opal_estimates]{opal_estimates()}}) with its value in table units (\verb{fleet_3:peak 195.3 cm (par_sel[3])}, \verb{B0 8444 t (log_B0)}); \code{at_bounds} keeps the engine names.
+\code{off_grid} has the estimated locations of selectivity curves (such as \code{l50} or \code{peak}) that lie
+outside the bins or ages of the model: there the curve is flat, rising or falling over all fish, and the
+data say little about the location.
 Of a sampled model with a current check of its draws, \code{mcmc$diagnostics} has
 the smallest effective sample size and the largest R-hat, each with its
 parameter or quantity, the divergences, the iterations at the largest tree

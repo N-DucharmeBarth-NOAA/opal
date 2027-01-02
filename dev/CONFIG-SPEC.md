@@ -1431,7 +1431,9 @@ means the same thing whatever the other slots are):
   slots of every version and counts it in the objective (`lambdas$
   prior_mapped_only` is `FALSE` by default), so dropping them would change
   the objective by a constant and break the acceptance test. A value
-  written there is stored as is (`unused_k` is a legal `slot`).
+  written there is stored as is. `slot =` of `parameter_values()` and
+  `priors()` refuses `unused_k` like any other wrong name *(proposed, #390)*;
+  `index =` reaches these rows.
 * **Sharing.** A `share` label ties engine slots, and the table holds natural
   values, so rows of different slot kinds (a location and a width, a width
   and a probability), or of different quantities (length and age grids),
