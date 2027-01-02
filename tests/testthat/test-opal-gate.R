@@ -286,7 +286,14 @@ test_that("the functions that work are not stopped, and every row names an expor
   sampled <- function(x) s301_quiet(opal_mcmc(x, sampler = mock_opal_sampler, seed = 1))
   sampled_grid <- function() s301_quiet(opal_grid_mcmc(
     opal_grid(x, list(a = x$config)), sampler = mock_opal_sampler, seed = 1))
+  adjustable <- s301_fit(s301_config(estimate = c("catchability", "recruitment_deviation"),
+                                     rec_lambda = 1))
   calls <- list(
+    opal_bias_adjust = function() s301_quiet(opal_bias_adjust(adjustable)),
+    methot_taylor_ramp = function() methot_taylor_ramp(adjustable),
+    # So few data give no answer, which is no gate.
+    opal_tune_sigma_r = function() tryCatch(s301_quiet(opal_tune_sigma_r(adjustable)),
+                                            opal_tune_sigma_r_no_estimate = function(e) e),
     opal_build = function() opal_build(x), opal_rtmb = function() opal_rtmb(x),
     opal_update = function() opal_update(x, metadata = list(label = "a")),
     opal_save = function() opal_save(x, file), opal_read = function() opal_read(file),

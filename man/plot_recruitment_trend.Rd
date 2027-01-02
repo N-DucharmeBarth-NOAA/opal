@@ -43,7 +43,8 @@ residuals of the fit do not show this, because the fit is good: the deviations m
 \details{
 \strong{The upper panel} has the estimated deviations with 95\% intervals and a straight line fitted to them by
 least squares. Points are pale where the data say little about a deviation: its standard error is
-above 0.8 times the one that it would have without data, from the density of the deviations alone. These are left out of
+above 0.8 times the one that it would have without data, from the density of the deviations and a prior of
+its own. These are left out of
 the line and its test. Without valid standard errors (see \code{\link[=opal_estimates]{opal_estimates()}}) no deviation is left
 out, also not those at the end that no data reach, and the caption says so.
 

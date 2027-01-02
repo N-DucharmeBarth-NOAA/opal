@@ -96,8 +96,7 @@
   # NA-safe: shares may be NA when a recruitment_distribution version gives
   # them (R5, C12).
   legacy <- nrow(rec) == 1L && isTRUE(rec$delay == 0L) && isTRUE(rec$fraction == 1) &&
-    isTRUE(rec$group == .opal_default_group) && isTRUE(rec$share == 1) &&
-    isTRUE(rec$deviations == "per_step")
+    isTRUE(rec$group == .opal_default_group) && isTRUE(rec$share == 1)
   pt <- cfg$parameters
   keyed <- pt$quantity == "recruitment_deviation" &
     (!is.na(pt$target) | pt$group != .opal_default_group)

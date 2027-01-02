@@ -231,6 +231,13 @@ test_that("what has no trend to show says so", {
   expect_error(plot_recruitment_trend(list(1)), class = "opal_new_engine_only")
 })
 
+# Two deviations that share an estimate under the legacy preset, which counts both.
+s301_shared_legacy <- function() {
+  cfg <- s301_config(estimate = c("B0", "recruitment_deviation"), rec_lambda = 1, preset = "legacy")
+  cfg$parameters$share[which(cfg$parameters$parameter == "recruitment_deviation")[4:5]] <- "end"
+  cfg
+}
+
 trend_data <- function(estimate, first = seq_along(estimate), last = first, informed = TRUE) {
   data.frame(label = paste0("d", seq_along(estimate)), t = 2000 + (first + last) / 2, estimate = estimate,
              informed = informed, first = first, last = last)
@@ -289,13 +296,20 @@ test_that("a shared deviation that no data reach is not informed (#311)", {
   last <- d$label == "recruitment_deviation[2004]"
   expect_equal(d$se[last], d$prior_sd[last], tolerance = 1e-4)
   expect_false(get_recruitment_trend(x)$deviations$informed[last])
-  # Twice in the objective of the legacy preset, and everywhere before #361.
+  # As often as the objective counts it, which differs between the presets.
   lambda <- 0.25
   x$engine_inputs$options$lambda_recruitment <- lambda
   twice <- .opal_trend_prior_sd(x, list(1L, 4:5), 0.6)
   expect_equal(twice[1], 0.6 / sqrt(lambda))
   term <- function(z) .opal_deviation_term(z, "rdev_est", 0.6, x$engine_inputs, lambda)
   expect_equal(twice[2], 0.5 / sqrt((term(c(0, 0, 0, 0.5, 0.5)) - term(numeric(5))) * 2))
+  old <- s301_attach(s301_shared_legacy())
+  expect_equal(.opal_trend_prior_sd(old, list(1L, 4:5), 0.6), 0.6 / sqrt(1:2))
+  # A prior of its own holds a deviation too.
+  own <- s301_quiet(priors(mcmc_config(), "recruitment_deviation", years = 2003, prior = "normal",
+                           par1 = 0.2, par2 = 0.3))
+  expect_equal(.opal_trend_prior_sd(s301_object(own), list(2L, 3L), 0.6),
+               c(0.6, 1 / sqrt(1 / 0.6^2 + 1 / 0.3^2)))
   x$engine_inputs$options$lambda_recruitment <- 0
   expect_identical(.opal_trend_prior_sd(x, list(1L), 0.6), Inf)
 })
@@ -379,4 +393,17 @@ test_that("no word of a line that is not drawn, and years of their own (#311)", 
   free <- function(...) s301_quiet(plot_recruitment_trend(list(a = x, ...)))$facet$params$free$x
   expect_true(free(b = long))
   expect_false(free(b = few))
+})
+
+test_that("a deviation for each year of a quarterly model is one point beside the next (#311, #361)", {
+  cfg <- engine_config(engine_biology(n_age = 12, growth = c(L1 = 45, L2 = 100, k = 0.3, A1 = 1, A2 = 5)),
+                       engine_data(years = 2001:2004, month = 2L), dt = 0.25)
+  cfg <- engine_quiet(recruitment(cfg, deviations = "per_year"))
+  x <- engine_quiet(opal_obj(opal_setup(cfg, engine = "event_walk")))
+  d <- .opal_trend_deviations(mcmc_attach(x), "mcmc")$table
+  expect_equal(d$t, 2001:2004 + 3 / 8)
+  expect_identical(d$first, c(1L, 5L, 9L, 13L))
+  expect_identical(d$last, c(4L, 8L, 12L, 16L))
+  d$informed <- TRUE
+  expect_false(is.na(.opal_trend_test(d, 0.6)$autocorrelation))
 })

@@ -151,7 +151,8 @@ get_lambdas <- function(data) {
 .opal_inform_init_bias_adj <- function(x) {
   v7 <- .opal_is_v7(x)
   absent <- .opal_informing(if (v7) {
-    any(.opal_bias_estimated(x, "init_rdev_a")) &&
+    # Random ones have the adjustment that they need without a row (R35).
+    !"init_rdev_a" %in% x$random && any(.opal_bias_estimated(x, "init_rdev_a")) &&
       !any(x[["config"]]$parameters$parameter == "initial_bias_adjustment")
   } else {
     level <- x$map[["init_rdev_a"]]

@@ -95,7 +95,6 @@
   for (name in intersect(c("rdev_est", "init_rdev_a"), names(inputs$parameters))) {
     inputs$parameters[[name]] <- 0 * inputs$parameters[[name]]
   }
-  inputs$deviation_map$r0 <- 0 * inputs$deviation_map$r0
   inputs$settlement$bias_adjustment <- 0 * inputs$settlement$bias_adjustment
   inputs$initial_ages$bias_adjustment <- 0 * inputs$initial_ages$bias_adjustment
   inputs

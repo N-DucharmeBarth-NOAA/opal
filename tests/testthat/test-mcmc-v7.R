@@ -7,7 +7,23 @@ test_that("the sampler gets the objective of the model and its bounds (#301)", {
   for (name in names(models)) {
     x <- s301_object(models[[name]])
     given <- mcmc_given(x)
-    runtime <- s301_quiet(opal_rtmb(x, fresh = TRUE))
+    # Sampled deviations have the full bias adjustment (#361): 1, or 1/m where the legacy preset
+    # counts m; 0 for one fixed at 0; its own for one fixed elsewhere.
+    full <- x
+    b <- function(vector, own) {
+      level <- as.integer(x$map[[vector]] %||% seq_along(x$parameters[[vector]]))
+      value <- if (name %in% c("shared", "opakapaka")) 1 / tabulate(level)[level] else
+        rep(1, length(level))
+      ifelse(is.na(level), ifelse(x$parameters[[vector]] == 0, 0, own), value)
+    }
+    full$engine_inputs$settlement$bias_adjustment <-
+      b("rdev_est", x$engine_inputs$settlement$bias_adjustment)
+    if (length(x$parameters$init_rdev_a)) {
+      full$engine_inputs$initial_ages$bias_adjustment <-
+        b("init_rdev_a", x$engine_inputs$initial_ages$bias_adjustment)
+    }
+    runtime <- s301_quiet(.opal_make_tape(full, x$parameters, x$map, x$random, silent = TRUE))
+    runtime$fn(runtime$par)
     expect_identical(names(given$obj$par), names(runtime$env$last.par.best), info = name)
     set.seed(3)
     for (i in 1:3) {
@@ -161,6 +177,10 @@ test_that("sampling leaves TMB's settings as they were, also when it fails (#301
 test_that("Opakapaka has the posterior of 0.2.0's engine (#301)", {
   skip_unless_extended()
   cfg <- setup_legacy_config("opakapaka")
+  # The ramp of this model is for a penalised fit. The new engine samples with 1 whatever the table
+  # says (#361); 0.2.0's takes the table.
+  adjustment <- c("recruitment_bias_adjustment", "initial_bias_adjustment")
+  cfg$parameters$init[cfg$parameters$parameter %in% adjustment] <- 1
   x <- lapply(c(new = "event_walk", old = "0.2.0"), function(engine) {
     mcmc_quiet(s301_fit(s301_object(cfg, engine = engine), newton_steps = 0L), seed = 11,
                chains = 2, cores = 1, num_warmup = 400, num_samples = 400, check = FALSE)$mcmc

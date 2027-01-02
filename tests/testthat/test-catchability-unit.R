@@ -439,6 +439,12 @@ test_that("the start has no deviations and no initial fishing in it", {
   cfg <- s301_quiet(initial_state(cfg, initial_f = c(a = 0.4), deviations = c(0.3, -0.2, 0.4)))
   expect_equal(cu_rows(cu_restart(cu_unit(cfg)))$init, exp(mean(log(cu_value))) / (280 + 1e-6),
                tolerance = 1e-10)
+  # Nor where some are fixed and some are one value (#361).
+  cfg$parameters$estimate[which(k)[1]] <- FALSE
+  cfg$parameters$init[which(k)[2:3]] <- 0.6
+  cfg$parameters$share[which(k)[2:3]] <- "one"
+  expect_equal(cu_rows(cu_restart(cu_unit(cfg)))$init, exp(mean(log(cu_value))) / (280 + 1e-6),
+               tolerance = 1e-10)
 })
 
 test_that("every version of catchability has its own conversion", {
@@ -988,6 +994,25 @@ test_that("init_from() converts catchability at the estimates of the fit", {
     same <- if (name == "uncentred") other else cfg
     expect_length(s301_said(init_from(same, fit), "init_from_catchability"), 0L)
   }
+})
+
+test_that("init_from() converts catchability and takes the bias adjustment of one fit", {
+  cfg <- s301_config(estimate = c("B0", "catchability", "recruitment_deviation"))
+  bias <- cfg$parameters$parameter == "recruitment_bias_adjustment"
+  adjusted <- cfg
+  adjusted$parameters$init[bias] <- c(0.1, 0.5, 0.8, 0.6, 0.2)
+  fit <- s301_fit(adjusted)
+  start <- s301_quiet(init_from(cu_unit(cfg), fit))
+  expect_equal(start$parameters$init[bias], adjusted$parameters$init[bias], tolerance = 1e-12)
+  expect_equal(cu_rows(start)$init, opal_catchability(fit)$q, tolerance = 1e-12)
+  expect_equal(cu_start_objective(start), fit$fit$opt$objective, tolerance = 1e-8)
+  # A catchability that `cfg` holds fixed stays, unless asked for.
+  held <- cu_unit(cfg)
+  q <- held$parameters$parameter == "catchability"
+  held$parameters$estimate[q] <- FALSE
+  expect_identical(cu_rows(s301_quiet(init_from(held, fit)))$init, cu_rows(held)$init)
+  expect_equal(cu_rows(s301_quiet(init_from(held, fit, fixed = "replace")))$init,
+               opal_catchability(fit)$q, tolerance = 1e-12)
 })
 
 test_that("init_from() converts the q of a parameter list in the configuration", {

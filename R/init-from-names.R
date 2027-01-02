@@ -8,10 +8,11 @@
 # position (init_from(), R/opal-legacy.R), which gives the same rows.
 
 # `cfg` with the values of `fit`, an opal_obj with names, as `init`. `named` and `to`: the
-# elements of the fit (.opal_init_elements()) and the rows of `cfg` for them.
-.opal_init_by_name <- function(cfg, fit, named, to) {
+# elements of the fit (.opal_init_elements()) and the rows of `cfg` for them. `fixed`: what happens
+# to the rows that `cfg` holds fixed, see init_from().
+.opal_init_by_name <- function(cfg, fit, named, to, fixed = "keep") {
   before <- cfg
-  from <- .opal_named_values(named)
+  from <- .opal_years_for(cfg, .opal_named_values(named), named$dt)
   centred <- NULL
   if (.opal_init_converts_in_config(cfg, fit, fit$fit$parameters, named)) {
     k <- from$parameter == "catchability"
@@ -33,15 +34,81 @@
   cfg$parameters$origin[row[changed]] <- "user"
   cfg <- .opal_init_centred_catchability(cfg, centred)
 
-  .opal_init_inform_clamped(from[at[k], , drop = FALSE])
   .opal_init_inform_held(fit, from$label[at[k]][to$estimate[k]])
-  .opal_init_inform_fixed(before, cfg, to)
+  .opal_init_inform_fixed(before, cfg, fixed, to)
+  if (fixed == "keep") {
+    cfg <- .opal_init_keep_fixed(before, cfg)
+    k <- k[to$estimate[k]]
+  }
+  .opal_init_inform_clamped(from[at[k], , drop = FALSE])
   .opal_init_inform_lost(cfg, fit, from[setdiff(seq_len(nrow(from)), at), , drop = FALSE])
   unnamed <- .opal_init_inform_unnamed(named$elements)
   explained <- to$parameter == "catchability" & to$version %in% names(centred)
   .opal_init_inform_kept(to$label[is.na(at) & to$estimate & !(to$parameter %in% unnamed) &
                                     !explained])
+  cfg <- .opal_init_take_bias(cfg, from[at[k], , drop = FALSE], to[k, , drop = FALSE], fixed)
   .opal_init_inform_bias(cfg, fit)
+  cfg
+}
+
+# `cfg` with the bias adjustment that a fit of the new engine used for its deviations (#373):
+# without it the same values give other recruits, and an adjusted fit loses its adjustment. `from`
+# and `to`: the elements of the fit and the rows of `cfg` that took their values. A deviation that
+# the fit held at 0 has none; where `cfg` estimates it, `cfg` keeps its own.
+#
+# The adjustment of random effects follows from their being that, so `cfg` keeps its own where the
+# fit has them and `cfg` penalises them, and where `cfg` has random ones none is read. With `fixed`
+# "keep" it also keeps a set of them, all or none, that has other values than the 0 and 1 of an
+# unadjusted model: a ramp has some of these too, so half of it would be left (decided 2026-12-31).
+.opal_init_take_bias <- function(cfg, from, to, fixed) {
+  known <- !is.na(from$bias) & !(to$estimate & is.na(from$position) & from$value %in% 0)
+  said <- kept <- of_random <- character()
+  for (deviation in names(.opal_deviation_bias)) {
+    k <- which(known & to$parameter == deviation)
+    p <- cfg$parameters[cfg$parameters$parameter == deviation, , drop = FALSE]
+    if (!length(k) || any(p$random & p$estimate)) next
+    setting <- .opal_deviation_bias[[deviation]]
+    rows <- cfg$parameters[cfg$parameters$parameter == setting, , drop = FALSE]
+    adjusted <- any(!is.na(rows$init) & !rows$init %in% c(0, 1))
+    before <- rows$init[match(to$index[k], rows$index)]
+    before[is.na(before)] <- if (deviation == "recruitment_deviation") 1 else 0
+    now <- from$bias[k]
+    changed <- abs(now - before) > 1e-12
+    text <- function(i, form) {
+      number <- function(x) format(signif(mean(x), 2))
+      sprintf(form, sum(i), .opal_deviation_noun[[deviation]], setting, number(now[i]),
+              number(before[i]))
+    }
+    random <- changed & from$bias_of_random[k]
+    set <- changed & !random & fixed == "keep" & adjusted
+    taken <- changed & !random & !set
+    if (any(random)) of_random <- c(of_random, .opal_deviation_noun[[deviation]])
+    if (any(set)) {
+      kept <- c(kept, text(set, "%1$d %2$s deviation(s) (`%3$s`, mean %5$s, in the fit %4$s)"))
+    }
+    if (any(taken)) {
+      cfg <- .opal_write_bias(cfg, setting, to$index[k][taken], now[taken])
+      said <- c(said, text(taken, "%1$d %2$s deviation(s) (`%3$s`, mean %4$s, was %5$s)"))
+    }
+  }
+  if (length(of_random)) {
+    .opal_inform("init_from_bias_kept", sprintf(paste(
+      "init_from(): `cfg` keeps its bias adjustment of the %s deviations. They are random effects in",
+      "the fit, and the adjustment of these is not one for a penalised fit."),
+      paste(of_random, collapse = " and ")))
+  }
+  if (length(kept)) {
+    .opal_inform("init_from_bias_kept", sprintf(paste(
+      "init_from(): `cfg` keeps its own bias adjustment, which has other values than 0 and 1, where",
+      "the fit has another one: %s. To take that of the fit: init_from(cfg, fit, fixed =",
+      "\"replace\")."), paste(kept, collapse = " and ")))
+  }
+  if (length(said)) {
+    .opal_inform("init_from_bias_taken", sprintf(paste(
+      "init_from(): took the bias adjustment that the fit used for %s, as values and adjustment",
+      "belong together. For a penalised fit opal_bias_adjust() works it out again after a refit."),
+      paste(said, collapse = " and ")))
+  }
   cfg
 }
 
@@ -134,7 +201,15 @@
 .opal_init_elements <- function(fit) {
   .opal_init_parameter_list(fit)
   ctx <- tryCatch(.opal_names_context(fit, .opal_sel_fit_context(fit)), error = function(e) NULL)
-  if (!is.null(ctx)) list(elements = .opal_fit_elements(fit, ctx), dt = ctx$dt)
+  if (is.null(ctx)) return(NULL)
+  elements <- .opal_fit_elements(fit, ctx)
+  elements$bias <- rep(NA_real_, nrow(elements))
+  if (.opal_is_v7(fit)) {
+    b <- .opal_object_bias(fit)
+    for (name in names(b)) elements$bias[elements$block == name] <- b[[name]]
+    elements$bias_of_random <- elements$block %in% fit$random
+  }
+  list(elements = elements, dt = ctx$dt)
 }
 
 # Stops where the tables of `cfg` and the `fit` are in other units: a value would be placed as
@@ -180,9 +255,26 @@
   }, NA))
 }
 
+# Whether `cfg` has one of the values of a fit for these parameters when init_from() is done: where
+# it estimates the parameter, or takes or already has that value in a row that it holds `fixed`.
+# `given`: the values of the fit, on the engine's log scale, by the name of the parameter.
+.opal_init_gets <- function(cfg, fixed, given) {
+  if (fixed == "replace") return(TRUE)
+  p <- cfg$parameters
+  any(vapply(names(given), function(name) {
+    rows <- .opal_rows_in_use(cfg, name)
+    same <- outer(p$init[rows], exp(as.vector(given[[name]])), function(own, theirs) {
+      abs(own - theirs) <= 1e-8 * abs(theirs)
+    })
+    any(!.opal_init_fixed(p)[rows]) || any(same, na.rm = TRUE)
+  }, NA))
+}
+
 # The lengths L1 and L2 of a fit are those at its reference ages. Says so where `cfg` has them at
-# other ages: growth is then another curve.
-.opal_init_inform_reference_ages <- function(cfg, fit, named) {
+# other ages: growth is then another curve. Not where `cfg` keeps lengths of its own.
+.opal_init_inform_reference_ages <- function(cfg, fit, named, values, fixed) {
+  lengths <- list(growth_L1 = values$log_L1, growth_L2 = values$log_L2)
+  if (!.opal_init_gets(cfg, fixed, lengths)) return(invisible())
   new <- .opal_is_v7(fit)
   d <- if (!new) .opal_data_of(fit)
   by_lengths <- if (new) .opal_growth_by_lengths(fit[["config"]]) else
@@ -233,8 +325,10 @@
 
 # Says so where the CV of length outside the reference ages goes by one rule in the fit and by
 # another in `cfg`, as from an import to a model of the default preset. Two equal CVs are the
-# same by both.
-.opal_init_inform_cv_rule <- function(cfg, fit, values) {
+# same by both, and a `cfg` that keeps CVs of its own has no value that means another thing here.
+.opal_init_inform_cv_rule <- function(cfg, fit, values, fixed) {
+  cvs <- list(growth_cv_1 = values$log_CV1, growth_cv_2 = values$log_CV2)
+  if (!.opal_init_gets(cfg, fixed, cvs)) return(invisible())
   own <- .opal_init_cv_rule(cfg)
   theirs <- .opal_cv_rule(fit)
   if (is.null(own) || is.null(theirs) || own == theirs ||
@@ -263,6 +357,79 @@
                           check.attributes = FALSE))) return(FALSE)
   }
   TRUE
+}
+
+# The values `from` of a fit with the time step `dt`, with its recruitment deviations named as `cfg`
+# has them. The deviation of a year, or of a step of an annual model, is that of the year: with one
+# deviation per step in `cfg` it goes to each step of it. Steps that all have one value, as when they
+# share an estimate, give it to their year where `cfg` has one per year or steps of another length.
+# Other steps have no place in such a model.
+.opal_years_for <- function(cfg, from, dt) {
+  deviation <- function() from$quantity == "recruitment_deviation"
+  # A fit with one per year has the names of its steps too.
+  from <- from[!(deviation() & !is.na(from$also) & !is.na(from$step_in_year)), , drop = FALSE]
+  if (!any(deviation())) return(from)
+  by_year <- .opal_deviations_by_year(cfg)
+  if (by_year || dt != .opal_setting(cfg, "dt")) {
+    if (dt == 1) from$step_in_year[deviation()] <- NA else
+      from <- .opal_steps_as_years(from, which(deviation()), 1 / dt)
+    # Step 1 of a quarterly model is not that of a half-yearly one: a number that no step has.
+    k <- which(deviation() & !is.na(from$step_in_year))
+    from$step_in_year[k] <- -from$step_in_year[k]
+  }
+  if (by_year) return(from)
+  calendar <- cfg$calendar
+  rows <- lapply(seq_len(nrow(from)), function(i) i)
+  steps <- lapply(seq_len(nrow(from)), function(i) from$step_in_year[i])
+  for (i in which(deviation() & is.na(from$step_in_year))) {
+    of_year <- calendar$step_in_year[calendar$year == from$year[i]]
+    if (!length(of_year)) next
+    rows[[i]] <- rep(i, length(of_year))
+    steps[[i]] <- of_year
+  }
+  from <- from[unlist(rows), , drop = FALSE]
+  from$step_in_year <- unlist(steps)
+  from
+}
+
+# The deviations `rdev` of a parameter list of 0.2.0's engine, one for each step, for a `cfg` with one
+# per model year: the `value` of each year whose steps have `one`. The others are named. `bias`, the
+# adjustment that the fit had for the steps, by year; where it differs in a year, that of `cfg`.
+.opal_list_deviations_by_year <- function(cfg, rdev, bias) {
+  if (length(rdev) == 1L) rdev <- rep(rdev, nrow(cfg$calendar))
+  year <- cfg$calendar$year
+  first <- !duplicated(year)
+  one <- function(x) vapply(split(x, factor(year, year[first])), .opal_one_value, NA)
+  has <- unname(one(rdev))
+  if (any(!has)) {
+    .opal_inform("init_from_no_rows", sprintf(paste(
+      "init_from(): the recruitment deviations of the fit differ between the steps of %s. `cfg` has",
+      "one for each model year (deviations = \"per_year\"), so those of these years are not carried",
+      "over. See ?init_from."), .opal_enumerate(year[first][!has], 10L)))
+  }
+  if (length(bias) == length(year)) {
+    b <- .opal_configured_bias(cfg$parameters, data.frame(index = seq_len(sum(first))), "rdev_est")
+    bias <- ifelse(unname(one(bias)), bias[first], b)
+  }
+  list(value = ifelse(has, rdev[first], NA_real_), one = has, bias = bias)
+}
+
+.opal_one_value <- function(x) diff(range(x)) <= 1e-12 * max(1, abs(x))
+
+# `from` with the deviations `k`, one for each of the `n_step` steps of a year, as those of whole years
+# where all steps of a year have the same value; the others stay as they are.
+.opal_steps_as_years <- function(from, k, n_step) {
+  # Not the further names of a deviation that is that of a year already.
+  k <- k[!is.na(from$step_in_year[k]) & is.na(from$also[k])]
+  drop <- integer()
+  for (steps in split(k, from$year[k])) {
+    if (length(steps) != round(n_step) || !.opal_one_value(from$value[steps])) next
+    from$step_in_year[steps[1L]] <- NA
+    # A ramp can have several values in a year: then none is that of the year.
+    if (!anyNA(from$bias[steps]) && !.opal_one_value(from$bias[steps])) from$bias[steps[1L]] <- NA
+    drop <- c(drop, steps[-1L])
+  }
+  if (length(drop)) from[-drop, , drop = FALSE] else from
 }
 
 # Every element of a fit by name, fixed and random ones too, with its value in table units
@@ -376,21 +543,38 @@
   vapply(block, function(name) .opal_legacy_spec(name)$parameter, "")
 }
 
-# The fixed values of `before` that a fit has replaced in `after`. The bias adjustments, which
+# Which rows of the parameters `p` hold a value that is fixed. The bias adjustments are not a
+# choice of the user but go with their deviations.
+.opal_init_fixed <- function(p) {
+  !(p$estimate %in% TRUE) & !(p$parameter %in% .opal_engine_in_tables)
+}
+
+# `after`, the configuration `before` with the values of a fit, with the fixed ones of `before`.
+.opal_init_keep_fixed <- function(before, after) {
+  k <- .opal_init_fixed(before$parameters)
+  after$parameters[k, c("init", "origin")] <- before$parameters[k, c("init", "origin")]
+  after
+}
+
+# The fixed values of `before` that differ from those of the fit, which `after` has. `fixed`: what
+# init_from() does with them. The bias adjustments, which
 # go with their deviations, have a message of their own. `to`: .opal_init_rows(before).
-.opal_init_inform_fixed <- function(before, after, to = .opal_init_rows(before)) {
+.opal_init_inform_fixed <- function(before, after, fixed, to = .opal_init_rows(before)) {
   old <- before$parameters$init
   new <- after$parameters$init
-  fixed <- !before$parameters$estimate & !(before$parameters$parameter %in% .opal_engine_in_tables)
-  row <- which(fixed & abs(new - old) > 1e-8 * pmax(abs(old), abs(new)))
+  row <- which(.opal_init_fixed(before$parameters) &
+                 abs(new - old) > 1e-8 * pmax(abs(old), abs(new)))
   if (!length(row)) return(invisible())
   label <- to$label[match(row, to$row)]
-  .opal_inform("init_from_fixed", sprintf(paste(
-    "init_from(): the values of the fit replace fixed values of `cfg`: %s. To keep those of `cfg`:",
-    "start <- init_from(cfg, fit); k <- !cfg$parameters$estimate;",
-    "start$parameters$init[k] <- cfg$parameters$init[k]"),
-    .opal_enumerate(sprintf("%s (%s, was %s)", label, signif(new[row], 6), signif(old[row], 6)),
-                    10L)))
+  values <- .opal_enumerate(sprintf("%s (%s in `cfg`, %s in the fit)", label,
+                                    signif(old[row], 6), signif(new[row], 6)), 10L)
+  .opal_inform("init_from_fixed", if (fixed == "keep") {
+    sprintf(paste("init_from(): `cfg` keeps its fixed values where the fit has others: %s. To take",
+                  "those of the fit: init_from(cfg, fit, fixed = \"replace\")."), values)
+  } else {
+    sprintf(paste("init_from(): the values of the fit replace fixed values of `cfg`: %s. To keep",
+                  "those of `cfg`: init_from(cfg, fit, fixed = \"keep\")."), values)
+  })
 }
 
 .opal_init_inform_kept <- function(labels) {
@@ -400,9 +584,10 @@
     "their `init`: %s."), .opal_enumerate(labels, 10L)))
 }
 
-# The bias adjustments stay as they are in `cfg` (#373): said where those of the fit are
-# others, because a fixed deviation then stands for another recruitment.
+# The bias adjustments of a fit of 0.2.0's engine are not taken: said where they are others than
+# those of `cfg`, because a fixed deviation then stands for another recruitment.
 .opal_init_inform_bias <- function(cfg, fit) {
+  if (.opal_is_v7(fit)) return(invisible())
   own <- .opal_bias_by_time(cfg)
   theirs <- .opal_fit_bias(fit)
   both <- intersect(names(own), names(theirs))
@@ -444,9 +629,9 @@
     value <- rows$init[match(index, rows$index)]
     ifelse(is.na(value), default, value)
   }
-  step <- cfg$calendar$step
+  step <- .opal_deviation_index(cfg, cfg$calendar$step)
   age <- p$index[p$parameter == "initial_deviation"]
-  .opal_named_bias(step, of("recruitment_bias_adjustment", step, 1),
+  .opal_named_bias(cfg$calendar$step, of("recruitment_bias_adjustment", step, 1),
                    age, of("initial_bias_adjustment", age, 0),
                    cfg$calendar, .opal_setting(cfg, "min_age"), .opal_setting(cfg, "dt"))
 }

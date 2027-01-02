@@ -30,8 +30,9 @@
 }
 
 # A series of a model of the new engine as `year` (time), `value`, `low` and `high`: at the fit,
-# with the 95% interval of its standard error where the object has one, or the median and the
-# 2.5 and 97.5% quantiles of the draws. `table` is a function such as get_ssb().
+# with the 95% interval of its standard error, or the median and the 2.5 and 97.5% quantiles of the
+# draws. `table` is a function such as get_ssb(). `no_se`: the fit was asked for standard errors and
+# has none that is valid.
 .opal_plot_series <- function(x, table, quantity, source) {
   d <- table(x, source = source)
   if (!is.null(d$quantity)) d <- d[d$quantity == quantity, , drop = FALSE]
@@ -43,22 +44,28 @@
     }, numeric(3L))
     first <- !duplicated(d$step)
     return(data.frame(year = d$t[first], value = q[1L, ], low = q[2L, ], high = q[3L, ],
-                      row.names = NULL))
+                      no_se = FALSE, row.names = NULL))
   }
-  out <- data.frame(year = d$t, value = d$value, low = NA_real_, high = NA_real_)
-  se <- .opal_plot_stored_se(x, quantity)
+  out <- data.frame(year = d$t, value = d$value, low = NA_real_, high = NA_real_, no_se = FALSE)
+  se <- .opal_plot_se(x, quantity)
   if (is.null(se)) return(out)
+  out$no_se <- all(is.na(se))
   # Lognormal: these series are above 0.
-  spread <- exp(stats::qnorm(0.975) * se[match(d$step, as.integer(names(se)))] / out$value)
+  spread <- exp(stats::qnorm(0.975) * se[match(as.character(d$step), names(se))] / out$value)
   out$low <- out$value / spread
   out$high <- out$value * spread
   out
 }
 
-# The standard errors of the total of `quantity` by step that the object has, or NULL.
-.opal_plot_stored_se <- function(x, quantity) {
-  if (is.null(x$derived[["outputs"]])) return(NULL)
-  d <- opal_derived(x, "outputs")
+# The standard errors of the total of `quantity` by step, by the name of the step: those that the fit
+# has, or calculated now, which opal_derived() says. NULL for an object without a fit and for a quantity
+# that the table `outputs` does not ask for; one NA where they cannot be calculated.
+.opal_plot_se <- function(x, quantity) {
+  asked <- x[["config"]]$outputs
+  if (is.null(x$fit$opt) || !any(asked$adreport[asked$quantity == quantity])) return(NULL)
+  # A plot without a band is better than none.
+  d <- tryCatch(opal_derived(x, "outputs"), error = function(e) NULL)
+  if (is.null(d)) return(c(none = NA_real_))
   d <- d[d$quantity == quantity & d$partition == "all" & is.na(d$age_lower) & is.na(d$age_upper), ,
          drop = FALSE]
   if (nrow(d)) stats::setNames(d$se, d$step)
@@ -78,14 +85,10 @@
   })
 }
 
-# A caption where a fit has standard errors of `quantity` and none of them is valid: no band, for a
-# reason that the plot would not show.
-.opal_plot_band_caption <- function(models, labels, quantity, source) {
-  if (source != "fit") return(NULL)
-  bad <- vapply(models, function(m) {
-    se <- if (m$new) .opal_plot_stored_se(m$x, quantity)
-    length(se) > 0L && all(is.na(se))
-  }, NA)
+# A caption where a fit has no valid standard error, and so no band, for a reason that the plot would
+# not show.
+.opal_plot_band_caption <- function(df, labels) {
+  bad <- labels %in% df$Model[df$no_se]
   if (!any(bad)) return(NULL)
   labs(caption = paste0("No 95% interval", if (length(labels) > 1L) paste0(" for ", .opal_enumerate(labels[bad], 3L)),
                         ": the fit has no valid\nstandard errors, see opal_check()"))
@@ -102,7 +105,7 @@
   if (!is.null(input$meta)) years <- .opal_plot_time(input$meta, length(years))
   report <- .opal_plot_report(input$object)
   data.frame(year = years, value = report$spawning_biomass_y / if (relative) report$B0 else 1,
-             low = NA_real_, high = NA_real_)
+             low = NA_real_, high = NA_real_, no_se = FALSE)
 }
 
 # Recruitment in millions of fish, with that of the unfished stock, `R0`.
@@ -120,7 +123,7 @@
     if (!is.null(input$meta)) years <- .opal_plot_time(input$meta, length(years))
     report <- .opal_plot_report(input$object)
     data.frame(year = years, value = report$number_ysa[, 1, 1], low = NA_real_, high = NA_real_,
-               R0 = report$R0)
+               no_se = FALSE, R0 = report$R0)
   }
   scaled <- c("value", "low", "high", "R0")
   out[scaled] <- out[scaled] * factor / 1e6
