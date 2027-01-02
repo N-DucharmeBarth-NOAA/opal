@@ -97,12 +97,13 @@ test_that("a failed process says what went wrong in it (#301)", {
   x <- s301_object(mcmc_config())
   session <- Sys.getpid()
   real <- SparseNUTS::sample_snuts
-  failed <- function(...) {
-    s301_said(utils::capture.output(y <- opal_mcmc(
-      x, seed = 1, chains = 2, cores = 2, num_warmup = 5, num_samples = 5, ...)),
+  # `listen` gets each message of the run. It is inside s301_said(), which lets none out.
+  failed <- function(listen = function(m) NULL) {
+    s301_said(utils::capture.output(y <- withCallingHandlers(opal_mcmc(
+      x, seed = 1, chains = 2, cores = 2, num_warmup = 5, num_samples = 5), message = listen)),
       "mcmc_chains_failed")
   }
-  failing <- function(change, what = "fn") {
+  failing <- function(change, what = "fn", ...) {
     local_mocked_bindings(sample_snuts = mcmc_as_snuts(function(obj, ...) {
       # `change` acts in the processes only, below what opal gives to the sampler.
       inner <- environment(obj[[what]])
@@ -111,7 +112,7 @@ test_that("a failed process says what went wrong in it (#301)", {
       inner$f <- change(before)
       real(obj, ...)
     }), .package = "SparseNUTS")
-    failed()
+    failed(...)
   }
   error <- failing(function(f) function(...) {
     if (Sys.getpid() != session) stop("no such \n function")
@@ -135,7 +136,7 @@ test_that("a failed process says what went wrong in it (#301)", {
   # while another is alive, so the second one here ends when the session has it, or after two minutes.
   folder <- withr::local_tempdir()
   heard <- file.path(folder, "heard")
-  written <- withCallingHandlers(failing(function(f) function(...) {
+  written <- failing(function(f) function(...) {
     if (Sys.getpid() != session) {
       if (dir.create(file.path(folder, "first"), showWarnings = FALSE)) {
         cat("lost its way\n", file = stderr())
@@ -145,9 +146,10 @@ test_that("a failed process says what went wrong in it (#301)", {
       quit("no")
     }
     f(...)
-  }), message = function(m) {
+  }, listen = function(m) {
     if (grepl("lost its way", conditionMessage(m))) file.create(heard)
   })
+  expect_true(file.exists(heard))
   expect_match(written, "are lost. It said: lost its way. Known causes", fixed = TRUE)
   expect_length(list.files(tempdir(), "^opal-mcmc-"), 0L)
 })
