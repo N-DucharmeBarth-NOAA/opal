@@ -19,6 +19,13 @@ step (0 at a bound) and \code{b_y} at each fixed one; \code{rmse}, the root mean
 \code{ramp_y} and \code{b_y} where \code{se_y} is not \code{NA}; \code{at_bound}, the positions of
 the deviations at a bound (\code{rdev_y}, \code{init_rdev_a}); and \code{note} (\code{NULL}
 when there is none).
+
+For a fit of the new engine two data frames take the place of the vectors:
+\code{recruitment} (\code{NULL} without deviations) and \code{initial}, with a row for each
+deviation: \code{label} (its name in \code{\link[=opal_estimates]{opal_estimates()}}), \code{year} and \code{step_in_year},
+or \code{age}; its \code{estimate}; whether it is \code{estimated}; \code{se}; \code{at_bound};
+\code{bias_adjustment}; and, for recruitment, \code{ramp}. The \code{bias_years} are then model
+years, with a step as a part of one (2001.25 is the second of four).
 }
 \description{
 Computes the recruitment bias adjustment that suits recruitment deviations
@@ -84,13 +91,35 @@ deviations with a standard error; the breakpoints are model steps and may
 lie outside the model period. The ramp is an approximation to \code{b_y}: see
 \code{rmse}.
 
+\strong{On the new engine} (\code{opal_setup(engine = "event_walk")}) more fits are
+accepted. The adjustment is the variance that the density gives a deviation less
+the variance that is left after the fit, \code{v - SE^2 / sigma_R^2}, limited to 0-\code{v}:
+\itemize{
+\item a deviation of its own, or one that several steps or ages share, has \code{v = 1},
+because the density counts a shared one once;
+\item with a weight (lambda) on the deviations \code{v = 1 / lambda}, as such a weight is
+the same as a standard deviation of \code{sigma_R / sqrt(lambda)}; with a weight of
+0 the adjustment is 0;
+\item under the legacy preset, which counts a deviation that \code{m} steps share \code{m}
+times, \code{v = 1/m}, and a message says so. Weights are refused there.
+}
+
+A deviation at a bound has the standard error, and so the adjustment, that it
+would have without the bound: with 0 the refits of \code{\link[=opal_bias_adjust]{opal_bias_adjust()}} can go to
+and fro for ever. The formula takes the true deviations to be shared as in the
+fit. In simulations with four quarters sharing one deviation that were independent
+in truth, \code{B0} came out 9\% too high; with the last three steps of a series shared
+it made no difference. With a short series and an unknown \code{B0} estimated recruits can
+be further off the curve (12\% with an index of five years alone).
+
 The adjustment is for penalised fits only. Deviations that are integrated
 out (random effects) or sampled (MCMC) need 1, or 1/m for one that \code{m} steps
 or initial ages share, because the recruitment prior counts every copy (with
 a recruitment lambda of 1). With 1 for a deviation that two steps share, mean
 recruitment comes out 6.5\% too low at \code{sigma_R} 0.52. \code{\link[=opal_fit]{opal_fit()}},
 \code{\link[=opal_multistart]{opal_multistart()}} and \code{\link[=opal_mcmc]{opal_mcmc()}} warn about an adjustment below these
-values, and above 1/m for a shared deviation.
+values, and above 1/m for a shared deviation. On the new engine such deviations
+always have the adjustment that they need, whatever the configuration has.
 }
 \examples{
 assessment <- opal_read(system.file("extdata", "opaka_quickstart_fit.rds",

@@ -292,13 +292,15 @@ test_that("years and step_in_year errors name the valid range", {
                "`step_in_year` must be NULL with `slot`", class = "opal_verb_value")
 })
 
-test_that("years need the per-step deviation map", {
+test_that("years need one deviation per step or per year", {
   dat <- opal_data(catch = data.frame(fleet = "longline", year = 2001:2003,
                                       value = c(120, 135, 110), units = "t"))
   cfg <- suppressMessages(opal_config(dat, dt = 0.25, catch_method = "harvest_rate"))
   yearly <- suppressMessages(recruitment(cfg, deviations = "per_year"))
-  expect_error(parameter_values(yearly, "recruitment_deviation", years = 2001, init = 0.5),
-               "need the \"per_step\" deviation map", class = "opal_verb_value")
+  expect_no_error(parameter_values(yearly, "recruitment_deviation", years = 2001, init = 0.5))
+  several <- suppressMessages(recruitment(cfg, delay = 0:1, share = 0.5, deviations = "per_event"))
+  expect_error(parameter_values(several, "recruitment_deviation", years = 2001, init = 0.5),
+               "need one row per model step or model year", class = "opal_verb_value")
   expect_no_error(parameter_values(cfg, "recruitment_deviation", years = 2001, init = 0.5))
 })
 

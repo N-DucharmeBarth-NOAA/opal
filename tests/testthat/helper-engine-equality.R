@@ -157,12 +157,16 @@ walk_config <- function(model) {
 }
 
 # 0.2.0's parameters with every element changed, fixed ones too. Elements that are one in the
-# new tables (a mirrored selectivity) stay equal.
+# new tables (a mirrored selectivity) stay equal, and so do deviations that share an estimate:
+# the new engine reads the first of them (#361).
 walk_perturbed <- function(both) {
   parameters <- both$parameters
   for (i in seq_along(both$positions)) {
     name <- names(both$positions)[i]
     at <- both$positions[[i]]
+    level <- if (name %in% c("rdev_y", "init_rdev_a")) both$map[[name]]
+    shared <- which(!is.na(level))
+    at[shared] <- at[shared][match(level[shared], level[shared])]
     has <- !is.na(at)
     parameters[[name]][has] <- parameters[[name]][has] + 0.05 * sin(7 * i + at[has])
   }

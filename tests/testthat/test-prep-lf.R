@@ -222,6 +222,7 @@ test_that("DM integerization uses half-up sizes and preserves totals", {
   # A half but for rounding is a half; what is clearly below it is not.
   expect_identical(opal:::.opal_integerize_composition(c(0.2, 0.3, 0.5), 171.5 - 3e-14)$size, 172L)
   expect_identical(opal:::.opal_integerize_composition(c(0.2, 0.3, 0.5), 171.5 - 1e-6)$size, 171L)
+  expect_identical(opal:::.opal_integerize_composition(c(0.2, 0.3, 0.5), 1000000.49995)$size, 1000000L)
 
   expect_equal(zero_size$size, 0L)
   expect_equal(zero_size$counts, c(0L, 0L, 0L))

@@ -168,6 +168,30 @@ test_that("a profile whose fits stop at their limit says so", {
   expect_no_match(said, "Newton")
 })
 
+test_that("the message for several fits says in how many no step was possible", {
+  cfg <- steps_config()
+  x <- s301_object(cfg)
+  starts <- opal_jitter(x, n = 3, seed = 1)
+  polish <- .opal_newton_polish
+  said <- function(possible) {
+    k <- 0L
+    local_mocked_bindings(.opal_newton_polish = function(obj, par, ...) {
+      k <<- k + 1L
+      if (possible[k]) return(polish(obj, par, ...))
+      list(par = par, objective = obj$fn(par), steps = 0L, stopped = "not_pd", max_gradient_before = 1,
+           max_gradient_after = 1)
+    })
+    s301_said(opal_multistart(x, starts, n_passes = 1L, control = steps_short), "fit_newton_steps")
+  }
+  all <- said(rep(TRUE, 9L))
+  tried <- as.integer(sub(".*in ([0-9]+) of [0-9]+ fits.*", "\\1", all))
+  expect_gt(tried, 1L)
+  expect_match(all, "opal took Newton steps there.", fixed = TRUE)
+  expect_match(said(c(FALSE, rep(TRUE, 8L))), sprintf(
+    "opal took Newton steps in %d of them; in 1 no step was possible.", tried - 1L), fixed = TRUE)
+  expect_match(said(rep(FALSE, 9L)), "opal tried Newton steps there, but none was possible.", fixed = TRUE)
+})
+
 test_that("the message gives the time of steps that take long", {
   cfg <- steps_config()
   polish <- .opal_optimise_polish

@@ -57,12 +57,12 @@ test_that("init_from() takes a fitted object's vector, not the default", {
   values$rdev_y <- c(0.3, -0.2, 0.1, 0.2, 0, 0)
   fitted$fit <- list(parameters = values)
   fitted$data$bias_adj_y <- c(0.5, 0.6, 0.7, 0.8, 0.9, 1)
-  value <- spec379_quiet(init_from(cfg, fitted))
+  value <- spec379_quiet(init_from(cfg, fitted, fixed = "replace"))
   expect_identical(spec379_b(value), c(0.5, 0.6, 0.7, 0.8, 0, 0))
   # Without the rows the fit's vector cannot be placed: it is named.
   p <- cfg$parameters
   cfg$parameters <- p[p$parameter != "recruitment_bias_adjustment", ]
-  r <- spec379_capture(init_from(cfg, fitted), "init_from_no_rows")
+  r <- spec379_capture(init_from(cfg, fitted, fixed = "replace"), "init_from_no_rows")
   expect_identical(r$n, 1L)
   expect_match(r$text, "bias_adj_y), steps 1-4", fixed = TRUE)
 })
@@ -71,12 +71,12 @@ test_that("initial_f rows with their own bounds are named, not rewritten", {
   cfg <- spec379_quiet(initial_state(spec379_config(), initial_f = c(ll = 0.05)))
   cfg <- spec379_quiet(parameter_values(cfg, "initial_f", lower = 0.01, upper = 0.5))
   values <- list(log_init_F_f = log(c(0.1, 0.2, 0)))
-  r <- spec379_capture(init_from(cfg, values), "init_from_no_rows")
+  r <- spec379_capture(init_from(cfg, values, fixed = "replace"), "init_from_no_rows")
   expect_identical(length(spec379_calls(r$text)), 0L)
   expect_match(r$text, "add rows to cfg$parameters for 'initial_f' (target 'ps'", fixed = TRUE)
   # An initial F of 0 has the effect of the value taken without a row.
   values$log_init_F_f <- log(c(0.05, 0, 0))
-  expect_identical(spec379_capture(init_from(cfg, values), "init_from_no_rows")$n, 0L)
+  expect_identical(spec379_capture(init_from(cfg, values, fixed = "replace"), "init_from_no_rows")$n, 0L)
 })
 
 test_that("the messages use plain names and ranges", {
@@ -105,7 +105,7 @@ test_that("the messages use plain names and ranges", {
   growth <- spec379_config()
   p <- growth$parameters
   growth$parameters <- p[p$parameter != "growth_k", ]
-  expect_match(spec379_capture(init_from(growth, list(log_k = log(0.3))),
+  expect_match(spec379_capture(init_from(growth, list(log_k = log(0.3)), fixed = "replace"),
                                "init_from_no_rows")$text, "growth (log_k)", fixed = TRUE)
 })
 
@@ -123,13 +123,13 @@ check_advice <- function(original, parameter, named, other, words) {
                               control = list(iter.max = 2, eval.max = 3)))
   cfg <- original
   cfg$parameters <- cfg$parameters[cfg$parameters$parameter != parameter, ]
-  r <- spec379_capture(init_from(cfg, x), "init_from_no_rows")
+  r <- spec379_capture(init_from(cfg, x, fixed = "replace"), "init_from_no_rows")
   expect_identical(r$n, 1L)
   expect_match(r$text, words, fixed = TRUE)
   name <- if (other == 0) "init_bias_adj_a" else "bias_adj_y"
   cfg2 <- add_bias_rows(r$value, original, parameter, named, x$data[[name]], other)
   expect_no_error(spec379_quiet(opal_setup(cfg2)))
-  value <- spec379_quiet(init_from(cfg2, x))
+  value <- spec379_quiet(init_from(cfg2, x, fixed = "replace"))
   expect_equal(spec379_build(value)$build$objective, x$fit$opt$objective, tolerance = 1e-8)
 }
 
@@ -153,7 +153,7 @@ test_that("a bare list keeps b = 0 of a deviation that already had a value", {
   cfg <- spec379_quiet(parameter_values(spec379_config(), "recruitment_deviation",
                                         init = 0.3, estimate = FALSE))
   cfg <- spec379_quiet(parameter_values(cfg, "recruitment_bias_adjustment", init = 0))
-  value <- spec379_quiet(init_from(cfg, list(rdev_y = c(0.2, 0.1, -0.1, 0.3, 0.2, 0.1))))
+  value <- spec379_quiet(init_from(cfg, list(rdev_y = c(0.2, 0.1, -0.1, 0.3, 0.2, 0.1)), fixed = "replace"))
   expect_identical(spec379_b(value), rep(0, 6))
 })
 
@@ -166,6 +166,6 @@ test_that("a fitted object without bias_adj_y gives recruitment b = 1", {
   fitted$fit <- list(parameters = values)
   fitted$data$bias_adj_y <- NULL
   expect_identical(spec379_b(cfg), rep(0, 6))
-  value <- spec379_quiet(init_from(cfg, fitted))
+  value <- spec379_quiet(init_from(cfg, fitted, fixed = "replace"))
   expect_identical(spec379_b(value), rep(1, 6))
 })

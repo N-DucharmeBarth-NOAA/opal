@@ -99,7 +99,8 @@ as always.
 When a fit was set up with \code{engine = "event_walk"} (see \code{\link[=opal_setup]{opal_setup()}}), the
 table has the \code{engine} of each fit, and the printed table names the engine,
 the rules and the forms of the curves in which the fits differ (attribute
-\code{rules}; \code{"(unknown)"} for the selectivities of a fit that does not name
+\code{rules}; for two fits of the 0.2.0 engine only the rule for the CV of length
+outside the reference ages, in which they can differ; \code{"(unknown)"} for the selectivities of a fit that does not name
 them).
 
 \code{delta} is then:
@@ -112,7 +113,8 @@ have another distribution, if one of the two models has such fish and
 leaves them out;
 \item given with a note where the observations are the same, but the weights
 (\code{lambda}, input sample sizes and their caps and variance adjustments, SDs
-of an index), the priors, the number of deviations, the rule of the penalty
+of an index), the priors, the number of deviations that their density
+counts (under the default preset not the fixed ones), the rule of the penalty
 on catch that is not there, the catches, a fixed \code{sigma_r} or the bias
 adjustments are others. It is then not only a difference in fit;
 \item given without a note where none of these differ. A difference in the model

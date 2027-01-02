@@ -241,13 +241,21 @@
       "%s(): `years` and `step_in_year` select rows indexed by model step (the deviations of a quantity and recruitment_bias_adjustment); '%s' is not indexed by step.",
       verb, parameter))
   }
-  # Only the per-step deviation map has one row per model step; per-year and
-  # per-event rows are indexed otherwise.
+  # With the "per_year" deviation map a row is a model year (R34).
+  by_year <- FALSE
   if (parameter %in% c("recruitment_deviation", "recruitment_bias_adjustment")) {
     map <- unique(cfg$recruitment$deviations)
-    if (length(map) && !identical(map, "per_step")) {
-      .opal_abort("verb_value", sprintf(
-        "%s(): `years` and `step_in_year` need the \"per_step\" deviation map (one row per model step); recruitment() has `deviations = \"%s\"`. Use `index`.",
+    by_year <- identical(map, "per_year")
+    if (by_year && !is.null(step_in_year)) {
+      .opal_abort("verb_value", sprintf(paste(
+        "%s(): recruitment() has `deviations = \"per_year\"`: a deviation is that of a whole",
+        "year, so `step_in_year` selects nothing. Use `years` alone."), verb))
+    }
+    # One settlement in a step: "per_event" is one row per step too.
+    if (length(map) > 1L || (identical(map, "per_event") && nrow(cfg$recruitment) > 1L)) {
+      .opal_abort("verb_value", sprintf(paste(
+        "%s(): `years` and `step_in_year` need one row per model step or model year;",
+        "recruitment() has `deviations = \"%s\"`. Use `index`."),
         verb, paste(map[map != "per_step"], collapse = "\", \"")))
     }
   }
@@ -278,7 +286,7 @@
   keep <- rep(TRUE, nrow(cal))
   if (!is.null(years)) keep <- keep & cal$year %in% years
   if (!is.null(step_in_year)) keep <- keep & cal$step_in_year %in% step_in_year
-  cal$step[keep]
+  if (by_year) unique(.opal_deviation_index(cfg, cal$step[keep])) else cal$step[keep]
 }
 
 # `slot =` of parameter_values() and priors() (CONFIG-SPEC 5.12a): the rows
@@ -593,9 +601,16 @@ timing <- function(cfg, process, target = NULL, fraction, steps = NULL, fraction
 #'   `recruitment_bias_adjustment` rows (`init` 1, or 0 where the deviations
 #'   are fixed; fixed).
 #'
-#' On this version of the engine only the default (settlement at the
-#' spawning event, `"per_step"`) runs; other rows are kept and
-#' `opal_setup()` (#243) reports the stage that adds them (stage 7).
+#' With settlement at the spawning event, the default, the new engine
+#' (`opal_setup(engine = "event_walk")`) runs every `deviations`; that of opal
+#' 0.2.0 runs `"per_step"` only. Other rows are kept, and `opal_setup()` reports
+#' the stage that adds them (stage 7).
+#'
+#' **Deviations per year** (`"per_year"`): all steps of a model year take one
+#' deviation, so `sigma_r` is the standard deviation of a whole year. One
+#' deviation for the four quarters of a year varies recruitment of the year more
+#' than four independent ones with the same `sigma_r`, whose errors partly
+#' cancel: a `sigma_r` of 0.6 for quarters is about 0.32 for years.
 #'
 #' @param cfg An [opal_config()] object.
 #' @param pool The spawning pool (a pool of `cfg$spawning`).
@@ -1233,6 +1248,12 @@ weights.opal_config <- function(object, component, target = NULL, group = "all",
 #' growth rates) takes only a lognormal prior (a normal prior on its
 #' estimation scale); `opal_setup()` (#243) rejects other combinations.
 #'
+#' A normal prior on recruitment deviations that are random effects or sampled is a
+#' second density beside that of `sigma_r`, and on the new engine their bias adjustment
+#' follows both. `sigma_r` has to be fixed then. The adjustment does not follow a prior
+#' of another form. A mean other than 0 moves mean recruitment off the
+#' curve.
+#'
 #' **Rows written:** `parameters`: `prior`, `prior_par1`, `prior_par2`,
 #' `prior_lambda` and `origin = "user"` of the matched rows. `prior = "none"`
 #' sets `prior_par1` and `prior_par2` to `NA`.
@@ -1253,14 +1274,16 @@ weights.opal_config <- function(object, component, target = NULL, group = "all",
 #' @param index Elements (column `index`); `NULL` matches any. For a
 #'   step-indexed parameter (a quantity's deviations and
 #'   `recruitment_bias_adjustment`) `index` is the **model step**
-#'   (`cfg$calendar$step`), not a year.
+#'   (`cfg$calendar$step`), not a year; with
+#'   [recruitment()]`(deviations = "per_year")` it is the number of the model year.
 #' @param years,step_in_year For step-indexed parameters, instead of
 #'   `index`: the model years (`cfg$calendar$year`) of the rows and, with
 #'   `dt < 1`, the step within the year (`cfg$calendar$step_in_year`, `1` to
-#'   `1 / dt`); `years` alone matches every step of the year. A year or step
-#'   outside the model, a parameter that is not step-indexed, a deviation
-#'   map other than `"per_step"` (see [recruitment()]), and `index` given
-#'   with either are errors. Values given for the matched rows (`init`,
+#'   `1 / dt`); `years` alone matches every step of the year. `step_in_year`
+#'   does not apply to the recruitment deviations of whole years. A year or step
+#'   outside the model, a parameter that is not step-indexed, deviations of
+#'   several settlements in a step (`"per_event"`, see [recruitment()]), and
+#'   `index` given with either are errors. Values given for the matched rows (`init`,
 #'   `lower`, ...) are in table order, as with `index`, not paired with
 #'   `years`.
 #' @param quantity Quantity (e.g. `"selectivity_length"` or
@@ -1344,7 +1367,7 @@ priors <- function(cfg, parameter, target = NULL, version = NULL, prior, par1 = 
   p$prior_par1[i] <- par1
   p$prior_par2[i] <- par2
   p$prior_lambda[i] <- lambda
-  p$origin[i] <- "user"
+  p$origin[i] <- .opal_origin_by_user(p[i, ])
   cfg$parameters <- p
   cfg
 }
@@ -1384,7 +1407,8 @@ priors <- function(cfg, parameter, target = NULL, version = NULL, prior, par1 = 
 #'   that centres the first of them on its old value again.
 #'
 #' @inheritParams priors
-#' @param init Starting (or fixed) value.
+#' @param init Starting (or fixed) value. For `"fecundity"`, `NA` restores the
+#'   default, the weight of the fish (see [biology()]), at the elements that have it.
 #' @param lower,upper Bounds (`-Inf`, `Inf` for none).
 #' @param estimate `TRUE` to estimate, `FALSE` to fix at `init`.
 #' @param phase First phase in which the element is free (`NA` is phase 1).
@@ -1448,7 +1472,13 @@ parameter_values <- function(cfg, parameter, target = NULL, version = NULL, init
       is.null(random)) {
     .opal_verb_value(verb, "...", "at least one of init, lower, upper, estimate, phase or random")
   }
-  init <- .opal_verb_numeric(verb, init, "init", n, rule = "a finite number")
+  # NA restores the default fecundity, which opal_setup() calculates, at each element with it.
+  takes_na <- identical(parameter, "fecundity") && is.null(cfg$legacy) &&
+    (is.numeric(init) || is.logical(init))
+  restore <- if (takes_na) is.na(init) & !is.nan(init) else FALSE
+  init <- .opal_verb_numeric(verb, if (any(restore)) replace(init, restore, 0) else init, "init",
+                             n, rule = "a finite number")
+  if (any(restore)) init[restore] <- NA
   lower <- .opal_verb_numeric(verb, lower, "lower", n, finite = FALSE, rule = "a number (-Inf for none)")
   upper <- .opal_verb_numeric(verb, upper, "upper", n, finite = FALSE, rule = "a number (Inf for none)")
   estimate <- .opal_verb_logical(verb, estimate, "estimate", n)
@@ -1496,7 +1526,8 @@ parameter_values <- function(cfg, parameter, target = NULL, version = NULL, init
     }
   }
   if (any(p$lower[i] > p$upper[i])) .opal_verb_value(verb, "lower", "at most upper")
-  p$origin[i] <- "user"
+  if (any(restore)) p$origin[i][is.na(p$init[i])] <- .opal_default_origin(cfg)
+  p$origin[i] <- .opal_origin_by_user(p[i, ], valued = !is.null(init))
   if (!is.null(init) || !is.null(estimate)) p <- .opal_verb_deviation_bias(cfg, p, old, i)
   cfg$parameters <- p
   if (!is.null(init)) cfg <- .opal_verb_move_priors(cfg, default_prior)
@@ -1516,7 +1547,8 @@ parameter_values <- function(cfg, parameter, target = NULL, version = NULL, init
   last_year = "rebuild the configuration with opal_config(last_year = )",
   year_start_month = "rebuild the configuration with opal_config(year_start_month = )",
   n_age = "n_age is written by opal_config(biology = ); rebuild the configuration to change it",
-  min_age = "min_age follows dt; rebuild the configuration with opal_config(dt = )",
+  min_age = "rebuild the configuration with opal_config(min_age = )",
+  growth_first_age = "opal_from_legacy() writes it, and otherwise growth follows min_age: rebuild the configuration with opal_config(min_age = )",
   length_bin_start = "rebuild the configuration with opal_config(length_bins = )",
   length_bin_width = "rebuild the configuration with opal_config(length_bins = )",
   length_bin_count = "rebuild the configuration with opal_config(length_bins = )",
@@ -1534,11 +1566,7 @@ parameter_values <- function(cfg, parameter, target = NULL, version = NULL, init
 #' **Rows written:** `settings`: the row of (`name`, `target`), replaced or
 #' added (`value` a length-one value of the setting's type; whole numbers are
 #' stored as integers for integer settings). The settings are then checked
-#' as `opal_setup()` (#243) checks them (`setup_setting`). With
-#' `length_grid_tails` also `parameters`: a default fecundity at age (written
-#' by [opal_config()] when a model has as many length bins as ages) is
-#' calculated again by the new rule, unless growth or the length-weight
-#' relationship was changed since. One that you gave or edited stays.
+#' as `opal_setup()` (#243) checks them (`setup_setting`).
 #'
 #' **The unit of catchability.** `setting(cfg, "catchability_unit", )` also
 #' converts the `catchability` rows of `parameters` (`init`, bounds and the
@@ -1562,7 +1590,7 @@ parameter_values <- function(cfg, parameter, target = NULL, version = NULL, init
 #' one in numbers (`opal_setup_catchability_mixed`).
 #'
 #' The calendar, age and grid settings (`dt`, `first_year`, `last_year`,
-#' `year_start_month`, `min_age`, `n_age`, the `length_bin_*` and
+#' `year_start_month`, `min_age`, `growth_first_age`, `n_age`, the `length_bin_*` and
 #' `weight_bin_*` settings) and `preset` are fixed once they are set:
 #' per-step, per-age and per-bin rows depend on them. Rebuild the
 #' configuration with [opal_config()] to change them. One that has no row
@@ -1616,7 +1644,8 @@ setting <- function(cfg, name, value, target = NA_character_) {
       "setting(): 'config_format' records the format the configuration's tables were written in (%d in this version of opal); it is not changed by hand.",
       .opal_config_format))
   }
-  if (name %in% names(.opal_settings_read_only) && present) {
+  # `growth_first_age` is an import's only.
+  if (name %in% names(.opal_settings_read_only) && (present || name == "growth_first_age")) {
     .opal_abort("verb_setting_read_only", sprintf(
       "setting(): '%s' is fixed once it is set (the calendar, ages and grids set the per-step, per-age and per-bin rows); %s.",
       name, .opal_settings_read_only[[name]]))
@@ -1629,10 +1658,6 @@ setting <- function(cfg, name, value, target = NA_character_) {
   cfg$settings <- .opal_set_settings(s, stats::setNames(list(value), name), target)
   .opal_check_settings(cfg$settings)
   if (name == "catchability_unit") return(.opal_change_catchability_unit(before, value))
-  if (name == "length_grid_tails") {
-    old <- .opal_fecundity_of_other_tails(cfg)
-    if (!is.null(old)) cfg$parameters$init[old$rows] <- old$values
-  }
   if (name == "catch_method" && value != "harvest_rate") {
     .opal_inform("config_catch_method_stage", sprintf(
       "catch_method \"%s\" is not available on this engine until stage %s; the configuration is kept and will run then (opal_setup() stops until then).",

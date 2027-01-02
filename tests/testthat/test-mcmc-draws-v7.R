@@ -29,8 +29,10 @@ test_that("each draw is judged as by the numeric pass (#301)", {
       expect_lt(max(abs(report$catch_not_taken - by_report$catch_not_taken) /
                       pmax(1, by_report$catch)), 1e-9)
       expect_equal(walk$records, pass$records, tolerance = 1e-11, info = name)
-      expect_equal(context$diagnose(draws[i, ], 1e-10, 1e-6),
-                   .opal_diagnose_pass(pass, p, .opal_object_inputs(x)), tolerance = 1e-8,
+      judged <- context$diagnose(draws[i, ], 1e-10, 1e-6)
+      expect_identical(judged$pass$records, walk$records)
+      judged$pass <- NULL
+      expect_equal(judged, .opal_diagnose_pass(pass, p, .opal_object_inputs(x)), tolerance = 1e-8,
                    info = name)
     }
   }
@@ -92,11 +94,14 @@ test_that("draws keep the bias adjustment they were sampled with (#301)", {
   cfg <- s301_quiet(parameter_values(mcmc_config(), "recruitment_bias_adjustment",
                                      init = c(1, 0.5, 1, 1, 1)))
   x <- s301_object(cfg)
-  said <- s301_said(utils::capture.output(opal_mcmc(
-    x, sampler = mock_opal_sampler, check = FALSE)), "bias_adjust_value")
-  expect_length(said, 1L)
+  # opal_mcmc() samples with 1 (#361); draws from elsewhere are those of the model as it is.
+  utils::capture.output(said <- s301_said(
+    y <- opal_mcmc(x, sampler = mock_opal_sampler, check = FALSE), "mcmc_bias_adjustment"))
+  expect_match(said, "not with that of the configuration, which is for a penalised fit (mean 0.9, now 1)",
+               fixed = TRUE)
+  expect_identical(y$mcmc$bias_adjustment$recruitment, rep(1, 5))
   expect_length(s301_said(opal_mcmc(s301_object(mcmc_config()), sampler = mock_opal_sampler,
-                                    check = FALSE), "bias_adjust_value"), 0L)
+                                    check = FALSE), "mcmc_bias_adjustment"), 0L)
   draws <- mcmc_draws(x, n = 2L, sd = 0.1)
   y <- mcmc_attach(x, draws)
   expect_identical(y$mcmc$bias_adjustment, list(recruitment = c(1, 0.5, 1, 1, 1),
@@ -319,7 +324,7 @@ test_that("a table of outputs keeps draws, and a point of a profile takes it fro
   x <- s301_quiet(opal_profile(fit, "B0", c(700, 900)))
   y <- s301_quiet(opal_update(mcmc_attach(x), outputs = outputs_table(mcmc_config())))
   expect_silent(validate_opal_obj(y, results = TRUE))
-  expect_s3_class(opal_attach_mcmc(y, y$mcmc, check = FALSE), "opal_obj")
+  expect_s3_class(s301_quiet(opal_attach_mcmc(y, y$mcmc, check = FALSE)), "opal_obj")
   x <- s301_quiet(opal_update(x, outputs = outputs_table(mcmc_config())))
   point <- opal_derived(x, "profile")$fits[[2L]]
   expect_silent(validate_opal_obj(point, results = TRUE))

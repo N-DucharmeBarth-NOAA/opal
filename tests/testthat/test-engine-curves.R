@@ -23,7 +23,7 @@ test_that("growth, its SD and K multipliers equal the hand calculation", {
   expect_equal(g$length, 20 + 60 * c(0, 0.5 / 0.75, 1), tolerance = 1e-12)
   expect_equal(g$reference_length, list(20, 80), tolerance = 1e-12)
   expect_identical(g$reference_age, list(1, 3))
-  sd_options <- c(list(age = 1:3), g[c("reference_age", "reference_length")])
+  sd_options <- c(list(age = 1:3, cv_outside = "line"), g[c("reference_age", "reference_length")])
   # The CV goes from 0.1 to 0.2 with length, so it is 1/6 at 60.
   expect_equal(process("growth_variability", "cv")(
     g$length, list(log_CV1 = log(0.1), log_CV2 = log(0.2)), sd_options),
@@ -33,21 +33,30 @@ test_that("growth, its SD and K multipliers equal the hand calculation", {
     c(2, 2 + 6 * 40 / 60, 8), tolerance = 1e-12)
   # Below and from the reference ages on, the SD is constant.
   wide <- vb(0:4, growth_values, options)
+  # And the CV, by the rule "held"; by "line" it goes on: 0.1 + 0.1 (L - 20) / 60.
+  for (rule in c("held", "line")) {
+    cv <- 0.1 + 0.1 * (wide$length - 20) / 60
+    if (rule == "held") cv[c(1, 4, 5)] <- c(0.1, 0.2, 0.2)
+    expect_equal(process("growth_variability", "cv")(
+      wide$length, list(log_CV1 = log(0.1), log_CV2 = log(0.2)),
+      list(age = 0:4, reference_age = list(1, 3), reference_length = list(20, 80),
+           cv_outside = rule)), wide$length * cv, tolerance = 1e-12)
+  }
   expect_equal(process("growth_variability", "sd")(
     wide$length, list(log_SD1 = log(2), log_SD2 = log(8)),
     list(age = 0:4, reference_age = list(1, 3), reference_length = list(20, 80)))[c(1, 4, 5)],
     c(2, 8, 8), tolerance = 1e-12)
 
-  # K doubles from the age of the multiplier with index 2: 2 when the first age is 1, and 1
-  # when it is 0. Linf comes from the K of the oldest age.
+  # K doubles from the second class on, the one of the multiplier with index 2: age 2 when the
+  # first age of growth is 1. Linf comes from the K of the oldest age.
   k <- c(growth_values, list(log_k_mult = log(2)))
   Linf <- 20 + 60 / (1 - 1 / 16)
   options$index <- list(log_k_mult = 2)
   expect_equal(vb(1:3, k, options)$length,
                c(20, Linf - (Linf - 20) / 2, Linf - (Linf - 20) / 2 / 4), tolerance = 1e-12)
-  options$first_age <- 0
-  expect_equal(vb(1:3, k, options)$length,
-               c(20, Linf - (Linf - 20) / 4, Linf - (Linf - 20) / 16), tolerance = 1e-12)
+  # And age 1 when it is 0: K is the old one from age 0 to 1, by the curve without multipliers.
+  expect_equal(vb(0:2, k, options)$length,
+               c(Linf + (20 - Linf) * 2, 20, Linf - (Linf - 20) / 4), tolerance = 1e-12)
 })
 
 test_that("Richards, cessation and the plus-group length are get_growth()'s", {
@@ -131,14 +140,19 @@ test_that("a curve is made once per version, and a key once per growth", {
   expect_identical(curves$selectivity[[1]], curves$selectivity[[2]])
 })
 
-test_that("growth counts its ages from the first class, whatever the model's first age", {
+test_that("growth has the ages of the model, and in an import those from one step on", {
+  length_at <- function(age) 20 + 60 * (1 - exp(-0.3 * (age - 1))) / (1 - exp(-0.3 * 4))
   cfg <- engine_config()
   cfg$settings$value[[which(cfg$settings$setting == "min_age")]] <- 5
   e <- .opal_engine_inputs(cfg)
   expect_identical(e$options$first_age, 5)
-  # 20 at age 1 and 80 at age 5, k 0.3, for the classes 1 to 6.
-  gone <- (1 - exp(-0.3 * 0:5)) / (1 - exp(-0.3 * 4))
-  expect_equal(.opal_engine_curves(e$parameters, e)$biology[[1]]$length[, 1], 20 + 60 * gone,
+  # 20 at age 1 and 80 at age 5, k 0.3, for the ages 5 to 10.
+  expect_equal(.opal_engine_curves(e$parameters, e)$biology[[1]]$length[, 1], length_at(5:10),
+               tolerance = 1e-12)
+  # An import has the ages 1 to 6 of growth for the classes 5 to 10 (#360).
+  e <- engine_quiet(.opal_engine_inputs(engine_import(engine_config(), 5)))
+  expect_identical(e$options$first_age, 5)
+  expect_equal(.opal_engine_curves(e$parameters, e)$biology[[1]]$length[, 1], length_at(1:6),
                tolerance = 1e-12)
 })
 
@@ -147,8 +161,8 @@ test_that("rows of biology with one growth and two variabilities have two keys",
   expect_identical(e$biology$growth[1], e$biology$growth[2])
   b <- .opal_engine_curves(e$parameters, e)$biology
   expect_equal(c(b[[2]]$sd / b[[2]]$length), rep(0.2, 6), tolerance = 1e-12)
-  # The CV goes from 0.1 at 20 to 0.12 at 80 and on.
-  expect_equal(b[[1]]$sd / b[[1]]$length, 0.1 + 0.02 * (b[[1]]$length - 20) / 60,
+  # The CV goes from 0.1 at 20 to 0.12 at 80 (age 5) and stays there.
+  expect_equal(b[[1]]$sd / b[[1]]$length, pmin(0.1 + 0.02 * (b[[1]]$length - 20) / 60, 0.12),
                tolerance = 1e-12)
   expect_gt(max(abs(b[[1]]$key[[1]]$value - b[[2]]$key[[1]]$value)), 0.01)
 })
