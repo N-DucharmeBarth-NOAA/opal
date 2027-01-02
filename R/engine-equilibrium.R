@@ -5,8 +5,9 @@
 # has it within a year (pulses, seasons, spawning and settlement at their times, partitions).
 #
 # The year is an average over steps of the model, for each season over its own steps (decided by the
-# project lead, 2027-01-01): harvest rates at age over the steps `fished`, natural mortality, weight and
-# spawning output over the steps `living`, mostly the same ones.
+# project lead, 2027-01-01). Selectivity is that of the steps `fished`, with the harvest rates as
+# weights, so that the rate at age is the mean one. Biology (natural mortality, weight, growth under a
+# curve at length, and spawning output) is the plain mean over the steps `living`, mostly the same ones.
 #
 # Given the rates every event but recruitment is linear in the numbers. So the numbers at one recruit
 # a year from each row of `settlement` are found first, exactly, also in the plus group, and then the
@@ -18,6 +19,7 @@
 # * `operations`, the events of the year as what they do to the numbers;
 # * `removals`, a row for each season, time in it and fleet that fishes in `fished`, with its average
 #   harvest `rate` where selectivity is 1;
+# * `latest`, the last step of each season in `fished`;
 # * the `settlement` rows, with the position of their spawning `record` among the year's, and the
 #   `share` of each partition; the stock-recruit curve; `dimension`, [age, partition].
 # `harvest_rate` is by row of `inputs$removals`, as .opal_engine(keep_history = TRUE) gives it.
@@ -32,25 +34,19 @@
 
   r <- inputs$removals
   e <- match(r$event, events$event)
-  r <- data.frame(row = seq_len(nrow(r)), slot = slot_of(events$step[e]), fraction = events$fraction[e],
-                  step = events$step[e], fleet = r$fleet, selectivity = r$selectivity,
-                  biology = events$biology[e], rate = harvest_rate)[events$step[e] %in% fished, ]
+  r <- data.frame(slot = slot_of(events$step[e]), fraction = events$fraction[e], fleet = r$fleet,
+                  selectivity = r$selectivity, rate = harvest_rate)[events$step[e] %in% fished, ]
   biology_in <- lapply(slots, function(s) {
     .opal_biology_of_steps(inputs, living[slot_of(living) == s])
   })
-  # The fish that a fleet takes are those of the steps `living`: a curve at length is applied to
-  # their growth. Without a choice of their own each removal keeps the biology of its own step.
-  own <- identical(sort(fished), sort(living))
-  pairs <- unique(do.call(rbind, c(list(r[c("biology", "selectivity")]), if (!own) {
-    lapply(seq_along(slots), function(k) {
-      expand.grid(biology = biology_in[[k]]$biology,
-                  selectivity = unique(r$selectivity[r$slot == slots[k]]))
-    })
+  pairs <- unique(do.call(rbind, lapply(seq_along(slots), function(k) {
+    expand.grid(biology = biology_in[[k]]$biology,
+                selectivity = unique(r$selectivity[r$slot == slots[k]]))
   })))
   curves <- .opal_equilibrium_curves(parameters, inputs, pairs)
-  # A curve by row of `r`: [age, partition], in numbers or times weight.
+  # A curve by row of `r`: [age, partition], in numbers or times weight, on the fish of the steps
+  # `living`.
   curve <- function(what, k, i) {
-    if (own) return(curves[[what]][[r$biology[i]]][[r$selectivity[i]]])
     b <- biology_in[[k]]
     Reduce(`+`, Map(function(biology, weight) {
       weight * curves[[what]][[biology]][[r$selectivity[i]]]
@@ -117,7 +113,7 @@
          .opal_settling_share(settlement[i, ], inputs$partition_sets, n_partition)
        }),
        dimension = c(inputs$options$n_age, n_partition), n_spawning = nrow(spawnings),
-       n_step = length(slots),
+       n_step = length(slots), latest = latest,
        stock_recruit = .opal_initial_state(parameters, inputs, curves)$stock_recruit)
 }
 
@@ -193,7 +189,7 @@
 }
 
 # The equilibrium at `rates`: `yield` by removal, `spawning` by record, `recruits` by row of
-# settlement and the `numbers` at the start of the year, all 0 where no recruitment maintains itself.
+# settlement, those that enter the stock (a row can have a share of them), and the `numbers` at the start of the year, all 0 where no recruitment maintains itself.
 .opal_equilibrium_at <- function(setup, rates) {
   n_source <- nrow(setup$settlement)
   none <- array(0, setup$dimension)
@@ -221,7 +217,8 @@
   dim(spawning) <- c(setup$n_spawning, n_source)
   recruits <- .opal_equilibrium_recruits(setup, spawning)
   together <- function(part) Reduce(`+`, Map(function(x, r) x[[part]] * r, one, recruits))
-  list(yield = together("yield"), spawning = as.vector(spawning %*% recruits), recruits = recruits,
+  list(yield = together("yield"), spawning = as.vector(spawning %*% recruits),
+       recruits = recruits * vapply(setup$share, sum, 1),
        numbers = together("start"))
 }
 
@@ -232,6 +229,8 @@
 .opal_equilibrium_recruits <- function(setup, spawning) {
   curve <- setup$stock_recruit
   n <- ncol(spawning)
+  # A curve that is none, as with a steepness of 0.2 or less, which a draw can have.
+  if (!isTRUE(as.numeric(curve$recruits(1e6 * curve$R0)) >= 0)) return(numeric(n))
   if (n == 1L) {
     phi <- spawning[setup$record, 1L]
     R <- if (phi > 0) curve$equilibrium(phi) else 0
@@ -248,9 +247,11 @@
       (f(replace(R, j, R[j] + step[j])) - value) / step[j]
     }, numeric(n))
     new <- tryCatch(R - solve(diag(n) - J, R - value), error = function(e) value)
-    # Towards 0 the plain iteration is safe where Newton's step is not.
-    if (any(!is.finite(new)) || any(new < 0)) new <- value
-    done <- max(abs(new - R)) <= 1e-12 * curve$R0
+    # Towards 0 the plain iteration is safe where Newton's step is not. It can be slow: that it
+    # hardly moves does not mean that it has arrived.
+    plain <- any(!is.finite(new)) || any(new < 0)
+    if (plain) new <- value
+    done <- if (plain) max(new) <= 1e-9 * curve$R0 else max(abs(new - R)) <= 1e-12 * curve$R0
     R <- new
     if (done) break
   }
@@ -260,20 +261,77 @@
 
 # The factor on `pattern`, harvest rates by row of `setup$removals`, with the largest yield a year, and
 # the equilibrium there. The factor is at most the one at which the largest harvest rate at age is
-# `highest`; `at_limit` says that the yield still grows there. `n_grid`: the yields that are looked at
-# first, because a yield curve can have more than one top.
+# `highest`; `at_limit` says that the yield still grows there. It is 0 if no rate has a yield that lasts.
+#
+# A yield curve can have more than one top, and can end, where the stock no longer maintains itself,
+# close to 0 or just after a top. So `n_grid` yields are looked at first, closer together near 0, with
+# a few more in front of that end, and every top among them is refined between its neighbours, the end
+# in place of one without yield.
 .opal_equilibrium_maximum <- function(setup, pattern, highest = 1, n_grid = 41L) {
-  one <- .opal_equilibrium_year(setup, pattern, array(0, setup$dimension), numeric(nrow(setup$settlement)))
-  if (!(one$largest > 0)) stop("internal: no fleet of the pattern takes fish.", call. = FALSE)
-  limit <- highest / one$largest
+  largest <- .opal_equilibrium_largest(setup, pattern)
+  if (!(largest > 0)) stop("internal: no fleet of the pattern takes fish.", call. = FALSE)
+  limit <- highest / largest
   yield <- function(m) sum(.opal_equilibrium_at(setup, m * pattern)$yield)
-  # Closer together near 0, where most maxima are.
-  grid <- limit * seq(0, 1, length.out = n_grid)^2
+  # The largest factor with a yield between `from`, which has one, and `to`, which has none.
+  end <- function(from, to) {
+    for (i in 1:20) {
+      at <- (from + to) / 2
+      if (yield(at) > 0) from <- at else to <- at
+    }
+    from
+  }
+  spread <- seq(0, 1, length.out = n_grid)^2
+  grid <- limit * spread
   value <- vapply(grid, yield, numeric(1))
-  best <- which.max(value)
-  around <- grid[c(max(1L, best - 1L), min(n_grid, best + 1L))]
-  top <- stats::optimise(yield, around, maximum = TRUE, tol = 1e-8 * limit)
-  m <- if (top$objective >= value[best]) top$maximum else grid[best]
-  at_limit <- best == n_grid && m > limit * (1 - 1e-6)
-  c(list(factor = m, limit = limit, at_limit = at_limit), .opal_equilibrium_at(setup, m * pattern))
+  positive <- which(value > 0)
+  if (length(positive) < 5L) {
+    # The whole curve is in the first steps, or before them.
+    if (length(positive)) {
+      from <- grid[max(positive)]
+      to <- grid[min(n_grid, max(positive) + 1L)]
+    } else {
+      if (!(sum(.opal_equilibrium_at(setup, 0 * pattern)$recruits) > 0)) {
+        return(c(list(factor = 0, limit = limit, at_limit = FALSE), .opal_equilibrium_at(setup, 0 * pattern)))
+      }
+      to <- grid[2L]
+      from <- to / 2
+      # 2^-40 of the limit has no meaning as a harvest rate.
+      for (i in 1:40) if (yield(from) > 0) break else {
+        to <- from
+        from <- from / 2
+      }
+    }
+    if (from < to) grid <- c(0, end(from, to) * spread[-1L], to)
+    value <- vapply(grid, yield, numeric(1))
+    positive <- which(value > 0)
+    if (!length(positive)) {
+      return(c(list(factor = 0, limit = limit, at_limit = FALSE), .opal_equilibrium_at(setup, 0 * pattern)))
+    }
+  }
+  last <- max(positive)
+  from <- grid[if (last < length(grid)) last else last - 1L]
+  more <- from + (grid[min(length(grid), last + 1L)] - from) * (1:5) / 6
+  o <- order(c(grid, more))
+  value <- c(value, vapply(more, yield, numeric(1)))[o]
+  grid <- c(grid, more)[o]
+
+  n <- length(grid)
+  tops <- which(value > 0 & value >= c(-Inf, value[-n]) & value >= c(value[-1L], -Inf))
+  refined <- vapply(tops, function(k) {
+    right <- if (k == n) grid[k] else if (value[k + 1L] > 0) grid[k + 1L] else end(grid[k], grid[k + 1L])
+    top <- stats::optimise(yield, c(grid[k - 1L], right), maximum = TRUE, tol = 1e-8 * right)
+    if (top$objective > value[k]) c(top$maximum, top$objective) else c(grid[k], value[k])
+  }, numeric(2))
+  m <- refined[1L, which.max(refined[2L, ])]
+  c(list(factor = m, limit = limit, at_limit = value[n] > 0 && m > limit * (1 - 1e-6)),
+    .opal_equilibrium_at(setup, m * pattern))
+}
+
+# The largest harvest rate at age with the `rates` by row of `setup$removals`, all fleets of one time
+# together.
+.opal_equilibrium_largest <- function(setup, rates) {
+  of <- vapply(Filter(function(o) o$kind == "removal", setup$operations), function(o) {
+    max(Reduce(`+`, lapply(o$at, function(i) rates[i] * setup$selectivity[[i]])))
+  }, 1)
+  max(of, 0)
 }

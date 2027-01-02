@@ -31,11 +31,13 @@
 #'
 #'   With `engine = "event_walk"`, `draws` also has `f_multiplier`, the factor on the harvest rates of
 #'   `period` that gives MSY: below 1 the fleets fished harder than that. With `fleet_weights` each fleet
-#'   has a factor of its own, in `fleets`, and the one in `draws` is `NA`. Here `msy` and `r_msy` are of a
+#'   has a factor of its own, in `fleets`, and the one in `draws` is `NA`. Where no harvest rate has a
+#'   yield that lasts, `msy` is 0 and the harvest rates are `NA`. Here `msy` and `r_msy` are of a
 #'   year, and `u_msy` is the harvest rate of a step where selectivity is 1, added over the fleets and
 #'   averaged over the steps of a year. `fleets` has each fleet's mean `harvest_rate` in the period and
 #'   at MSY (`harvest_rate_msy`), the factor between them (`f_multiplier`), its `share` in the mix and its
-#'   part of MSY, `yield`, each the median over the draws; `weights_given` says whether the mix is that of
+#'   part of MSY, `yield`, each the median over the draws, so that shares and yields of several fleets need
+#'   not add up exactly; `weights_given` says whether the mix is that of
 #'   `fleet_weights`. `period` and
 #'   `biology_period` have the steps that were used. Printed, it names them and the units.
 #' @details For the engine of opal 0.2.0, fleet harvest fractions are
@@ -60,7 +62,8 @@
 #' * **Period.** Each season is averaged over its own steps in the period, so every season needs at
 #'   least one. Harvest rates are averaged, not catches: a fleet that fished in one of two years has half
 #'   its rate. Where a fleet's selectivity changes within the period, it is averaged with the harvest
-#'   rates as weights. opal says what changes within the period. A fleet without catch in it has no
+#'   rates as weights. Biology (natural mortality, growth, weight and spawning output) is the plain average
+#'   over the steps of its period, the same for all fleets. opal says what changes within the period. A fleet without catch in it has no
 #'   part in the mix, and a message names it.
 #' * **Incomplete catch.** The last year of an assessment often has catch for a part of the year only, and
 #'   the mix and the seasons of MSY are then those of this part. opal says when a fleet has no catch in a
@@ -70,7 +73,9 @@
 #'   model's first step. Where biology changes over time this is not the unfished stock of the period.
 #' * **Weights given by hand** set each fleet's share of the harvest rate of a year, which the
 #'   fleet takes in the seasons as it did in the period. The harvest rates at MSY are then not one factor
-#'   times those of the period: each fleet has its own.
+#'   times those of the period: each fleet has its own. A share is of the harvest rate where selectivity
+#'   is 1: a fleet whose selectivity at age stays below 1, as a dome-shaped one at length can, takes less
+#'   at every age than another with the same share.
 #' * **The harvest limit of the model has no part in this.** The engine limits a harvest rate at age to
 #'   just below 1 and has a penalty for catch that it cannot take. MSY is calculated from harvest
 #'   rates, at most `u_max` at any age, so neither is needed. But if the fit could not take the catch of
@@ -80,12 +85,17 @@
 #'   quarterly model its MSY is that of a quarter, about a fourth of this one.
 #'
 #' @section Which steps a period takes:
-#' Whole numbers are model years with all their steps. With decimals each of the two numbers stands for
-#' the step that holds this time, and both are included. In a quarterly model whose years start in
-#' January the steps of 2015 start at 2015.00, 2015.25, 2015.50 and 2015.75. So
+#' Whole numbers are model years with all their steps. If one of two numbers has decimals, both are
+#' times: each stands for the step that holds it, and both are included. In a quarterly model whose
+#' years start in January the steps of 2015 start at 2015.00, 2015.25, 2015.50 and 2015.75. So
 #' `c(2015.5, 2018.25)` goes from the third quarter of 2015 to the second of 2018, 12 steps, three of
-#' each season, and `c(2015, 2018)` takes the 16 quarters of four years. In decimals `2016.0` is the first
-#' quarter of 2016 only. The printed result names the steps: `2015 step 3 to 2018 step 2`.
+#' each season, and `c(2015, 2018)` takes the 16 quarters of four years.
+#'
+#' For R `2016.0` is the same as `2016`, all of that year. To go from one first quarter to another, or to
+#' choose single quarters, give a table: `data.frame(year = 2016, step_in_year = 1:2)`, a row for each
+#' step. Times are of the calendar, also in a model whose years start in another month; the steps of the
+#' table are those of the model year. The printed result names the steps:
+#' `2015 step 3 to 2018 step 2`.
 #' @examples
 #' \donttest{
 #' inputs <- opaka_quickstart_inputs()

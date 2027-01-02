@@ -1952,8 +1952,11 @@ from the start). The equilibrium (`R/engine-equilibrium.R`) repeats one model ye
 the events of the walk in their order, with a harvest rate for each season, time in
 it and fleet, and recruitment from the curve without deviations. Each season is
 averaged over its own steps in the period: harvest rates at age, and so a changing
-selectivity with the harvest rates as weights; natural mortality (the mean rate),
-weight and spawning output. Recruitment that maintains itself is the largest
+selectivity with the harvest rates as weights; biology (the mean rate of natural
+mortality, growth, weight and spawning output) as the plain mean, the same for all
+fleets. A yield curve can have several tops and can end close to 0: every top of a
+grid of harvest rates is refined, up to the rate at which the stock no longer
+maintains itself. Recruitment that maintains itself is the largest
 solution, in closed form for one settlement a year and by Newton's method from
 above for several. The survivorship function of R24 is for one step; the equilibrium
 of a year with several is found by following a cohort through it, and equals R24's
