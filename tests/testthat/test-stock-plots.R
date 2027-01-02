@@ -199,3 +199,13 @@ test_that("a default fecundity is a biomass, and a record that says nothing is t
   x$configuration$setup["b0_unit"] <- NULL
   expect_identical(.opal_plot_spawning_unit(x), "t")
 })
+
+test_that("an import whose fecundity is the weight has the unit of a biomass, in plot and table (#311)", {
+  skip_on_cran()
+  for (x in stock_models()) {
+    expect_identical(plot_biomass_spawning(x, relative = FALSE)$labels$y, "Spawning output (t)")
+  }
+  expect_identical(unique(get_ssb(stock_models()$new)$units), c("t", NA))
+  # With a spawning potential, as the yellowfin model has one, it is none.
+  expect_false(.opal_spawning_is_biomass(setup_legacy_config("io_yft")))
+})

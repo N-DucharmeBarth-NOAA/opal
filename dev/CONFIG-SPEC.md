@@ -1838,9 +1838,9 @@ changing the fit object's identity or its engine side (#337, #342, #348).
   `sdreport`; `NA` with neither); nothing is evaluated for it. Elements
   sharing an estimate can differ in table value; the row is the first's. `B0` has
   the unit mass units times count units only while spawning output is mature
-  biomass (every element of fecundity has opal's default, under either preset, or, in a
-  configuration written before #435, still its values; no spawning potential; not an
-  import), else `NA`; `growth_rmax` is in
+  biomass (every element of fecundity has opal's default, under either preset, or the numbers of the
+  weight in a configuration written before #435 or in an import *(#311, 2027-01-02)*; not values that the
+  user gives; no spawning potential), else `NA`; `growth_rmax` is in
   length units per year. One estimate for several indices (a recycled 0.2.0
   per-index value) is one row named by the first index, the others in `shared`.
   Without the record's catchability versions `version` is `NA`. `year` is the model year, the value
