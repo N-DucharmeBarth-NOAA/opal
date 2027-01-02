@@ -252,6 +252,9 @@ opal_fit_summary <- function(x, se = TRUE, fixed = FALSE, deviations = FALSE, ra
   first <- match(.opal_key(out$type, out$fleet), .opal_key(size$type, size$fleet))
   out$theta <- size$theta[first]
   out$fitted <- size$lambda[first] > 0
+  # The samples are in the order of time, the lines in that of the fleets.
+  if (new) out <- out[order(out$type, match(out$fleet, x[["config"]]$data$fleets$fleet)), , drop = FALSE]
+  row.names(out) <- NULL
   list(index = index, compositions = out[c("type", "fleet", "distribution", "samples", "variance", "theta",
                                            "fitted")])
 }

@@ -123,6 +123,13 @@ test_that("fleets and indices have their names on the engine of 0.2.0 too", {
   cfg <- spec348_config()
   o <- opal_fit_summary(spec348_attach(spec348_obj(cfg)), se = FALSE)$objective
   expect_identical(o$target[o$component == "length_composition"], spec348_fleets)
+  # In the order of the fleets, though the last one has the first sample.
+  d <- spec348_data()
+  first <- d$compositions$fleet == spec348_fleets[3] | d$compositions$year > 2001
+  d$compositions <- d$compositions[first, ]
+  d <- spec348_quiet(opal_data(catch = d$catch, indices = d$indices, compositions = d$compositions))
+  x <- spec348_attach(s301_object(spec348_config(d)))
+  expect_identical(opal_fit_summary(x, se = FALSE)$data_fit$compositions$fleet, spec348_fleets)
 })
 
 test_that("missing standard errors are explained on the page, and bad input is refused", {
