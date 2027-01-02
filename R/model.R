@@ -51,7 +51,7 @@ opal_globals <- function() {
     get_weight_at_length = get_weight_at_length,
     get_maturity_at_age = get_maturity_at_age,
     resolve_bio_vector = resolve_bio_vector,
-    get_selectivity = get_selectivity,
+    .opal_v6_selectivity = .opal_v6_selectivity,
     .validate_sel_basis = .validate_sel_basis,
     .opal_option_names = .opal_option_names,
     .opal_option_codes = .opal_option_codes,
@@ -68,7 +68,7 @@ opal_globals <- function() {
     sel_length = sel_length,
     get_pla = get_pla,
     get_initial_numbers = get_initial_numbers, 
-    get_recruitment = get_recruitment, 
+    .opal_v6_recruitment = .opal_v6_recruitment,
     get_harvest_rate = get_harvest_rate, 
     get_length_like = get_length_like, 
     get_weight_like = get_weight_like,
@@ -240,7 +240,7 @@ opal_model <- function(parameters, data) {
     # Age-based fisheries (sel_basis_f == 2) evaluate their curve on age_a instead.
     sel_min_age <- if (exists("min_age", inherits = FALSE)) min_age else 1L
     sel_age_a <- seq(sel_min_age, by = 1, length.out = n_age)
-    sel_fya <- get_selectivity(data, par_sel, pla, len_mid, age_a = sel_age_a)
+    sel_fya <- .opal_v6_selectivity(data, par_sel, pla, len_mid, age_a = sel_age_a)
   }
   
   # Main population loop ----

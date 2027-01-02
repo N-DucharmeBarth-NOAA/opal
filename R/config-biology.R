@@ -603,10 +603,20 @@ print.opal_biology <- function(x, ...) {
         length(.opal_rows_in_use(cfg, "spawning_potential")) ||
         !all(p$origin[rows] %in% c("default", "preset"))) return("other")
   if (all(is.na(p$init[rows]) & !is.nan(p$init[rows]))) return("default")
-  weight <- if (!anyNA(p$init[rows])) .opal_weight_as_fecundity(cfg, version)
-  if (is.null(weight)) return("other")
-  if (isTRUE(all.equal(p$init[rows], weight, tolerance = 1e-8))) "still the weight" else
-    "no longer the weight"
+  if (anyNA(p$init[rows]) || is.null(.opal_weight_as_fecundity(cfg, version))) return("other")
+  if (.opal_fecundity_is_weight(cfg)) "still the weight" else "no longer the weight"
+}
+
+# Whether the numbers of the fecundity in use are those of the weight, of any origin. Not where a
+# spawning potential is read in its place.
+.opal_fecundity_is_weight <- function(cfg) {
+  rows <- .opal_rows_in_use(cfg, "fecundity")
+  version <- unique(cfg$parameters$version[rows])
+  if (length(version) != 1L || length(.opal_rows_in_use(cfg, "spawning_potential"))) return(FALSE)
+  value <- cfg$parameters$init[rows]
+  if (anyNA(value)) return(FALSE)
+  weight <- .opal_weight_as_fecundity(cfg, version)
+  !is.null(weight) && isTRUE(all.equal(value, weight, tolerance = 1e-8))
 }
 
 # What the default fecundity is made from, in words; NULL when the model has another one.

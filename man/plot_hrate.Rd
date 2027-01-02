@@ -28,4 +28,6 @@ For a model built with \code{\link[=opal_setup]{opal_setup()}} the time axis is 
 time (the configuration's start year and \code{dt}) and age is in years. Objects
 of opal 0.2.0 (and legacy fits) plot as before, with the engine's steps as
 years and age classes.
+
+The ridges of each panel have a scale of their own; its strip has the largest harvest rate in it.
 }

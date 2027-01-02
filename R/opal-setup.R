@@ -24,8 +24,9 @@
 #' [opal_compare()] compares it with other fits and [init_from()] takes start
 #' values from it. [opal_profile()], [opal_jitter()], [opal_multistart()] and
 #' [opal_grid()] work on it, and MCMC with [opal_mcmc()] and [opal_posterior()].
-#' Projections, reference points, residuals, the bias adjustment after a fit,
-#' most tables and all plots but that of a profile do not yet: such a function stops with an error of class
+#' The tables and plots of the fit to the data and of the stock do too ([get_composition_fit()],
+#' [get_ssb()]). Projections, reference points, residuals and the bias adjustment after a fit do not yet: such a
+#' function stops with an error of class
 #' `opal_engine_unsupported`. Under the default preset the
 #' two are not the same model in every detail, for example in how often the prior
 #' of a shared value counts. `print()` and `summary()` say which one is used, and

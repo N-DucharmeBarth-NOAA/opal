@@ -47,6 +47,17 @@ test_that("the checksums of both line ends count, on either system", {
   }
 })
 
+test_that("the model before #311 differs in the name of one function that it calls", {
+  skip_on_covr()
+  text <- enc2utf8(opal:::.opal_function_text(opal_model))
+  before <- gsub(".opal_v6_selectivity(", "get_selectivity(", text, fixed = TRUE)
+  file <- withr::local_tempfile()
+  con <- file(file, "wb")
+  writeChar(paste0(before, "\n"), con, eos = NULL, useBytes = TRUE)
+  close(con)
+  expect_identical(unname(tools::md5sum(file)), opal:::.opal_equivalent_signatures$earlier[["lf_360"]])
+})
+
 test_that("any other checksum still warns", {
   current <- opal:::.opal_model_metadata()$signature
   matches <- opal:::.opal_signature_matches

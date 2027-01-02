@@ -455,7 +455,7 @@ test_that("summary() names parameters at bounds by slot with natural values", {
   z <- followup_fit()
   named <- .opal_sel_label_bounds(z$fit, c("par_sel[3]", "log_B0"))
   expect_match(named[1], "^fleet_3:peak [0-9.]+ cm \\(par_sel\\[3\\]\\)$")
-  expect_match(named[2], "^B0 [0-9.e+]+ \\(log_B0\\)$")
+  expect_match(named[2], "^B0 [0-9.e+]+ t \\(log_B0\\)$")
   expect_identical(.opal_sel_labels(z$fit)[["par_sel[3]"]], "fleet_3:peak")
 })
 
@@ -510,7 +510,7 @@ test_that("summary() and its print name a parameter at a bound by slot (the reco
   s <- summary(f)
   expect_identical(s$at_bounds, c("par_sel[3]", "log_B0"))
   expect_match(s$at_bounds_labelled[1], "^fleet_3:peak [0-9.]+ cm \\(par_sel\\[3\\]\\)$")
-  expect_match(s$at_bounds_labelled[2], "^B0 [0-9.e+]+ \\(log_B0\\)$")
+  expect_match(s$at_bounds_labelled[2], "^B0 [0-9.e+]+ t \\(log_B0\\)$")
   out <- paste(utils::capture.output(print(s)), collapse = "\n")
   expect_match(out, "fleet_3:peak", fixed = TRUE)
   expect_match(out, "at bounds:", fixed = TRUE)

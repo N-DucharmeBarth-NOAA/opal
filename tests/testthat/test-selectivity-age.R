@@ -26,7 +26,7 @@ test_that("age-based selectivity evaluates each curve family on age", {
   data <- list(n_fishery = 3, n_year = 4, n_age = length(x$ages),
                min_age = 0, sel_type_f = c(1L, 2L, 3L),
                sel_basis_f = c(2L, 2L, 2L))
-  sel <- get_selectivity(data, par_sel, x$pla, x$len_mid, age_a = x$ages)
+  sel <- .opal_v6_selectivity(data, par_sel, x$pla, x$len_mid, age_a = x$ages)
   expect_equal(dim(sel), c(3, 4, length(x$ages)))
   for (f in 1:3) {
     expected <- sel_length(x$ages, par_sel[f, ], sel_form_names(data$sel_type_f[f]))
@@ -35,10 +35,10 @@ test_that("age-based selectivity evaluates each curve family on age", {
   expect_true(all(sel >= 0 & sel <= 1))
 
   # age_a defaults to seq(min_age, length.out = n_age)
-  expect_equal(get_selectivity(data, par_sel, x$pla, x$len_mid), sel)
+  expect_equal(.opal_v6_selectivity(data, par_sel, x$pla, x$len_mid), sel)
   data$min_age <- NULL
   expect_equal(
-    get_selectivity(data, par_sel, x$pla, x$len_mid)[1, 1, ],
+    .opal_v6_selectivity(data, par_sel, x$pla, x$len_mid)[1, 1, ],
     sel_logistic(seq_along(x$ages), par_sel[1, ])
   )
 })
@@ -48,9 +48,9 @@ test_that("explicit length basis matches omitting sel_basis_f", {
   par_sel <- age_test_par_sel()
   data <- list(n_fishery = 3, n_year = 2, n_age = length(x$ages),
                sel_type_f = c(1L, 2L, 3L))
-  sel_default <- get_selectivity(data, par_sel, x$pla, x$len_mid)
+  sel_default <- .opal_v6_selectivity(data, par_sel, x$pla, x$len_mid)
   data$sel_basis_f <- rep(1L, 3)
-  expect_identical(get_selectivity(data, par_sel, x$pla, x$len_mid), sel_default)
+  expect_identical(.opal_v6_selectivity(data, par_sel, x$pla, x$len_mid), sel_default)
 })
 
 test_that("mixed bases give the right values for each fishery", {
@@ -58,7 +58,7 @@ test_that("mixed bases give the right values for each fishery", {
   par_sel <- age_test_par_sel()
   data <- list(n_fishery = 3, n_year = 2, n_age = length(x$ages),
                sel_type_f = c(1L, 2L, 3L), sel_basis_f = c(2L, 1L, 2L))
-  sel <- get_selectivity(data, par_sel, x$pla, x$len_mid, age_a = x$ages)
+  sel <- .opal_v6_selectivity(data, par_sel, x$pla, x$len_mid, age_a = x$ages)
   expect_equal(sel[1, 2, ], sel_logistic(x$ages, par_sel[1, ]))
   expect_equal(sel[2, 2, ],
                c(t(x$pla) %*% sel_double_normal(x$len_mid, par_sel[2, ])))
@@ -71,8 +71,8 @@ test_that("age-based selectivity does not depend on growth", {
   data <- list(n_fishery = 2, n_year = 2, n_age = length(x$ages),
                sel_type_f = c(1L, 1L), sel_basis_f = c(2L, 1L))
   pla2 <- get_pla(x$len_lower, x$len_upper, 0.8 * x$mu_a, 0.2 * x$mu_a)
-  sel1 <- get_selectivity(data, par_sel[1:2, ], x$pla, x$len_mid, x$ages)
-  sel2 <- get_selectivity(data, par_sel[1:2, ], pla2, x$len_mid, x$ages)
+  sel1 <- .opal_v6_selectivity(data, par_sel[1:2, ], x$pla, x$len_mid, x$ages)
+  sel2 <- .opal_v6_selectivity(data, par_sel[1:2, ], pla2, x$len_mid, x$ages)
   expect_identical(sel1[1, , ], sel2[1, , ])
   expect_false(isTRUE(all.equal(sel1[2, , ], sel2[2, , ])))
 
@@ -97,16 +97,16 @@ test_that("sel_basis_f is validated", {
   data <- list(n_fishery = 3, n_year = 2, n_age = length(x$ages),
                sel_type_f = c(1L, 2L, 3L))
   data$sel_basis_f <- c(1L, 2L)
-  expect_error(get_selectivity(data, par_sel, x$pla, x$len_mid),
+  expect_error(.opal_v6_selectivity(data, par_sel, x$pla, x$len_mid),
                "'sel_basis_f' must have length n_fishery \\(3\\)")
   data$sel_basis_f <- c(1L, 3L, 2L)
-  expect_error(get_selectivity(data, par_sel, x$pla, x$len_mid),
+  expect_error(.opal_v6_selectivity(data, par_sel, x$pla, x$len_mid),
                "only 1 \\(length\\) or 2 \\(age\\); found: 3")
   data$sel_basis_f <- c(1L, NA, 2L)
-  expect_error(get_selectivity(data, par_sel, x$pla, x$len_mid),
+  expect_error(.opal_v6_selectivity(data, par_sel, x$pla, x$len_mid),
                "only 1 \\(length\\) or 2 \\(age\\)")
   data$sel_basis_f <- c(1L, 2L, 2L)
-  expect_error(get_selectivity(data, par_sel, x$pla, x$len_mid, age_a = 1:3),
+  expect_error(.opal_v6_selectivity(data, par_sel, x$pla, x$len_mid, age_a = 1:3),
                "'age_a' must have length n_age")
 
   d <- synth_full_data(wf_switch = 0L)

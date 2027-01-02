@@ -64,7 +64,7 @@ unfished equilibrium numbers-at-age (from \code{\link{get_initial_numbers}}).}
 
 \item{sel_fya}{Numeric array \code{[n_fishery, n_year, n_age]}.
 Fishery-specific selectivity at age by year (from
-\code{\link{get_selectivity}}).}
+\code{\link{sel_length}}).}
 
 \item{bias_adj_y}{Numeric vector of length \code{n_year}. Recruitment bias
 adjustment scalar by year.}

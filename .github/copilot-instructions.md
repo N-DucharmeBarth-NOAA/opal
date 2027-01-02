@@ -66,12 +66,12 @@ where `cmb(f, d)` creates `function(p) f(p, d)`.
 | `get_growth()`, `get_sd_at_age()` | `growth.R` | Schnute VB growth + SD-at-age |
 | `get_pla()` | `growth.R` | Probability-of-length-at-age matrix (age-length key) |
 | `resolve_bio_vector()`, `get_maturity_at_age()`, `get_weight_at_length()` | `growth.R` | Age- or length-based biological inputs, converted on the AD tape |
-| `get_selectivity()` | `selectivity.R` | Dispatches to `sel_logistic()`, `sel_double_normal()`, `sel_double_richards()`, or `sel_length()` (length-based → age via PLA) |
+| `.opal_v6_selectivity()` | `selectivity.R` | Dispatches to `sel_logistic()`, `sel_double_normal()`, `sel_double_richards()`, or `sel_length()` (length-based → age via PLA) |
 | `convert_ss3_selex_to_rtmb()`, `convert_rtmb_selex_to_ss3()` | `selectivity.R` | Translate selectivity parameterizations to and from SS3 |
 | `get_initial_numbers()` | `dynamics.R` | Equilibrium N-at-age, R0, BH alpha/beta |
 | `do_dynamics()` | `dynamics.R` | Forward age-season simulation, conditioned on observed catch |
 | `get_harvest_rate()` | `dynamics.R` | Per-fishery harvest rates (catch / vulnerable abundance) with `posfun` penalty |
-| `get_recruitment()` | `recruitment.R` | Beverton-Holt SRR with log-normal deviations |
+| `.opal_v6_recruitment()` | `recruitment.R` | Beverton-Holt SRR with log-normal deviations |
 | `get_cpue_like()` | `likelihoods.R` | Log-normal CPUE likelihood, `n_index` indices |
 | `get_length_like()` | `likelihoods.R` | Multinomial / Dirichlet / Dirichlet-multinomial LF likelihood |
 | `get_weight_like()` | `likelihoods.R` | Same three options for weight compositions (predicted by rebinning from length) |

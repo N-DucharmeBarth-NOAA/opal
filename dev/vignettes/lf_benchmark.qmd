@@ -257,7 +257,7 @@ make_lf_bench_fn <- function(lf_like_fn) {
     getAll(data, parameters, warn = FALSE)
 
     # Selectivity from par_sel (on tape) × PLA (fixed, off tape)
-    sel_fya <- get_selectivity(data, par_sel, pla_fixed, len_mid)
+    sel_fya <- opal:::.opal_v6_selectivity(data, par_sel, pla_fixed, len_mid)
 
     # Proportional catch-at-age: N_y × sel_f,y  (no dynamics)
     catch_pred_fya <- array(0, dim = c(n_fishery, n_year, n_age))
@@ -430,14 +430,14 @@ inputs. This shows the raw algorithmic cost before any AD overhead is added.
 ```{r}
 #| label: bench-plain-r
 # Pre-compute catch_pred_fya at default par_sel = 0 for each subset
-sel_ref_s <- get_selectivity(d_small_b, params_bench$par_sel,
+sel_ref_s <- opal:::.opal_v6_selectivity(d_small_b, params_bench$par_sel,
                              pla_mle, d_small_b$len_mid)
 cpf_s <- array(0, c(d_small_b$n_fishery, d_small_b$n_year, d_small_b$n_age))
 for (f in seq_len(d_small_b$n_fishery))
   for (y in seq_len(d_small_b$n_year))
     cpf_s[f, y, ] <- number_ysa_mle[y, 1, ] * sel_ref_s[f, y, ]
 
-sel_ref_f <- get_selectivity(d_full_b, params_bench$par_sel,
+sel_ref_f <- opal:::.opal_v6_selectivity(d_full_b, params_bench$par_sel,
                              pla_mle, d_full_b$len_mid)
 cpf_f <- array(0, c(d_full_b$n_fishery, d_full_b$n_year, d_full_b$n_age))
 for (f in seq_len(d_full_b$n_fishery))

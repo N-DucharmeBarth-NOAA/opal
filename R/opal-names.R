@@ -56,9 +56,11 @@
 }
 
 # Spawning output is mature biomass, and so has the biomass unit, while fecundity is opal's
-# default, the weight (R/config-biology.R).
+# default, the weight (R/config-biology.R), or in a model imported from opal 0.2.0 has the numbers of the
+# weight. What the user gives has no unit, whatever its numbers.
 .opal_spawning_is_biomass <- function(cfg) {
-  .opal_fecundity_state(cfg) %in% c("default", "still the weight")
+  state <- .opal_fecundity_state(cfg)
+  state %in% c("default", "still the weight") || (!is.null(cfg$legacy) && .opal_fecundity_is_weight(cfg))
 }
 
 # The origin of every element of a block from the record (NA when unknown).

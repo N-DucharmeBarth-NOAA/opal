@@ -311,7 +311,7 @@ through the PLA matrix:
 pla <- get_pla(len_lower, len_upper, mu_a, sd_a)
 
 bm_sel <- bench::mark(
-  get_selectivity = get_selectivity(data, par_list$par_sel, pla, len_mid),
+  get_selectivity = opal:::.opal_v6_selectivity(data, par_list$par_sel, pla, len_mid),
   iterations = 50,
   check = FALSE
 )
