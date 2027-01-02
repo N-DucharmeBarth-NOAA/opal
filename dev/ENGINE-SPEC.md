@@ -1865,7 +1865,7 @@ partition, the others are sums.
 `get_selectivity()` are internal, `.opal_v6_recruitment()` and `.opal_v6_selectivity()`, until #309.
 
 *(proposed, #311)* `plot_biomass_spawning()` and `plot_recruitment()` have a 95% band: from the standard
-errors that the fit stores (R45), lognormal, or with `source = "mcmc"` the quantiles of the draws.
+errors that the fit stores (R45) or that are calculated for the plot, lognormal, or with `source = "mcmc"` the quantiles of the draws.
 
 | Function | Further columns | Kind | By year |
 |---|---|---|---|

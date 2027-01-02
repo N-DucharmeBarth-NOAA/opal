@@ -630,9 +630,9 @@ plot_cpue <- function(data, object = NULL, labels = NULL, relative = NULL, colou
 #'   time (the configuration's start year and `dt`). Objects of opal 0.2.0 (and
 #'   legacy fits) plot as before, with the engine's steps as years.
 #'
-#'   A model of the new engine has a band, the 95% interval, when its object has the standard
-#'   errors. They are calculated with `x <- opal_update(x, outputs = x$config$outputs)`. The
-#'   interval is that of a lognormal distribution.
+#'   A fit of the new engine has a band, the 95% interval, that of a lognormal distribution. A fit that
+#'   does not have the standard errors stored gets them for the plot, which can take some seconds at each call
+#'   in a large model; `x <- opal_update(x, outputs = x$config$outputs)` stores them.
 #'
 #' @param data_list An Opal object, list of Opal objects, or list of model data lists.
 #' @param object_list Omit for Opal objects. For legacy calls, a list of RTMB objectives.
@@ -716,8 +716,7 @@ plot_biomass_spawning <- function(data_list, object_list = NULL, relative = TRUE
     ) +
     .opal_scale_colour_labels(labels, colours = colours) +
     labs(x = "Year", y = ylab) +
-    .opal_plot_band_caption(models, labels, if (relative) "static_depletion" else "spawning_biomass",
-                            source) +
+    .opal_plot_band_caption(df, labels) +
     .opal_theme()
 
   if (n_model == 1) p <- p + theme(legend.position = "none")
@@ -883,7 +882,7 @@ plot_hrate <- function(data, object = NULL, years = NULL, ...) {
 #'
 #'   The dotted line is the recruitment of the unfished stock, for `source = "fit"`. A model of
 #'   the new engine has the 95% interval as a band, as in [plot_biomass_spawning()], when
-#'   the quantity `"recruitment"` is reported in its table `outputs`.
+#'   the quantity `"recruitment"` is reported (`adreport`) in its table `outputs`, which it is not by default.
 #'
 #' @param data An `opal_obj`, legacy `opal_fit`, or model data list; or a list
 #'   of `opal_obj`s or fits to compare (with `labels`).
@@ -923,7 +922,7 @@ plot_recruitment <- function(data, object = NULL, labels = NULL, colours = NULL,
     .opal_scale_linewidth_labels(labels) +
     .opal_scale_colour_labels(labels, colours = colours) +
     labs(x = "Year", y = "Recruitment (millions)") +
-    .opal_plot_band_caption(models, labels, "recruitment", source) +
+    .opal_plot_band_caption(df, labels) +
     scale_x_continuous(breaks = pretty_breaks()) +
     scale_y_continuous(
       limits = c(0, NA),

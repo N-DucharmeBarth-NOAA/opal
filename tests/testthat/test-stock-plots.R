@@ -43,15 +43,30 @@ test_that("the band is the 95% interval of the stored standard errors", {
   skip_on_cran()
   cfg <- mcmc_config()
   fit <- s301_fit(cfg)
-  plain <- plot_biomass_spawning(fit)
-  expect_true(all(is.na(plain$data$low)))
-  expect_length(ggplot2::ggplot_build(plain)$data, 1L)
+  # Recruitment is not in the default table of outputs, and an object without a fit has no errors.
+  for (plain in list(plot_recruitment(fit), plot_biomass_spawning(s301_object(cfg)))) {
+    expect_true(all(is.na(plain$data$low)) && !any(plain$data$no_se))
+    expect_false(any(vapply(ggplot2::ggplot_build(plain)$data, function(d) "ymin" %in% names(d), NA)))
+  }
+  calculated <- s301_quiet(plot_biomass_spawning(fit))
   out <- fit$config$outputs
   out$adreport[out$quantity == "recruitment"] <- TRUE
   fit <- s301_quiet(opal_update(fit, outputs = out))
   d <- opal_derived(fit, "outputs")
   draw <- list(spawning_biomass = plot_biomass_spawning(fit, relative = FALSE),
                static_depletion = plot_biomass_spawning(fit), recruitment = plot_recruitment(fit))
+  # A fit that does not store them gives the same band.
+  expect_null(s301_fit(cfg)$derived$outputs)
+  expect_equal(calculated$data, draw$static_depletion$data, tolerance = 1e-9)
+  # And it says so once in a session.
+  local({
+    said <- .opal_cache_state$outputs_said
+    withr::defer(.opal_cache_state$outputs_said <- said)
+    .opal_cache_state$outputs_said <- FALSE
+    bare <- fit
+    bare$derived$outputs <- NULL
+    expect_message(plot_biomass_spawning(bare), class = "opal_outputs_calculated")
+  })
   for (quantity in names(draw)) {
     k <- d[d$quantity == quantity, ]
     million <- if (quantity == "recruitment") 1000 else 1
@@ -71,7 +86,7 @@ test_that("the band is the 95% interval of the stored standard errors", {
   other$derived$outputs$result$se <- 2 * other$derived$outputs$result$se
   stored <- list(A = fit, B = other)
   two <- local({
-    local_mocked_bindings(.opal_plot_stored_se = function(x, quantity) {
+    local_mocked_bindings(.opal_plot_se = function(x, quantity) {
       d <- x$derived$outputs$result
       d <- d[d$quantity == quantity, ]
       stats::setNames(d$se, d$step)
@@ -167,8 +182,9 @@ test_that("a fit without valid standard errors says why it has no band (#311)", 
   expect_true(all(is.na(opal_derived(bad, "outputs")$se)))
   p <- plot_biomass_spawning(bad)
   expect_match(p$labels$caption, "no valid\nstandard errors")
-  expect_null(plot_biomass_spawning(s301_attach(cfg))$labels$caption)
-  two <- plot_biomass_spawning(list(bad, s301_attach(cfg)), labels = c("X", "Y"))
+  good <- s301_fit(cfg)
+  expect_null(s301_quiet(plot_biomass_spawning(good))$labels$caption)
+  two <- s301_quiet(plot_biomass_spawning(list(bad, good), labels = c("X", "Y")))
   expect_match(two$labels$caption, "No 95% interval for X:")
 })
 
@@ -208,4 +224,13 @@ test_that("an import whose fecundity is the weight has the unit of a biomass, in
   expect_identical(unique(get_ssb(stock_models()$new)$units), c("t", NA))
   # With a spawning potential, as the yellowfin model has one, it is none.
   expect_false(.opal_spawning_is_biomass(setup_legacy_config("io_yft")))
+})
+
+test_that("a fit whose outputs cannot be calculated is drawn, with the reason (#311)", {
+  x <- s301_fit(mcmc_config())
+  x$derived$outputs <- NULL
+  local_mocked_bindings(opal_derived = function(...) stop("no"))
+  p <- plot_biomass_spawning(x)
+  expect_match(p$labels$caption, "No 95% interval")
+  expect_no_error(ggplot2::ggplot_build(p))
 })
