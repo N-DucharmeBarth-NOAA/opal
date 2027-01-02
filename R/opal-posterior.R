@@ -463,12 +463,14 @@ plot_composition <- function(x, type = c("length", "weight", "lf", "wf"), fisher
 #' @details The displayed priors are the specified densities, not cut at the bounds of the parameter,
 #'   which cut the posterior.
 #'
-#'   With `engine = "event_walk"`, a prior on the scale of the estimate is shown in natural units as the
-#'   density that it implies there. A value that several parameters share has one panel; its prior
-#'   counts once, or under the legacy preset once for each of them, and the line is what results. A
-#'   prior with a weight (`lambda`) other than 1 is shown with this weight. Parameters without a prior are
-#'   left out with a message. Recruitment and initial deviations have a distribution with the SD `sigma_r`
-#'   instead of a prior and are not shown.
+#'   With `engine = "event_walk"`, a prior on the scale of the estimate is shown in natural units as
+#'   the density that it implies there. A value that several parameters share has one panel with all
+#'   their names, and is found by each of them; its prior counts once, or under the legacy preset
+#'   once for each of them, and the line is what results. A prior with a weight (`lambda`) other
+#'   than 1 is shown with this weight. A Student prior with a weight of 0.25 or less has no finite
+#'   integral and so no density: its panel has no line, and the plot says so. Parameters without a
+#'   prior are left out with a message. Recruitment and initial deviations have a distribution with
+#'   the SD `sigma_r` instead of a prior and are not shown.
 #'
 #'   For the engine of opal 0.2.0, parameters that share a value and blocks with several priors are left
 #'   out with a warning.
@@ -482,8 +484,9 @@ plot_prior_posterior <- function(x, parameters = NULL, scale = c("natural", "est
     ggplot2::geom_histogram(ggplot2::aes(y = ggplot2::after_stat(density)), bins = 30,
       fill = "grey80", colour = "white") +
     ggplot2::geom_line(data = data$prior, ggplot2::aes(y = .data$density), colour = .opal_discrete_colours[2]) +
-    ggplot2::facet_wrap(~parameter, scales = "free") +
-    ggplot2::labs(x = data$axis, y = "Density", caption = "Posterior histogram; prior line") +
+    ggplot2::facet_wrap(~parameter, scales = "free", labeller = ggplot2::label_wrap_gen(40)) +
+    ggplot2::labs(x = data$axis, y = "Density",
+                  caption = paste(c("Posterior histogram; prior line", data$caption), collapse = "\n")) +
     .opal_theme()
 }
 
@@ -552,28 +555,41 @@ plot_prior_posterior <- function(x, parameters = NULL, scale = c("natural", "est
     range <- range(values)
     pad <- max(diff(range) * 0.1, .Machine$double.eps^0.5)
     grid <- seq(range[1L] - pad, range[2L] + pad, length.out = 300L)
-    density <- .opal_combined_prior(priors[[i]], range)(grid)
+    prior <- .opal_combined_prior(priors[[i]])
+    density <- if (!is.null(prior)) prior(grid)
     row <- rows[i, , drop = FALSE]
-    label <- row$label
+    # A shared value with the names of all that have it, as many as a title holds.
+    label <- .opal_enumerate(.opal_estimate_names(row)[[1L]], 10L)
     if (scale == "natural") {
       natural <- function(e) .opal_table_values(
         transform(row[rep(1L, length(e)), , drop = FALSE], value = e), named$dt)
       at <- natural(grid)
-      density <- density / abs(at$slope)
+      if (!is.null(density)) density <- density / abs(at$slope)
       grid <- at$estimate
       values <- natural(values)$estimate
       if (!is.na(row$unit)) label <- sprintf("%s (%s)", label, row$unit)
     }
+    if (is.null(density)) grid <- density <- numeric()
     list(draws = data.frame(parameter = label, value = unname(values)),
-         prior = data.frame(parameter = label, value = grid, density = density))
+         prior = data.frame(parameter = rep(label, length(grid)), value = grid, density = density))
   })
+  no_line <- rows$label[k[vapply(panels, function(p) !nrow(p$prior), NA)]]
+  if (length(no_line)) {
+    .opal_inform("prior_posterior_no_density", sprintf(paste(
+      "plot_prior_posterior(): no prior line for %s: with its weight the prior has no finite integral,",
+      "so it has no density. A Student prior needs a weight above 0.25."),
+      .opal_enumerate(no_line, 10L, quote = TRUE)))
+  }
+  # In the order of the estimates, not of the alphabet.
+  titles <- unique(vapply(panels, function(p) p$draws$parameter[1L], ""))
   together <- function(part) {
     out <- do.call(rbind, lapply(panels, `[[`, part))
-    # In the order of the estimates, not of the alphabet.
-    out$parameter <- factor(out$parameter, levels = unique(out$parameter))
+    out$parameter <- factor(out$parameter, levels = titles)
     out
   }
   list(draws = together("draws"), prior = together("prior"),
+       caption = if (length(no_line)) sprintf(
+         "No line for %s: its prior has no finite integral with its weight", .opal_enumerate(no_line)),
        axis = if (scale == "natural") "Value" else "Value on the scale of the estimate")
 }
 
@@ -592,35 +608,77 @@ plot_prior_posterior <- function(x, parameters = NULL, scale = c("natural", "est
   })
 }
 
+# The label of each of `rows` and those of the parameters that share its value.
+.opal_estimate_names <- function(rows) {
+  Map(function(label, shared) c(label, if (!is.na(shared)) strsplit(shared, "; ", fixed = TRUE)[[1L]]),
+      rows$label, rows$shared, USE.NAMES = FALSE)
+}
+
 # The density, at the scale of the estimate, of what the `priors` of one value say together. One prior
 # with the weight 1 is its own density. The product of several, or a power of one, has to be
-# divided by its integral. `range` is that of the draws.
-.opal_combined_prior <- function(priors, range) {
+# divided by its integral; NULL if that is not finite.
+.opal_combined_prior <- function(priors) {
   log_density <- function(e) {
     Reduce(`+`, lapply(seq_len(nrow(priors)), function(i) {
       priors$lambda[i] * as.numeric(suppressWarnings(.opal_prior_density(
         priors$distribution[i], e, priors$par1[i], priors$par2[i])))
     }))
   }
-  density <- function(e, top = 0) {
-    d <- exp(log_density(e) - top)
-    ifelse(is.finite(d), d, 0)
+  finite <- function(d) ifelse(is.finite(d), d, 0)
+  if (nrow(priors) == 1L && priors$lambda == 1) return(function(e) finite(exp(log_density(e))))
+  total <- .opal_log_integral(priors, log_density)
+  if (!is.null(total)) function(e) finite(exp(log_density(e) - total))
+}
+
+# The log of the integral of exp(log_density(x)), `log_density` that of the weighted `priors`, or NULL.
+#
+# The tails of a Student density with 3 degrees of freedom fall as x^-4, so those of its power w as
+# x^(-4 w): the integral is finite above w = 1/4. Close to that nearly all of it lies further out than
+# a number can be, and no density could be read from a plot either. A normal or lognormal factor
+# ends every tail, and a beta density has none, but can rise without end to 0 or 1.
+#
+# The sum is over x = g(centre + width sinh(t)), where g is the identity, for a lognormal exp() and for
+# a beta plogis(): evenly in t, which for such smooth functions is exact with few points and
+# reaches the tails. It is centred on the highest point, as several priors can be far apart.
+.opal_log_integral <- function(priors, log_density) {
+  kind <- priors$distribution
+  w <- priors$lambda
+  if (all(kind == "student") && 4 * sum(w) < 1.04) return(NULL)
+  beta <- kind == "beta"
+  ends <- function(shape) sum(w[beta] * (shape[beta] - 1)) > -1
+  if (any(beta) && !(ends(priors$par1 * priors$par2) && ends((1 - priors$par1) * priors$par2))) {
+    return(NULL)
   }
-  if (nrow(priors) == 1L && priors$lambda == 1) return(density)
-  # From the highest point: integrate() misses a narrow peak far away.
-  centre <- c(range, priors$par1)
-  width <- max(diff(range(centre)), priors$par2, 1e-6)
-  around <- seq(min(centre) - 10 * width, max(centre) + 10 * width, length.out = 20001L)
-  top <- max(log_density(around)[is.finite(log_density(around))])
-  step <- around[2L] - around[1L]
-  total <- sum(density(around, top)) * step
-  function(e) density(e, top) / total
+  g <- if (any(beta)) {
+    list(x = stats::plogis, slope = function(u) stats::plogis(u, log.p = TRUE) + stats::plogis(-u, log.p = TRUE),
+         centre = stats::qlogis(priors$par1), width = 1 / sqrt(priors$par1 * (1 - priors$par1) * priors$par2),
+         own = beta)
+  } else if (any(kind == "lognormal")) {
+    list(x = exp, slope = identity, centre = priors$par1, width = priors$par2, own = kind == "lognormal")
+  } else {
+    list(x = identity, slope = function(u) 0, centre = priors$par1, width = priors$par2, own = TRUE)
+  }
+  width <- ifelse(g$own, g$width / sqrt(w), Inf)
+  centre <- g$centre[which.min(width)]
+  width <- min(width)
+  step <- 0.02
+  t <- seq(-700, 700, by = step)
+  for (again in 1:4) {
+    u <- centre + width * sinh(t)
+    value <- log_density(g$x(u)) + g$slope(u)
+    at <- value + log(width) + abs(t) + log1p(exp(-2 * abs(t))) - log(2)
+    value[!is.finite(at)] <- -Inf
+    at[!is.finite(at)] <- -Inf
+    centre <- u[which.max(value)]
+  }
+  max(at) + log(sum(exp(at - max(at))) * step)
 }
 
 # Which of `rows` to draw: those with a prior, or those of them that `parameters` names.
 .opal_prior_posterior_rows <- function(rows, parameters, has_prior, deviation) {
   if (!is.null(parameters)) {
-    k <- match(parameters, rows$label)
+    names <- .opal_estimate_names(rows)
+    k <- rep(seq_along(names), lengths(names))[match(parameters, unlist(names))]
     k[is.na(k)] <- match(parameters[is.na(k)], rows$draw)
     wrong <- is.na(k) | !has_prior[k]
     if (!is.character(parameters) || !length(parameters) || any(wrong)) {

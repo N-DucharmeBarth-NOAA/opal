@@ -29,12 +29,14 @@ its prior. Where the two look alike the data said little about the parameter.
 The displayed priors are the specified densities, not cut at the bounds of the parameter,
 which cut the posterior.
 
-With \code{engine = "event_walk"}, a prior on the scale of the estimate is shown in natural units as the
-density that it implies there. A value that several parameters share has one panel; its prior
-counts once, or under the legacy preset once for each of them, and the line is what results. A
-prior with a weight (\code{lambda}) other than 1 is shown with this weight. Parameters without a prior are
-left out with a message. Recruitment and initial deviations have a distribution with the SD \code{sigma_r}
-instead of a prior and are not shown.
+With \code{engine = "event_walk"}, a prior on the scale of the estimate is shown in natural units as
+the density that it implies there. A value that several parameters share has one panel with all
+their names, and is found by each of them; its prior counts once, or under the legacy preset
+once for each of them, and the line is what results. A prior with a weight (\code{lambda}) other
+than 1 is shown with this weight. A Student prior with a weight of 0.25 or less has no finite
+integral and so no density: its panel has no line, and the plot says so. Parameters without a
+prior are left out with a message. Recruitment and initial deviations have a distribution with
+the SD \code{sigma_r} instead of a prior and are not shown.
 
 For the engine of opal 0.2.0, parameters that share a value and blocks with several priors are left
 out with a warning.
