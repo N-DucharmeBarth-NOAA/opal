@@ -383,7 +383,7 @@ test_that("both calls for a theta at its bound work on a configuration", {
 
 test_that("the advice to use the engine of 0.2.0 says what is different there", {
   text <- function(cfg) {
-    conditionMessage(expect_error(opal_osa(s301_object(cfg)), class = "opal_engine_unsupported"))
+    conditionMessage(expect_error(opal_project(s301_object(cfg)), class = "opal_engine_unsupported"))
   }
   expect_match(text(usable_config()), "another model, with other rules", fixed = TRUE)
   expect_no_match(text(usable_config()), "default rows")

@@ -67,7 +67,7 @@
   plot_biomass_spawning = "works", plot_catch = "works", plot_cpue = "works",
   plot_hrate = "works", plot_initial_numbers = "works", plot_natural_mortality = "works",
   plot_recruitment = "works",
-  opal_osa = "#312", plot_osa_residuals = "#312", plot_osa_sdnr = "#312", opal_msy = "#312",
+  opal_osa = "works", plot_osa_residuals = "works", plot_osa_sdnr = "works", opal_msy = "#312",
   plot_composition = "works", plot_prior_posterior = "#312",
   opal_bias_adjust = "works", methot_taylor_ramp = "works", opal_tune_sigma_r = "works",
 
