@@ -176,10 +176,10 @@ test_that("Opakapaka has the posterior of 0.2.0's engine (#301)", {
 test_that("the number of processes follows the chains (#301)", {
   x <- s301_object(mcmc_config())
   given <- NULL
-  local_mocked_bindings(sample_snuts = function(...) {
+  local_mocked_bindings(sample_snuts = mcmc_as_snuts(function(...) {
     given <<- list(...)
     stop("captured")
-  }, .package = "SparseNUTS")
+  }), .package = "SparseNUTS")
   local_mocked_bindings(.opal_check_installed = function(cores) NULL, .package = "opal")
   cores <- function(...) {
     s301_quiet(opal_mcmc(x, seed = 1, ...))

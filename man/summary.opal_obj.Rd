@@ -35,6 +35,11 @@ For an object made from a configuration (\code{opal_obj(opal_setup(cfg))}),
 \code{off_grid} has the estimated locations of selectivity curves (such as \code{l50} or \code{peak}) that lie
 outside the bins or ages of the model: there the curve is flat, rising or falling over all fish, and the
 data say little about the location.
+Of a sampled model with a current check of its draws, \code{mcmc$diagnostics} has
+the smallest effective sample size and the largest R-hat, each with its
+parameter or quantity, the divergences, the iterations at the largest tree
+depth and the limits of the check, and \code{print()} shows them (see
+\code{\link[=opal_check]{opal_check()}}).
 Of a point of a profile (see \code{\link[=opal_profile]{opal_profile()}}) \code{held} says what it holds.
 Print methods return invisibly.
 }
