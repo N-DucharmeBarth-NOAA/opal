@@ -44,8 +44,9 @@ read, fitted (\code{\link[=opal_fit]{opal_fit()}}, \code{\link[=opal_attach_fit]
 \code{\link[=opal_compare]{opal_compare()}} compares it with other fits and \code{\link[=init_from]{init_from()}} takes start
 values from it. \code{\link[=opal_profile]{opal_profile()}}, \code{\link[=opal_jitter]{opal_jitter()}}, \code{\link[=opal_multistart]{opal_multistart()}} and
 \code{\link[=opal_grid]{opal_grid()}} work on it, and MCMC with \code{\link[=opal_mcmc]{opal_mcmc()}} and \code{\link[=opal_posterior]{opal_posterior()}}.
-Projections, reference points, residuals, the bias adjustment after a fit,
-most tables and all plots but that of a profile do not yet: such a function stops with an error of class
+The tables and plots of the fit to the data and of the stock do too (\code{\link[=get_composition_fit]{get_composition_fit()}},
+\code{\link[=get_ssb]{get_ssb()}}). Projections, reference points, residuals and the bias adjustment after a fit do not yet: such a
+function stops with an error of class
 \code{opal_engine_unsupported}. Under the default preset the
 two are not the same model in every detail, for example in how often the prior
 of a shared value counts. \code{print()} and \code{summary()} say which one is used, and

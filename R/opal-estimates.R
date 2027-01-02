@@ -12,7 +12,7 @@
 #' standard error in the table's units, who wrote its row and whether it sits
 #' at a bound. The fit itself keeps the engine's parameters: `engine_name` is
 #' the name (`par_sel[4]`, `log_B0`) that [opal_par_index()] and the fit's
-#' `opt$par` use. Fixed parameters have no row; an estimate shared by several
+#' `opt$par` use. Fixed parameters have a row with `fixed = TRUE` only; an estimate shared by several
 #' elements (a map, a `share` label, fleets on one selectivity version) has one,
 #' the first element's, and `shared` names the others. Their table values can
 #' differ from the row's (for example, selectivity shared by versions with
@@ -89,6 +89,13 @@
 #'   (`opal_estimates_distance_override`); a smaller one is stricter. For a
 #'   parameter the data say almost nothing about, its own standard error can
 #'   still be wrong inside the limit.
+#' @param fixed Whether to add a row for each parameter that is not estimated. Then every
+#'   element of the model's parameters is in the table once, as a row or in the column
+#'   `shared` of one.
+#' @param deviations Whether to keep the deviations (of recruitment and of the initial numbers at age),
+#'   be they estimates or random effects.
+#' @param random Whether to keep the random effects. This and `deviations` differ: recruitment
+#'   deviations are estimates with a penalty in one model and random effects in another.
 #' @section When there are no standard errors:
 #' opal gives no standard error that is not valid, unless you ask for those of a
 #' fit short of its optimum with `max_distance`. When standard errors are
@@ -129,7 +136,10 @@
 #' columns, the estimates and `at_bound` included, are filled as usual. A
 #' single `NA` with a positive-definite Hessian and no parameter at a bound is
 #' not reported.
-#' @return A data frame with
+#' @return A data frame (class `opal_estimates`), printed with the columns to read and with long
+#'   series shortened; `print(x, all = TRUE)` shows every row, and the data frame has all. Printing
+#'   also says how many rows `deviations` and `random` left out, and which of them are at a bound or
+#'   have a large gradient. The columns are
 #' * `label`: a name made from the table's keys: `<version>:<slot>` for
 #'   selectivity (age selectivity has the slots `a50`, `a95_minus_a50`, ...),
 #'   `<index or fleet>:<parameter>` (`llcpue:catchability`,
@@ -148,13 +158,23 @@
 #' * `at_bound`: `TRUE` when a fixed effect is held at a bound by the rule of
 #'   [opal_check()]'s `metrics$at_bounds` (within tolerance of the bound with
 #'   the gradient pointing out of it). The gradient is the current fit check's,
-#'   else the `sdreport`'s (computed or given); with neither (an unchecked fit
-#'   and `sdreport = FALSE`), and for random effects, `at_bound` is `NA`. With a
+#'   else the `sdreport`'s (computed or given), else the one that [opal_fit()] stored; with none of them (an
+#'   unchecked fit that was attached, and `sdreport = FALSE`), and for random effects, `at_bound` is `NA`. With a
 #'   parameter at a bound no standard error is given (see above).
 #' * `origin`: `"default"`, `"data"`, `"preset"` or `"user"`, the row's
 #'   `origin` in the table when the model was built.
 #' * `engine_name`: an element of a vector has its place in it; a random effect
 #'   (not in `opt$par`) its place among the parameter's elements.
+#' * `status`: `"estimated"`, `"random"` or `"fixed"`.
+#' * `start`, `lower` and `upper`: where the fit began and the bounds, in the units of `estimate`.
+#'   `start` is the starting value of the model, or that of `opal_fit(start = )`, or for a fitted object that
+#'   was fitted again the estimate before. Random effects have no bounds (infinite ones), fixed parameters `NA`.
+#' * `gradient`: the slope of the objective at the estimate, for the parameter on the scale of
+#'   the engine, on which [opal_check()] judges it; `gradient_ok`: whether it is within the tolerance
+#'   of [opal_check()] or the estimate is held at a bound. `NA` for random effects, for fixed
+#'   parameters and when the fit has no gradient.
+#' * `internal` and `place`: the engine's vector with the element and its place there, as in
+#'   [opal_parameter_names()].
 #'
 #' `year` is the model year, as in `cfg$calendar$year` and the `years =`
 #' argument of [parameter_values()], and `step_in_year` the step within it (`1`
@@ -165,7 +185,15 @@
 #'   parameters, also those that are fixed.
 #' @family assessment workflow
 #' @export
-opal_estimates <- function(fit, cfg = NULL, sdreport = NULL, max_distance = 0.01) {
+opal_estimates <- function(fit, cfg = NULL, sdreport = NULL, max_distance = 0.01, fixed = FALSE,
+                           deviations = TRUE, random = TRUE) {
+  for (argument in c("fixed", "deviations", "random")) {
+    value <- get(argument)
+    if (!isTRUE(value) && !isFALSE(value)) {
+      .opal_abort("estimates_argument", sprintf("opal_estimates(): `%s` must be TRUE or FALSE.",
+                                                argument))
+    }
+  }
   validate_opal_obj(fit)
   if (inherits(cfg, "opal_setup")) cfg <- cfg$config
   if (!is.null(cfg) && !inherits(cfg, "opal_config")) {
@@ -307,7 +335,9 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL, max_distance = 0.01
         "of the random effects do not include it."))
     }
   }
-  table
+  table <- .opal_estimates_complete(table, cfg, fit, ctx, .opal_estimates_gradient(fit, sdreport),
+                                    fixed)
+  .opal_estimates_choose(table, deviations, random)
 }
 
 # The fit check's record, when it is current.

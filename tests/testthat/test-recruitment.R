@@ -38,12 +38,12 @@ test_that("get_recruitment applies dynamic bias adjustment correctly", {
   sigma_r <- 0.5
 
   det_rec <- (alpha * sbio) / (beta + sbio)
-  rec_no_adj <- get_recruitment(sbio, rdev, B0, alpha, beta, sigma_r, bias_adj = 0.0)
+  rec_no_adj <- .opal_v6_recruitment(sbio, rdev, B0, alpha, beta, sigma_r, bias_adj = 0.0)
   expect_equal(rec_no_adj, det_rec, tolerance = 1e-12)
 
-  rec_full_adj <- get_recruitment(sbio, rdev, B0, alpha, beta, sigma_r, bias_adj = 1.0)
+  rec_full_adj <- .opal_v6_recruitment(sbio, rdev, B0, alpha, beta, sigma_r, bias_adj = 1.0)
   expect_equal(rec_full_adj, det_rec * exp(-0.5 * sigma_r^2), tolerance = 1e-12)
 
-  rec_part_adj <- get_recruitment(sbio, rdev, B0, alpha, beta, sigma_r, bias_adj = 0.5)
+  rec_part_adj <- .opal_v6_recruitment(sbio, rdev, B0, alpha, beta, sigma_r, bias_adj = 0.5)
   expect_equal(rec_part_adj, det_rec * exp(-0.25 * sigma_r^2), tolerance = 1e-12)
 })

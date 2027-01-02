@@ -45,7 +45,7 @@ test_that("opal_estimates() has one row per estimate of every parameter, keyed l
   skip_on_cran()
   z <- io_yft_named()
   e <- opal_estimates(z$fit, sdreport = FALSE)
-  expect_identical(names(e), columns)
+  expect_identical(names(e)[1:20], columns)
   expect_identical(nrow(e), length(z$fit$fit$opt$par))
   expect_identical(anyDuplicated(e$label), 0L)
   expect_identical(anyDuplicated(e$engine_name), 0L)
@@ -127,6 +127,9 @@ test_that("at_bound follows the check, else the sdreport's gradient", {
   # Without a check or an sdreport the flag is unknown; an sdreport's gradient gives it.
   bare <- x
   bare$validation$fit <- NULL
+  # The gradient that opal_fit() stored says it without a check (#398); without that nothing does.
+  expect_identical(opal_estimates(bare, sdreport = FALSE)$at_bound, e$at_bound)
+  bare$fit$diagnostics <- list()
   expect_true(all(is.na(opal_estimates(bare, sdreport = FALSE)$at_bound)))
   expect_identical(opal_estimates(bare)$at_bound, e$at_bound)
 })
@@ -147,7 +150,7 @@ test_that("cfg names a fit that has no record", {
 test_that("a legacy fit keeps engine names, one row per estimate", {
   old <- nm_legacy()
   e <- opal_estimates(old, sdreport = FALSE)
-  expect_identical(names(e), columns)
+  expect_identical(names(e)[1:20], columns)
   expect_identical(nrow(e), length(old$fit$opt$par))
   expect_identical(e$label, e$engine_name)
   expect_true("log_B0" %in% e$label)
