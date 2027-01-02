@@ -61,7 +61,7 @@ test_that("OSA years are calendar years, with a season column; fishery stays a n
 })
 
 test_that("plot_composition() names strips by fleet, year and season", {
-  p <- plot_composition(o348()$fit)
+  p <- plot_composition(o348()$fit, by = "sample")
   text <- paste(strip_text(p), collapse = " | ")
   for (label in labels348) expect_match(text, label, fixed = TRUE, info = label)
   expect_match(text, "2001", fixed = TRUE)

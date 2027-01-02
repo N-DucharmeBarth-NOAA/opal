@@ -62,7 +62,7 @@ test_that("composition scales build at physical midpoints with visible extents",
     fixture <- composition_reporting_fixture(type)
     local_mocked_bindings(opal_rtmb = function(...) fixture$object, .package = "opal")
     for (scale in c("auto", "proportion", "density")) {
-      plot <- plot_composition(fixture$x, type, scale = scale)
+      plot <- plot_composition(fixture$x, type, scale = scale, by = "sample")
       built <- ggplot2::ggplot_build(plot)
       expect_length(built$data, 4L)
       expect_equal(plot$data$bin_mid, (plot$data$bin_lower + plot$data$bin_upper) / 2)
@@ -78,7 +78,7 @@ test_that("composition scales build at physical midpoints with visible extents",
       expect_equal(as.numeric(totals), rep(1, 4))
       if (density) expect_match(plot$labels$caption, "bin width")
     }
-    expect_equal(unique(plot_composition(fixture$x, type, fishery = 2)$data$fishery), 2L)
+    expect_equal(unique(plot_composition(fixture$x, type, fishery = 2, by = "sample")$data$fishery), 2L)
   }
 })
 
@@ -91,7 +91,7 @@ test_that("legacy reports retain bin indices, probabilities and OSA results", {
     # Bins 1 and 4 are pooled into bins 2 and 3 (#221).
     expect_equal(rows[[1]]$bin_lower, c(10, 14))
     expect_equal(rows[[1]]$bin_upper, c(14, 18))
-    plot <- plot_composition(fixture$x, type)
+    plot <- plot_composition(fixture$x, type, by = "sample")
     expect_equal(plot$labels$y, "Proportion")
     expect_equal(plot$data$bin_mid, rep(c(12, 16), 4))
     expect_equal(plot$data$observed, rep(c(.4, .6), 4))
@@ -110,9 +110,9 @@ test_that("auto density detects different equal-width schemes in a fishery-year"
   fixture$data$lf_year_fi <- list(c(1L, 1L), c(1L, 1L))
   fixture$x$data <- fixture$data
   local_mocked_bindings(opal_rtmb = function(...) fixture$object, .package = "opal")
-  expect_equal(plot_composition(fixture$x)$labels$y, "Density")
-  expect_no_error(ggplot2::ggplot_build(plot_composition(fixture$x)))
-  expect_equal(plot_composition(fixture$x, scale = "proportion")$labels$y, "Proportion")
+  expect_equal(plot_composition(fixture$x, by = "sample")$labels$y, "Density")
+  expect_no_error(ggplot2::ggplot_build(plot_composition(fixture$x, by = "sample")))
+  expect_equal(plot_composition(fixture$x, scale = "proportion", by = "sample")$labels$y, "Proportion")
 })
 
 test_that("uniform rows with different widths in separate panels use proportions", {
@@ -120,7 +120,7 @@ test_that("uniform rows with different widths in separate panels use proportions
   fixture$data$lf_scheme_edges <- list(c(10, 12, 14), c(10, 13, 16, 19))
   fixture$x$data <- fixture$data
   local_mocked_bindings(opal_rtmb = function(...) fixture$object, .package = "opal")
-  plot <- plot_composition(fixture$x)
+  plot <- plot_composition(fixture$x, by = "sample")
   expect_equal(plot$labels$y, "Proportion")
   expect_no_error(ggplot2::ggplot_build(plot))
 })
@@ -175,20 +175,20 @@ test_that("pooled minbin/maxbin tails keep their pooled bin boundaries (#221)", 
       report = function(par) report)
     local_mocked_bindings(opal_rtmb = function(...) object, .package = "opal")
     fit <- list(data = d, random = character())
-    plot <- plot_composition(fit, type, fishery = 1L, scale = "density")
+    plot <- plot_composition(fit, type, fishery = 1L, scale = "density", by = "sample")
     expect_equal(plot$data$bin_mid, c(2, 6))
     expect_equal(plot$data$observed, c(.3, .7) / 4)
     expect_equal(plot$data$predicted, c(.25, .75) / 4)
     expect_no_error(ggplot2::ggplot_build(plot))
     # Equal pooled widths keep proportions; an unequal pooled end bin
     # ([0, 4], [4, 6], [6, 8]) makes "auto" use density.
-    expect_equal(plot_composition(fit, type, fishery = 1L)$labels$y, "Proportion")
+    expect_equal(plot_composition(fit, type, fishery = 1L, by = "sample")$labels$y, "Proportion")
     args[[paste0(type, "_maxbin")]] <- c(4L, 3L)
     wide <- suppressWarnings(do.call(prep, c(list(data, list(native, custom)), args)))
     wide$removal_switch_f <- c(0L, 0L)
     report <- setNames(list(list(c(.2, .3, .5), c(.4, .6))), paste0(type, "_pred_row"))
     fit_wide <- list(data = wide, random = character())
-    plot <- plot_composition(fit_wide, type, fishery = 1L)
+    plot <- plot_composition(fit_wide, type, fishery = 1L, by = "sample")
     expect_equal(plot$labels$y, "Density")
     expect_equal(plot$data$bin_upper - plot$data$bin_lower, c(4, 2, 2))
     report <- setNames(list(predicted), paste0(type, "_pred_row"))
@@ -218,7 +218,7 @@ test_that("the coarse-grid example fits and plots all scales", {
   data <- prep_lf_data(inputs$data, compositions)
   fit <- opal_fit(opal_obj(data, inputs$parameters, inputs$map), check = FALSE)
   for (scale in c("auto", "proportion", "density")) {
-    plot <- plot_composition(fit, scale = scale)
+    plot <- plot_composition(fit, scale = scale, by = "sample")
     expect_equal(plot$data$bin_lower, compositions$bin_lower)
     expect_equal(plot$data$bin_upper, compositions$bin_upper)
     expect_no_error(ggplot2::ggplot_build(plot))
