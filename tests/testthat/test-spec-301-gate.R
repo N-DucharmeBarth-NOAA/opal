@@ -13,14 +13,14 @@ s301_works <- c(
   "plot_mean_size", "opal_osa", "plot_osa_residuals", "plot_osa_sdnr",
   "get_ssb", "get_numbers", "get_catch", "get_f", "get_recruitment",
   "get_selectivity", "plot_biomass_spawning", "plot_catch", "plot_hrate", "plot_initial_numbers",
-  "plot_natural_mortality", "plot_recruitment",
+  "plot_natural_mortality", "plot_recruitment", "get_recruitment_trend",
+  "plot_recruitment_trend", "opal_fit_summary", "opal_par_index",
   "plot_prior_posterior")
 
 s301_refused <- c(
   "opal_catchability",
   "opal_project", "project_dynamics", "project_rec_devs", "project_selectivity",
-  "get_cor_pairs", "get_par_table", "opal_par_index",
-  "opal_msy",
+  "get_cor_pairs", "opal_msy",
   "opal_bias_adjust", "opal_tune_sigma_r", "methot_taylor_ramp",
   "opal_set_prior_lambda", "opal_from_fit", "opal_as_tmbfit")
 

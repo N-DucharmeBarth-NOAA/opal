@@ -1826,11 +1826,13 @@ changing the fit object's identity or its engine side (#337, #342, #348).
   (`label`, the keys, `unit`, `status`, `shared`, `internal`, `place`,
   `engine_name`). The rows are those that `opal_estimates()` is made from
   (`.opal_fit_elements()`), so a table of all parameters (#398) adds columns to them.
-* **`opal_estimates(fit, cfg = NULL, sdreport = NULL, max_distance = 0.01)`** returns one row per
-  estimate of every parameter block, fixed parameters none: `label`,
+* **`opal_estimates(fit, cfg = NULL, sdreport = NULL, max_distance = 0.01, fixed = FALSE,
+  deviations = TRUE, random = TRUE)`** returns one row per
+  estimate of every parameter block, fixed parameters none unless `fixed = TRUE`: `label`,
   `quantity`, `parameter`, `version`, `target`, `group`, `index`, `slot`,
   `year`, `step_in_year`, `age`, `unit`, `estimate` and `se` (table units),
-  `se_method`, `effect`, `shared`, `at_bound`, `origin` and `engine_name`.
+  `se_method`, `effect`, `shared`, `at_bound`, `origin` and `engine_name`; then `status`, `start`,
+  `lower`, `upper`, `gradient`, `gradient_ok`, `internal` and `place` (see "The complete table").
   An estimate that the map, a `share` label or a shared version gives to
   several elements is one row, labelled by the first; `shared` lists the other
   labels. `se_method` is `"delta"` where the table value is a transform of the
@@ -1845,7 +1847,7 @@ changing the fit object's identity or its engine side (#337, #342, #348).
   reported as deviations (not as recruitment, and before bias adjustment);
   catchability is in the unit of `catchability_unit` (section 5.12). `at_bound` follows the one rule of
   `metrics$at_bounds` (from the current fit check, else the gradient of the
-  `sdreport`; `NA` with neither); nothing is evaluated for it. Elements
+  `sdreport`, else, since #398, the one that `opal_fit()` stored; `NA` with none of them); nothing is evaluated for it. Elements
   sharing an estimate can differ in table value; the row is the first's. `B0` has
   the unit mass units times count units only while spawning output is mature
   biomass (every element of fecundity has opal's default, under either preset, or the numbers of the
@@ -1959,6 +1961,37 @@ changing the fit object's identity or its engine side (#337, #342, #348).
   fleets have is shown as `label (id)` (if labels are still not unique, the
   ids); `opal_catchability()` adds
   `index_name` and `fishery_name`.
+* **The complete table** *(#398; the options decided 2026-12-24, the rest proposed)*. `status` is
+  `"estimated"`, `"random"` or `"fixed"`. `start`, `lower` and `upper` are in the units of
+  `estimate`; `start` is where the optimiser began (`opal_fit(start = )`, or for a fitted object its estimate
+  before), else the starting value of the model; a random effect has infinite bounds, a fixed parameter `NA`. `gradient` is on the
+  engine's scale, from the `sdreport`, else from what the fit keeps, else `NA`; `gradient_ok` is
+  `TRUE` within the tolerance of `opal_check()` or when held at a bound. `internal` and `place` are
+  as in `opal_parameter_names()`. With `fixed = TRUE` every element of the parameter list is in the
+  table once, as a row or in `shared` of one; fixed elements with the same label get a number. Without a configuration a fixed element is
+  `<vector> (place <n>)`, because `<vector>[<n>]` is the n-th estimate. `deviations = FALSE`
+  leaves out the recruitment and initial deviations, whether penalised or random effects, and
+  `random = FALSE` the random effects. The value has the class `opal_estimates`: printing shows the
+  columns to read, shortens series of more than six values, never hides an estimate at a
+  bound or with a large gradient, and says how many rows were left out and which of those need a
+  look. `get_par_table()` is removed.
+* **`opal_fit_summary(x, se = TRUE, fixed = FALSE, deviations = FALSE, random = TRUE,
+  selectivity = FALSE)`** *(proposed, #398)* prints one page on a fit and returns its parts. `model` has
+  the numbers of parameters and, where they are fixed, steepness, natural mortality and sigma_r.
+  `convergence` comes from the stored `opal_check()`. `attention` names the estimates at a bound, with a
+  large gradient, in a combination that `opal_check()` found not estimable, without a standard error
+  although others have one, and very uncertain ones: a standard error above the estimate for a value
+  that can only be positive, above 0.3 for a share between 0 and 1, above a quarter of the grid for a
+  place on it. It also has the estimated selectivity curves that leave the grid, by the rules of `opal_setup()`.
+  `data_fit` has a row for each index (SD of the standardised residuals, estimated extra SD) and for each
+  type and fleet of compositions (variance of the standardised mean sizes, theta). `objective` is
+  `opal_data_weights()` without the shares, or the terms with random effects; `parameters` is
+  `opal_estimates()` without deviations and selectivity unless asked for; `notes` has the messages on
+  standard errors. The size of the stock is not on the page (project lead, 2027-01-02): its last line names
+  `get_ssb()`. Without standard errors the page says that uncertain estimates cannot be named
+  and, when an estimate at its bound is the reason, how to get them; "None found" stands only where bounds and gradients
+  were looked at. What needs attention is named also when it is not in the table. It optimises
+  nothing.
 * **Fits of the engine "event_walk"** *(proposed, #301)*. The names come from the stored
   configuration, never from the engine's parameter names, which stay in one
   table (`.opal_parameter_spec`). A label has the version for a quantity with
@@ -2152,7 +2185,10 @@ opal_setup(cfg)
 opal_from_legacy(data, calendar, parameters = NULL, map = NULL,
                  bounds = NULL, random = character(), phases = NULL)
 init_from(cfg, fit)
-opal_estimates(fit, cfg = NULL, sdreport = NULL, max_distance = 0.01)
+opal_estimates(fit, cfg = NULL, sdreport = NULL, max_distance = 0.01,
+               fixed = FALSE, deviations = TRUE, random = TRUE)
+opal_fit_summary(x, se = TRUE, fixed = FALSE, deviations = FALSE, random = TRUE,
+                 selectivity = FALSE)
 opal_data_weights(fit, cfg = NULL)
 opal_catchability(x)
 ```
@@ -2858,6 +2894,9 @@ likelihood reads them (step 12.5 is step 12).
 | `plot_model_mix` | E | plots of a list of models: configured models and 0.2.0 models are mixed |
 | `new_engine_only` | E | *(#311)* `get_composition_fit()`, `get_index_fit()`, `get_mean_size_fit()` and the tables of the stock: `x` is not an object of the new engine. For one of 0.2.0's engine it names `opal_report()` and the plots |
 | `table_source` | E | *(proposed, #311)* `get_ssb()` and the other tables of the stock: `source` is not "fit" or "mcmc", or `draws` was given without "mcmc" |
+| `trend_no_fit` | E | *(proposed, #311)* `get_recruitment_trend()` of an object without a fit |
+| `plot_grid_failed` | E | *(proposed, #311)* `plot_recruitment_trend()` of a grid of which every scenario failed |
+| `plot_scenarios_left_out` | M | *(proposed, #311)* `plot_recruitment_trend()` of a grid with failed scenarios, which it names |
 | `plot_runtime` | E | *(#311)* the plots of a fitted model: the RTMB objective of a model of the new engine in place of its object |
 | `plot_no_composition` | E | *(#311)* `plot_composition()`, `plot_mean_size()`: no sample matches the selection |
 | `plot_no_catch` | E | *(#311)* `plot_catch()`, `plot_hrate()`: no fleet takes a catch in the model |
@@ -3191,7 +3230,7 @@ timing that this engine does not run (section 8.4: otherwise equivalent).
 | `legacy_shape` | E | an element of the list given to `init_from()` has another size than the configuration's: a count other than the configuration's (a single value is recycled to the whole element; an empty element the configuration also lacks is skipped), a `par_sel` that is neither a matrix of fleets x 6 nor a vector of that many values (read in column order), an element that is a matrix although the parameter is a vector,  an element the configuration has none of, or one it cannot size (e.g. no `n_age`); every such element is listed in one error (#336) | "init_from(): `{element}` has {n} value(s) but the configuration needs {m} ({fleets\|steps\|age classes\|index series (one per catchability version, so more after a seasonal or block split)\|multiplier ages}); `par_sel` has {dims} but the configuration needs a matrix of {m} rows (fleets) x 6 ({k} values); `{element}` has {dims} but the configuration has no {noun}; ... The fit came from a configuration of another size; rebuild it from this one, or slice the elements to it." (`rdev_y` has one value per model step: model years when `dt = 1`) |
 | `legacy_not_imported` | E | a 0.2.0 feature the import does not write (#242; section 8.2) | "opal_from_legacy(): models with n_season > 1 (seasons within a step) are not imported: seasons within a step are out of scope for stage 1a." / "... fixed selectivity at age (`sel_fa_external`) is not imported in this version." / "... the {type} prior on {parameter} cannot be written in table units." / "... {`len_bin_start`, `len_bin_width` and `n_len`} {is/are} missing or not valid; the import needs the model's length bins, given by `len_bin_start`, `len_bin_width` (positive) and `n_len` (a whole number)." / "... {`len_lower`, `len_upper` and `len_mid`} {is/are} not the uniform grid of `len_bin_start`, `len_bin_width` and `n_len`; selectivity is written in natural units on that grid, so a model with other length bins is not imported in this version." (#357; only the vectors the list has are checked) |
 | `estimates_config` | E | `opal_estimates()` was given a configuration that is not the fit's: another number of fleets, other fleet or index names, other selectivity forms or length/age bases, other length bins or age classes, another number of model steps or indices, other `growth_k_multiplier` ages, index observations the configuration does not have, or other catchability versions, first year, start month or units than the fit's record (section 5.12a, "Fit outputs") | "opal_estimates(): `cfg` is not the configuration of this fit ({what})." |
-| `estimates_argument` | E | `opal_estimates()` was given a `cfg` that is not a configuration or setup, a `sdreport` that is not `NULL`, `FALSE` or an `RTMB::sdreport()` object, or one made at other parameter values or random-effect modes, a `max_distance` that is not one non-negative number, a `fit` without a fit, or one whose estimates do not match its parameter list and map | "opal_estimates(): `cfg` must be an opal_config (or opal_setup) object." / "... `sdreport` must be NULL (computed), FALSE (no standard errors) or an RTMB::sdreport() object." / "... `max_distance` must be one non-negative number (standard errors from the optimum); Inf is allowed." / "... `fit` has no fit; run opal_fit() first." / "... the fit's estimated parameters do not match its parameter list and map (was it changed after the fit?); refit it with opal_fit()." |
+| `estimates_argument` | E | `opal_estimates()` was given a `cfg` that is not a configuration or setup, a `sdreport` that is not `NULL`, `FALSE` or an `RTMB::sdreport()` object, or one made at other parameter values or random-effect modes, a `max_distance` that is not one non-negative number, a `fixed`, `deviations` or `random` that is not `TRUE` or `FALSE` (#398), a `fit` without a fit, or one whose estimates do not match its parameter list and map | "opal_estimates(): `cfg` must be an opal_config (or opal_setup) object." / "... `sdreport` must be NULL (computed), FALSE (no standard errors) or an RTMB::sdreport() object." / "... `max_distance` must be one non-negative number (standard errors from the optimum); Inf is allowed." / "... `fit` has no fit; run opal_fit() first." / "... the fit's estimated parameters do not match its parameter list and map (was it changed after the fit?); refit it with opal_fit()." |
 | `init_from_no_rows` | M | `init_from()` met values of the fit that `parameters` has no row for and that the model would not take without one (section 6.1; #379); once per call. A call is printed only where it changes nothing else (`initial_state()` only where the existing `initial_f` rows have its bounds, phase, share and no prior); dispersion values from a bare list get no call, nor does a `weights()` call that would leave a component with two distributions; only fleets whose compositions the configuration (and a fitted object) uses are named. Bias adjustment rows are asked for as one row for every recruitment deviation or age class | "init_from(): `cfg` has no rows for some of the fit's parameters, so these values are not carried over: {quantity} ({name}){of which}; ... To keep them, run {calls of initial_state() / weights()} and then init_from() again. / ... add rows to cfg$parameters for '{parameter}' ({version, target, index}), then call init_from() again. See ?init_from." *(proposed, #301)* From a fit placed by name, without the engine's names, in a message of its own (so up to two per call): "init_from(): `cfg` has no row of the same version, fleet or index, slot, year or age for some values of the fit, so these are not carried over: {labels}. See ?init_from." / "init_from(): the fit does not say of which version, fleet or age its values of {quantity} ({name}) are (it was changed after opal_setup()), so these are not carried over. See ?init_from." *(decided 2027-01-01, #361)* From a parameter list into a model with one deviation per year: "init_from(): the recruitment deviations of the fit differ between the steps of {years}. `cfg` has one for each model year (deviations = \"per_year\"), so those of these years are not carried over. See ?init_from." |
 | `init_from_cv_rule` *(proposed, #360)* | M | `init_from()` was given a fit whose rule for the CV of length outside the reference ages (`dev/ENGINE-SPEC.md` section 9.5) is not that of `cfg`, where the rule matters in both and the CVs of the fit differ; not where `cfg` keeps CVs of its own (rows that it holds fixed, with `fixed = "keep"`, at other values than the fit has) *(proposed, #361)* | "init_from(): outside the reference ages the CV of length is {that of the nearest reference age / on the straight line through both} in the fit, and {the other} in `cfg` (the {preset} preset). The values of the fit therefore give another SD of length at these ages, and another objective than the fit had." |
 | `init_from_reference_ages` *(proposed, #360)* | M | `init_from()` was given a fit with names whose lengths `growth_L1` and `growth_L2` are at other ages than those of `cfg`, both counted from the `min_age` of their model; not for cessation growth, which has no such lengths, nor where `cfg` keeps lengths of its own (as for `init_from_cv_rule`) *(proposed, #361)* | "init_from(): the lengths growth_L1 and growth_L2 of the fit are at the ages {a} and {b} years, those of `cfg` at {a} and {b} years, so growth is another curve than in the fit. {advice}", with: "To have that of the fit: cfg <- parameter_values(cfg, \"growth_ref_age_1\", init = {a}); cfg <- parameter_values(cfg, \"growth_ref_age_2\", init = {b})."; or, when `cfg` has K multipliers and no class of that age: "`cfg` cannot have those of the fit: with K multipliers the first one has to be the age of one of its age classes. Give `cfg` growth_L1 and growth_L2 at its own ages[, or build it with opal_config(min_age = 0)]." |
@@ -3208,6 +3247,7 @@ timing that this engine does not run (section 8.4: otherwise equivalent).
 | `estimates_hessian` | M | `opal_estimates()` was asked for standard errors and the Hessian is not positive definite (section 5.12a); all standard errors are `NA` | "opal_estimates(): the Hessian at the fitted point is not positive definite. {All {n} standard errors are NA. / The standard error is NA.} Check the fit with opal_check()." |
 | `estimates_at_bound` | M | `opal_estimates()` was asked for standard errors and a parameter is held at a bound (section 5.12a); all standard errors are `NA` | "opal_estimates(): {a parameter is / parameters are} held at a bound: {label (engine name)} at its {lower / upper} bound ({init = {value}, in {unit}{; years = {year}, step_in_year = {step} / ; index = {i}} / engine value {value}}{; shared with {labels}, to be fixed with it}){, ... and {k} more}. The fit is not at an interior optimum. {All {n} standard errors are NA.} {Fix it at its bound and refit: {parameter_values(..., init = <the bound>, estimate = FALSE), with the keys shown; repeat the changes you made with opal_update() / opal_update() with ..., a map and bounds}; the standard errors of the others are then valid, given the fixed value. / No fixed effect would be left after fixing {it / them}, and opal_fit() cannot refit a model without a fixed effect. / No other parameter is estimated, so there is no other standard error to get.} The `at_bound` column marks it." (with a Hessian that is not positive definite too: "; then check the refit with opal_check().") |
 | `estimates_not_optimum` | M | `opal_estimates()` was asked for standard errors and the fit stopped short of its optimum, or a parameter is outside its bounds (section 5.12a); all standard errors are `NA` | "opal_estimates(): {outside the bounds: {labels} / the fit stopped about {x} standard errors short of its optimum (largest: {label})}. All {n} standard errors are NA. Continue the fit, for example with opal_fit(fit, newton_steps = 5, control = list(iter.max = 1000, eval.max = 2000)), and check it with opal_check().{ Or, to see them anyway, use opal_estimates(..., max_distance = {value}).}{ opal_check() passed because the slope is small, but a poorly informed parameter can still be some way from its optimum.}" (the control, since a fit that ran out of iterations would otherwise stop at the same limit) |
+| `fit_summary_argument` | E | *(#398)* `opal_fit_summary()` was given an object without a fit, or an `se` or `selectivity` that is not `TRUE` or `FALSE` | "opal_fit_summary(): `x` has no fit; run opal_fit() first." / "opal_fit_summary(): `se` must be TRUE or FALSE." |
 | `estimates_distance_override` | W | `opal_estimates()` was given a `max_distance` above 0.01 and shows the standard errors of a fit further than 0.01 from its optimum (section 5.12a) | "opal_estimates(): standard errors are shown although the fit stopped about {x} standard errors short of its optimum (largest: {label}); opal withholds them above 0.01, because they can be wrong by a factor of several." |
 | `estimates_no_se` | M | `opal_estimates()` was asked for standard errors, the Hessian does not fail, and they cannot be had (section 5.12a) | "opal_estimates(): {RTMB::sdreport() failed ({error}) / the Hessian could not be computed ({error}) / RTMB::sdreport() gave no finite standard error / the sdreport you gave leaves out the uncertainty of the fixed effects (ignore.parm.uncertainty = TRUE) / opal_check() of this fit ended in an error ({error})}. {All {n} standard errors are NA.} {Check the fit with opal_check(). / opal_check() cannot pass the fit until that error is solved.}" |
 | `estimates_conditional_se` | M | `opal_estimates()` was given an `sdreport` made with `ignore.parm.uncertainty = TRUE` for a model with random effects (section 5.12a); the random effects keep their standard errors | "opal_estimates(): the sdreport you gave leaves out the uncertainty of the fixed effects (ignore.parm.uncertainty = TRUE): their standard errors are NA and those of the random effects do not include it." |
