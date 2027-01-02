@@ -155,16 +155,29 @@ test_that("a file with a changed bit, another content or another name is noticed
   expect_identical(got, value)
 })
 
-test_that("a share is integrated twice with a directory too, on two scales", {
-  x <- cp_fit("dirichlet")
-  seen <- cp_count()
-  table <- cp_table(cp_osa(x, years = 2001))
-  calls <- seen$calls
-  expect_true(any(abs(table$residual[table$type == "length"]) > 1, na.rm = TRUE))
-  seen$calls <- 0L
-  expect_identical(cp_table(cp_osa(x, years = 2001, directory = withr::local_tempdir())), table)
-  # None of the second ones is taken from the file of the first.
-  expect_identical(seen$calls, calls)
+test_that("the second integral of a share, on another scale, is not read from the first", {
+  scale <- list2env(list(by = c(1, 2), times = 1))
+  env <- list2env(list(logit_scale = scale, opal_clock = list2env(list(
+    store = .opal_osa_store(cp_fit("multinomial"), withr::local_tempdir(), list(years = 1)),
+    each = list(comp_obs = c(1, 1)), left = list(comp_obs = c(2, 2)), total = 4, show = FALSE,
+    said = 0, started = 0))))
+  calls <- 0
+  testthat::local_mocked_bindings(.opal_predict_now = function(...) calls <<- calls + 1, .package = "opal")
+  ask <- function(cell, walk) .opal_predict(list(env = env), "comp_obs", cell, integer(), walk = walk)
+  expect_identical(ask(1, FALSE), 1)
+  scale$times <- 0.6
+  expect_identical(ask(1, FALSE), 2)
+  scale$times <- 1
+  expect_identical(ask(1, FALSE), 1)
+  # The scale of this bin counts, not that of another.
+  scale$by[2] <- 3
+  expect_identical(ask(1, FALSE), 1)
+  scale$by[1] <- 3
+  expect_identical(ask(1, FALSE), 3)
+  # A count does not use it.
+  expect_identical(ask(1, TRUE), 4)
+  scale$times <- 0.6
+  expect_identical(ask(1, TRUE), 4)
 })
 
 test_that("a directory that cannot be used, and one that goes away", {
