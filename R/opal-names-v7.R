@@ -101,7 +101,7 @@
   out$step_in_year[k] <- as.integer(step$step_in_year)
   k <- which(rows$parameter %in% c("initial_deviation", "growth_k_multiplier"))
   dt <- .opal_setting(cfg, "dt")
-  out$age[k] <- (.opal_whole_steps(.opal_setting(cfg, "min_age") / dt) + rows$index[k] - 1) * dt
+  out$age[k] <- (.opal_first_age(cfg) + rows$index[k] - 1) * dt
   out$unit <- .opal_row_units(out, cfg)
   out$label <- .opal_row_labels(out, per_year = max(cfg$calendar$step_in_year))
   out

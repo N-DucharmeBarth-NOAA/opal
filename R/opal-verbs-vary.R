@@ -359,7 +359,7 @@ vary <- function(cfg, quantity, target = NULL, by) {
     copies <- do.call(rbind, lapply(names, function(name) {
       r <- p[i, , drop = FALSE]
       r$version <- rep(name, nrow(r))
-      r$origin <- rep("user", nrow(r))
+      r$origin <- .opal_origin_by_user(r)
       r
     }))
     row.names(copies) <- NULL

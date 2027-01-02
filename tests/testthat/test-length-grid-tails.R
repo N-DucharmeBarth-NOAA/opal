@@ -30,10 +30,11 @@ tails_edited <- function(cfg) {
 }
 tails_inputs <- function(...) engine_quiet(.opal_engine_inputs(tails_config(...)))
 # Mean length and SD at age of engine_biology(): L1 = 20 at age 1, L2 = 80 at age 5, k = 0.3; CV of
-# 0.1 and 0.12 at these lengths, on a line between them and beyond.
+# 0.1 and 0.12 at these lengths, on a line between them.
 tails_growth <- function(L1 = 20, L2 = 80) {
   mean <- L1 + (L2 - L1) * (1 - exp(-0.3 * (0:5))) / (1 - exp(-0.3 * 4))
-  list(mean = mean, sd = mean * (0.1 + 0.02 * (mean - L1) / (L2 - L1)))
+  # The CV of age 6 is that of age 5 (default preset, #360).
+  list(mean = mean, sd = mean * (0.1 + 0.02 * c((mean[1:5] - L1) / (L2 - L1), 1)))
 }
 # Central differences of `f` at `p`.
 tails_slope <- function(f, p, h = 1e-5) {
@@ -357,133 +358,20 @@ test_that("what opal calculates with a key at setup goes by the setting", {
   expect_equal(biomass("accumulate"), sum(numbers * weight), tolerance = 1e-10)
   expect_gt(abs(biomass("renormalise") / biomass("accumulate") - 1), 0.01)
   # Fecundity comes from the weight at length, and goes to age when there are as many bins as ages:
-  # by the rule of the preset, here "accumulate". It is spawning biomass by that rule only.
+  # by the rule of the preset, here "accumulate".
   local_mocked_bindings(.opal_preset_length_grid_tails = c(default = "accumulate",
                                                            legacy = "renormalise"))
   cfg <- engine_config(engine_biology(fecundity = NULL), engine_data(compositions = FALSE),
                        length_bins = c(start = 40, width = 5, count = 6))
-  fecundity <- cfg$parameters$init[cfg$parameters$parameter == "fecundity"]
-  expect_equal(fecundity, colSums(tails_key(seq(40, 65, by = 5), g$mean, g$sd) *
+  filled <- .opal_fill_default_fecundity(cfg)$parameters
+  expect_equal(filled$init[filled$parameter == "fecundity"], colSums(tails_key(seq(40, 65, by = 5), g$mean, g$sd) *
                                     1e-5 * seq(42.5, 67.5, by = 5)^3), tolerance = 1e-10)
   expect_true(.opal_spawning_is_biomass(cfg))
-  other <- cfg
+  # One written before #435 has the values in its table. They are the weight by one rule only.
+  other <- .opal_fill_default_fecundity(cfg)
+  expect_true(.opal_spawning_is_biomass(other))
   other$settings$value[other$settings$setting == "length_grid_tails"] <- list("renormalise")
   expect_false(.opal_spawning_is_biomass(other))
-})
-
-test_that("a default fecundity at age follows the setting", {
-  # As many bins as ages, so that opal_config() writes the weight at age as fecundity.
-  config <- function(preset, fecundity = NULL) {
-    engine_config(engine_biology(fecundity = fecundity), engine_data(compositions = FALSE),
-                  length_bins = c(start = 40, width = 5, count = 6), preset = preset)
-  }
-  accumulate <- function(cfg) engine_quiet(setting(cfg, "length_grid_tails", "accumulate"))
-  fecundity <- function(cfg) cfg$parameters$init[cfg$parameters$parameter == "fecundity"]
-  id <- "setup_fecundity_length_grid_tails"
-  for (preset in c("default", "legacy")) {
-    old <- config(preset)
-    cfg <- accumulate(old)
-    e <- engine_quiet(.opal_engine_inputs(cfg))
-    weight <- .opal_engine_curves(e$parameters, e)$biology[[1]]$weight
-    expect_equal(fecundity(cfg), c(weight), tolerance = 1e-10)
-    expect_gt(max(abs(fecundity(cfg) / fecundity(old) - 1)), 0.01)
-    expect_identical(nrow(tails_said(cfg, id)), 0L)
-    # And back.
-    expect_equal(fecundity(setting(cfg, "length_grid_tails", "renormalise")), fecundity(old),
-                 tolerance = 1e-12)
-    # An edit of the table leaves it; setup says so, and what it says to do works.
-    edited <- tails_edited(old)
-    expect_message(suppressWarnings(opal_setup(edited, engine = "event_walk")),
-                   "cfg <- setting(cfg, \"length_grid_tails\", \"accumulate\")", fixed = TRUE,
-                   class = "opal_setup_fecundity_length_grid_tails")
-    expect_identical(fecundity(accumulate(edited)), fecundity(cfg))
-  }
-  # Fecundity that the user gave or edited stays, and nothing is said.
-  given <- config("default", data.frame(age = 1:6, value = 1:6))
-  edited <- config("default")
-  last <- which(edited$parameters$parameter == "fecundity")[6]
-  edited$parameters$init[last] <- 2 * edited$parameters$init[last]
-  for (cfg in list(given, edited)) {
-    expect_identical(fecundity(accumulate(cfg)), fecundity(cfg))
-    expect_identical(nrow(tails_said(accumulate(cfg), id)), 0L)
-  }
-  # So does one that the user gave with the values of the default.
-  same <- config("default")
-  same <- engine_quiet(parameter_values(same, "fecundity", init = fecundity(same)))
-  expect_identical(fecundity(accumulate(same)), fecundity(same))
-  # The rows of the table can be in any order.
-  cfg <- config("default")
-  rows <- which(cfg$parameters$parameter == "fecundity")
-  mixed <- cfg
-  mixed$parameters[rows, ] <- cfg$parameters[rows[c(4, 1, 6, 2, 5, 3)], ]
-  p <- accumulate(mixed)$parameters[rows, ]
-  expect_identical(p$init[order(p$index)], fecundity(accumulate(cfg)))
-  # After a change of growth, here by another setting or multipliers of k, it is left alone.
-  for (cfg in list(engine_quiet(setting(config("default"), "growth_plus_group",
-                                        "ss3_approximation")),
-                   engine_multipliers(config("default")))) {
-    expect_identical(fecundity(accumulate(cfg)), fecundity(cfg))
-  }
-  # At length (other numbers of bins and ages) it does not depend on the key.
-  cfg <- engine_config(engine_biology(fecundity = NULL))
-  expect_identical(accumulate(cfg)$parameters, cfg$parameters)
-})
-
-test_that("a default fecundity that is not used is left alone, and one in use is found", {
-  config <- function() {
-    engine_config(engine_biology(fecundity = NULL), engine_data(compositions = FALSE),
-                  length_bins = c(start = 40, width = 5, count = 6))
-  }
-  id <- "setup_fecundity_length_grid_tails"
-  # With a spawning potential nothing reads fecundity.
-  cfg <- engine_quiet(form(config(), "spawning_potential", form = "vector", basis = "age"))
-  cfg$parameters <- rbind(cfg$parameters, .opal_parameter_rows(
-    "spawning_potential", "spawning_potential", 1:6, 1, version = "base", index = 1:6))
-  expect_identical(nrow(tails_said(tails_edited(cfg), id)), 0L)
-  expect_identical(nrow(tails_said(tails_edited(config()), id)), 1L)
-  # A second version that nothing uses does not hide the one in use, and stays.
-  cfg <- config()
-  unused <- function(table) {
-    rows <- table[table$quantity == "fecundity", ]
-    rows$version <- "unused"
-    rbind(table, rows)
-  }
-  cfg$parameters <- unused(cfg$parameters)
-  cfg$versions <- unused(cfg$versions)
-  new <- engine_quiet(setting(cfg, "length_grid_tails", "accumulate"))$parameters
-  of <- function(p, version) p$init[p$parameter == "fecundity" & p$version == version]
-  expect_identical(of(new, "base"),
-                   of(setting(config(), "length_grid_tails", "accumulate")$parameters, "base"))
-  expect_identical(of(new, "unused"), of(cfg$parameters, "unused"))
-})
-
-test_that("an imported fecundity at age is never taken for the default", {
-  inp <- opaka_quickstart_inputs()
-  p <- inp$parameters
-  import <- function(tails) {
-    d <- inp$data
-    d$growth_plus_group_adjust <- FALSE
-    mean <- get_growth(d$n_age, d$A1, d$A2, exp(p$log_L1), exp(p$log_L2), p$log_k)
-    sd <- get_sd_at_age(mean, exp(p$log_L1), exp(p$log_L2), p$log_CV1, p$log_CV2)
-    lower <- d$len_bin_start + (seq_len(d$n_len) - 1) * d$len_bin_width
-    weight <- d$lw_a * (lower + d$len_bin_width / 2)^d$lw_b
-    d$fecundity <- c(t(tails_opal_key(lower, d$len_bin_width, mean, sd, tails)) %*% weight)
-    engine_quiet(opal_from_legacy(d, list(first_year = 1949, dt = 1), p, inp$map))
-  }
-  fecundity <- function(cfg) cfg$parameters$init[cfg$parameters$parameter == "fecundity"]
-  # Values by the other rule than the configuration has, and by the same.
-  cfg <- import("accumulate")
-  expect_identical(nrow(tails_said(cfg, "setup_fecundity_length_grid_tails")), 0L)
-  cfg <- import("renormalise")
-  new <- engine_quiet(setting(cfg, "length_grid_tails", "accumulate"))
-  expect_identical(fecundity(new), fecundity(cfg))
-  # Nor with as many bins as ages: what counts is that it was imported.
-  cfg <- engine_config(engine_biology(fecundity = NULL), engine_data(compositions = FALSE),
-                       length_bins = c(start = 40, width = 5, count = 6), preset = "legacy")
-  cfg$legacy <- list()
-  expect_null(.opal_fecundity_of_other_tails(tails_edited(cfg)))
-  cfg$legacy <- NULL
-  expect_length(.opal_fecundity_of_other_tails(tails_edited(cfg))$rows, 6)
 })
 
 # Messages ---------------------------------------------------------------------------------------
@@ -529,7 +417,7 @@ test_that("setup says when the setting is not the preset's", {
 test_that("a grid that is too short: the message says what becomes of longer fish", {
   # The oldest age is 86.7 cm with an SD of 10.6.
   said <- function(...) tails_said(tails_config(...), "setup_bins_grid_short")$text
-  start <- "The model length grid ends at 70 cm, below 107.9 cm \\(mean length \\+ 2 SD of the oldest age\\); "
+  start <- "The model length grid ends at 70 cm, below 107.5 cm \\(mean length \\+ 2 SD of the oldest age\\); "
   expect_match(said(10, 6, "renormalise"),
                paste0(start, "length-at-age is renormalised over the grid \\(no plus bin\\)\\."))
   expect_match(said(10, 6), paste0(

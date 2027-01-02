@@ -22,7 +22,8 @@
 selectivity: its slots by name in natural units, estimated ones starred,
 with priors, and the derived quantity such as \code{L95} or \code{peak2}) (data frames), \code{n_estimated} (fixed effects), \code{n_random}
 (random effects), \code{settings} (a data frame of the
-non-default settings), \code{calendar} and \code{length_grid} (text).
+non-default settings), \code{calendar} and \code{length_grid} (text), and
+\code{fecundity} (text, only when it is opal's default, the weight).
 }
 \description{
 \code{summary()} of an \code{\link[=opal_config]{opal_config()}} shows what the configuration will run:

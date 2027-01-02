@@ -20,6 +20,7 @@
 .opal_key <- function(...) paste(..., sep = "\r")
 
 .opal_engine_inputs <- function(cfg) {
+  cfg <- .opal_fill_default_fecundity(cfg)
   n_age <- .opal_setting(cfg, "n_age")
   if (n_age < 2) {
     .opal_abort("setup_setting", sprintf(paste(
@@ -103,16 +104,46 @@
                         mid = lower + width / 2), length(mid))
 }
 
+# The age of the first age class, in steps (R43). Whole: (5 / 12) / (1 / 12) is not exactly 5,
+# and integers made from it would be one too low.
+.opal_first_age <- function(cfg) {
+  .opal_whole_steps(.opal_setting(cfg, "min_age") / .opal_setting(cfg, "dt"))
+}
+
+# The age of the first age class for growth, in steps: that of the model, as for everything
+# else at age (R43). Only a model imported from opal 0.2.0 can have its own, in the setting
+# `growth_first_age`: that version counts the ages of growth from one step, whatever its
+# `min_age` is, and an import keeps its growth (#360). An import made before there was this
+# setting has none; its growth counts from one step too.
+.opal_first_growth_age <- function(cfg) {
+  dt <- .opal_setting(cfg, "dt")
+  other <- if (is.null(cfg$legacy)) .opal_setting(cfg, "min_age") else dt
+  .opal_whole_steps(.opal_setting(cfg, "growth_first_age", other) / dt)
+}
+
+# The CV of length outside the reference ages: held at that of the nearest one, as Stock
+# Synthesis does, or, as in opal 0.2.0, on the straight line in mean length through both.
+.opal_growth_cv_outside <- function(cfg) {
+  if (identical(.opal_setting(cfg, "preset"), "legacy")) "line" else "held"
+}
+
+# Whether that makes a difference: a class outside the reference ages `A1` and `A2` (places
+# among the `n_age` classes), or a length at `A2` that is not L2, because of the plus group's
+# adjustment (`plus_group`) or of K multipliers (`n_multiplier` of them).
+.opal_growth_has_outside <- function(A1, A2, n_age, plus_group, n_multiplier) {
+  A1 > 1 || A2 < n_age || plus_group == "ss3_approximation" || n_multiplier > 0
+}
+
 # The choices that are not values: each is a named form, never the preset (R4).
 .opal_engine_options <- function(cfg) {
   # Not called `setting`: that is a verb, and the signature of the engine would take in its code.
   set_to <- function(name, default = NULL) .opal_setting(cfg, name) %||% default
   weight <- function(component) .opal_scalar_lambda(cfg$likelihood, component)
   list(n_age = as.integer(set_to("n_age")),
-       first_age = .opal_whole_steps(set_to("min_age") / set_to("dt")),
-       # opal 0.2.0 counts the ages of growth from 1, whatever `min_age` is (#360).
-       first_growth_age = 1,
+       first_age = .opal_first_age(cfg),
+       first_growth_age = .opal_first_growth_age(cfg),
        growth_plus_group = set_to("growth_plus_group", "none"),
+       growth_cv_outside = .opal_growth_cv_outside(cfg),
        initial_state = set_to("initial_state", "equilibrium"),
        initial_f_pulses = 1L,
        catch_method = set_to("catch_method"),
@@ -625,11 +656,11 @@
 
 # Checks at the start values -----------------------------------------------------------
 
-# The age, in steps, of the K multiplier with this `index`: it counts from the model's
-# first age (CONFIG-SPEC section 8.2), while the ages of growth start at 1. The
-# adapter uses it too.
-.opal_k_multiplier_ages <- function(index, first_age) {
-  .opal_whole_steps(index + first_age - 1)
+# The age of growth, in steps, of the K multiplier with this `index`, which is the number of the
+# age class. `first` is the age of the first class for growth (.opal_first_growth_age()): the
+# multipliers belong to the growth curve, in an import too. The adapter uses it as well.
+.opal_k_multiplier_ages <- function(index, first) {
+  .opal_whole_steps(index + first - 1)
 }
 
 # Mean length and SD at age of one row of `biology` at the start values, for

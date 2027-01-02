@@ -376,6 +376,7 @@ test_that("no function reads the data of an object directly, but those that may 
     # import's record, a configuration, a ggplot.
     validate_opal_fit = "x", rebuild_opal_object = "x", opal_profile = "update",
     .opal_adapter = "v, record$derived, record$layout, pars",
+    .opal_setup_check_old_import = "cfg$legacy$values",
     .opal_setup_check_composition_bins = "local", print.opal_config = "x",
     plot_osa_residuals = "p")
   expect_identical(setdiff(names(reads), names(allowed)), character())
