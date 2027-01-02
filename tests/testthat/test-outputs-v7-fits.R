@@ -56,8 +56,7 @@ test_that("only a table that is not the default one makes a fit calculate more (
   expect_identical(calls, 1)
   expect_identical(sum(opal_derived(fit, "outputs")$quantity == "recruitment"), 6L)
   unchecked <- s301_fit(cfg, check = FALSE)
-  expect_error(opal_derived(unchecked, "outputs"), "only with check = TRUE",
-               class = "opal_outputs_missing")
+  expect_null(unchecked$derived$outputs)
   expect_identical(calls, 1)
   attached <- s301_quiet(opal_attach_fit(s301_object(cfg), fit$fit$opt))
   expect_identical(calls, 2)
@@ -225,12 +224,19 @@ test_that("a Hessian of another fit, or one that was changed, is not used (#303)
 
 test_that("who looks for the default rows is told how to get them (#303)", {
   fit <- outputs_fit()
-  error <- expect_error(opal_derived(fit, "outputs"), class = "opal_outputs_missing")
-  code <- regmatches(conditionMessage(error),
-                     regexpr("x <- opal_update\\([^)]*\\)", conditionMessage(error)))
+  before <- .opal_cache_state$outputs_said
+  withr::defer(.opal_cache_state$outputs_said <- before)
+  .opal_cache_state$outputs_said <- NULL
+  said <- expect_message(now <- opal_derived(fit, "outputs"), class = "opal_outputs_calculated")
+  # Once in a session.
+  expect_no_message(opal_derived(fit, "outputs"))
+  code <- regmatches(conditionMessage(said),
+                     regexpr("x <- opal_update\\([^)]*\\)", conditionMessage(said)))
   x <- fit
   suppressMessages(eval(parse(text = code)))
-  got <- opal_derived(x, "outputs")
+  expect_no_message(got <- opal_derived(x, "outputs"))
+  # What is calculated for the call is what the object would keep.
+  expect_identical(now, got)
   expect_identical(unique(got$quantity), fit$config$outputs$quantity[1:4])
   expect_gt(sum(is.finite(got$se)), 20)
   expect_error(opal_derived(s301_object(outputs_config()), "outputs"), "opal_fit",

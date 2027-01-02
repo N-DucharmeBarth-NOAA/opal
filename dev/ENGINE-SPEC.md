@@ -1899,6 +1899,8 @@ walk of every draw, with its history, on one tape that is made at the first draw
 the same values but for rounding, and about 15 times as fast as in plain numbers on
 IO yellowfin. A draw that fails a check on the tape is judged in plain numbers.
 `opal_posterior()` summarises rows of the table `outputs`, with the columns of R44.
+Its summary of the parameters is that of the draws in the unit of `opal_estimates()`;
+`opal_derived(names = "internal")` gives that on the engine's scale.
 
 *(proposed)* From the same walks the check takes spawning biomass and both depletions at
 every time of R44, whatever the table `outputs` asks for, and judges their R-hat and
@@ -1939,6 +1941,20 @@ error of class `opal_covariance_invalid` when it is not valid. Its
 argument `max_distance` accepts another distance from the optimum, as that of
 `opal_estimates()`, and nothing else. It is not part of the
 identity of the fit, which can be without it.
+
+**R63.** *(decided 2027-01-01)* `opal_fit()` takes the last steps of a fit by itself and
+records that it did. *(proposed, #301)* `newton_steps = NULL`, the default, takes at most
+5 Newton steps after the last pass of the last phase when the largest gradient, without the
+parameters held at a bound (`opal_check()`), is above the limit of the check that applies to the
+fit, and else none. The steps do not depend on `check`. A number is taken as it is, and 0
+switches the steps off. None are taken when `nlminb()` stopped at its limit of iterations
+or evaluations *(proposed, #301)*: that fit is not finished. After its other messages,
+such as false convergence, they are. With random effects there are none (#314), nor on 0.2.0's engine. A step
+that fails leaves the point before it. The record (`fit$diagnostics$optimisation$newton`) has
+`automatic` (also `FALSE`, for steps that the user asked for), the number of steps, why they
+stopped and the gradient before and after.
+Profiles, grids, several starts and the refits of `opal_bias_adjust()` and
+`opal_tune_sigma_r()` fit in the same way.
 
 ### 10.3 Projections
 
@@ -2222,6 +2238,7 @@ Decided, with the row of DESIGN.md section 9 or the invariant (section 6):
 | 2026-12-31 (#302) | Under `"uncentred"` hyperstability is relative to the unfished stock, on the condition that the estimated results do not change | section 8 |
 | 2026-12-31 (#302, to come after it) | With random effects an uncentred q is integrated by default, with a setting to switch it off | R41 |
 | 2026-12-31 (#302) | The SD of 5 of the default prior on the uncentred q is final, after the trial on real models | section 8 |
+| 2027-01-01 (#301) | `opal_fit()` takes the last Newton steps automatically on the new engine when the gradient is above the limit of the check, and records that it took them | R63 |
 
 Earlier rows of section 9 (D1 to D3, #239) cover R10, R14, R18 and R20;
 invariants cover R24 (11) and part of R3, R48 and R50; CONFIG-SPEC covers R19.
@@ -2235,7 +2252,7 @@ Proposed, by the issue that settles each:
 | #281 | the start of the last phase (after R9) |
 | #296 | R2-R4, R7 (flat observation vectors, internal builder), R8, R9, R11-R13, R17, R18, R22, R23, R25, R30, R49, the order of work (12) |
 | #300 | section 1: several samples per step on import, one value per component; R56 (own density, message on theta) |
-| #301 | R5, R6, R48 (v7 stores the tables); R59 (the tables, `not_run`), R60, weight samples by partition (6), partition columns of public tables (R61) |
+| #301 | R5, R6, R48 (v7 stores the tables); the details of R63; R59 (the tables, `not_run`), R60, weight samples by partition (6), partition columns of public tables (R61) |
 | #298 | default catch timing (R12); models without a length grid (3.3); where a sample bin lies partly inside the size range it is kept whole (CONFIG-SPEC section 5.2) |
 | #302 | R38-R41 |
 | #303 | R5, R6, R25, R45 (rows by partition, `vulnerable_biomass` of a fleet, ages of `numbers` and `recruitment`), R62 |

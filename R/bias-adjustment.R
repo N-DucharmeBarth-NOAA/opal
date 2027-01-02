@@ -409,11 +409,13 @@
 
 # The opal_fit() arguments of the refits: `...`, with Newton steps unless it
 # gives them (without, nlminb() tends to stop just above the gradient
-# tolerance), and the first fit's gradient tolerance unless `check_args` gives
+# tolerance; on the new engine opal_fit() takes them by itself, ENGINE-SPEC R63), and the first fit's gradient tolerance unless `check_args` gives
 # one. A model with a `random` entry cannot take Newton steps.
 .opal_bias_refit_args <- function(fit, fn, ...) {
   args <- list(...)
-  if (!"newton_steps" %in% names(args) && !length(fit$random)) args$newton_steps <- 5L
+  if (!"newton_steps" %in% names(args) && !length(fit$random) && !.opal_is_v7(fit)) {
+    args$newton_steps <- 5L
+  }
   check_args <- .opal_bias_check_args(args, fn)
   check_args$gradient_tolerance <- check_args[["gradient_tolerance"]] %||%
     .opal_bias_gradient_tolerance(fit)
@@ -698,9 +700,10 @@ methot_taylor_ramp <- function(fit) {
 #' A message gives the number of deviations that are not estimated whose
 #' adjustment was changed.
 #' Parameters, map, bounds and optimiser control are unchanged. The refit is
-#' not phased. It takes up to 5 Newton steps after the optimiser
-#' (`newton_steps = 5`), without which the gradient can stay just above the
-#' tolerance, and it is judged by the gradient tolerance of the check of `fit`;
+#' not phased. With the engine of opal 0.2.0 it takes up to 5 Newton steps after the
+#' optimiser (`newton_steps = 5`), without which the gradient can stay just above the
+#' tolerance; on the new engine [opal_fit()] takes them by itself where that is so. It
+#' is judged by the gradient tolerance of the check of `fit`;
 #' give `newton_steps` or `check_args` in `...` to change either.
 #'
 #' The standard errors behind an adjustment are those of the fit before, so one
@@ -737,7 +740,7 @@ methot_taylor_ramp <- function(fit) {
 #' `form = "ramp"` replaces `b_y` by a curve (`rmse` measures the lack of fit).
 #' Settled `B0` under `"ramp"` differed from that under `"values"` by -0.09% on
 #' opakapaka and -0.17% on one of the yellowfin models. These fits used
-#' `newton_steps = 5`, the refits' default.
+#' `newton_steps = 5`.
 #'
 #' The fit check ([opal_check()]) runs once, on the last refit, unless
 #' `check = FALSE`. So a problem in an earlier refit that the next one resolves
@@ -821,7 +824,10 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
   }
   refit_args <- list(...)
   .opal_bias_check_args(refit_args, fn)
-  result <- .opal_bias_warn_once(.opal_bias_iterate(fit, form, fn, max_refits, tolerance, ...))
+  said <- new.env()
+  result <- .opal_count_steps(
+    .opal_bias_warn_once(.opal_bias_iterate(fit, form, fn, max_refits, tolerance, ...)), said)
+  .opal_inform_steps(fn, said, result$n_refits)
   x <- result$x
   mt <- result$mt
   used <- if (.opal_is_v7(fit)) .opal_bias_tables(x, mt, result$used, .opal_bias_of(fit)) else list(

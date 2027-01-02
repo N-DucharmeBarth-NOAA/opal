@@ -20,8 +20,8 @@ test_that("D: README quick start fits with newton_steps = 5L, and the example pa
     block <- substr(text, start, start + 1200L)
     expect_match(block, "opal_fit(assessment, newton_steps = 5L)", fixed = TRUE, info = file)
   }
-  # The default itself is unchanged.
-  expect_identical(formals(opal_fit)$newton_steps, 0L)
+  # By default opal decides, on the new engine only (ENGINE-SPEC R63).
+  expect_null(formals(opal_fit)$newton_steps)
   inputs <- opaka_quickstart_inputs()
   assessment <- opal_obj(inputs$data, inputs$parameters, inputs$map,
                          metadata = list(stock = "Opakapaka"))

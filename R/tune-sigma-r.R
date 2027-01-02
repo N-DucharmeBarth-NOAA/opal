@@ -1027,13 +1027,15 @@ opal_tune_sigma_r <- function(fit, method = c("update", "ss3"), start = NULL,
   # The fit check runs once, on the last refit.
   check <- args[["check"]] %||% TRUE
   args$check <- FALSE
-  found <- .opal_bias_warn_once(.opal_bias_progress(.opal_sigma_search(
+  said <- new.env()
+  found <- .opal_count_steps(.opal_bias_warn_once(.opal_bias_progress(.opal_sigma_search(
     function(value, state, share) {
       .opal_sigma_refit(value, state, share, method, estimated, args, fn)
     },
     value = .opal_sigma_first_value(fit, start, limits),
     state = .opal_sigma_first_state(fit, fn, estimated, args$check_args$gradient_tolerance),
-    limits = log(limits), tolerance = tolerance, max_refits = max_refits), check))
+    limits = log(limits), tolerance = tolerance, max_refits = max_refits), check)), said)
+  .opal_inform_steps(fn, said)
   if (found$outcome != "settled") {
     .opal_sigma_abort(found, fn, method, limits, max_refits, tolerance)
   }

@@ -321,7 +321,8 @@ test_that("a profile of a fit with random deviations, and one of a point", {
 })
 
 test_that("a point below the fit, and a profile without a point, are said", {
-  loose <- s301_quiet(opal_fit(s301_object(profile_config()), control = list(iter.max = 2)))
+  loose <- s301_quiet(opal_fit(s301_object(profile_config()), control = list(iter.max = 2),
+                                newton_steps = 0L))
   at <- exp(as.numeric(s301_fit(profile_config())$fit$parameters$log_B0))
   said <- s301_conditions(x <- opal_profile(loose, "B0", at))
   table <- opal_derived(x, "profile")$table

@@ -28,7 +28,8 @@ recruitment(
 
 \item{share}{Share of the pool's output in each entry, summing to 1.}
 
-\item{deviations}{\code{"per_step"}, \code{"per_year"} or \code{"per_event"}.}
+\item{deviations}{\code{"per_step"}, \code{"per_year"} or \code{"per_event"}. Random effects
+are chosen elsewhere: \code{parameter_values(cfg, "recruitment_deviation", random = TRUE)}.}
 }
 \value{
 The configuration.

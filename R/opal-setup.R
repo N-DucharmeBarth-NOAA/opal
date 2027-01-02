@@ -133,7 +133,8 @@ opal_setup <- function(cfg, engine = c("0.2.0", "event_walk")) {
                        .opal_setup_check_selectivity,
                        .opal_setup_check_growth_values,
                        .opal_setup_check_shares,
-                       .opal_setup_check_priors)))
+                       .opal_setup_check_priors,
+                       .opal_setup_check_random_density)))
   # Narrow bins are looked at only with sound likelihood options.
   sound_likelihood <- TRUE
   phase("likelihood", list(function(cfg, issue) {
@@ -401,10 +402,15 @@ print.opal_setup <- function(x, ...) {
   if (length(indices)) cat(sprintf("Indices: %s\n", .opal_enumerate(indices, max = 10L)))
   pt <- cfg$parameters
   est <- pt[.opal_setup_effective_estimate(cfg), , drop = FALSE]
-  n_est <- sum(is.na(est$share)) +
-    nrow(unique(est[!is.na(est$share), c("quantity", "parameter", "share"), drop = FALSE]))
-  cat(sprintf("Parameters: %d rows, %d estimated (a shared element counts once)\n", nrow(pt),
-              n_est))
+  count <- function(rows) {
+    sum(is.na(rows$share)) +
+      nrow(unique(rows[!is.na(rows$share), c("quantity", "parameter", "share"), drop = FALSE]))
+  }
+  n_random <- count(est[est$random %in% TRUE, , drop = FALSE])
+  cat(sprintf("Parameters: %d rows, %d estimated (%sa shared element counts once)\n", nrow(pt),
+              count(est), if (n_random) {
+                sprintf("%d fixed effects, %d random effects; ", count(est) - n_random, n_random)
+              } else ""))
   origins <- table(factor(pt$origin, levels = .opal_structure_options$origin))
   cat("Parameter rows by origin:",
       paste(sprintf("%s %d", names(origins), as.integer(origins)), collapse = ", "), "\n")
@@ -1882,10 +1888,10 @@ print.opal_setup <- function(x, ...) {
   for (problem in unique(text)) issue("setup_parameter_value", problem)
 }
 
-# Each `x` as text with 3 digits, or as many as show that it is not the `other` value.
-.opal_format_apart <- function(x, other) {
+# Each `x` as text with 3 digits (or `least`), or as many as show that it is not the `other` value.
+.opal_format_apart <- function(x, other, least = 3L) {
   mapply(function(x, other) {
-    digits <- 3L
+    digits <- least
     while (digits < 15L && x != other && format(x, digits = digits) == format(other, digits = digits)) {
       digits <- digits + 1L
     }
@@ -2015,6 +2021,35 @@ print.opal_setup <- function(x, ...) {
         "The share label '%s' is used by %s; on this engine these are one parameter, so the label would tie them together. Give each quantity its own label.",
         r$share[1], .opal_enumerate(unique(r$quantity), quote = TRUE)))
     }
+  }
+}
+
+# Whether the rows `pt` are deviations, which have a density of their own as random effects.
+.opal_is_deviation <- function(parameter) grepl("_deviation$", parameter)
+
+# Any other random effect has its prior as its density. Without one the integral over it is not
+# that of a model. But catchability is integrated with a flat prior on its logarithm where it has
+# none (ENGINE-SPEC R41). Under the legacy preset the model is that of the import.
+.opal_setup_check_random_density <- function(cfg, issue) {
+  if (.opal_setting(cfg, "preset") %in% "legacy") return(invisible(NULL))
+  pt <- cfg$parameters
+  lik <- cfg$likelihood[cfg$likelihood$component == "prior", , drop = FALSE]
+  weight <- any(lik$use %in% TRUE & !(lik$lambda %in% 0))
+  none <- pt$random %in% TRUE & pt$estimate %in% TRUE & !.opal_is_deviation(pt$parameter) &
+    pt$parameter != "catchability" &
+    (!weight | pt$prior %in% "none" | pt$prior_lambda %in% 0)
+  for (parameter in unique(pt$parameter[none])) {
+    issue("setup_random_density", sprintf(paste(
+      "'%s' is a random effect without a density: what is not a deviation needs a prior with a",
+      "weight for that. To estimate it as usual: cfg <- parameter_values(cfg, \"%s\", random = FALSE).",
+      "To keep it random, %s."),
+      parameter, parameter, if (weight || pt$prior[none & pt$parameter == parameter][1L] == "none") {
+        paste0(sprintf("give it a prior with priors(cfg, \"%s\", ...)", parameter), if (!weight) {
+          " and the priors a weight: weights(cfg, \"prior\", use = TRUE, lambda = 1)"
+        })
+      } else {
+        "give the priors a weight: weights(cfg, \"prior\", use = TRUE, lambda = 1)"
+      }))
   }
 }
 

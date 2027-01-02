@@ -75,9 +75,10 @@ and this adjustment together.
 A message gives the number of deviations that are not estimated whose
 adjustment was changed.
 Parameters, map, bounds and optimiser control are unchanged. The refit is
-not phased. It takes up to 5 Newton steps after the optimiser
-(\code{newton_steps = 5}), without which the gradient can stay just above the
-tolerance, and it is judged by the gradient tolerance of the check of \code{fit};
+not phased. With the engine of opal 0.2.0 it takes up to 5 Newton steps after the
+optimiser (\code{newton_steps = 5}), without which the gradient can stay just above the
+tolerance; on the new engine \code{\link[=opal_fit]{opal_fit()}} takes them by itself where that is so. It
+is judged by the gradient tolerance of the check of \code{fit};
 give \code{newton_steps} or \code{check_args} in \code{...} to change either.
 
 The standard errors behind an adjustment are those of the fit before, so one
@@ -114,7 +115,7 @@ settled on this model.
 \code{form = "ramp"} replaces \code{b_y} by a curve (\code{rmse} measures the lack of fit).
 Settled \code{B0} under \code{"ramp"} differed from that under \code{"values"} by -0.09\% on
 opakapaka and -0.17\% on one of the yellowfin models. These fits used
-\code{newton_steps = 5}, the refits' default.
+\code{newton_steps = 5}.
 
 The fit check (\code{\link[=opal_check]{opal_check()}}) runs once, on the last refit, unless
 \code{check = FALSE}. So a problem in an earlier refit that the next one resolves

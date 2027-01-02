@@ -677,11 +677,12 @@
   all_classes <- inputs$options$spawning_classes == "all"
   inputs$options$spawning_classes <- "all"
   curves <- .opal_engine_curves(inputs$parameters, inputs)
-  biology <- curves$biology[[.opal_engine_first_biology(inputs$events)]]
+  first <- .opal_engine_first_biology(inputs$events)
+  biology <- curves$biology[[first]]
   unfished <- .opal_survivorship(exp(-biology$natural_mortality), .opal_first_entry(inputs))
   output <- unfished * biology$spawning_potential
   # The spawning potential, where it is given, takes the place of its three factors.
-  given <- !anyNA(inputs$biology$spawning_potential)
+  given <- !anyNA(inputs$biology$spawning_potential[inputs$biology$biology %in% first])
   if (!(sum(output) > 0)) {
     .opal_abort("setup_parameter_value", paste(
       "Spawning output is zero at every age at the starting values, so B0 cannot be reached.",

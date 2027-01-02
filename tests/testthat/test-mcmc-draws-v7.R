@@ -175,7 +175,8 @@ test_that("opal_posterior() gives the rows of `outputs` for the draws (#301)", {
   }))
   z <- s301_quiet(opal_update(y, outputs = outputs_table(cfg)))
   expect_identical(z$mcmc, y$mcmc)
-  out <- opal_derived(s301_quiet(opal_posterior(z, draws = k, probs = c(0.1, 0.5))), "posterior")
+  summarised <- s301_quiet(opal_posterior(z, draws = k, probs = c(0.1, 0.5)))
+  out <- opal_derived(summarised, "posterior")
   expect_equal(out$reports$mean, rowMeans(by_hand), tolerance = 1e-6)
   expect_equal(out$reports$sd, apply(by_hand, 1L, stats::sd), tolerance = 1e-5)
   expect_equal(out$reports$q0.1, apply(by_hand, 1L, stats::quantile, 0.1, names = FALSE),
@@ -197,8 +198,10 @@ test_that("opal_posterior() gives the rows of `outputs` for the draws (#301)", {
     expect_error(opal_posterior(y, wrong), "'static_depletion'", class = "opal_posterior_quantities")
   }
   expect_error(opal_posterior(y, "spawning_output"), "Not 'spawning_output'", fixed = TRUE)
-  expect_identical(out$parameters$label, .opal_draw_labels(x, out$parameters$parameter))
-  expect_equal(out$parameters$mean, unname(colMeans(draws[k, ])))
+  expect_identical(out$parameters$label, .opal_draw_labels(x, colnames(draws)))
+  internal <- opal_derived(summarised, "posterior", names = "internal")$parameters
+  expect_identical(internal$label, .opal_draw_labels(x, internal$parameter))
+  expect_equal(internal$mean, unname(colMeans(draws[k, ])))
   # A draw with a value that is not finite is an error, not left out.
   draws[3, "rdev_est[2]"] <- 800
   expect_error(s301_quiet(opal_posterior(mcmc_attach(x, draws))), "retained draw 3")
