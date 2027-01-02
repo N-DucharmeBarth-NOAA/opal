@@ -147,7 +147,8 @@
 # example the prior of a fixed one, and is left out; so are single lines whose largest change is below
 # `min_fraction` of that of the largest single line in their panel, which are in `left_out` (panel
 # and name). A sum stays while several lines of its panel change. With one value nothing can be
-# seen to change, so all lines stay; with several that do not change, the sums.
+# seen to change, so all lines stay; with several between which nothing changes, the sums, and so no
+# line at all where no panel has one.
 .opal_profile_changes <- function(lines, min_fraction) {
   id <- .opal_key(lines$panel, lines$line)
   lines$change <- lines$objective - stats::ave(lines$objective, id, FUN = min)
@@ -160,7 +161,7 @@
   several <- stats::ave(changes & !duplicated(id), lines$panel, FUN = sum) > 1
   # The total is another number than any component.
   keep <- changes & !small | lines$sum & (several | !nzchar(lines$panel))
-  if (!any(changes)) keep <- lines$sum | !(lines$panel %in% lines$panel[lines$sum])
+  if (!any(changes)) keep <- lines$sum
   list(lines = lines[keep, , drop = FALSE],
        left_out = lines[small & !duplicated(id), c("panel", "line")])
 }
@@ -186,6 +187,7 @@
 .opal_plot_profile_lines <- function(x, result, lines, min_fraction, line, labels = NULL) {
   changes <- .opal_profile_changes(lines, min_fraction)
   d <- changes$lines
+  if (!nrow(d)) return(.opal_plot_profile_flat(x, result))
   # A value that was not fitted is a gap in each line.
   gaps <- which(!is.na(result$table$error))
   if (length(gaps)) {
@@ -269,6 +271,18 @@
   data.frame(colour = unname(.opal_label_colours(lines))[at],
              type = types[(at - 1L) %% length(types) + 1L],
              shape = points[(at - 1L) %% length(points) + 1L])
+}
+
+# The plot of lines none of which changes, where there is no sum to show: the values alone.
+.opal_plot_profile_flat <- function(x, result) {
+  ggplot2::ggplot(result$table, ggplot2::aes(x = .data$value, y = 0)) +
+    ggplot2::geom_blank() +
+    .opal_estimate_line(x, result) +
+    .opal_profile_scale_x() +
+    ggplot2::labs(x = .opal_profile_axis(result), y = "Change in objective",
+                  subtitle = "Nothing changes between the values that were fitted.",
+                  caption = "Vertical line: the estimate of the fit.") +
+    .opal_theme()
 }
 
 .opal_profile_scale_x <- function() {
