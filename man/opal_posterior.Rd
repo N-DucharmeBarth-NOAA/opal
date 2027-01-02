@@ -32,8 +32,10 @@ that a fit reports: spawning biomass, the unfished one, and both depletions.}
 An updated object. \code{\link[=opal_derived]{opal_derived()}} returns long-form \code{parameters}
 and \code{reports} summaries, report dimensions, draw identifiers, and the
 source MCMC validation status. Element indices follow R's column order.
-With \code{engine = "event_walk"}, \code{parameters} also has the \code{label} of each
-parameter in \code{\link[=opal_estimates]{opal_estimates()}}, its values being on the engine's scale, and
+With \code{engine = "event_walk"}, \code{parameters} has the \code{label} and the \code{unit} of
+each parameter in \code{\link[=opal_estimates]{opal_estimates()}}, and its mean, SD and quantiles are those
+of the draws in this unit. \code{opal_derived(x, "posterior", names = "internal")}
+gives the same for the engine's names and scale, such as \code{log_B0}.
 \code{reports} has the columns of \code{opal_derived(x, "outputs")} (year, step, time,
 partition, quantity, units and so on) with the summary of the draws in place
 of the value and its standard error, and no dimensions.

@@ -381,7 +381,7 @@
     }
     # to_age() gives positions among the age classes (1, 2, ...); the engine
     # ages start at min_age / dt steps.
-    first <- .opal_setting(cfg, "min_age") / .opal_setting(cfg, "dt")
+    first <- .opal_first_age(cfg)
     shape <- lapply(shape, function(l) to_age(l) + first - 1)
     x <- first + ages - 1
   }
@@ -430,8 +430,9 @@
 }
 
 # Mean length at the age classes from the growth rows of the version in
-# use, or NULL without growth rows.
-.opal_config_growth_curve <- function(cfg) {
+# use, or NULL without growth rows. `adjusted`: with the K multipliers and the plus
+# group's adjustment, which the starting values derived from the curve leave out.
+.opal_config_growth_curve <- function(cfg, adjusted = FALSE) {
   p <- cfg$parameters
   v <- cfg$versions
   growth <- unique(cfg$version_map$version[cfg$version_map$quantity == "growth"])
@@ -441,9 +442,23 @@
   values <- stats::setNames(as.list(rows$init), rows$parameter)
   form <- v$form[v$quantity == "growth" & v$version == growth][1]
   if (!all(.opal_form_required("growth", form) %in% names(values))) return(NULL)
-  curve <- tryCatch(.opal_growth_curve(values, form, n_age, .opal_setting(cfg, "dt")),
+  curve <- tryCatch(.opal_growth_curve(values, form, n_age, .opal_setting(cfg, "dt"),
+                                       .opal_first_growth_age(cfg),
+                                       if (adjusted) .opal_growth_adjustments(cfg, rows, form)),
                     error = function(e) NULL)
   if (is.null(curve) || any(!is.finite(curve))) NULL else curve
+}
+
+# The K multipliers and the plus group's adjustment of a growth version, as arguments of
+# get_growth(). `rows` are its parameter rows.
+.opal_growth_adjustments <- function(cfg, rows, form) {
+  if (form != "von_bertalanffy") return(list())
+  k <- rows[rows$parameter == "growth_k_multiplier", , drop = FALSE]
+  k <- k[order(k$index), , drop = FALSE]
+  c(if (nrow(k)) list(log_k_mult = log(k$init),
+                      k_mult_ages = .opal_k_multiplier_ages(k$index, .opal_first_growth_age(cfg))),
+    list(plus_group_adjust =
+           identical(.opal_setting(cfg, "growth_plus_group"), "ss3_approximation")))
 }
 
 # The pooled composition of `fleets` on the model length grid: each
@@ -584,15 +599,17 @@
   dt <- .opal_setting(cfg, "dt")
   p <- cfg$parameters
   value <- function(parameter) {
-    r <- p[p$parameter == parameter, , drop = FALSE]
-    if (nrow(r)) r$init[1] else NULL
+    rows <- .opal_rows_in_use(cfg, parameter)
+    if (length(rows)) p$init[rows[1]] else NULL
   }
   v <- cfg$versions
   form_of <- function(quantity) {
     used <- unique(cfg$version_map$version[cfg$version_map$quantity == quantity])
     v$form[v$quantity == quantity & v$version %in% used][1]
   }
-  A <- c(value("growth_ref_age_1"), value("growth_ref_age_2")) / dt
+  # The reference ages as places among the age classes, which get_sd_at_age() counts from 1.
+  A <- .opal_whole_steps(c(value("growth_ref_age_1"), value("growth_ref_age_2")) / dt) -
+    .opal_first_growth_age(cfg) + 1
   if (length(A) != 2L) return(NULL)
   if (identical(form_of("growth"), "cessation")) {
     L <- curve[pmin(pmax(round(A), 1L), length(curve))]
@@ -608,7 +625,9 @@
   }
   cv <- c(value("growth_cv_1"), value("growth_cv_2"))
   if (length(cv) != 2L) return(NULL)
-  get_sd_at_age(curve, L[1], L[2], log(cv[1]), log(cv[2]))
+  held <- .opal_growth_cv_outside(cfg) == "held"
+  get_sd_at_age(curve, L[1], L[2], log(cv[1]), log(cv[2]), A1 = if (held) A[1],
+                A2 = if (held) A[2])
 }
 
 # Per-recruit quantities of the unfished population from the biology rows
@@ -618,6 +637,7 @@
 # through the length distribution at age (.opal_length_key(), with the engine's SD at
 # age, .opal_config_sd_at_age()). NULL when a needed row is missing.
 .opal_per_recruit <- function(cfg) {
+  cfg <- .opal_fill_default_fecundity(cfg)
   dt <- .opal_setting(cfg, "dt")
   n_age <- .opal_setting(cfg, "n_age")
   curve <- .opal_config_growth_curve(cfg)

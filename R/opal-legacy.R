@@ -76,15 +76,19 @@
 #' `lower` and `upper` (opal 0.2.0's [get_bounds()] values when `bounds` is
 #' `NULL`), the phases `phase` (or the `phases` table for the explicit form),
 #' and the random effects `random`. Composition counts are the effective
-#' sample sizes times the proportions (`count = obs * n * var_adjust`).
+#' sample sizes times the proportions (`count = obs * n * var_adjust`). From a
+#' data list that has only the prepared counts, without the observed
+#' proportions (`lf_obs_in`, `wf_obs_in`), these are worked out, with a message;
+#' where that is not possible and the model fits them, the import stops
+#' (`opal_legacy_compositions_lost`).
 #'
 #' The object also keeps an internal record (`legacy`) of what the tables
 #' do not hold, such as the storage modes of the 0.2.0 lists, so the lists
 #' are reproduced bit for bit. When the tables are edited, the inputs that
 #' depend on the edited rows are recomputed from the tables, with a message.
 #'
-#' The import is silent apart from any warnings and three messages:
-#' `legacy_month_outside_step` (an index row whose month is outside its step),
+#' The import is silent apart from any warnings and these messages:
+#' `legacy_compositions_restored` (above), `legacy_month_outside_step` (an index row whose month is outside its step),
 #' `legacy_catch_negative` (catches below 0, which are left out) and
 #' `legacy_creep_order` (creep of an index whose rows are not in order of
 #' time, on which the two engines differ). The
@@ -106,6 +110,12 @@
 #' @param random Names of random-effect parameters, as in opal 0.2.0's
 #'   `parameters`.
 #' @param phases `NULL`, or a phases setting as [opal_obj()] takes it.
+#' @details **First age class.** opal 0.2.0 counts the ages of growth from 1,
+#'   whatever `data$min_age` is, while selectivity at age and the ages that are
+#'   shown start at `min_age`. An import keeps this, on both engines: when
+#'   `min_age` is not 1 the setting `growth_first_age` holds the age of growth,
+#'   and [opal_setup()] says that the two differ. In a configuration made with
+#'   [opal_config()] all ages follow its `min_age`.
 #' @return An [opal_config()] object with the legacy preset.
 #' @seealso [opal_config()], [init_from()]
 #' @examples
@@ -150,6 +160,12 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
       "opal_from_legacy(): fixed selectivity at age (`sel_fa_external`) is not imported ",
       "in this version."))
   }
+  if (isTRUE(data$growth_cv_hold)) {
+    .opal_abort("legacy_not_imported", paste0(
+      "opal_from_legacy(): a CV of length that is held outside the reference ages ",
+      "(`growth_cv_hold`) is not imported: the legacy preset has that of opal 0.2.0. ",
+      "Use the configuration that the data were made from."))
+  }
   n_season <- data$n_season %||% 1
   if (n_season != 1) {
     .opal_abort("legacy_not_imported", paste0(
@@ -180,7 +196,10 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   dt <- cal$dt[1]
   ctx <- .opal_legacy_context(data, parameters, cal)
 
-  odata <- .opal_legacy_data(data, ctx)
+  # The tables are made of `full`; the record keeps what was given.
+  full <- data
+  for (prefix in c("lf", "wf")) full <- .opal_legacy_observed(full, prefix, ctx)
+  odata <- .opal_legacy_data(full, ctx)
   first_year <- cal$year[1]
   last_year <- cal$year[nrow(cal)]
   cfg <- withCallingHandlers(
@@ -199,7 +218,7 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   pt <- .opal_legacy_parameters(data, parameters, map, bounds, random, phases, ctx)
   cfg$parameters <- pt$parameters
   cfg$phases <- pt$phases
-  cfg$likelihood <- .opal_legacy_likelihood(data, parameters, ctx)
+  cfg$likelihood <- .opal_legacy_likelihood(full, parameters, ctx)
   for (table in c("timing", "parameters", "likelihood")) {
     cfg[[table]]$origin[cfg[[table]]$origin == "default"] <- "preset"
   }
@@ -374,6 +393,112 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     })
 }
 
+# `data` with the observed proportions of its compositions, `<prefix>_obs_in`, also where it has
+# only what prep_lf_data() or prep_wf_data() made of them, which is all that the engine of 0.2.0
+# reads. These are the counts p' = (p + c) / (1 + K c) x n of the K bins of a sample, with the
+# constant c, so p comes back. Fish outside the size range stay in the end bins, where the
+# engine has them. Stops where the model would be another one.
+.opal_legacy_observed <- function(data, prefix, ctx) {
+  field <- function(name) data[[paste0(prefix, "_", name)]]
+  if (length(field("obs_in"))) return(data)
+  kinds <- c("obs_flat", "obs_prop", "obs_ints")
+  if (!any(lengths(lapply(kinds, field)))) return(data)
+  what <- if (prefix == "lf") "length" else "weight"
+  name <- function(x) paste0("`", prefix, "_", x, "`")
+  used <- isTRUE(field("switch") > 0)
+  cannot <- function(why) {
+    if (!used) {
+      .opal_inform("legacy_compositions_lost", sprintf(paste(
+        "opal_from_legacy(): the %s compositions, which the model does not use, are left out: `data`",
+        "has no %s, and %s."), what, name("obs_in"), why))
+      return(data)
+    }
+    .opal_abort("legacy_compositions_lost", sprintf(paste(
+      "opal_from_legacy(): the model fits %s compositions, but `data` has no %s, the observed",
+      "proportions, and %s. Without them it would be another model. Prepare the compositions again",
+      "with prep_%s_data() in this version of opal, and import that data list."),
+      what, name("obs_in"), why, prefix))
+  }
+  value <- if (length(field("obs_flat"))) field("obs_flat") else field("obs_prop")
+  if (!length(value)) {
+    return(cannot(sprintf("whole numbers of fish (%s) do not give them", name("obs_ints"))))
+  }
+  fleets <- field("fishery_f") %||% sort(unique(field("fishery")))
+  by_fleet <- function(name, all) {
+    x <- field(name) %||% (if (length(field(all))) split(field(all), factor(field("fishery"), fleets)))
+    as.numeric(unlist(x, use.names = FALSE))
+  }
+  size <- field("n_f") %||% lengths(field("n_fi"))
+  if (!length(size)) size <- as.vector(table(factor(field("fishery"), fleets)))
+  n <- by_fleet("n_fi", "n")
+  step <- by_fleet("year_fi", "year")
+  fishery <- rep(as.integer(fleets), size)
+  lower <- field("minbin")
+  upper <- field("maxbin")
+  grid <- if (prefix == "lf") c(data$len_bin_start, data$len_bin_width, data$n_len) else
+    c(data$wt_bin_start, data$wt_bin_width, data$n_wt)
+  absent <- c(if (!length(n)) name("n"), if (!length(step)) name("year"),
+              if (!length(fishery)) name("fishery"), if (!length(lower)) name("minbin"),
+              if (!length(upper)) name("maxbin"),
+              if (length(grid) != 3L) "the model's bins")
+  if (length(absent)) return(cannot(sprintf("%s missing too", .opal_enumerate(absent))))
+  # The bins of each sample: those of the model in its size range, or those of its scheme.
+  edges <- grid[1L] + (0:grid[3L]) * grid[2L]
+  range <- lapply(fishery, function(f) lower[f]:upper[f])
+  scheme <- field("scheme")
+  bins <- field("nbins_i") %||% lengths(range)
+  own <- logical(length(fishery))
+  if (length(scheme) == length(fishery) && length(field("scheme_edges"))) {
+    tolerance <- (field("edge_tol") %||% 0) + 1e-8 * grid[2L]
+    own <- vapply(seq_along(fishery), function(i) {
+      e <- field("scheme_edges")[[scheme[i]]]
+      r <- range[[i]]
+      length(e) != length(r) + 1L || any(abs(e - edges[c(r, max(r) + 1L)]) > tolerance)
+    }, NA)
+  }
+  if (length(step) != length(fishery) || length(n) != length(fishery) ||
+      sum(bins) != length(value)) {
+    return(cannot("its prepared fields do not fit together"))
+  }
+  counted <- as.vector(rowsum(as.numeric(value), rep(seq_along(bins), bins)))
+  if (length(field("obs_flat")) && any(abs(counted - n) > 1e-6 * pmax(1, n))) {
+    return(cannot(sprintf("the sums of %s are not the sample sizes", name("obs_flat"))))
+  }
+  constant <- field("addtocomp") %||% 1e-8
+  # obs_prop has the constant twice.
+  times <- if (length(field("obs_flat"))) 1L else 2L
+  back <- lapply(split(as.numeric(value), rep(seq_along(bins), bins)), function(x) {
+    if (!sum(x) > 0) return(0 * x)
+    p <- x / sum(x)
+    for (k in seq_len(times)) p <- p * (1 + length(p) * constant) - constant
+    # An empty bin but for rounding, which is relative to the constant. The Dirichlet feels more.
+    p[abs(p) < 1e-12 * constant] <- 0
+    p
+  })
+  # A bin below 0 had no constant added to it.
+  if (any(unlist(back) < 0)) {
+    return(cannot(sprintf("%s was not made with the constant %s", name(if (times == 1L) "obs_flat" else
+      "obs_prop"), name("addtocomp"))))
+  }
+  data[[paste0(prefix, "_obs_in")]] <- lapply(seq_along(back), function(i) {
+    if (own[i]) return(unname(back[[i]]))
+    full <- numeric(grid[3L])
+    full[range[[i]]] <- back[[i]]
+    full
+  })
+  data[paste0(prefix, "_", c("n", "fishery", "year", "native_i"))] <-
+    list(n, fishery, as.integer(step), !own)
+  data[[paste0(prefix, "_row_fi")]] <- split(seq_along(fishery), factor(fishery, fleets))
+  cut <- unique(fishery[!own & lengths(range) < grid[3L]])
+  .opal_inform("legacy_compositions_restored", sprintf(paste(
+    "opal_from_legacy(): `data` has no %s, so the observed proportions of %d %s samples were worked",
+    "out from %s, which the engine of opal 0.2.0 fits.%s"), name("obs_in"), length(fishery), what,
+    name(if (times == 1L) "obs_flat" else "obs_prop"),
+    if (length(cut)) sprintf(" Fish outside the size range of %s stay in its end bins.",
+                             .opal_enumerate(ctx$fleets[cut], quote = TRUE)) else ""))
+  data
+}
+
 # Composition samples of one kind as long rows: count = obs * n * var_adjust
 # (the effective counts), at the first month of the sample's step.
 .opal_legacy_comp_rows <- function(data, prefix, ctx) {
@@ -449,6 +574,8 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
                   as.integer(data$first_yr_catch - (data$first_yr %||% 1L) + 1L))
   settings <- set(settings, "n_age", as.integer(data$n_age))
   settings <- set(settings, "min_age", as.numeric(ctx$min_age) * dt)
+  # opal 0.2.0 counts the ages of growth from one step, whatever `min_age` is.
+  if (ctx$min_age != 1) settings <- set(settings, "growth_first_age", dt)
   if (!is.null(data$lf_edge_tol)) {
     settings <- set(settings, "length_edge_tol", as.numeric(data$lf_edge_tol))
   }
@@ -557,7 +684,8 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     out$index <- as.integer((seq_len(n) - 1L) %/% ctx$n_fishery + 1L)
   } else if (p == "growth_k_multiplier") {
     out$version <- rep(ctx$base_version[["growth"]] %||% "base", n)
-    out$index <- as.integer(ctx$k_mult_ages - ctx$min_age + 1L)
+    # 0.2.0 counts the ages of growth from 1, whatever `min_age` is: they number the classes.
+    out$index <- as.integer(ctx$k_mult_ages)
   } else {
     out$version <- rep(ctx$base_version[[q]] %||% "base", n)
     out$index <- seq_len(n)
@@ -974,6 +1102,7 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 # configuration's structure (.opal_config_check()).
 .opal_adapter <- function(cfg, on_context = NULL) {
   .opal_adapter_supported(cfg)
+  cfg <- .opal_fill_default_fecundity(cfg)
   record <- cfg$legacy
   ctx <- .opal_adapter_context(cfg)
   # The caller may keep what the context says of the model (opal_setup() keeps each fleet's
@@ -1160,6 +1289,14 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
       sprintf("biology vectors at length (%s) on a length grid with as many bins as there are age classes (%d)",
               .opal_enumerate(at_length), as.integer(n_age))
     },
+    if (!all(cfg$recruitment$deviations %in% "per_step")) {
+      sprintf("the setting deviations = \"%s\" of recruitment()",
+              setdiff(cfg$recruitment$deviations, "per_step")[1L])
+    },
+    # 0.2.0 counts the ages of growth from one step.
+    if (.opal_first_growth_age(cfg) != 1) {
+      sprintf("the setting min_age = %s", format(.opal_setting(cfg, "min_age")))
+    },
     if (.opal_length_grid_tails(cfg) != "renormalise") {
       sprintf("the setting length_grid_tails = \"%s\"", .opal_length_grid_tails(cfg))
     },
@@ -1259,11 +1396,9 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     base_version[[q]] <- one_version(q, NA_character_)
   }
   n_age <- .opal_setting(cfg, "n_age")
-  # Whole: (5 / 12) / (1 / 12) is not exactly 5, and integers made from the ages below
-  # would then be one too low.
-  min_age <- .opal_whole_steps(.opal_setting(cfg, "min_age") / dt)
-  km <- cfg$parameters[cfg$parameters$parameter == "growth_k_multiplier", , drop = FALSE]
-  k_mult_ages <- if (nrow(km)) .opal_k_multiplier_ages(sort(km$index), min_age) else NULL
+  min_age <- .opal_first_age(cfg)
+  km <- cfg$parameters$index[.opal_rows_in_use(cfg, "growth_k_multiplier")]
+  k_mult_ages <- if (length(km)) .opal_k_multiplier_ages(km, .opal_first_growth_age(cfg))
   list(fleets = fleets, n_fishery = length(fleets), indices = indices,
        index_split = split, index_of_step = index_of_step,
        sel_quantity = sel_quantity, sel_version = sel_version, sel_form = sel_form,
@@ -1650,6 +1785,12 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   if (!is.null(gv)) {
     form <- versions$form[versions$quantity == "growth_variability" & versions$version == gv][1]
     if (form != "cv") data$growth_sd_model <- form
+    # Only where it matters, so that the data of other models are those of 0.2.0.
+    if (form == "cv" && .opal_growth_cv_outside(cfg) == "held" &&
+          .opal_growth_has_outside(data$A1, data$A2, ctx$n_age, s("growth_plus_group"),
+                                   length(data$k_mult_ages))) {
+      data$growth_cv_hold <- TRUE
+    }
   }
   data$sel_type_f <- match(ctx$sel_form, .opal_option_codes("sel_type_f"))
   if (any(ctx$sel_quantity == "selectivity_age")) {
@@ -2082,16 +2223,32 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 #' `init_from()` writes the estimates of a fitted model into the `init`
 #' column of a configuration's parameters table, so a model can be refitted
 #' from them or changed and refitted (for example, after adding a version of
-#' catchability). Values that the fit held fixed are taken too: where they
-#' replace a fixed value of `cfg` (a steepness, say), a message
-#' (`opal_init_from_fixed`) names them and gives the call that sets them back.
+#' catchability). Values that `cfg` holds fixed, a steepness say, stay as they are
+#' unless you ask for those of the fit: see `fixed`.
 #'
 #' @param cfg An [opal_config()] object.
 #' @param fit The fitted model: an [opal_obj()] with a fit (its fitted
 #'   parameter list, `fit$parameters`, is used), or a 0.2.0 parameter list on
 #'   the engine scale (as `obj$env$parList()` returns it). The bare list of a
 #'   fit with `engine = "event_walk"` is an error: give the fit.
-#' @details Call `init_from()` before changing the structure the fit was
+#' @param fixed What happens to the parameters that `cfg` holds fixed
+#'   (`estimate` `FALSE`): `"keep"` (the default) leaves their values, `"replace"`
+#'   takes those of the fit. See Details.
+#' @details **Fixed values: `"keep"` or `"replace"`.** Every parameter that `cfg`
+#'   estimates starts from the value of the fit. For those that it holds fixed there
+#'   are two purposes:
+#'   * `fixed = "keep"`: start my model from that fit. Use it for a sensitivity run:
+#'     `cfg` is the base model with another steepness, natural mortality or
+#'     `sigma_r`, and only its estimates should start from the base fit.
+#'   * `fixed = "replace"`: land on the fitted model. Use it when `cfg` has to give the
+#'     stock of the fit, for example before you change its structure, or to keep the
+#'     `sigma_r` that [opal_tune_sigma_r()] has found.
+#'
+#'   Either way a message (`opal_init_from_fixed`) names the fixed values that differ,
+#'   with both numbers, and the other option. A fixed deviation that keeps its value
+#'   keeps its bias adjustment too. The examples show both.
+#'
+#'   **When to call it.** Before changing the structure the fit was
 #'   made with (for example, before adding catchability or selectivity
 #'   versions with [vary()]): a version added afterwards
 #'   copies the values of the version it comes from. One that `cfg` already has
@@ -2125,9 +2282,17 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 #'   (`opal_init_from_no_rows`), and so are the estimated rows for which the fit
 #'   has no value (`opal_init_from_no_values`). Selectivities that the fit does
 #'   not name, because [opal_update()] gave fleets with one version other
-#'   values, are not carried over, and a message says so. No bias adjustment is then taken
-#'   from the fit; a message (`opal_init_from_bias_kept`) says where those of
-#'   the fit are others.
+#'   values, are not carried over, and a message says so. From a fit of the
+#'   new engine (`opal_setup(engine = "event_walk")`) the deviations take the
+#'   bias adjustment that the fit used too, so that an adjusted model stays
+#'   adjusted; a message (`opal_init_from_bias_taken`) gives the values before
+#'   and after. `cfg` keeps its own, with the message `opal_init_from_bias_kept`, when
+#'   the deviations are random effects in the fit, and, with `fixed = "keep"`, when its
+#'   own adjustment has any value other than 0 and 1, such as a ramp: that stays as a
+#'   whole, for recruitment and for the initial state each. So it does after an earlier
+#'   `init_from()`; `fixed = "replace"` takes that of the newer fit. From
+#'   a fit of 0.2.0's engine none is taken, and the same message
+#'   says where those of the fit are others.
 #'
 #'   **Units.** A fit that was made from a configuration with another unit of
 #'   length, mass or numbers is an error (`opal_init_from_units`): its values
@@ -2145,7 +2310,7 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 #'   the bias adjustment and on sizes are about these.
 #'
 #'   **Bias adjustment.** A fixed deviation and its adjustment belong together.
-#'   From a fitted object, every fixed deviation that is not 0 after the call,
+#'   With `fixed = "replace"` and a fitted object, every fixed deviation that is not 0 after the call,
 #'   or changed in it, takes the fit's adjustment (`bias_adj_y` or
 #'   `init_bias_adj_a`; without them, 1 for recruitment and 0 for initial
 #'   ages), whatever `cfg` had; one that was 0 and stays 0 keeps its own, so a
@@ -2196,10 +2361,26 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 #'                         inputs$parameters, inputs$map)
 #' start <- inputs$parameters
 #' start$log_B0 <- 9.5
-#' cfg <- init_from(cfg, start)
-#' cfg$parameters[cfg$parameters$parameter == "B0", c("parameter", "init")]
+#' init_from(cfg, start)$parameters[1, c("parameter", "init")]
+#' \donttest{
+#' # A base model with steepness fixed at 0.8, and a sensitivity with 0.7.
+#' steepness <- function(cfg) cfg$parameters$init[cfg$parameters$parameter == "steepness"]
+#' base <- parameter_values(cfg, "steepness", init = 0.8, estimate = FALSE)
+#' fit <- opal_fit(opal_obj(opal_setup(base)), newton_steps = 5)
+#' low <- parameter_values(base, "steepness", init = 0.7)
+#'
+#' # Start the sensitivity from the base fit: it keeps its own steepness.
+#' steepness(init_from(low, fit))
+#'
+#' # Land on the fitted model instead: its steepness replaces that of `low`.
+#' steepness(init_from(low, fit, fixed = "replace"))
+#' }
 #' @export
-init_from <- function(cfg, fit) {
+init_from <- function(cfg, fit, fixed = c("keep", "replace")) {
+  if (missing(fixed)) fixed <- "keep"
+  if (!is.character(fixed) || length(fixed) != 1L || !fixed %in% c("keep", "replace")) {
+    .opal_abort("fn_option", "init_from(): `fixed` must be \"keep\" or \"replace\".")
+  }
   if (!inherits(cfg, "opal_config")) {
     .opal_abort("legacy_argument", "init_from(): `cfg` must be an opal_config object.")
   }
@@ -2221,12 +2402,14 @@ init_from <- function(cfg, fit) {
       "init_from(): `fit` is the parameter list of a model of the engine \"event_walk\", which",
       "does not say what its values are of. Give the fitted object: init_from(cfg, fit)."))
   }
+  if (inherits(fit, "opal_obj")) .opal_init_inform_cv_rule(cfg, fit, values, fixed)
   named <- if (inherits(fit, "opal_obj")) .opal_init_elements(fit)
   if (!is.null(named)) {
     .opal_init_check_units(cfg, fit)
     to <- .opal_init_rows(cfg)
+    .opal_init_inform_reference_ages(cfg, fit, named, values, fixed)
   }
-  if (.opal_is_v7(fit)) return(.opal_init_by_name(cfg, fit, named, to))
+  if (.opal_is_v7(fit)) return(.opal_init_by_name(cfg, fit, named, to, fixed))
   ctx <- tryCatch(.opal_adapter_context(cfg), error = identity)
   pt <- cfg$parameters
   key <- function(quantity, parameter, version, target, index) {
@@ -2247,7 +2430,7 @@ init_from <- function(cfg, fit) {
          !.opal_init_same_rows(named$elements, to, function(name, n) {
            if (n == .opal_legacy_size(name, ctx)) place(name, n)$row
          }))) {
-    return(.opal_init_by_name(cfg, fit, named, to))
+    return(.opal_init_by_name(cfg, fit, named, to, fixed))
   }
   if (inherits(ctx, "error")) stop(ctx)
   if (anyNA(names(values)) || any(!nzchar(names(values))) || anyDuplicated(names(values))) {
@@ -2270,6 +2453,10 @@ init_from <- function(cfg, fit) {
   b_up <- b_down <- integer()
   b_kept <- list()
   fit_data <- if (inherits(fit, "opal_obj")) .opal_data_of(fit)
+  years <- if (!is.null(values$rdev_y) && .opal_deviations_by_year(cfg)) {
+    .opal_list_deviations_by_year(cfg, as.vector(values$rdev_y), fit_data$bias_adj_y)
+  }
+  if (!is.null(years) && !is.null(fit_data)) fit_data$bias_adj_y <- years$bias
   # The q of 0.2.0 is converted when `cfg` has the other values.
   centred <- NULL
   if (!is.null(values$log_cpue_q) && .opal_init_converts_in_config(cfg, fit, values, named)) {
@@ -2282,13 +2469,19 @@ init_from <- function(cfg, fit) {
     spec <- .opal_legacy_spec(name)
     given <- values[[name]]
     value <- as.vector(given)
+    if (name == "rdev_y" && !is.null(years)) value <- years$value
     # One value recycled over the indices goes to every index (the import's
     # rule).
-    if (length(value) == 1L) value <- rep_len(value, .opal_legacy_size(name, ctx))
+    if (length(value) == 1L && (name != "rdev_y" || is.null(years))) {
+      value <- rep_len(value, .opal_legacy_size(name, ctx))
+    }
     lay <- place(name, length(value))
     i <- lay$row
+    # A year whose steps have several values was named above.
+    if (name == "rdev_y" && !is.null(years)) i[!years$one] <- NA
     keep <- !is.na(i) & !duplicated(i)
     gone <- .opal_init_lost(name, value, lay, is.na(i), cfg, ctx, fit_data)
+    if (name == "rdev_y" && !is.null(years)) gone <- gone & years$one
     if (any(gone)) lost <- c(lost, list(.opal_init_item(name, lay, gone)))
     new <- if (name == "par_sel") {
       sc <- .opal_sel_context(cfg, pt[i[keep], , drop = FALSE], ctx$sel_grids)
@@ -2296,7 +2489,9 @@ init_from <- function(cfg, fit) {
       out <- value[keep]
       if (any(ok)) {
         out[ok] <- .opal_sel_to_natural(out[ok], sc$kind[ok], sc$mu[ok], sc$s[ok], clamp = TRUE)
-        beyond <- .opal_sel_beyond(value[keep][ok], sc$kind[ok])
+        # Of a fixed row only where it takes the value.
+        beyond <- .opal_sel_beyond(value[keep][ok], sc$kind[ok]) &
+          (fixed == "replace" | pt$estimate[i[keep]][ok] %in% TRUE)
         if (any(beyond)) {
           .opal_inform("config_selectivity_clamped", sprintf(
             "%d selectivity %s of %s %s beyond the range %s natural unit can express and %s set to its limit.",
@@ -2315,7 +2510,9 @@ init_from <- function(cfg, fit) {
     pt$init[i[keep]] <- new
     if (changed) pt$origin[rows] <- "user"
     if (name %in% c("rdev_y", "init_rdev_a")) {
-      bias <- .opal_init_deviation_bias(pt, cfg$parameters, i[keep], which(keep), fit_data)
+      # A fixed deviation that keeps its value keeps its adjustment.
+      taken <- keep & (fixed == "replace" | pt$estimate[i] %in% TRUE)
+      bias <- .opal_init_deviation_bias(pt, cfg$parameters, i[taken], which(taken), fit_data)
       pt <- bias$table
       if (!is.null(bias$lost)) lost <- c(lost, list(bias$lost))
       deviation <- if (name == "rdev_y") "recruitment_deviation" else "initial_deviation"
@@ -2332,7 +2529,8 @@ init_from <- function(cfg, fit) {
   # After the edit: the printed calls keep what is now in the rows.
   cfg$parameters <- pt
   cfg <- .opal_init_centred_catchability(cfg, centred)
-  .opal_init_inform_fixed(before, cfg)
+  .opal_init_inform_fixed(before, cfg, fixed)
+  if (fixed == "keep") cfg <- .opal_init_keep_fixed(before, cfg)
   if (length(lost)) .opal_init_message(cfg, lost, fit_data)
   cfg
 }

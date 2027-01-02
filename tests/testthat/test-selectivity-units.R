@@ -345,9 +345,12 @@ test_that("the age-selectivity data-derived starts use the engine ages (N3)", {
   cfg <- suppressMessages(opal_config(io_yft_obs, dt = 0.25, catch_method = "harvest_rate",
                                       biology = bio))
   base <- .opal_selectivity_start(cfg, "selectivity_age", "fishing_ll_1", "logistic")
-  # Age classes starting two steps later: every age is two steps (0.5 yr) later.
+  # Age classes starting two steps later, with the reference ages of growth as well: every age is
+  # two steps (0.5 yr) later.
   later <- cfg
   later$settings$value[[which(later$settings$setting == "min_age")]] <- 0.75
+  refs <- grepl("^growth_ref_age", later$parameters$parameter)
+  later$parameters$init[refs] <- later$parameters$init[refs] + 0.5
   moved <- .opal_selectivity_start(later, "selectivity_age", "fishing_ll_1", "logistic")
   g0 <- .opal_sel_grid(cfg, "selectivity_age")
   g1 <- .opal_sel_grid(later, "selectivity_age")
@@ -355,6 +358,12 @@ test_that("the age-selectivity data-derived starts use the engine ages (N3)", {
   l50_0 <- .opal_sel_to_natural(base$init, kind, g0$mu, g0$s)[1]
   l50_1 <- .opal_sel_to_natural(moved$init, kind, g1$mu, g1$s)[1]
   expect_equal(l50_1 - l50_0, 0.5, tolerance = 1e-8)
+  # The same in an import, whose growth counts from one step whatever its first age is (#360).
+  import <- .opal_config_set(cfg, "growth_first_age", 0.25)
+  import$settings$value[[which(import$settings$setting == "min_age")]] <- 0.75
+  moved <- .opal_selectivity_start(import, "selectivity_age", "fishing_ll_1", "logistic")
+  expect_equal(.opal_sel_to_natural(moved$init, kind, g1$mu, g1$s)[1] - l50_0, 0.5,
+               tolerance = 1e-8)
 })
 
 # Gemini fix check (FG1, FG3) ------------------------------------------------------------------

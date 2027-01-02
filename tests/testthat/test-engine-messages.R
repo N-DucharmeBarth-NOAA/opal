@@ -86,7 +86,7 @@ messages_models <- function() {
     albacore = engine_albacore(),
     at_age = engine_config_at_age(),
     weight_at_age = messages_weight_at_age(),
-    random = s301_random(s301_config(estimate = c("B0", "recruitment_deviation"))),
+    random = s301_random(s301_config(estimate = c("B0", "recruitment_deviation"), rec_lambda = 1)),
     kinds = spec348_rich_config(),
     no_catch = messages_config(data = messages_no_catch()),
     no_catch_asked = messages_config(data = messages_no_catch(),
@@ -128,6 +128,14 @@ test_that("both engines say the same of a model, but for the differences explain
       met <- met | (own & why$id %in% said[[engine]]$id)
       said[[engine]] <- said[[engine]][!said[[engine]]$id %in% why$id[own], ]
       rownames(said[[engine]]) <- NULL
+    }
+    if (name == "albacore") {
+      # Its initial deviations share an estimate: opal_bias_adjust() refuses such a fit on the
+      # engine of 0.2.0 and takes it on the new one, which alone advises it (#361).
+      advice <- said$event_walk$id == "setup_bias_adjustment"
+      expect_identical(sum(advice), 1L)
+      said$event_walk <- said$event_walk[!advice, ]
+      rownames(said$event_walk) <- NULL
     }
     expect_identical(said$event_walk, said$`0.2.0`, info = paste(name, preset))
   }

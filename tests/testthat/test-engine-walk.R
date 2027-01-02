@@ -211,11 +211,11 @@ test_that("rows of settlement: their shares and their deviations", {
     settlement = data.frame(step = c(1L, 1L, 2L), partition_set = c(1L, 2L, 2L),
                             share = c(0.25, 0.75, 1), deviation = c(2L, 1L, 2L),
                             bias_adjustment = c(0, 1, 0)),
-    # Deviation 1 is half of parameter 2; deviation 2 is 0.2 and parameter 1.
-    deviation_map = list(r0 = c(0, 0.2),
-                         entries = data.frame(row = 1:2, column = 2:1, weight = c(0.5, 1))))
+    # Deviation 1 is half of parameter 2; deviation 2 is parameters 1 and 3.
+    deviation_map = list(entries = data.frame(row = c(1, 2, 2), column = c(2, 1, 3),
+                                              weight = c(0.5, 1, 1))))
   expect_equal(.opal_first_entry(inputs), c(0.125, 0.875))
-  expect_equal(.opal_recruitment_multiplier(list(rdev_est = c(0.1, 0.5), log_sigma_r = log(0.4)),
+  expect_equal(.opal_recruitment_multiplier(list(rdev_est = c(0.1, 0.5, 0.2), log_sigma_r = log(0.4)),
                                             inputs), exp(c(0.3, 0.25 - 0.08, 0.3)))
 })
 
@@ -305,11 +305,11 @@ test_that("deviations of recruitment and of the initial ages", {
   expect_equal(w$numbers[, 1, 1], start)
   expect_equal(w$numbers_unfished[, 1, 1], start)
 
-  # The map: r0 + M z, with a row that two elements make and one that is fixed.
+  # The map: M z, with a row that two elements make.
   inputs <- walk_model(walk_events(3))$inputs
-  inputs$deviation_map <- list(entries = data.frame(row = c(2, 1, 2), column = c(1, 2, 3),
-                                                    weight = c(0.5, 1, 2)), r0 = c(0, 0, 0.7))
-  parameters <- replace(inputs$parameters, "rdev_est", list(c(0.1, 0.2, 0.3)))
+  inputs$deviation_map <- list(entries = data.frame(row = c(2, 1, 2, 3), column = 1:4,
+                                                    weight = c(0.5, 1, 2, 1)))
+  parameters <- replace(inputs$parameters, "rdev_est", list(c(0.1, 0.2, 0.3, 0.7)))
   expect_equal(.opal_recruitment_multiplier(parameters, inputs),
                exp(c(0.2, 0.05 + 0.6, 0.7)))
 })
@@ -534,8 +534,9 @@ test_that("a first age that is a whole number of steps but for rounding is one",
     dt <- months / 12
     label <- paste("first age", first, "by", months, "months")
     expect_false((first * months / 12) / dt == first)
-    bio <- engine_biology(growth = c(L1 = 30, L2 = 60, k = 0.3, A1 = dt, A2 = 12 * dt),
-                          maturity = 1, n_age = 12)
+    # The lengths are those of the first and of the last class.
+    bio <- engine_biology(growth = c(L1 = 30, L2 = 60, k = 0.3, A1 = first * dt,
+                                     A2 = (first + 11) * dt), maturity = 1, n_age = 12)
     cfg <- engine_multipliers(engine_config(bio, engine_data(years = 2001:2002), dt = dt), 2:4)
     cfg <- engine_quiet(form(cfg, "selectivity_age", form = "logistic"))
     cfg$settings$value[[which(cfg$settings$setting == "min_age")]] <- first * months / 12
@@ -548,8 +549,8 @@ test_that("a first age that is a whole number of steps but for rounding is one",
     expect_identical(w, .opal_engine(e$parameters, whole, keep_history = TRUE), label = label)
 
     # The K multipliers act from the second to the fourth age class of the model.
-    growth <- get_growth(12, 1, 12, 30, 60, log(0.3 * dt), log_k_mult = log(c(0.9, 1.1, 1.2)),
-                         k_mult_ages = first + 1:3)
+    growth <- get_growth(12, first, first + 11, 30, 60, log(0.3 * dt), min_age = first,
+                         log_k_mult = log(c(0.9, 1.1, 1.2)), k_mult_ages = first + 1:3)
     expect_equal(c(w$biology[[1]]$length), growth, tolerance = 1e-12, label = label)
     number <- .opal_engine_selectivity_at(e, "a", 1L)
     version <- engine_selectivity_version(e, number)
@@ -611,6 +612,24 @@ test_that("setup can say how much spawning output of the youngest class is left 
   # opal_setup() says it for the new engine only (test-messages-v7.R).
   setup <- setup_quiet(engine_config(engine_biology(maturity = 1)))
   expect_false(any(grepl("^setup_spawning_youngest", setup$messages$id)))
+
+  # The columns that are named are those of the biology of the initial state, here the first; the
+  # other one is given the other way.
+  two <- engine_youngest(c(1, 1, 2))
+  two$biology <- two$biology[c(1, 1), ]
+  two$biology$biology <- 1:2
+  text <- function(given, potential) {
+    two$biology$spawning_potential <- if (given) c(1L, NA) else c(NA, 1L)
+    local_mocked_bindings(.opal_engine_curves = function(...) {
+      list(biology = rep(list(list(natural_mortality = matrix(0.2, 3L),
+                                   spawning_potential = matrix(potential, 3L))), 2L))
+    })
+    conditionMessage(expect_error(.opal_engine_youngest_spawning(two)))
+  }
+  expect_match(text(TRUE, 0), "(`spawning_potential`)", fixed = TRUE)
+  expect_match(text(FALSE, 0), "Maturity, fecundity and the sex ratio", fixed = TRUE)
+  expect_match(text(TRUE, c(1, 0, 0)), "Check the spawning potential", fixed = TRUE)
+  expect_match(text(FALSE, c(1, 0, 0)), "Check maturity and fecundity", fixed = TRUE)
 
   only <- engine_youngest(c(1, 0, 0))
   expect_error(.opal_engine_spawning_message(only), "No age class but the youngest",

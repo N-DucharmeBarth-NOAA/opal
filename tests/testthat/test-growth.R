@@ -598,7 +598,7 @@ test_that("sd_model = \"sd\" is linear in mean length through SD1 and SD2", {
   expect_equal(unname(coef(fit)[2]), (SD2 - SD1) / (L2 - L1), tolerance = 1e-10)
 })
 
-test_that("A1 and A2 hold the SD at its end values, as SS3 does", {
+test_that("A1 and A2 hold the SD, or the CV, at its end values, as SS3 does", {
   mu_a <- get_growth(n_age, 3L, 30L, L1, L2, k)
   args <- list(mu_a, L1, L2, sd_model = "sd", log_SD1 = log(4), log_SD2 = log(12))
   free <- do.call(get_sd_at_age, args)
@@ -607,8 +607,10 @@ test_that("A1 and A2 hold the SD at its end values, as SS3 does", {
   expect_equal(held[30:n_age], rep(12, n_age - 29), tolerance = 1e-12)
   expect_equal(held[3:29], free[3:29], tolerance = 1e-12)
   cv_held <- get_sd_at_age(mu_a, L1, L2, CV1, CV2, A1 = 3L, A2 = 30L)
-  expect_equal(cv_held[1:2], rep(L1 * exp(CV1), 2), tolerance = 1e-12)
-  expect_equal(cv_held[30:n_age], rep(L2 * exp(CV2), n_age - 29), tolerance = 1e-12)
+  # SS_ALK.tpl: SD = CV_G * Ave_Size, CV_G being CVLmin below A1 and CVLmax from A2 on.
+  expect_equal(cv_held[1:2], mu_a[1:2] * exp(CV1), tolerance = 1e-12)
+  expect_equal(cv_held[30:n_age], mu_a[30:n_age] * exp(CV2), tolerance = 1e-12)
+  expect_equal(cv_held[3:29], get_sd_at_age(mu_a, L1, L2, CV1, CV2)[3:29], tolerance = 1e-12)
 })
 
 test_that("get_sd_at_age checks sd_model and its parameters", {

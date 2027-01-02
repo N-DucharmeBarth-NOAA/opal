@@ -96,15 +96,35 @@
     out[k, c("slot", "kind", "mu", "s")] <- sel[c("slot", "kind", "mu", "s")]
   }
   k <- which(rows$quantity == "recruitment_deviation")
-  step <- cfg$calendar[match(rows$index[k], cfg$calendar$step), , drop = FALSE]
+  steps <- cfg$calendar
+  step <- steps[match(rows$index[k], .opal_deviation_index(cfg, steps$step)), , drop = FALSE]
   out$year[k] <- as.integer(step$year)
-  out$step_in_year[k] <- as.integer(step$step_in_year)
+  # A deviation of a whole year is of no step.
+  whole <- .opal_deviations_by_year(cfg)
+  if (!whole) out$step_in_year[k] <- as.integer(step$step_in_year)
   k <- which(rows$parameter %in% c("initial_deviation", "growth_k_multiplier"))
   dt <- .opal_setting(cfg, "dt")
-  out$age[k] <- (.opal_whole_steps(.opal_setting(cfg, "min_age") / dt) + rows$index[k] - 1) * dt
+  out$age[k] <- (.opal_first_age(cfg) + rows$index[k] - 1) * dt
   out$unit <- .opal_row_units(out, cfg)
-  out$label <- .opal_row_labels(out, per_year = max(cfg$calendar$step_in_year))
+  per_year <- max(cfg$calendar$step_in_year)
+  out$label <- .opal_row_labels(out, per_year)
+  k <- which(rows$quantity == "recruitment_deviation")
+  if (whole) out$also[k] <- .opal_year_step_labels(out[k, , drop = FALSE], per_year)
   out
+}
+
+# Whether one deviation is that of several steps, those of a model year.
+.opal_deviations_by_year <- function(cfg) {
+  identical(cfg$recruitment$deviations[1L], "per_year") && max(cfg$calendar$step_in_year) > 1L
+}
+
+# The names that the steps of each year have in a model with a deviation per step, "; " between
+# them, as in the column `also` of .opal_engine_elements().
+.opal_year_step_labels <- function(elements, per_year) {
+  vapply(seq_len(nrow(elements)), function(i) {
+    paste0(elements$parameter[i],
+           .opal_step_suffix(elements$year[i], seq_len(per_year), per_year), collapse = "; ")
+  }, "")
 }
 
 # The unit of each element.

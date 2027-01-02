@@ -8,7 +8,8 @@
     is.finite(sample_size),
     sample_size >= 0
   )
-  size <- as.integer(floor(sample_size + 0.5))
+  # A size on a half can be some last digits short of it when it is the sum of counts.
+  size <- as.integer(floor(sample_size + sample_size * 8 * .Machine$double.eps + 0.5))
   if (size == 0L) {
     return(list(counts = integer(length(composition)), size = size))
   }

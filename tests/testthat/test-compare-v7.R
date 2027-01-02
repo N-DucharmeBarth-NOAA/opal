@@ -103,9 +103,13 @@ test_that("other observations give no `delta`, other weights or priors one with 
   # Only the reason is named, not the prior of the dispersion, which goes with the distribution.
   differ(function(cfg) weights(cfg, "length_composition", distribution = "multinomial"),
          "NA: length_composition")
-  # The initial deviations are a term that the other fit does not have; they have adjustments.
-  differ(function(cfg) initial_state(cfg, deviations = rep(0.1, 6)),
-         "initial_recruitment, bias_adjustment")
+  # Estimated initial deviations are a term that the other fit does not have; they have adjustments.
+  # Fixed ones are not in the density (#361).
+  differ(function(cfg) initial_state(cfg, deviations = rep(0.1, 6)), "bias_adjustment")
+  differ(function(cfg) {
+    parameter_values(initial_state(cfg, deviations = rep(0.1, 6)), "initial_deviation",
+                     estimate = TRUE)
+  }, "initial_recruitment, bias_adjustment")
   differ(function(cfg) weights(cfg, "prior", lambda = 2), "prior")
   differ(function(cfg) weights(cfg, "recruitment", lambda = 2), "recruitment")
   differ(function(cfg) s301_lognormal(cfg, "B0", 800, 0.4), "prior")
@@ -517,10 +521,17 @@ test_that("both engines describe the data of a model in the same way", {
   data <- same(s301_quiet(weights(cfg, "length_composition", target = "a", lambda = 0)), "lambda")
   expect_identical(unique(.opal_counted(data$length_composition)$of), "b")
   # Model years from October, initial deviations with their bias adjustments, sigma_r; under the
-  # default preset, whose rules for the penalty, the constant and the prior of a value that two
-  # fleets share are not 0.2.0's.
-  data <- same(engine_albacore(), "albacore", c("prior", "penalty", "length_composition"))
+  # default preset, whose rules for the penalty, the constant, the prior of a value that two
+  # fleets share and the density of initial deviations that share one (#361) are not 0.2.0's.
+  data <- same(engine_albacore(), "albacore",
+               c("prior", "penalty", "initial_recruitment", "length_composition"))
   expect_identical(data$initial_recruitment$deviations, 6L)
+  legacy <- engine_albacore()
+  legacy$settings$value[[which(legacy$settings$setting == "preset")]] <- "legacy"
+  said <- vapply(c("0.2.0", "event_walk"), function(engine) {
+    .opal_term_data(names_attach(legacy, engine))$initial_recruitment$deviations
+  }, 1)
+  expect_equal(unname(said), c(6, 6))
   expect_gt(nrow(data$bias_adjustment), 5L)
   expect_false(anyNA(data$sigma_r))
 })
@@ -888,14 +899,15 @@ test_that("a fit of 0.2.0 gives start values to a model that only the new engine
   expect_error(init_from(late, fit$fit$parameters), class = "opal_stage_versions")
 })
 
-test_that("a bias adjustment that differs is said and not changed (#373)", {
+test_that("a fit of 0.2.0: a bias adjustment that differs is said and not changed (#373)", {
   cfg <- s301_config(estimate = c("catchability", "recruitment_deviation"), rec_lambda = 1,
                      preset = "legacy")
   half <- cfg
   k <- half$parameters$parameter == "recruitment_bias_adjustment"
   expect_true(any(k))
   half$parameters$init[k] <- 0.5
-  for (engine in c("event_walk", "0.2.0")) {
+  # That of a fit of the new engine is taken: test-bias-adjustment-v7.R.
+  for (engine in "0.2.0") {
     fit <- names_attach(half, engine)
     said <- s301_conditions(to <- init_by_name(cfg, fit))
     expect_identical(said$class, "opal_init_from_bias_kept", info = engine)
@@ -919,10 +931,9 @@ test_that("a bias adjustment that differs is said and not changed (#373)", {
   }
   # An initial deviation takes 0 without a row.
   cfg <- s301_quiet(initial_state(engine_config(), deviations = rep(0.1, 6)))
-  fit <- names_attach(cfg)
   none <- cfg
   none$parameters <- none$parameters[none$parameters$parameter != "initial_bias_adjustment", ]
-  said <- s301_conditions(init_from(none, fit))
+  said <- s301_conditions(init_by_name(none, names_attach(cfg, "0.2.0")))
   expect_match(said$text, "6 of its values differ", fixed = TRUE)
   expect_match(said$text, "\"initial_deviation\", estimate = FALSE)", fixed = TRUE)
 })
@@ -971,29 +982,75 @@ test_that("two steps in a year have start values of their own, and ages theirs",
   other <- cfg
   k <- which(cfg$parameters$parameter == "initial_bias_adjustment")
   other$parameters$init[k[3]] <- 0.25
-  for (engine in c("event_walk", "0.2.0")) {
-    said <- s301_conditions(init_by_name(cfg, names_attach(other, engine)))
-    expect_match(said$text[said$class == "opal_init_from_bias_kept"],
-                 "1 of its values differ from those of `cfg` (first: initial age 3)", fixed = TRUE)
-  }
+  said <- s301_conditions(init_by_name(cfg, names_attach(other, "0.2.0")))
+  expect_match(said$text[said$class == "opal_init_from_bias_kept"],
+               "1 of its values differ from those of `cfg` (first: initial age 3)", fixed = TRUE)
+  # Taken from a fit of the new engine.
+  said <- s301_conditions(to <- init_by_name(cfg, names_attach(other)))
+  expect_match(said$text[said$class == "opal_init_from_bias_taken"],
+               "1 initial-age deviation(s) (`initial_bias_adjustment`, mean 0.25", fixed = TRUE)
+  expect_identical(which(to$parameters$init != cfg$parameters$init), k[3])
 })
 
-test_that("fixed values of `cfg` that the fit replaces are named, on both engines", {
+test_that("fixed values of `cfg` stay, or are replaced on request, on both engines (#373)", {
   cfg <- s301_config()
   fit_cfg <- s301_quiet(parameter_values(cfg, "steepness", init = 0.8))
   cfg <- s301_quiet(parameter_values(cfg, "steepness", init = 0.6))
   for (engine in c("event_walk", "0.2.0")) {
     fit <- names_attach(fit_cfg, engine)
-    said <- s301_conditions(to <- init_from(cfg, fit))
-    expect_equal(to$parameters$init[to$parameters$parameter == "steepness"], 0.8)
+    steepness <- function(cfg) cfg$parameters$init[cfg$parameters$parameter == "steepness"]
+    said <- s301_conditions(kept <- init_from(cfg, fit))
+    expect_equal(steepness(kept), 0.6)
+    # Nothing else differs, and no row says that the user changed it.
+    expect_identical(kept$parameters, cfg$parameters)
     expect_identical(said$class, "opal_init_from_fixed", info = engine)
-    expect_match(said$text, "of `cfg`: steepness (0.8, was 0.6).", fixed = TRUE)
-    # The call sets them back.
-    call <- sub("^.*To keep those of `cfg`: ", "", said$text)
-    here <- environment()
-    s301_quiet(eval(parse(text = call), here))
-    expect_equal(start$parameters$init, cfg$parameters$init)
+    expect_match(said$text, "keeps its fixed values where the fit has others: steepness (0.6 in `cfg`, 0.8 in the fit)",
+                 fixed = TRUE)
+    # The call of each message gives the other.
+    other <- function(text) {
+      call <- regmatches(text, regexpr("init_from\\(cfg, fit, fixed = \"[a-z]+\"\\)", text))
+      s301_quiet(eval(parse(text = call), list(cfg = cfg, fit = fit)))
+    }
+    replaced <- other(said$text)
+    expect_equal(steepness(replaced), 0.8)
+    said <- s301_conditions(init_from(cfg, fit, fixed = "replace"))
+    expect_identical(said$class, "opal_init_from_fixed", info = engine)
+    expect_match(said$text, "replace fixed values of `cfg`: steepness (0.6 in `cfg`, 0.8 in the fit)",
+                 fixed = TRUE)
+    expect_identical(other(said$text)$parameters, kept$parameters)
     expect_identical(nrow(s301_conditions(init_from(fit_cfg, fit))), 0L, info = engine)
+  }
+  # A parameter list of 0.2.0.
+  values <- names_attach(fit_cfg, "0.2.0")$fit$parameters
+  expect_equal(steepness(s301_quiet(init_from(cfg, values))), 0.6)
+  expect_equal(steepness(s301_quiet(init_from(cfg, values, fixed = "replace"))), 0.8)
+  for (wrong in list("both", c("keep", "replace"), NA, TRUE)) {
+    expect_error(init_from(cfg, values, fixed = wrong), "must be \"keep\" or \"replace\"",
+                 class = "opal_fn_option")
+  }
+})
+
+test_that("a fixed deviation keeps its value and its bias adjustment, or takes both (#373)", {
+  free <- s301_config(estimate = c("catchability", "recruitment_deviation"), rec_lambda = 1,
+                      preset = "legacy")
+  free <- s301_quiet(parameter_values(free, "recruitment_bias_adjustment", init = 0.5))
+  free <- s301_quiet(parameter_values(free, "recruitment_deviation", init = 1:5 / 10))
+  cfg <- s301_quiet(parameter_values(free, "recruitment_deviation", index = 2, init = -0.3,
+                                     estimate = FALSE))
+  cfg <- s301_quiet(parameter_values(cfg, "recruitment_bias_adjustment", init = 1))
+  at <- function(cfg, parameter) cfg$parameters$init[cfg$parameters$parameter == parameter]
+  for (engine in c("event_walk", "0.2.0")) {
+    fit <- names_attach(free, engine)
+    keep <- s301_quiet(init_from(cfg, fit))
+    expect_equal(at(keep, "recruitment_deviation"), c(0.1, -0.3, 0.3, 0.4, 0.5), info = engine)
+    replace <- s301_quiet(init_from(cfg, fit, fixed = "replace"))
+    expect_equal(at(replace, "recruitment_deviation"), 1:5 / 10, info = engine)
+    # Estimated ones take that of a fit of the new engine only, in place of the default.
+    others <- if (engine == "event_walk") 0.5 else 1
+    expect_equal(at(keep, "recruitment_bias_adjustment"), replace(rep(others, 5), 2, 1),
+                 info = engine)
+    expect_equal(at(replace, "recruitment_bias_adjustment"), replace(rep(others, 5), 2, 0.5),
+                 info = engine)
   }
 })
 
