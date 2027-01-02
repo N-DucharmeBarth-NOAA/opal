@@ -27,7 +27,8 @@
 #' each with the same weight.
 #'
 #' The state of the stock has one time more than there are steps: the end of the last step is the
-#' start of the one after it.
+#' start of the one after it. What moves during a step (catch, fishing mortality) has the time at which
+#' the step begins. Only a `"harvest_rate"` has the time of its removal, of which a step can have several.
 #'
 #' **Fishing mortality.** Each removal takes a fraction of the fish of an age, its
 #' `"harvest_rate"`, after the limit on catch that cannot be taken. With H the rate of all fleets
@@ -58,11 +59,13 @@
 #'     `"dynamic_depletion"`), and `units`. [opal_derived()] has the standard errors of these;
 #'   * `get_numbers()`: `age`, and `units`, the count unit of the model;
 #'   * `get_catch()`: `fleet`, `age` (`NA` for all ages together) and `units`. The catch that the
-#'     model takes, in the unit of the data. A step without catch of a fleet has no row, so a
-#'     mean over the rows is one of the steps with catch;
-#'   * `get_f()`: `fleet` (`NA` for all together), `age` and `quantity`;
-#'   * `get_recruitment()`: `pool`, `spawning_step` (`NA` for the youngest fish of the
-#'     initial state) and `units`. Recruits have the time at which they enter the population;
+#'     model takes, in the model's unit of weight or of numbers, as the data give weight or numbers. A
+#'     step without catch of a fleet has no row, so a mean over the rows is one of the steps with catch;
+#'   * `get_f()`: `fleet` (`NA` for all together), `age` and `quantity`. Fleets are in the order of the data;
+#'     one without any catch in the model has no row, as in `get_catch()`;
+#'   * `get_recruitment()`: `pool`, `spawning_step` (the step in which their parents spawned; `NA` for the
+#'     youngest fish of the initial state, where none enter, and for those of several spawnings together)
+#'     and `units`. Recruits have the time at which they enter the population;
 #'   * `get_selectivity()`: `fleet`, and `age` or `length` (the middle of the bin), the other
 #'     being `NA`.
 #' @seealso [get_composition_fit()] and [get_index_fit()] for the fit to the data, which comes first;
@@ -161,7 +164,7 @@ get_selectivity <- function(x, source = "fit", draws = NULL) {
 # Rows `p` of the table of partitions as columns, or a sum over all for NA.
 .opal_partition_columns <- function(p, inputs) {
   of <- function(column) as.character(inputs$partitions[[column]])[p]
-  list(partition = ifelse(is.na(p), "all", of("name")), sex = of("sex"), area = of("area"),
+  list(partition = as.character(ifelse(is.na(p), "all", of("name"))), sex = of("sex"), area = of("area"),
        morph = of("morph"))
 }
 
@@ -246,15 +249,11 @@ get_selectivity <- function(x, source = "fit", draws = NULL) {
              t = inputs$steps$t_start[k] + inputs$events$fraction[e] * inputs$steps$dt[k])
 }
 
-# A flow: the removals of a step added, at the time of the first, or those of a year.
+# A flow: what moves in a step, or in a year, added, at the time at which that begins.
 .opal_collapse_flow <- function(x, inputs, by) {
-  if (by == "year") {
-    k <- match(x$year, inputs$steps$year)
-    x$step <- inputs$steps$step[k]
-    x$t <- inputs$steps$t_start[k]
-  } else {
-    x$t <- stats::ave(x$t, x$step, FUN = min)
-  }
+  k <- if (by == "year") match(x$year, inputs$steps$year) else match(x$step, inputs$steps$step)
+  x$step <- inputs$steps$step[k]
+  x$t <- inputs$steps$t_start[k]
   .opal_collapse(x)
 }
 
@@ -264,7 +263,7 @@ get_selectivity <- function(x, source = "fit", draws = NULL) {
   out <- .opal_data_frame(c(
     .opal_removal_times(inputs), .opal_partition_columns(rep(NA_integer_, n), inputs),
     list(fleet = r$fleet, age = rep(NA_real_, n),
-         units = ifelse(r$in_weight, .opal_weight_unit(cfg), .opal_count_unit(cfg)),
+         units = c(.opal_count_unit(cfg), .opal_weight_unit(cfg))[r$in_weight + 1L],
          value = pass$catch)), n)
   .opal_collapse_flow(out, inputs, by)
 }
@@ -299,7 +298,7 @@ get_selectivity <- function(x, source = "fit", draws = NULL) {
   A <- inputs$options$n_age
   P <- nrow(inputs$partitions)
   # All fleets together first.
-  fleets <- c(NA_character_, unique(r$fleet))
+  fleets <- c(NA_character_, intersect(as.character(cfg$data$fleets$fleet), r$fleet))
   n_step <- nrow(inputs$steps)
   # Fishing mortality [age, partition, fleet, step], 0 where nothing is taken.
   F <- array(0, c(A, P, length(fleets), n_step))
@@ -342,21 +341,32 @@ get_selectivity <- function(x, source = "fit", draws = NULL) {
 .opal_table_recruitment <- function(pass, parameters, inputs, cfg, by) {
   times <- .opal_state_times(inputs)
   n <- nrow(times)
+  value <- vapply(.opal_output_recruits(pass, inputs), sum, 1)
+  # Each settlement: its place among `times`, the one after its step, and the step of the spawning.
+  settled <- inputs$events$step[match(inputs$settlement$event, inputs$events$event)]
+  at <- match(settled, inputs$steps$step) + 1L
+  spawned <- inputs$settlement$step
+  if (by == "year") {
+    # A year of which some recruits enter after the model is left out.
+    of <- match(times$year, times$year)
+    whole <- tabulate(of, n) == round(1 / .opal_setting(cfg, "dt"))
+    first <- which(whole)
+    value <- as.vector(rowsum(value, of))[match(first, sort(unique(of)))]
+    at <- of[at]
+    times <- times[first, , drop = FALSE]
+    at <- match(at, first)
+    n <- nrow(times)
+  }
+  # NA where recruits of no spawning, or of several ones, enter.
+  spawning_step <- vapply(seq_len(n), function(k) {
+    from <- unique(spawned[at %in% k])
+    if (length(from) == 1L) as.integer(from) else NA_integer_
+  }, 1L)
   out <- data.frame(
-    times, .opal_partition_columns(rep(NA_integer_, n), inputs), pool = .opal_one_pool(cfg),
-    # Recruits settle at the end of the step in which their parents spawn.
-    spawning_step = c(NA_integer_, inputs$steps$step), units = .opal_count_unit(cfg),
-    value = vapply(.opal_output_recruits(pass, inputs), sum, 1))
-  if (by == "step") return(out)
-  # A year of which some recruits enter after the model.
-  whole <- tabulate(match(out$year, unique(out$year))) == round(1 / .opal_setting(cfg, "dt"))
-  out <- out[out$year %in% unique(out$year)[whole], , drop = FALSE]
-  first <- match(out$year, out$year)
-  out$step <- out$step[first]
-  out$t <- out$t[first]
-  # Recruits of a year can come from the spawning of several steps.
-  out$spawning_step <- if (round(1 / .opal_setting(cfg, "dt")) > 1) NA_integer_ else out$spawning_step
-  .opal_collapse(out)
+    times, .opal_partition_columns(rep(NA_integer_, n), inputs), pool = rep(.opal_one_pool(cfg), n),
+    spawning_step = spawning_step, units = rep(.opal_count_unit(cfg), n), value = value)
+  row.names(out) <- NULL
+  out
 }
 
 .opal_table_selectivity <- function(pass, parameters, inputs, cfg, by) {
@@ -367,8 +377,21 @@ get_selectivity <- function(x, source = "fit", draws = NULL) {
   fleets <- unique(v$target[grepl("^selectivity_", v$quantity)])
   fleets <- intersect(as.character(cfg$data$fleets$fleet), fleets)
   P <- nrow(inputs$partitions)
+  numbers <- lapply(stats::setNames(nm = fleets), function(fleet) {
+    .opal_engine_selectivity_at(inputs, fleet, steps$step)
+  })
+  # The walk makes the curves that a catch or an observation uses. Those of a fleet without any, or of
+  # another biology, are made here.
+  curves <- pass$selectivity
+  has <- function(b, s) length(curves) >= b && length(curves[[b]]) >= s && !is.null(curves[[b]][[s]])
+  uses <- unique(data.frame(biology = rep(biology, length(fleets)),
+                            selectivity = as.integer(unlist(numbers)), in_weight = rep(FALSE, length(biology) *
+                                                                                        length(fleets))))
+  if (!all(mapply(has, uses$biology, uses$selectivity))) {
+    curves <- .opal_engine_curves(parameters, inputs, uses = uses)$selectivity
+  }
   of_fleet <- function(fleet) {
-    number <- .opal_engine_selectivity_at(inputs, fleet, steps$step)
+    number <- numbers[[fleet]]
     table <- function(s, x, name, value) {
       n <- length(x) * P
       .opal_data_frame(c(
@@ -383,15 +406,16 @@ get_selectivity <- function(x, source = "fit", draws = NULL) {
     at_length <- lapply(changes(number), function(s) {
       rows <- inputs$selectivity[inputs$selectivity$selectivity == number[s], , drop = FALSE]
       if (all(is.na(rows$at_length))) return(NULL)
-      value <- matrix(1, nrow(inputs$length_bins), P)
-      for (i in which(!is.na(rows$at_length))) {
-        value[, inputs$partition_sets[[rows$partition_set[i]]]] <-
+      # 0 in a partition without a row, which the fleet does not fish; 1 in one without a curve.
+      value <- matrix(0, nrow(inputs$length_bins), P)
+      for (i in seq_len(nrow(rows))) {
+        value[, inputs$partition_sets[[rows$partition_set[i]]]] <- if (is.na(rows$at_length[i])) 1 else
           .opal_engine_selectivity_curve(rows$at_length[i], parameters, inputs)
       }
       table(s, inputs$length_bins$mid, "length", value)
     })
     at_age <- lapply(changes(paste(number, biology)), function(s) {
-      table(s, ages, "age", pass$selectivity[[biology[s]]][[number[s]]])
+      table(s, ages, "age", curves[[biology[s]]][[number[s]]])
     })
     do.call(rbind, c(at_length, at_age))
   }

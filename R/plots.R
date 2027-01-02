@@ -668,14 +668,15 @@ plot_biomass_spawning <- function(data_list, object_list = NULL, relative = TRUE
   df$Model <- factor(df$Model, levels = labels)
 
   if (relative) {
-    ylab <- "Relative spawning output"
+    ylab <- "Spawning output / B0"
   } else {
     df[c("value", "low", "high")] <- df[c("value", "low", "high")] / scale
     # Configured models share a biomass unit (mass x count units), when it is
     # the same for all of them; otherwise, and for 0.2.0 models, "model units".
     if (missing(units) && !any(vapply(metas, is.null, logical(1)))) {
-      names <- unique(vapply(metas, function(m) .opal_biomass_unit_name(m$mass_units, m$count_units), character(1)))
-      if (length(names) == 1L) units <- names
+      # NA where spawning output is a number of eggs, say.
+      names <- unique(vapply(metas, function(m) as.character(m$spawning_unit), ""))
+      if (length(names) == 1L && !is.na(names)) units <- names
     }
     ylab <- paste0("Spawning output (", units,
                    if (scale != 1) paste0(" / ", format(scale, scientific = FALSE)), ")")
@@ -697,6 +698,8 @@ plot_biomass_spawning <- function(data_list, object_list = NULL, relative = TRUE
     ) +
     .opal_scale_colour_labels(labels, colours = colours) +
     labs(x = "Year", y = ylab) +
+    .opal_plot_band_caption(models, labels, if (relative) "static_depletion" else "spawning_biomass",
+                            source) +
     .opal_theme()
 
   if (n_model == 1) p <- p + theme(legend.position = "none")
@@ -767,6 +770,8 @@ plot_initial_numbers <- function(data, object = NULL) {
 #'   of opal 0.2.0 (and legacy fits) plot as before, with the engine's steps as
 #'   years and age classes.
 #'
+#'   The ridges of each panel have a scale of their own; its strip has the largest harvest rate in it.
+#'
 #' @param data An `opal_obj`, legacy `opal_fit`, or model data list.
 #' @param object Optional for Opal objects. The AD object created using \code{MakeADFun}.
 #' @param years Optional years to show. The default plots every model year from
@@ -787,7 +792,7 @@ plot_hrate <- function(data, object = NULL, years = NULL, ...) {
   if (input$new) {
     df <- .opal_plot_hrate_frame(data)
     if (!is.null(years)) df <- df[floor(df$year + 1e-9) %in% years, , drop = FALSE]
-    return(.opal_draw_hrate(df, "Age (years)", ...) + .opal_plot_by_partition(df))
+    return(.opal_draw_hrate(.opal_plot_largest_rate(df, "partition"), "Age (years)", ...))
   }
   data <- input$data
   object <- input$object
@@ -820,8 +825,9 @@ plot_hrate <- function(data, object = NULL, years = NULL, ...) {
     filter(if (is.null(meta) || !years_given) .data$year %in% years else floor(.data$year + 1e-9) %in% years,
            .data$year >= first_catch_time)
 
-  p <- .opal_draw_hrate(df, if (is.null(meta)) "Age" else "Age (years)", ...)
-  if (is.null(meta)) p + facet_wrap(season ~ .) else p
+  if (!nrow(df)) .opal_plot_no_catch()
+  df <- .opal_plot_largest_rate(df, if (is.null(meta)) "season")
+  .opal_draw_hrate(df, if (is.null(meta)) "Age" else "Age (years)", ...)
 }
 
 .opal_draw_hrate <- function(df, xlab, ...) {
@@ -841,6 +847,7 @@ plot_hrate <- function(data, object = NULL, years = NULL, ...) {
     ) +
     .opal_theme() +
     labs(x = xlab, y = "Year") +
+    facet_wrap(~panel) +
     scale_x_continuous(
       limits = c(0, NA),
       expand = expansion(mult = c(0, 0.05))
@@ -898,6 +905,7 @@ plot_recruitment <- function(data, object = NULL, labels = NULL, colours = NULL,
     .opal_scale_linewidth_labels(labels) +
     .opal_scale_colour_labels(labels, colours = colours) +
     labs(x = "Year", y = "Recruitment (millions)") +
+    .opal_plot_band_caption(models, labels, "recruitment", source) +
     scale_x_continuous(breaks = pretty_breaks()) +
     scale_y_continuous(
       limits = c(0, NA),

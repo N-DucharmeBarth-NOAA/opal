@@ -2810,6 +2810,7 @@ likelihood reads them (step 12.5 is step 12).
 | `table_source` | E | *(proposed, #311)* `get_ssb()` and the other tables of the stock: `source` is not "fit" or "mcmc", or `draws` was given without "mcmc" |
 | `plot_runtime` | E | *(#311)* the plots of a fitted model: the RTMB objective of a model of the new engine in place of its object |
 | `plot_no_composition` | E | *(#311)* `plot_composition()`, `plot_mean_size()`: no sample matches the selection |
+| `plot_no_catch` | E | *(#311)* `plot_catch()`, `plot_hrate()`: no fleet takes a catch in the model |
 | `plot_no_cpue` | E | `plot_cpue()`: a model has no index observations used in the likelihood |
 | `plot_dt_mismatch` | E | `plot_cpue()`: the models have different step lengths |
 | `plot_series_mapped` | M | `plot_cpue()`: one model's series that split the year are drawn as another model's series |

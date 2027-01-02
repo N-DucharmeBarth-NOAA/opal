@@ -1821,12 +1821,14 @@ fraction removed by each removal, and `"fishing_mortality"`: for each removal,
 section 5), divided among fleets in proportion to their rates (0 where H is
 0); summed over the removals of a step, divided by `dt`, and averaged over the
 steps of a year, those without a removal counting as 0. The harvest rate has no annual form, and
-with several removals in a step a row for each. `get_catch()` adds those of a step; with
+with several removals in a step a row for each, at its own time. `get_catch()` adds those of a step, and
+every other flow by step has the time at which the step begins *(2027-01-02)*; with
 `by_age = TRUE` it also has the numbers at age by partition. `get_selectivity()` gives a curve once,
 at the first step for which it holds. `get_recruitment()`
 gives recruits at the time they enter the population (deviation s at step s +
-1), with the spawning step in the column `spawning_step`; age class 1 of the
-initial state is the first row, with `spawning_step` NA. Average and apical F
+1), with the spawning step, from `settlement`, in the column `spawning_step`; age class 1 of the
+initial state is the first row, with `spawning_step` NA, as where no recruits or those of several
+spawnings enter. Fleets are in the order of the data, those without any catch left out. Average and apical F
 are stage 3.
 
 *(proposed, #311)* For annual tables, class a (from 1) belongs to the year of
