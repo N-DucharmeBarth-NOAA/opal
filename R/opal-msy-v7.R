@@ -45,11 +45,12 @@
   living <- if (is.null(biology_period)) fished else
     .opal_period_steps(biology_period, inputs$steps, "biology_period")
   weights <- .opal_msy_weights(fleet_weights, cfg, inputs, fished)
-  .opal_inform_msy_period(inputs, fished, living, is.null(fleet_weights))
-  .opal_inform_msy_incomplete(inputs, fished)
+  first <- source(1L)
+  named <- .opal_inform_msy_incomplete(inputs, first$pass$harvest_rate, fished, is.null(fleet_weights))
+  .opal_inform_msy_period(inputs, fished, living, is.null(fleet_weights), named)
 
   one <- lapply(seq_len(nrow(ids)), function(i) {
-    at <- source(i)
+    at <- if (i == 1L) first else source(i)
     .opal_msy_one(at$parameters, at$pass, inputs, fished, living, weights, u_max, grid_size)
   })
   table <- cbind(ids, do.call(rbind, lapply(one, `[[`, "row")))
@@ -251,12 +252,13 @@ print.opal_msy_result <- function(x, ...) {
 }
 
 # What the user should know of the period: fleets that have no part in the mix, and what changes in it.
-.opal_inform_msy_period <- function(inputs, fished, living, own_mix) {
+# `named`: fleets that .opal_inform_msy_incomplete() has spoken of.
+.opal_inform_msy_period <- function(inputs, fished, living, own_mix, named = character()) {
   e <- inputs$events
   r <- inputs$removals
   r$step <- e$step[match(r$event, e$event)]
   inside <- r[r$step %in% fished, , drop = FALSE]
-  without <- setdiff(r$fleet[r$catch > 0], inside$fleet[inside$catch > 0])
+  without <- setdiff(r$fleet[r$catch > 0], c(inside$fleet[inside$catch > 0], named))
   if (own_mix && length(without)) {
     .opal_inform("msy_no_catch", sprintf(
       "opal_msy(): %s %s no catch in `period`, so MSY is calculated without %s.",
@@ -281,12 +283,13 @@ print.opal_msy_result <- function(x, ...) {
 }
 
 # Where the catch of a period may not be complete, as at the end of an assessment whose last data are of
-# a part of the year: with the gap a fleet has a lower harvest rate, and a part of the seasons.
-.opal_inform_msy_incomplete <- function(inputs, fished) {
+# a part of the year: with the gap a fleet has a lower harvest rate, and a part of the seasons. Value:
+# the fleets that the message says to have no part in the mix, which is so with the mix of the period.
+.opal_inform_msy_incomplete <- function(inputs, harvest_rate, fished, own_mix) {
   steps <- inputs$steps
-  gaps <- .opal_catch_gaps(inputs)
+  gaps <- .opal_catch_gaps(inputs, harvest_rate)
   inside <- gaps[gaps$step %in% fished, , drop = FALSE]
-  if (!nrow(inside)) return(invisible())
+  if (!nrow(inside)) return(character())
   per_year <- max(steps$step_in_year)
   # By fleet and year, with the steps of the year if it has several.
   what <- vapply(split(inside, factor(inside$fleet, unique(inside$fleet))), function(g) {
@@ -294,41 +297,69 @@ print.opal_msy_result <- function(x, ...) {
       if (per_year == 1L) "" else
         sprintf(" step%s %s", if (length(k) > 1L) "s" else "", .opal_enumerate(k, 12L))
     }, "")
-    sprintf("'%s' in %s", g$fleet[1L], .opal_enumerate(paste0(names(when), when)))
+    sprintf("%s in %s", if (nzchar(g$fleet[1L])) sprintf("'%s'", g$fleet[1L]) else "all fleets",
+            .opal_enumerate(paste0(names(when), when)))
   }, "")
+  r <- inputs$removals[inputs$removals$catch > 0, , drop = FALSE]
+  fishes <- r$fleet[r$event %in% inputs$events$event[inputs$events$step %in% fished]]
+  without <- if (own_mix) setdiff(inside$fleet, c(fishes, "")) else character()
   .opal_inform("msy_incomplete", sprintf(paste(
     "opal_msy(): the catch of %s may be incomplete. Without catch, though there is catch at the same",
-    "time of the years before: %s.%s"), .opal_enumerate(unique(inside$year)),
-    paste(utils::head(what, 10L), collapse = "; "), .opal_msy_other_period(steps, gaps, fished)))
+    "time of the years before: %s.%s%s"), .opal_enumerate(unique(inside$year)),
+    paste(utils::head(what, 10L), collapse = "; "),
+    if (length(without)) sprintf(" MSY is calculated without %s.", .opal_enumerate(without, 10L, quote = TRUE)) else "",
+    .opal_msy_other_period(steps, gaps, fished)))
+  without
 }
 
-# The fleets and steps without catch that look like a gap in the data and not like a fishery that
-# stopped or comes and goes: one or two years in a row without catch in a season, after the fleet had
-# catch in it in both years before (or the only one), and at the end of the model or with catch in both
-# years after (or the only one).
-.opal_catch_gaps <- function(inputs) {
+# The part of a year's harvest rate, all fleets together, that has to be missing in a year for its gaps
+# to be named. In the bundled models gaps of fleets with less than 0.2% come every few years.
+.opal_gap_share <- 0.02
+
+# The fleets and steps without catch that look like a gap in the data, in two ways:
+# * A fleet without catch in a season for one or two years in a row, after catch in it in both years
+#   before (or the only one), and at the end of the model or with catch in both years after (or the only
+#   one). Not a fishery that stopped or comes and goes. Only for years in which the fleets with such a
+#   gap had at least .opal_gap_share of the `harvest_rate` (by row of the removals) in the two years before.
+# * The steps after the last one with any catch, in seasons that had catch until then: `fleet` is "".
+.opal_catch_gaps <- function(inputs, harvest_rate) {
   steps <- inputs$steps
-  r <- inputs$removals[inputs$removals$catch > 0, , drop = FALSE]
-  at <- match(inputs$events$step[match(r$event, inputs$events$event)], steps$step)
-  found <- lapply(unique(r$fleet), function(fleet) {
-    lapply(sort(unique(steps$step_in_year)), function(season) {
-      k <- which(steps$step_in_year == season)
-      runs <- rle(k %in% at[r$fleet == fleet])
-      last <- cumsum(runs$lengths)
-      first <- last - runs$lengths + 1L
-      here <- lapply(which(!runs$values & runs$lengths <= 2L), function(i) {
-        # Without the run before, the fleet had not begun.
-        whole <- function(j) runs$lengths[j] >= 2L || j %in% c(1L, length(last))
-        if (i > 1L && whole(i - 1L) && (i == length(last) || whole(i + 1L))) k[first[i]:last[i]]
-      })
-      here <- unlist(here)
-      if (length(here)) data.frame(fleet = fleet, steps[here, c("step", "year", "step_in_year")])
-    })
-  })
-  out <- do.call(rbind, unlist(found, recursive = FALSE))
-  if (is.null(out)) return(data.frame(fleet = character(), step = integer(), year = integer(),
-                                      step_in_year = integer()))
-  out[order(out$step, match(out$fleet, unique(r$fleet))), , drop = FALSE]
+  r <- inputs$removals
+  r$step <- match(inputs$events$step[match(r$event, inputs$events$event)], steps$step)
+  r$rate <- harvest_rate
+  r <- r[r$catch > 0, , drop = FALSE]
+  row <- function(fleet, k, share) data.frame(
+    fleet = rep(fleet, length(k)), steps[k, c("step", "year", "step_in_year")],
+    share = rep(share, length(k)))
+  out <- list(row("", integer(), 1))
+  of_season <- split(seq_len(nrow(steps)), steps$step_in_year)
+  last_catch <- max(r$step, 0L)
+  for (k in of_season) {
+    end <- k[k > last_catch]
+    before <- k[k <= last_catch]
+    if (length(end) && length(before) && max(before) %in% r$step) out <- c(out, list(row("", end, 1)))
+  }
+  closed <- unlist(lapply(out, `[[`, "step"))
+  for (fleet in unique(r$fleet)) for (k in of_season) {
+    own <- r[r$fleet == fleet & r$step %in% k, , drop = FALSE]
+    runs <- rle(k %in% own$step)
+    last <- cumsum(runs$lengths)
+    first <- last - runs$lengths + 1L
+    whole <- function(j) runs$lengths[j] >= 2L || j %in% c(1L, length(last))
+    for (i in which(!runs$values & runs$lengths <= 2L)) {
+      if (i == 1L || !whole(i - 1L) || !(i == length(last) || whole(i + 1L))) next
+      # The fleet's harvest rate in this season as a part of that of a year, in the years before.
+      before <- utils::tail(k[seq_len(first[i] - 1L)], 2L)
+      year <- r$step %in% which(steps$year %in% steps$year[before])
+      share <- sum(own$rate[own$step %in% before]) / sum(r$rate[year])
+      here <- k[first[i]:last[i]]
+      out <- c(out, list(row(fleet, here[!steps$step[here] %in% closed], share)))
+    }
+  }
+  out <- do.call(rbind, out)
+  missing <- tapply(out$share, out$year, sum)
+  out <- out[missing[as.character(out$year)] >= .opal_gap_share, , drop = FALSE]
+  out[order(out$step, match(out$fleet, unique(r$fleet))), setdiff(names(out), "share"), drop = FALSE]
 }
 
 # The advice: the whole years of the period without a gap, or the last such year before it.
@@ -344,6 +375,6 @@ print.opal_msy_result <- function(x, ...) {
   text <- vapply(runs, function(y) {
     if (length(y) == 1L) format(y) else sprintf("c(%d, %d)", y[1L], y[length(y)])
   }, "")
-  sprintf(" To leave it out give, for example, period = %s.",
+  sprintf(" A period without the gap is, for example, period = %s.",
           if (length(text) == 1L) text else sprintf("list(%s)", paste(text, collapse = ", ")))
 }

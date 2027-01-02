@@ -160,7 +160,10 @@ test_that("catch that may be incomplete is named, with a period without the gap"
          removals = data.frame(event = rep(1:n, 2), fleet = rep(c("a", "b"), each = n),
                                catch = c(as.numeric(t(has)), rep(1, n))))
   }
-  annual <- function(...) .opal_catch_gaps(gaps(matrix(c(...), ncol = 1)))$year
+  annual <- function(...) {
+    m <- gaps(matrix(c(...), ncol = 1))
+    .opal_catch_gaps(m, m$removals$catch)$year
+  }
   expect_identical(annual(1, 1, 1, 1, 0), 2005L)
   expect_identical(annual(1, 1, 1, 0, 0), 2004:2005)
   expect_identical(annual(1, 1, 0, 1, 1), 2003L)
@@ -173,10 +176,26 @@ test_that("catch that may be incomplete is named, with a period without the gap"
   has <- matrix(1, 6, 4)
   has[6, 2:4] <- 0
   quarters <- gaps(has)
-  said <- function(fished) conditionMessage(tryCatch(.opal_inform_msy_incomplete(quarters, fished), message = identity))
+  inform <- function(fished, own = TRUE, rate = quarters$removals$catch) {
+    .opal_inform_msy_incomplete(quarters, rate, fished, own)
+  }
+  said <- function(...) conditionMessage(tryCatch(inform(...), message = identity))
   expect_match(said(21:24), "the catch of 2006 may be incomplete.*'a' in 2006 steps 2, 3 and 4[.] .*period = 2005[.]")
   expect_match(said(9:24), "period = c(2003, 2005).", fixed = TRUE)
-  expect_silent(.opal_inform_msy_incomplete(quarters, 9:20))
+  expect_silent(expect_identical(inform(9:20), character()))
+  # "a" has 3 of 8 parts of a year's harvest rate in these steps. With less than 2% in all it is not
+  # named, with 1% in each of three steps it is.
+  a <- quarters$removals$fleet == "a"
+  expect_silent(inform(21:24, rate = ifelse(a, 0.006 / (1 - 0.024), 0.25)))
+  expect_match(said(21:24, rate = ifelse(a, 0.01 / (1 - 0.04), 0.25)), "'a' in 2006 steps 2, 3 and 4")
+  # No fleet has catch in the last steps, however long.
+  none <- quarters
+  quarters$removals$catch[quarters$removals$event > 14] <- 0
+  expect_match(said(21:24), "of 2006 may .*: all fleets in 2006 steps 1, 2, 3 and 4[.] .*period = 2003[.]")
+  # Unless the season was closed before.
+  quarters$removals$catch[quarters$removals$event %in% c(8, 12)] <- 0
+  expect_match(said(21:24), "all fleets in 2006 steps 1, 2 and 3[.]")
+  quarters <- none
   # A season in which the fleet never fishes is no gap, and one of the last steps is.
   has[, 3] <- 0
   has[6, 2] <- 1
@@ -189,7 +208,10 @@ test_that("catch that may be incomplete is named, with a period without the gap"
   cfg <- s301_config(estimate = "B0", units = "t", fleets = c("a", "b"))
   cfg$data$catch$value[cfg$data$catch$fleet == "b" & cfg$data$catch$year == 2005] <- 0
   x <- s301_attach(cfg)
-  expect_message(opal_msy(x), class = "opal_msy_incomplete", "'b' in 2005[.] .*period = 2004")
+  expect_message(opal_msy(x), class = "opal_msy_incomplete", "'b' in 2005[.] MSY is calculated without 'b'[.] .*period = 2004")
+  # Once is enough.
+  expect_no_message(opal_msy(x), class = "opal_msy_no_catch")
+  expect_match(said(21:24, FALSE), "'a' in 2006 step 4[.] A period without")
   expect_no_message(opal_msy(x, period = 2004), class = "opal_msy_incomplete")
   # No whole year without a gap: no advice.
   expect_identical(.opal_msy_other_period(quarters$steps, data.frame(year = 2001:2006), 21:24), "")
@@ -197,11 +219,11 @@ test_that("catch that may be incomplete is named, with a period without the gap"
 
 test_that("opal says which fleets have no part and what changes within the period", {
   cfg <- s301_config(estimate = "B0", units = "t", fleets = c("a", "b"))
-  cfg$data$catch$value[cfg$data$catch$fleet == "b" & cfg$data$catch$year >= 2004] <- 0
+  cfg$data$catch$value[cfg$data$catch$fleet == "b" & cfg$data$catch$year >= 2003] <- 0
   x <- s301_attach(cfg)
   expect_message(opal_msy(x), class = "opal_msy_no_catch", "'b' has no catch.*without it")
   expect_no_message(opal_msy(x, period = c(2001, 2005)), class = "opal_msy_no_catch")
-  expect_no_message(opal_msy(x, period = c(2001, 2003)))
+  expect_no_message(opal_msy(x, period = c(2001, 2002)))
   expect_equal(msy_of(x)$fleets$share, c(1, 0))
   expect_error(opal_msy(x, c(1, 1)), class = "opal_msy_weights", "'b' has no catch in `period`")
   # Curves over time need stage 8 of opal_setup(); the engine has them.

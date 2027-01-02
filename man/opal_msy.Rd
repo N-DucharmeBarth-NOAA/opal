@@ -99,7 +99,7 @@ part in the mix, and a message names it.
 \item \strong{Incomplete catch.} The last year of an assessment often has catch for a part of the year only, and
 the mix and the seasons of MSY are then those of this part. opal says when a fleet has no catch in a
 season of the period for one or two years although it had before (and has after), and names a period
-without the gap. It cannot tell a gap from a fishery that has just stopped.
+without the gap. Fleets with less than 2\% of a year's harvest rate do not count. It cannot tell a gap from a fishery that has just stopped.
 \item \strong{The unfished stock} of \code{depletion_msy} is the model's \code{B0}, which has the biology of the
 model's first step. Where biology changes over time this is not the unfished stock of the period.
 \item \strong{Weights given by hand} set each fleet's share of the harvest rate of a year, which the
