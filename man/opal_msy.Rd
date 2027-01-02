@@ -56,10 +56,13 @@ over the unfished spawning output (\code{depletion_msy}), terminal spawning outp
 allowed (\code{at_upper_bound}); and the probability that the stock is below \code{b_msy}.
 
 With \code{engine = "event_walk"}, \code{draws} also has \code{f_multiplier}, the factor on the harvest rates of
-\code{period} that gives MSY: below 1 the fleets fished harder than that. Here \code{msy} and \code{r_msy} are of a
+\code{period} that gives MSY: below 1 the fleets fished harder than that. With \code{fleet_weights} each fleet
+has a factor of its own, in \code{fleets}, and the one in \code{draws} is \code{NA}. Here \code{msy} and \code{r_msy} are of a
 year, and \code{u_msy} is the harvest rate of a step where selectivity is 1, added over the fleets and
-averaged over the steps of a year. \code{fleets} has each fleet's mean \code{harvest_rate} in the period, its
-\code{share} in the mix and its part of MSY, \code{yield}, the median over the draws; \code{period} and
+averaged over the steps of a year. \code{fleets} has each fleet's mean \code{harvest_rate} in the period and
+at MSY (\code{harvest_rate_msy}), the factor between them (\code{f_multiplier}), its \code{share} in the mix and its
+part of MSY, \code{yield}, each the median over the draws; \code{weights_given} says whether the mix is that of
+\code{fleet_weights}. \code{period} and
 \code{biology_period} have the steps that were used. Printed, it names them and the units.
 }
 \description{
@@ -93,8 +96,15 @@ least one. Harvest rates are averaged, not catches: a fleet that fished in one o
 its rate. Where a fleet's selectivity changes within the period, it is averaged with the harvest
 rates as weights. opal says what changes within the period. A fleet without catch in it has no
 part in the mix, and a message names it.
+\item \strong{Incomplete catch.} The last year of an assessment often has catch for a part of the year only, and
+the mix and the seasons of MSY are then those of this part. opal says when a fleet has no catch in a
+season of the period for one or two years although it had before (and has after), and names a period
+without the gap. It cannot tell a gap from a fishery that has just stopped.
+\item \strong{The unfished stock} of \code{depletion_msy} is the model's \code{B0}, which has the biology of the
+model's first step. Where biology changes over time this is not the unfished stock of the period.
 \item \strong{Weights given by hand} set each fleet's share of the harvest rate of a year, which the
-fleet takes in the seasons as it did in the period.
+fleet takes in the seasons as it did in the period. The harvest rates at MSY are then not one factor
+times those of the period: each fleet has its own.
 \item \strong{The harvest limit of the model has no part in this.} The engine limits a harvest rate at age to
 just below 1 and has a penalty for catch that it cannot take. MSY is calculated from harvest
 rates, at most \code{u_max} at any age, so neither is needed. But if the fit could not take the catch of

@@ -30,10 +30,13 @@
 #'   allowed (`at_upper_bound`); and the probability that the stock is below `b_msy`.
 #'
 #'   With `engine = "event_walk"`, `draws` also has `f_multiplier`, the factor on the harvest rates of
-#'   `period` that gives MSY: below 1 the fleets fished harder than that. Here `msy` and `r_msy` are of a
+#'   `period` that gives MSY: below 1 the fleets fished harder than that. With `fleet_weights` each fleet
+#'   has a factor of its own, in `fleets`, and the one in `draws` is `NA`. Here `msy` and `r_msy` are of a
 #'   year, and `u_msy` is the harvest rate of a step where selectivity is 1, added over the fleets and
-#'   averaged over the steps of a year. `fleets` has each fleet's mean `harvest_rate` in the period, its
-#'   `share` in the mix and its part of MSY, `yield`, the median over the draws; `period` and
+#'   averaged over the steps of a year. `fleets` has each fleet's mean `harvest_rate` in the period and
+#'   at MSY (`harvest_rate_msy`), the factor between them (`f_multiplier`), its `share` in the mix and its
+#'   part of MSY, `yield`, each the median over the draws; `weights_given` says whether the mix is that of
+#'   `fleet_weights`. `period` and
 #'   `biology_period` have the steps that were used. Printed, it names them and the units.
 #' @details For the engine of opal 0.2.0, fleet harvest fractions are
 #'   `u * fleet_weights[f] * selectivity[f,a]`.
@@ -59,8 +62,15 @@
 #'   its rate. Where a fleet's selectivity changes within the period, it is averaged with the harvest
 #'   rates as weights. opal says what changes within the period. A fleet without catch in it has no
 #'   part in the mix, and a message names it.
+#' * **Incomplete catch.** The last year of an assessment often has catch for a part of the year only, and
+#'   the mix and the seasons of MSY are then those of this part. opal says when a fleet has no catch in a
+#'   season of the period for one or two years although it had before (and has after), and names a period
+#'   without the gap. It cannot tell a gap from a fishery that has just stopped.
+#' * **The unfished stock** of `depletion_msy` is the model's `B0`, which has the biology of the
+#'   model's first step. Where biology changes over time this is not the unfished stock of the period.
 #' * **Weights given by hand** set each fleet's share of the harvest rate of a year, which the
-#'   fleet takes in the seasons as it did in the period.
+#'   fleet takes in the seasons as it did in the period. The harvest rates at MSY are then not one factor
+#'   times those of the period: each fleet has its own.
 #' * **The harvest limit of the model has no part in this.** The engine limits a harvest rate at age to
 #'   just below 1 and has a penalty for catch that it cannot take. MSY is calculated from harvest
 #'   rates, at most `u_max` at any age, so neither is needed. But if the fit could not take the catch of

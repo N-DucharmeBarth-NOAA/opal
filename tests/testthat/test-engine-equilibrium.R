@@ -59,7 +59,9 @@ test_that("the yield of a fleet with its catch in numbers is in weight too", {
 
 test_that("a long run of the engine settles at the same stock and yield", {
   models <- list(annual = engine_config(), opakapaka = setup_legacy_config("opakapaka"),
-                 half_years = engine_config(dt = 0.5), parts = names_parts(), late = names_late())
+                 half_years = engine_config(dt = 0.5),
+                 quarters = engine_config(engine_biology(
+                   growth = c(L1 = 30, L2 = 80, k = 0.3, A1 = 1, A2 = 5), n_age = 24), dt = 0.25), parts = names_parts(), late = names_late())
   for (name in c(names(models), "biology")) {
     m <- if (name == "biology") eq_late() else eq_model(models[[name]])
     setup <- eq_setup(m)
@@ -74,6 +76,18 @@ test_that("a long run of the engine settles at the same stock and yield", {
     expect_equal(at$numbers, long$numbers, tolerance = 1e-7, info = name)
     expect_gt(sum(at$yield), 0)
   }
+})
+
+test_that("the times of events are those of the last step of each season", {
+  # Spawning half way through the last year and at its usual time before.
+  m <- eq_model(s301_config(estimate = "B0", units = "t"))
+  moved <- m$inputs$events$kind == "spawning" & m$inputs$events$step == 5
+  expect_identical(sum(moved), 1L)
+  usual <- m$inputs$events$fraction[moved]
+  m$inputs$events$fraction[moved] <- if (usual == 0.5) 0.25 else 0.5
+  at <- function(fished) .opal_equilibrium_at(eq_setup(m, fished), 0.1)
+  expect_equal(at(4:5), at(5L), tolerance = 1e-12)
+  expect_gt(abs(at(4L)$spawning / at(5L)$spawning - 1), 1e-3)
 })
 
 test_that("where 0.2.0's rules hold its equilibrium is the same", {

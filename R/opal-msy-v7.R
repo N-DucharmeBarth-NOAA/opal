@@ -46,6 +46,7 @@
     .opal_period_steps(biology_period, inputs$steps, "biology_period")
   weights <- .opal_msy_weights(fleet_weights, cfg, inputs, fished)
   .opal_inform_msy_period(inputs, fished, living, is.null(fleet_weights))
+  .opal_inform_msy_incomplete(inputs, fished)
 
   one <- lapply(seq_len(nrow(ids)), function(i) {
     at <- source(i)
@@ -54,7 +55,7 @@
   table <- cbind(ids, do.call(rbind, lapply(one, `[[`, "row")))
   row.names(table) <- NULL
   fleets <- one[[1L]]$fleets
-  for (column in c("harvest_rate", "share", "yield")) {
+  for (column in setdiff(names(fleets), "fleet")) {
     values <- vapply(one, function(o) o$fleets[[column]], numeric(nrow(fleets)))
     fleets[[column]] <- apply(matrix(values, nrow(fleets)), 1L, stats::median)
   }
@@ -65,6 +66,7 @@
     draws = table,
     probability_below_bmsy = if (known) mean(table$terminal_b_bmsy < 1) else NA_real_,
     fleets = fleets, fleet_weights = stats::setNames(fleets$share, fleets$fleet),
+    weights_given = !is.null(fleet_weights), u_max = u_max,
     period = steps(fished), biology_period = steps(living), uncertainty = uncertainty,
     validation = summary(x)$checks[[uncertainty]],
     units = sprintf("Yield: %s per year; spawning output: that of the model", mass),
@@ -108,11 +110,27 @@ print.opal_msy_result <- function(x, ...) {
   cat("MSY:", value("msy"), x$yield_unit, "\n")
   cat("Spawning output at MSY:", value("b_msy"), "| of the unfished one:", value("depletion_msy"),
       "| terminal over it:", value("terminal_b_bmsy"), "\n")
-  cat("Harvest rates at MSY are", value("f_multiplier"), "times those of the period\n")
-  if (any(!d$resolved)) cat("Not resolved in", sum(!d$resolved), "of", nrow(d), "\n")
+  if (x$weights_given) {
+    cat("Mix of fleets: by the weights given, not that of the period\n")
+  } else {
+    cat("Harvest rates at MSY are", value("f_multiplier"), "times those of the period\n")
+  }
+  of_all <- function(k) if (nrow(d) > 1L) sprintf("In %d of %d draws", sum(k), nrow(d)) else "Here"
+  if (any(d$at_upper_bound)) {
+    cat(sprintf(paste("%s this is not MSY: the yield still grows at the largest harvest rate allowed",
+                      "(u_max = %s)\n"), of_all(d$at_upper_bound), format(x$u_max)))
+  }
+  none <- !d$resolved & !d$at_upper_bound
+  if (any(none)) cat(of_all(none), "no harvest rate has a yield that lasts\n")
+  if (identical(x$validation, "failed")) {
+    cat("The model failed its check (", if (x$uncertainty == "fit") "the fit" else "MCMC",
+        "): see opal_check()\n", sep = "")
+  }
   f <- x$fleets
-  f[c("harvest_rate", "share", "yield")] <- lapply(f[c("harvest_rate", "share", "yield")], signif, 3)
-  cat("Fleets (harvest rate of a step in the period; yield at MSY):\n")
+  names(f) <- c("fleet", "rate", "rate_at_MSY", "factor", "share", "yield")
+  f[-1L] <- lapply(f[-1L], signif, 3)
+  cat("Fleets (harvest rate of a step in the period and at MSY, the factor between them, share of the mix,",
+      "yield at MSY):\n")
   print(f, row.names = FALSE)
   invisible(x)
 }
@@ -142,15 +160,18 @@ print.opal_msy_result <- function(x, ...) {
   b_msy <- top$spawning[.opal_record_in_year(last, inputs, latest)]
   msy <- sum(top$yield)
   by_fleet <- function(v) vapply(weights$fleet, function(f) sum(v[r$fleet == f]), 1)
+  at_msy <- unname(top$factor * by_fleet(pattern) / setup$n_step)
   list(
     row = data.frame(
       msy = msy, b_msy = b_msy, r_msy = sum(top$recruits), u_msy = top$factor * total,
       depletion_msy = b_msy / pass$B0,
       terminal_b_bmsy = if (b_msy > 0) pass$spawning_output[last] / b_msy else NA_real_,
       at_upper_bound = top$at_limit, resolved = msy > 0 && b_msy > 0 && !top$at_limit,
-      f_multiplier = top$factor * total / sum(of_fleet)),
+      # With weights by hand the fleets have factors of their own, in `fleets`.
+      f_multiplier = if (is.null(weights$weight)) top$factor else NA_real_),
     fleets = .opal_data_frame(list(
-      fleet = weights$fleet, harvest_rate = unname(of_fleet),
+      fleet = weights$fleet, harvest_rate = unname(of_fleet), harvest_rate_msy = at_msy,
+      f_multiplier = ifelse(of_fleet > 0, at_msy / of_fleet, NA_real_),
       share = unname(by_fleet(pattern)) / sum(pattern), yield = unname(by_fleet(top$yield))),
       length(weights$fleet)))
 }
@@ -257,4 +278,72 @@ print.opal_msy_result <- function(x, ...) {
       paste(changes, collapse = " and "),
       if (length(changes) > 1L) "change" else "changes"))
   }
+}
+
+# Where the catch of a period may not be complete, as at the end of an assessment whose last data are of
+# a part of the year: with the gap a fleet has a lower harvest rate, and a part of the seasons.
+.opal_inform_msy_incomplete <- function(inputs, fished) {
+  steps <- inputs$steps
+  gaps <- .opal_catch_gaps(inputs)
+  inside <- gaps[gaps$step %in% fished, , drop = FALSE]
+  if (!nrow(inside)) return(invisible())
+  per_year <- max(steps$step_in_year)
+  # By fleet and year, with the steps of the year if it has several.
+  what <- vapply(split(inside, factor(inside$fleet, unique(inside$fleet))), function(g) {
+    when <- vapply(split(g$step_in_year, g$year), function(k) {
+      if (per_year == 1L) "" else
+        sprintf(" step%s %s", if (length(k) > 1L) "s" else "", .opal_enumerate(k, 12L))
+    }, "")
+    sprintf("'%s' in %s", g$fleet[1L], .opal_enumerate(paste0(names(when), when)))
+  }, "")
+  .opal_inform("msy_incomplete", sprintf(paste(
+    "opal_msy(): the catch of %s may be incomplete. Without catch, though there is catch at the same",
+    "time of the years before: %s.%s"), .opal_enumerate(unique(inside$year)),
+    paste(utils::head(what, 10L), collapse = "; "), .opal_msy_other_period(steps, gaps, fished)))
+}
+
+# The fleets and steps without catch that look like a gap in the data and not like a fishery that
+# stopped or comes and goes: one or two years in a row without catch in a season, after the fleet had
+# catch in it in both years before (or the only one), and at the end of the model or with catch in both
+# years after (or the only one).
+.opal_catch_gaps <- function(inputs) {
+  steps <- inputs$steps
+  r <- inputs$removals[inputs$removals$catch > 0, , drop = FALSE]
+  at <- match(inputs$events$step[match(r$event, inputs$events$event)], steps$step)
+  found <- lapply(unique(r$fleet), function(fleet) {
+    lapply(sort(unique(steps$step_in_year)), function(season) {
+      k <- which(steps$step_in_year == season)
+      runs <- rle(k %in% at[r$fleet == fleet])
+      last <- cumsum(runs$lengths)
+      first <- last - runs$lengths + 1L
+      here <- lapply(which(!runs$values & runs$lengths <= 2L), function(i) {
+        # Without the run before, the fleet had not begun.
+        whole <- function(j) runs$lengths[j] >= 2L || j %in% c(1L, length(last))
+        if (i > 1L && whole(i - 1L) && (i == length(last) || whole(i + 1L))) k[first[i]:last[i]]
+      })
+      here <- unlist(here)
+      if (length(here)) data.frame(fleet = fleet, steps[here, c("step", "year", "step_in_year")])
+    })
+  })
+  out <- do.call(rbind, unlist(found, recursive = FALSE))
+  if (is.null(out)) return(data.frame(fleet = character(), step = integer(), year = integer(),
+                                      step_in_year = integer()))
+  out[order(out$step, match(out$fleet, unique(r$fleet))), , drop = FALSE]
+}
+
+# The advice: the whole years of the period without a gap, or the last such year before it.
+.opal_msy_other_period <- function(steps, gaps, fished) {
+  per_year <- max(steps$step_in_year)
+  whole <- as.integer(names(which(table(steps$year) == per_year)))
+  good <- setdiff(whole, gaps$year)
+  inside <- as.integer(names(which(table(steps$year[steps$step %in% fished]) == per_year)))
+  years <- intersect(good, inside)
+  if (!length(years)) years <- utils::tail(good[good < max(steps$year[steps$step %in% fished])], 1L)
+  if (!length(years)) return("")
+  runs <- split(years, cumsum(c(TRUE, diff(years) != 1L)))
+  text <- vapply(runs, function(y) {
+    if (length(y) == 1L) format(y) else sprintf("c(%d, %d)", y[1L], y[length(y)])
+  }, "")
+  sprintf(" To leave it out give, for example, period = %s.",
+          if (length(text) == 1L) text else sprintf("list(%s)", paste(text, collapse = ", ")))
 }

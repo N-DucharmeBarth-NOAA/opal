@@ -60,7 +60,17 @@ test_that("the period decides the mix, and weights by hand replace it", {
   expect_equal(msy_of(x, c(a = 2))$fleets$share, c(1, 0))
   expect_equal(sum(hand$fleets$yield), hand$draws$msy, tolerance = 1e-12)
   # The mix of the period given as weights is the same.
-  expect_equal(msy_of(x, mix(2005))$draws, msy_of(x)$draws, tolerance = 1e-8)
+  same <- setdiff(names(hand$draws), "f_multiplier")
+  expect_equal(msy_of(x, mix(2005))$draws[same], msy_of(x)$draws[same], tolerance = 1e-8)
+  # With the mix of the period all fleets have one factor, with weights each has its own.
+  own <- msy_of(x)
+  expect_equal(own$fleets$f_multiplier, rep(own$draws$f_multiplier, 2), tolerance = 1e-12)
+  expect_identical(hand$draws$f_multiplier, NA_real_)
+  expect_equal(hand$fleets$f_multiplier, hand$draws$u_msy * c(0.9, 0.1) / hand$fleets$harvest_rate, tolerance = 1e-10)
+  expect_equal(sum(hand$fleets$harvest_rate_msy), hand$draws$u_msy, tolerance = 1e-12)
+  expect_identical(c(own$weights_given, hand$weights_given), c(FALSE, TRUE))
+  expect_output(print(hand), "Mix of fleets: by the weights given")
+  expect_no_match(paste(utils::capture.output(print(hand)), collapse = " "), "times those of the period")
   for (bad in list(c(1, 2, 3), c(-1, 2), c(0, 0), c(nobody = 1), "a")) {
     expect_error(opal_msy(x, bad), class = "opal_msy_weights", "'a' and 'b'")
   }
@@ -127,12 +137,71 @@ test_that("the result prints the steps that were used and its units", {
                 "Period: 2004 to 2005.*biology: 2003.*MSY: [0-9.]+ t per year.*times those of the period")
 })
 
+test_that("the result says when it is not MSY and when the fit failed its check", {
+  x <- s301_attach(s301_config(estimate = "B0", units = "t"))
+  r <- msy_of(x, u_max = 0.05)
+  expect_output(print(r), "Here this is not MSY: the yield still grows .*u_max = 0.05")
+  expect_no_match(paste(utils::capture.output(print(msy_of(x))), collapse = " "), "not MSY|failed")
+  r$validation <- "failed"
+  expect_output(print(r), "failed its check \\(the fit\\): see opal_check")
+  r$draws <- r$draws[c(1, 1, 1), ]
+  r$draws$at_upper_bound <- c(TRUE, FALSE, FALSE)
+  r$draws$resolved <- c(FALSE, FALSE, TRUE)
+  expect_output(print(r), "In 1 of 3 draws this is not MSY.*In 1 of 3 draws no harvest rate")
+})
+
+test_that("catch that may be incomplete is named, with a period without the gap", {
+  # `has[year, season]`: whether fleet "a" has catch; "b" has it always.
+  gaps <- function(has) {
+    steps <- expand.grid(step_in_year = seq_len(ncol(has)), year = 2000L + seq_len(nrow(has)))
+    steps$step <- seq_len(nrow(steps))
+    n <- nrow(steps)
+    list(steps = steps, events = data.frame(event = 1:n, step = 1:n),
+         removals = data.frame(event = rep(1:n, 2), fleet = rep(c("a", "b"), each = n),
+                               catch = c(as.numeric(t(has)), rep(1, n))))
+  }
+  annual <- function(...) .opal_catch_gaps(gaps(matrix(c(...), ncol = 1)))$year
+  expect_identical(annual(1, 1, 1, 1, 0), 2005L)
+  expect_identical(annual(1, 1, 1, 0, 0), 2004:2005)
+  expect_identical(annual(1, 1, 0, 1, 1), 2003L)
+  # Stopped for longer, not yet begun, every other year, complete.
+  expect_length(annual(1, 1, 0, 0, 0), 0L)
+  expect_length(annual(0, 0, 1, 1, 1), 0L)
+  expect_length(annual(1, 0, 1, 0, 1, 0), 0L)
+  expect_length(annual(1, 0, 0, 1, 0), 0L)
+  expect_length(annual(1, 1, 1, 1, 1), 0L)
+  has <- matrix(1, 6, 4)
+  has[6, 2:4] <- 0
+  quarters <- gaps(has)
+  said <- function(fished) conditionMessage(tryCatch(.opal_inform_msy_incomplete(quarters, fished), message = identity))
+  expect_match(said(21:24), "the catch of 2006 may be incomplete.*'a' in 2006 steps 2, 3 and 4[.] .*period = 2005[.]")
+  expect_match(said(9:24), "period = c(2003, 2005).", fixed = TRUE)
+  expect_silent(.opal_inform_msy_incomplete(quarters, 9:20))
+  # A season in which the fleet never fishes is no gap, and one of the last steps is.
+  has[, 3] <- 0
+  has[6, 2] <- 1
+  quarters <- gaps(has)
+  expect_match(said(21:24), "'a' in 2006 step 4[.]")
+  has[3, 1] <- 0
+  quarters <- gaps(has)
+  expect_match(said(1:24), "2003 and 2006 may .*'a' in 2003 step 1 and 2006 step 4[.].*list[(]c[(]2001, 2002[)], c[(]2004, 2005[)][)]")
+  # From opal_msy(), also with the default period.
+  cfg <- s301_config(estimate = "B0", units = "t", fleets = c("a", "b"))
+  cfg$data$catch$value[cfg$data$catch$fleet == "b" & cfg$data$catch$year == 2005] <- 0
+  x <- s301_attach(cfg)
+  expect_message(opal_msy(x), class = "opal_msy_incomplete", "'b' in 2005[.] .*period = 2004")
+  expect_no_message(opal_msy(x, period = 2004), class = "opal_msy_incomplete")
+  # No whole year without a gap: no advice.
+  expect_identical(.opal_msy_other_period(quarters$steps, data.frame(year = 2001:2006), 21:24), "")
+})
+
 test_that("opal says which fleets have no part and what changes within the period", {
   cfg <- s301_config(estimate = "B0", units = "t", fleets = c("a", "b"))
   cfg$data$catch$value[cfg$data$catch$fleet == "b" & cfg$data$catch$year >= 2004] <- 0
   x <- s301_attach(cfg)
   expect_message(opal_msy(x), class = "opal_msy_no_catch", "'b' has no catch.*without it")
-  expect_no_message(opal_msy(x, period = c(2001, 2005)))
+  expect_no_message(opal_msy(x, period = c(2001, 2005)), class = "opal_msy_no_catch")
+  expect_no_message(opal_msy(x, period = c(2001, 2003)))
   expect_equal(msy_of(x)$fleets$share, c(1, 0))
   expect_error(opal_msy(x, c(1, 1)), class = "opal_msy_weights", "'b' has no catch in `period`")
   # Curves over time need stage 8 of opal_setup(); the engine has them.
