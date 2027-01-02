@@ -204,6 +204,8 @@
 # quantities that the table `outputs` asks for are reported too (R45).
 .opal_engine_terms <- function(parameters, inputs, walk = NULL) {
   o <- inputs$options
+  # Under simulate() first, as the deviations are drawn with the sigma_r that is drawn here.
+  parameters <- .opal_draw_from_priors(parameters, inputs)
   sigma_r <- exp(parameters$log_sigma_r)
   rdev_est <- parameters$rdev_est
   init_rdev_a <- parameters$init_rdev_a
@@ -211,7 +213,6 @@
                                       o$lambda_recruitment)
   initial <- .opal_deviation_term(init_rdev_a, "init_rdev_a", sigma_r, inputs,
                                   o$lambda_initial_recruitment)
-  parameters <- .opal_draw_from_priors(parameters, inputs)
   prior <- .opal_prior_term(parameters, inputs$priors, o$lambda_prior)
   index_obs <- inputs$index_obs
   index_obs <- OBS(index_obs)

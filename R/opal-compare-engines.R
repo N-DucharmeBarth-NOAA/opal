@@ -36,15 +36,28 @@
   }, values, data)
   list(values = do.call(rbind, values), comparable = comparable,
        differs = ifelse(comparable, named(c("note", "rounding")), named("observations")),
-       rounded = ifelse(comparable, named("rounding"), NA))
+       rounded = ifelse(comparable, named("rounding"), NA),
+       # For the message: " of 'a'", by term, where only some of its fleets or series differ.
+       where = lapply(seq_along(fits), function(i) {
+         vapply(stats::setNames(nm = names(how[[i]])), function(name) {
+           # The priors and the rest are of no fleet or series.
+           named <- c("index", "length_composition", "weight_composition")
+           if (how[[i]][[name]] == "no" || !name %in% named) return("")
+           of <- .opal_differing(data[[i]][[name]], data[[reference]][[name]],
+                                 if (how[[i]][[name]] == "observations") .opal_observations[[name]])
+           if (length(of)) paste(" of", .opal_enumerate(of, quote = TRUE)) else ""
+         }, "")
+       }))
 }
 
 # `see`: whether to name the call that shows the terms.
 .opal_inform_objectives <- function(compared, labels, reference, see) {
   # "'b' (index and prior)" for each fit in `k`.
   named <- function(k, differs = compared$differs) {
-    what <- vapply(strsplit(gsub("_", " ", differs[k]), ", "), .opal_enumerate, "",
-                   max = 10L)
+    what <- vapply(k, function(i) {
+      terms <- strsplit(differs[i], ", ", fixed = TRUE)[[1L]]
+      .opal_enumerate(paste0(gsub("_", " ", terms), compared$where[[i]][terms]), max = 10L)
+    }, "")
     .opal_enumerate(sprintf("'%s' (%s)", labels[k], what), 10L)
   }
   no <- which(!compared$comparable)
