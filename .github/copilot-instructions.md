@@ -8,7 +8,7 @@ Purpose: help AI coding agents be immediately productive working on the **opal**
 
 Two case studies drive development:
 
-- **'Opakapaka** — the bundled quickstart model. It is the basis for `vignettes/`, the bundled example fit, the golden regression test, and the simulation self-tests. Start here.
+- **'Opakapaka** — the bundled quickstart model. It is the basis for `vignettes/`, the bundled example fit and the simulation self-tests; the golden regression test uses a fixed copy of its earlier inputs. Start here.
 - **WCPO bigeye tuna (BET)** — a high-dimensional quarterly model with length and weight compositions. Its workflows live in `dev/vignettes/` and are not built with the package.
 
 The design is general and is not specific to either case study.

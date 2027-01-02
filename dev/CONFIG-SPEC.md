@@ -2397,8 +2397,8 @@ parameter rows exist.
   rows `opal_config()` writes, forms aside; #246 extends it to every row.
 * `opal_from_legacy()` writes that structure plus every value of the source
   lists (section 8.3) and the legacy record (section 8.4). The golden
-  Opakapaka test (#242) builds its model this way, from
-  `opaka_quickstart_inputs()`.
+  Opakapaka test (#242) builds its model this way, from a fixed copy of the
+  inputs that `opaka_quickstart_inputs()` gave before #433.
 * The adapter (internal, `.opal_adapter(cfg)`, removed in stage 1b) writes
   the 0.2.0 `data`, `parameters`, `map`, `bounds`, `random` and `phases`
   from a configuration that passes `opal_setup()` validation for this
@@ -2407,7 +2407,7 @@ parameter rows exist.
 | Model | Source lists | Calendar argument |
 |---|---|---|
 | `opal_baseline` | `opal_baseline_data`, `opal_baseline_parameters`, `opal_baseline_map` (the WCPFC SC22 retained 15-fishery bigeye model at its stored estimates, #321; its bounds, `opal_baseline_bounds`, are not an adapter source: `opal_obj(opal_baseline_data, model = "baseline")` uses them by default, otherwise `opal_update(x, bounds = opal_baseline_bounds)`) | `list(first_year = 1952, dt = 0.25)` |
-| `opakapaka` | `opaka_quickstart_inputs()` (the golden model) | `list(first_year = 1949, dt = 1)` |
+| `opakapaka` | `opaka_quickstart_inputs()`; the golden model has a fixed copy of its inputs before #433 | `list(first_year = 1949, dt = 1)` |
 | `wcpo_bet` | `get_data("wcpo_bet", include_parameters = TRUE)`, map `get_map(parameters)` | `list(first_year = 1952, dt = 0.25)` |
 | `io_yft` | `io_yft_data`, `io_yft_parameters`, `io_yft_map` | `list(first_year = 1, dt = 0.25)`: the simulated data have no calendar years (model years 1-64); #247 may set real years |
 

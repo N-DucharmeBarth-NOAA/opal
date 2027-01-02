@@ -177,8 +177,9 @@ maximum bias adjustment fraction.
 
 Two ramps are constructed: one for the initial age cohorts (birth years
 1906–1949, applied via `init_bias_adj_a`) and one for the time-series
-cohorts (1949–2023, applied via `bias_adj_y`). Both use the SS3 EM's
-estimated ramp parameters.
+cohorts (1950–2024, applied via `bias_adj_y`). The four years and the maximum
+are those of an earlier SS3 run. The estimation model in `opaka_truth` has
+others, which the dynamics diagnostic below uses.
 
 ```{r}
 #| label: add-bias-ramp
@@ -828,7 +829,7 @@ four model variants that progressively relax constraints:
    using SS3-derived length selectivity parameters.
 
 2. **`obj_check_nosel`** (PLA selectivity; scale fixed): All parameters are
-   fixed at SS3's MLE values, with selectivity computed via opal's
+   fixed at SS3's MLE values, with SS3's own bias ramp, and selectivity computed via opal's
    probability-of-length-at-age (PLA) integration. If the trajectory matches SS3, any remaining gap in `obj`
    is an estimation-level difference.
 
@@ -964,6 +965,19 @@ sel_fa[3, ] <- platoon_frac[1] * sel3_p1
 
 data$sel_fa_external <- sel_fa
 
+# ---- The estimation model's own bias ramp ----
+# At SS3's deviations the recruits are SS3's only with SS3's bias adjustment.
+# Years and maximum from its control file.
+ss3_ramp <- function(years) get_bias_adj_vector(
+  years = years, do_rec_bias_ramp = TRUE,
+  bias_years = c(1942.72, 1948.32, 2046.5, 2048), max_bias_adj = 0.9981
+)
+data_ss3 <- data
+data_ss3$init_bias_adj_a <- ss3_ramp(init_cohort_years)
+data_ss3$bias_adj_y <- ss3_ramp(calendar_years + 1)
+data_ss3_nosel <- data_ss3
+data_ss3_nosel$sel_fa_external <- NULL
+
 # ---- Fix ALL parameters (no estimation) ----
 map_fixed <- list(
   log_B0       = factor(NA),
@@ -987,12 +1001,12 @@ map_fixed <- list(
 # ---- Build and evaluate: without selectivity override ----
 data_no_sel <- data
 data_no_sel$sel_fa_external <- NULL
-assessment_check_nosel <- opal_obj(data = data_no_sel, parameters = parameters_ss3, map = map_fixed)
+assessment_check_nosel <- opal_obj(data = data_ss3_nosel, parameters = parameters_ss3, map = map_fixed)
 obj_check_nosel <- opal_rtmb(assessment_check_nosel, fresh = TRUE)
 rep_check_nosel <- obj_check_nosel$report()
 
 # ---- Build and evaluate: with selectivity override ----
-assessment_check <- opal_obj(data = data, parameters = parameters_ss3, map = map_fixed)
+assessment_check <- opal_obj(data = data_ss3, parameters = parameters_ss3, map = map_fixed)
 obj_check <- opal_rtmb(assessment_check, fresh = TRUE)
 rep_check <- obj_check$report()
 
@@ -1069,7 +1083,7 @@ map_est$log_cpue_q <- NULL
 # map_est$log_init_F_f <- factor(c(1, rep(NA, data$n_fishery - 1)))
 
 # Build object using opal PLA model (with selectivity override)
-assessment_est <- opal_obj(data = data_no_sel, parameters = parameters_ss3,
+assessment_est <- opal_obj(data = data_ss3_nosel, parameters = parameters_ss3,
                      map = map_est)
 obj_est <- opal_rtmb(assessment_est, fresh = TRUE)
 
