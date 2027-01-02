@@ -554,10 +554,11 @@ plot_cpue <- function(data, object = NULL, labels = NULL, relative = NULL, colou
     }
     fit <- get_index_fit(data)
     meta <- .opal_plot_meta(data)
+    cfg <- data[["config"]]
     frame <- if (nrow(fit)) data.frame(
       index = match(fit$index, unique(fit$index)), ts = fit$step, year = fit$year,
       value = fit$observed, se = fit$sd_log, time = fit$t, pred = fit$expected,
-      month = data[["config"]]$data$indices[["month"]][fit$row], sigma = fit$sd_log_total, given = .opal_index_sd(fit$sd_log, fit$lambda),
+      month = cfg$data$indices[["month"]][fit$row], sigma = fit$sd_log_total, given = .opal_index_sd(fit$sd_log, fit$lambda),
       lambda = fit$lambda)
     return(list(meta = meta, frame = .opal_plot_cpue_slots(frame, fit$index, meta)))
   }
