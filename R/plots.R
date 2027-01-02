@@ -227,8 +227,9 @@ plot_catch <- function(data, obj = NULL, plot_resid = FALSE, weight_units = NULL
 
 # The models' `frames` with `is_obs`: whether an observation is to be drawn, which no earlier model has in
 # its `cell` (series and step). The one observation of a cell is the same in all models. Several are told
-# apart by `when`, the month or the season of the data; where the models do not say the same of them, by
-# their values, and if none is equal by their order.
+# apart by `when`, the month or the season of the data. Where the models do not say the same of them, each
+# is paired with one of equal value, and those left over with each other by their order: a revised value is
+# the same observation, and only what one model has more than the other is drawn.
 .opal_plot_first_seen <- function(frames) {
   kind <- function(when) unique(sub(" .*", "", when))
   # Which of the observations `new` of a cell are among those that earlier models have, `old`.
@@ -236,8 +237,17 @@ plot_catch <- function(data, obj = NULL, plot_resid = FALSE, weight_units = NULL
     if (nrow(new) == 1L && nrow(old) == 1L) return(TRUE)
     kinds <- kind(c(new$when, old$when))
     if (length(kinds) == 1L && !is.na(kinds)) return(new$when %in% old$when)
-    same <- vapply(new$value, function(v) any(abs(v - old$value) <= 1e-9 * abs(v)), NA)
-    if (any(same)) same else seq_len(nrow(new)) <= nrow(old)
+    same <- logical(nrow(new))
+    left <- old$value
+    for (i in seq_along(same)) {
+      at <- which(abs(new$value[i] - left) <= 1e-9 * abs(new$value[i]))[1L]
+      if (!is.na(at)) {
+        same[i] <- TRUE
+        left <- left[-at]
+      }
+    }
+    same[utils::head(which(!same), length(left))] <- TRUE
+    same
   }
   drawn <- NULL
   for (j in seq_along(frames)) {
