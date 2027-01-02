@@ -274,7 +274,8 @@ cfg2 <- engine_prior(cfg2, version = "llcpue", lambda = 4)
 `cache$c2$parameters` is C2's 0.2.0 parameter list, with 20 fisheries (the four
 quarterly index series are fisheries 17-20). The configuration has 17 fleets,
 so the three mirrored index series are dropped before `init_from()` places the
-rest:
+rest. `fixed = "replace"` also takes the values that C2 held fixed, because this
+configuration has to give C2 itself:
 
 ```{r}
 #| label: c2-init
@@ -283,7 +284,7 @@ est17 <- est
 est17$par_sel <- est$par_sel[1:17, ]
 est17$log_lf_tau <- est$log_lf_tau[1:17]
 est17$log_init_F_f <- est$log_init_F_f[1:17]
-cfg2 <- init_from(cfg2, est17)
+cfg2 <- init_from(cfg2, est17, fixed = "replace")
 ```
 
 `opal_setup()` and the RTMB objective of the configuration follow; the model has

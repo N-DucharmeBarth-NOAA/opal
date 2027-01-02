@@ -116,7 +116,12 @@ expect_equal_adapter <- function(cfg, tolerance = 1e-12) {
     expect_identical(form[v], ctx$sel_form[f])
   }
   if (nrow(e$initial_ages)) {
-    expect_identical(e$initial_ages$deviation, seq_along(e$parameters$init_rdev_a))
+    # Age classes that share an estimate read the first of them (#361).
+    level <- as.integer(e$map$init_rdev_a %||% seq_along(e$parameters$init_rdev_a))
+    shared <- !is.na(level)
+    expected <- seq_along(level)
+    expected[shared] <- match(level[shared], level)
+    expect_identical(e$initial_ages$deviation, expected)
     close(e$initial_ages$bias_adjustment, data$init_bias_adj_a %||% rep(0, nrow(e$initial_ages)),
           "init_bias_adj_a")
   }
@@ -1320,7 +1325,8 @@ test_that("by hand: the bounds of every element, with those of the table on thei
 })
 
 test_that("by hand: the bias adjustment of an initial age is that of its index", {
-  cfg <- engine_quiet(initial_state(engine_config(), deviations = rep(0, 6)))
+  # Not at 0, where a fixed deviation has none (R35).
+  cfg <- engine_quiet(initial_state(engine_config(), deviations = rep(0.1, 6)))
   k <- which(cfg$parameters$parameter == "initial_bias_adjustment")
   cfg$parameters$init[k] <- cfg$parameters$index[k] / 10
   # No row for age class 3, and the others in reverse order.

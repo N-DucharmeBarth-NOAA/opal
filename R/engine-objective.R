@@ -167,33 +167,6 @@
   v$position[match(inputs$index_records$catchability, v$version)]
 }
 
-# Deviations ---------------------------------------------------------------------------
-
-# The weighted term of the deviations `x`, `name` in the parameter list: independent normal
-# with SD `sigma_r`. It counts every element, also fixed and shared ones, as opal 0.2.0; #361
-# changes that (R33). Under simulate() random deviations are drawn here, before the walk reads
-# them, and those that the map fixes keep their values.
-.opal_deviation_term <- function(x, name, sigma_r, inputs, lambda) {
-  if (!length(x)) return(0)
-  if (inherits(x, "simref")) {
-    if (lambda == 0) {
-      warning("The deviations '", name, "' are simulated without their weight (lambda) of 0.",
-              call. = FALSE)
-    }
-    map <- inputs$map[[name]]
-    if (anyDuplicated(map[!is.na(map)])) {
-      stop("simulate() cannot draw the deviations '", name, "': some share one value.",
-           call. = FALSE)
-    }
-    # The values of the object, which may have been built at others than the configuration's.
-    fixed <- which(is.na(map))
-    fixed <- list(index = fixed, value = as.numeric(x$getOrig(fixed)))
-    get_recruitment_prior(x, sigma_r / sqrt(.opal_drawn_lambda(lambda)), fixed)
-    return(0)
-  }
-  if (lambda == 0) 0 else lambda * get_recruitment_prior(x, sigma_r)
-}
-
 # Priors -------------------------------------------------------------------------------
 
 # The log density of a prior at `x`, on the scale on which the parameter is estimated, without
@@ -207,16 +180,14 @@
     stop("internal: no prior '", distribution, "'."))
 }
 
-# The weighted term of the table `priors`.
+# The weighted term of the table `priors`. Under simulate() the deviations have been drawn, with
+# their priors, before.
 .opal_prior_term <- function(parameters, priors, lambda) {
   k <- which(priors$use & priors$lambda != 0)
   if (!length(k) || lambda == 0) return(0)
   term <- lapply(split(k, .opal_key(priors$parameter[k], priors$distribution[k])), function(k) {
     x <- parameters[[priors$parameter[k[1L]]]]
-    if (inherits(x, "simref")) {
-      stop("simulate() cannot draw '", priors$parameter[k[1L]], "', random effects that have a ",
-           "prior: two densities do not say which one to draw from.", call. = FALSE)
-    }
+    if (inherits(x, "simref")) return(0)
     sum(priors$lambda[k] * .opal_prior_density(priors$distribution[k[1L]], x[priors$position[k]],
                                                priors$par1[k], priors$par2[k]))
   })
@@ -240,6 +211,7 @@
                                       o$lambda_recruitment)
   initial <- .opal_deviation_term(init_rdev_a, "init_rdev_a", sigma_r, inputs,
                                   o$lambda_initial_recruitment)
+  parameters <- .opal_draw_from_priors(parameters, inputs)
   prior <- .opal_prior_term(parameters, inputs$priors, o$lambda_prior)
   index_obs <- inputs$index_obs
   index_obs <- OBS(index_obs)

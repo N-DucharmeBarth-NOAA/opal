@@ -284,7 +284,8 @@ year for 40 years, the mean of the exact residuals of the last 20 years showed i
 and the SDNR in about half of them; the mean of the fast ones in about a quarter.
 
 \code{opal_derived(x, "osa")$random_effects} has the draw: \code{value}, and for deviations \code{standard}, the
-value over its SD, which should look like a draw from a standard normal distribution too.
+value over its SD, which should look like a draw from a standard normal distribution too. A value that
+several steps or ages share has one row, with the first \code{element} that has it.
 }
 
 \examples{

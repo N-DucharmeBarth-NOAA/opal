@@ -46,7 +46,6 @@
     "several settlements in a step, by time or by partition group" = nrow(r) > 1L,
     "recruits that settle later than at the end of the step of their spawning" =
       !all(r$delay %in% 0L) || !all(r$fraction %in% 1),
-    "recruitment deviations other than one per step" = !all(r$deviations %in% "per_step"),
     "fleets in areas" = length(fleet_areas) > 0L &&
       (length(areas) != 1L || !identical(fleet_areas, areas)),
     "intervals of observations, spawning or movement" =

@@ -110,24 +110,29 @@
     "show in them. Before an assessment is final, calculate the exact ones,", paste0(call, ".")))
 }
 
-# The random effects at the draw `parameters`: their `value` and, for the deviations, `standard`,
-# the value over its SD, which is a draw from a standard normal if the model is true.
+# The random effects at the draw `parameters`, one row for each estimate, with the first element that
+# has it: their `value` and, for the deviations, `standard`, what it is in SDs of its density, which is
+# a draw from a standard normal if the model is true. The density is that of the objective: how often it
+# counts an estimate that several elements share (#361), its weight, and normal priors of its own.
 .opal_drawn_effects <- function(inputs, parameters) {
-  lambda <- list(rdev_est = inputs$options$lambda_recruitment,
-                 init_rdev_a = inputs$options$lambda_initial_recruitment)
   do.call(rbind, lapply(inputs$random, function(name) {
     value <- parameters[[name]]
-    free <- !is.na(.opal_map_level(inputs, name))
-    weight <- lambda[[name]]
-    sd <- if (is.null(weight) || weight == 0) NA_real_ else
-      exp(parameters$log_sigma_r) / sqrt(weight)
-    .opal_data_frame(list(parameter = rep(name, sum(free)), element = which(free),
-                          value = value[free], standard = value[free] / sd), sum(free))
+    map <- inputs$map[[name]]
+    n <- length(value)
+    first <- .opal_deviation_element(map, n) == seq_len(n) & (if (is.null(map)) TRUE else !is.na(map))
+    standard <- rep(NA_real_, n)
+    prior <- .opal_priors_as_normal(inputs, name, n)
+    if (name %in% names(.opal_deviation_vectors) && !is.null(prior) && !prior$log) {
+      terms <- inputs$deviation_terms[inputs$deviation_terms$parameter == name, , drop = FALSE]
+      count <- terms$count[match(seq_len(n), terms$position)]
+      precision <- .opal_deviation_lambda(inputs, name) * count / exp(2 * parameters$log_sigma_r) +
+        prior$precision
+      standard <- ifelse(precision > 0, (value - prior$mean * prior$precision / precision) * sqrt(precision),
+                         NA_real_)
+    }
+    .opal_data_frame(list(parameter = rep(name, sum(first)), element = which(first),
+                          value = value[first], standard = standard[first]), sum(first))
   }))
-}
-.opal_map_level <- function(inputs, name) {
-  map <- inputs$map[[name]]
-  if (is.null(map)) seq_along(inputs$parameters[[name]]) else as.integer(map)
 }
 
 # `types`, `fleets` and `years`, or an error that says which there are.

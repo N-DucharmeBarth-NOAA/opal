@@ -114,21 +114,34 @@ test_that("a random effect without a distribution or a prior stops the residuals
   b0 <- cfg$parameters$parameter == "B0"
   cfg$parameters$random[b0] <- TRUE
   cfg$parameters$estimate[cfg$parameters$parameter == "catchability"] <- TRUE
-  x <- s301_attach(cfg)
+  # opal_setup() refuses such a model (#361). An object can still have one, by an older version or by
+  # hand: here the priors are taken from the inputs of a model with them.
+  expect_error(s301_setup(cfg), class = "opal_setup_random_density")
+  x <- s301_attach(s301_lognormal(cfg, "B0", 660, 0.5))
+  real <- .opal_object_inputs
+  without <- function(change) {
+    testthat::local_mocked_bindings(.opal_object_inputs = function(x) change(real(x)), .package = "opal",
+                                    .env = parent.frame())
+  }
+  without(function(inputs) {
+    inputs$priors$use <- rep(FALSE, nrow(inputs$priors))
+    inputs
+  })
   expect_error(osa_quiet(x), class = "opal_osa_no_prior", "log_B0.*is random")
   # Also the fast ones, and before anything is drawn.
   testthat::with_mocked_bindings(
     expect_error(opal_osa(x), class = "opal_osa_no_prior", "log_B0.*neither fast nor exact"),
     .opal_draw_random_effects = function(...) stop("drawn"), .package = "opal")
   # Recruitment without weight, which the chains did not settle on, with advice that led nowhere.
-  # The last one is fixed: no data speak of it.
-  cfg <- s301_random(s301_config(estimate = c("B0", "recruitment_deviation"), rec_lambda = 0))
-  rdev <- which(cfg$parameters$parameter == "recruitment_deviation")
-  cfg$parameters$estimate[rdev[length(rdev)]] <- FALSE
-  free <- s301_attach(cfg)
+  free <- s301_attach(s301_random(s301_config(estimate = c("B0", "recruitment_deviation"), rec_lambda = 1)))
+  without(function(inputs) {
+    inputs$options$lambda_recruitment <- 0
+    inputs
+  })
   for (method in c("draw", "one_step")) {
     expect_error(opal_osa(free, method = method), class = "opal_osa_no_prior", "rdev_est.*is random")
   }
+  without(identity)
   inputs <- .opal_object_inputs(x)
   inputs$priors <- data.frame(parameter = "log_B0", position = 1L, distribution = "normal",
                               par1 = 6, par2 = 1, lambda = 1, use = TRUE)
@@ -654,6 +667,8 @@ test_that("with random recruitment the residuals are those of the 0.2.0 engine i
   inputs$map$rdev_y <- NULL
   data$sel_fa_external <- NULL
   data$n_season <- 1L
+  # The new engine gives integrated deviations the full adjustment (#361), 0.2.0 what the data say.
+  data$bias_adj_y <- rep(1, length(data$bias_adj_y))
   data$catch_obs_ysf <- data$catch_obs_ysf[, 1L, , drop = FALSE] * 0.2
   # In order of time, which is the order of the new engine.
   data$cpue_data <- data$cpue_data[data$cpue_data$ts <= 12L, ]
@@ -734,6 +749,43 @@ test_that("the draw has the distribution given all data, and the residuals are t
   expect_identical(plot_osa_residuals(y)$labels$y, "Residual at one draw of the random effects")
   expect_match(plot_osa_sdnr(y)$labels$x, "one draw of the random effects")
   expect_identical(plot_osa_residuals(osa_quiet(x))$labels$y, "OSA residual")
+})
+
+test_that("a shared deviation is one drawn value, with the SD of its density", {
+  drawn <- function(preset, ...) {
+    cfg <- s301_random(s301_config(sd = rep(100, 5), estimate = c("B0", "recruitment_deviation"), rec_lambda = 1,
+                                   preset = preset))
+    rdev <- which(cfg$parameters$parameter == "recruitment_deviation")
+    cfg$parameters$share[rdev[2:5]] <- "tied"
+    inputs <- .opal_object_inputs(s301_object(cfg))
+    parameters <- inputs$parameters
+    parameters$rdev_est <- c(0.6, rep(-0.9, 4))
+    # The density of the objective itself says what the SD is: a unit of `standard` is half a unit of it.
+    term <- function(z) {
+      .opal_deviation_term(c(0, rep(z, 4)), "rdev_est", exp(parameters$log_sigma_r), inputs,
+                           inputs$options$lambda_recruitment)
+    }
+    out <- .opal_drawn_effects(inputs, parameters)
+    expect_equal(out$standard[2]^2 / 2, term(-0.9) - term(0), tolerance = 1e-10)
+    out
+  }
+  one <- drawn("default")
+  expect_identical(one$element, 1:2)
+  expect_equal(one$value, c(0.6, -0.9))
+  expect_equal(one$standard, c(0.6, -0.9) / 0.6, tolerance = 1e-10)
+  # opal 0.2.0 counts every element: the SD of four is half as large.
+  expect_equal(drawn("legacy")$standard, c(0.6, -0.9 * 2) / 0.6, tolerance = 1e-10)
+  # A weight and a normal prior of their own.
+  inputs <- .opal_object_inputs(s301_object(s301_random(
+    s301_config(estimate = c("B0", "recruitment_deviation"), rec_lambda = 1))))
+  inputs$options$lambda_recruitment <- 0.25
+  parameters <- inputs$parameters
+  parameters$rdev_est <- c(0.3, 0.6, 0, 0, 0)
+  expect_equal(.opal_drawn_effects(inputs, parameters)$standard[1:2], c(0.3, 0.6) / 1.2, tolerance = 1e-10)
+  inputs$priors <- data.frame(parameter = "rdev_est", position = 1L, distribution = "normal", par1 = 1,
+                              par2 = 1.2, lambda = 1, use = TRUE)
+  expect_equal(.opal_drawn_effects(inputs, parameters)$standard[1], (0.3 - 0.5) / (1.2 / sqrt(2)),
+               tolerance = 1e-10)
 })
 
 test_that("a draw that does not settle gives no residuals, after a longer try", {

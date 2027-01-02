@@ -791,7 +791,6 @@ test_that("R33, R34: settlement by spawning step and the identity deviation map"
   expect_equal(s$share, c(1, 1, 1))
   expect_equal(s$bias_adjustment, c(0.4, 0.5, 0.6))
   m <- x$deviation_map
-  expect_equal(m$r0, c(0, 0, 0))
   expect_equal(m$entries$weight, c(1, 1, 1))
   expect_equal(sort(m$entries$row), 1:3)
   column <- m$entries$column[match(s$deviation, m$entries$row)]

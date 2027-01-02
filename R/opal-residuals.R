@@ -415,7 +415,8 @@
 #' and the SDNR in about half of them; the mean of the fast ones in about a quarter.
 #'
 #' `opal_derived(x, "osa")$random_effects` has the draw: `value`, and for deviations `standard`, the
-#' value over its SD, which should look like a draw from a standard normal distribution too.
+#' value over its SD, which should look like a draw from a standard normal distribution too. A value that
+#' several steps or ages share has one row, with the first `element` that has it.
 #' @references Thygesen, U.H., Albertsen, C.M., Berg, C.W., Kristensen, K. and
 #'   Nielsen, A. 2017. Validation of ecological state space models using the
 #'   Laplace approximation. Environ. Ecol. Stat. 24: 317-339.

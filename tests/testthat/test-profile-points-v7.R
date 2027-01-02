@@ -71,7 +71,8 @@ test_that("a point passes only if each of its checks does", {
   # The optimiser has not converged, though the Newton steps end at the optimum.
   expect_false(passes(fit_args = list(control = list(iter.max = 1), newton_steps = 5L)))
   # It has converged by its own rule, with a gradient that is too large.
-  loose <- profile_of(fit, "B0", at, fit_args = list(control = list(rel.tol = 1e-2), n_passes = 1L))
+  loose <- profile_of(fit, "B0", at, fit_args = list(control = list(rel.tol = 1e-2), n_passes = 1L,
+                                                     newton_steps = 0L))
   expect_identical(loose$fits[[1]]$fit$opt$convergence, 0L)
   expect_gt(loose$table$max_gradient_kkt, 1e-3)
   expect_true(opal_diagnose(loose$fits[[1]])$passes)
@@ -128,13 +129,15 @@ test_that("an estimate with a unit has it in every result (#301)", {
   expect_output(print(x$derived$profile$result$fits[[1]]), held, fixed = TRUE)
   expect_error(opal_profile(fit, "B0", 1e-6), " t, its bounds", fixed = TRUE)
   below <- s301_conditions(.opal_inform_profile(
-    list(table = data.frame(value = at, delta = -1, objective = 1, error = NA), labels = "B0",
+    list(table = data.frame(value = at, delta = -1, objective = 1, error = NA,
+                                   max_gradient_kkt = 0, passes = TRUE), labels = "B0",
          unit = unit), "profile", random = FALSE))
   expect_match(below$text, paste0(" = ", format(signif(at, 5)), " t the objective"), fixed = TRUE)
   expect_match(below$text, "newton_steps", fixed = TRUE)
   # With random effects opal_fit() takes no Newton steps.
   below <- s301_conditions(.opal_inform_profile(
-    list(table = data.frame(value = at, delta = -1, objective = 1, error = NA), labels = "B0",
+    list(table = data.frame(value = at, delta = -1, objective = 1, error = NA,
+                                   max_gradient_kkt = 0, passes = TRUE), labels = "B0",
          unit = unit), "profile", random = TRUE))
   expect_no_match(below$text, "newton_steps", fixed = TRUE)
 })
