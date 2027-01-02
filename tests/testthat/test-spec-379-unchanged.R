@@ -31,7 +31,7 @@ for (model in c("opakapaka", "io_yft")) {
     expect_equal(a$value, b$value, tolerance = 1e-12)
     expect_equal(a$gradient, b$gradient, tolerance = 1e-10)
     # The model's own values have a row each.
-    spec379_none_new(init_from(cfg, src$parameters))
+    spec379_none_new(init_from(cfg, src$parameters, fixed = "replace"))
   })
 }
 

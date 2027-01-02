@@ -66,8 +66,7 @@
   plot_recruitment = "#311",
   opal_osa = "#312", plot_osa_residuals = "#312", plot_osa_sdnr = "#312", opal_msy = "#312",
   plot_composition = "works", plot_prior_posterior = "#312",
-  opal_bias_adjust = "#361, #373", methot_taylor_ramp = "#361, #373",
-  opal_tune_sigma_r = "#361, #373",
+  opal_bias_adjust = "works", methot_taylor_ramp = "works", opal_tune_sigma_r = "works",
 
   opal_set_prior_lambda = "never", opal_from_fit = "never", opal_as_tmbfit = "never",
   opal_fit_compatibility = "never", opal_fit_object = "never", opal_fit_report = "never",
@@ -103,6 +102,52 @@
     "an optimum that another program found."))
 }
 
+#' Generics of R that opal has no method for yet
+#'
+#' `plot()`, `fitted()` and `residuals()` of an `opal_obj` stop with an error that
+#' names what there is. Without these methods `plot()` would give an error of
+#' base R, and the other two `NULL`.
+#' @param x,object An `opal_obj`.
+#' @param ... Not used.
+#' @return Nothing: an error of class `opal_engine_unsupported` for an object of the
+#'   new engine (`opal_setup(engine = "event_walk")`), and of class
+#'   `opal_no_method` for one of the engine of opal 0.2.0.
+#' @name opal_generics
+#' @importFrom stats fitted residuals
+#' @keywords internal
+NULL
+
+#' @rdname opal_generics
+#' @export
+plot.opal_obj <- function(x, ...) {
+  .opal_no_generic(x, "plot", "#311", "a plot of a whole model",
+                   "plot_biomass_spawning(x), plot_cpue(x), plot_catch(x) or plot_composition(x)")
+}
+
+#' @rdname opal_generics
+#' @export
+fitted.opal_obj <- function(object, ...) {
+  .opal_no_generic(object, "fitted", "#311", "the fitted values of all data in one",
+                   "opal_report(x), or plot_cpue(x) and plot_composition(x)")
+}
+
+#' @rdname opal_generics
+#' @export
+residuals.opal_obj <- function(object, ...) {
+  .opal_no_generic(object, "residuals", "#312", "the residuals of all data in one",
+                   "opal_osa(x)")
+}
+
+.opal_no_generic <- function(x, fn, issue, what, old) {
+  if (!.opal_is_v7(x)) {
+    .opal_abort("no_method", sprintf("%s(): opal does not give %s. Use %s.", fn, what, old))
+  }
+  .opal_gate_stop(fn, sprintf(paste(
+    "%s() does not work on objects of the new engine yet (%s). This one was set up with",
+    "engine = \"event_walk\". For now opal_derived(x, \"outputs\") gives biomass and depletion as a",
+    "table, and opal_report(x)$objective_terms the terms of the objective."), fn, issue))
+}
+
 # What the user is told, with advice that works for `objects`, those of the new engine.
 .opal_gate_text <- function(fn, objects) {
   if (.opal_engine_functions[[fn]] == "never") {
@@ -113,7 +158,7 @@
   text <- sprintf(paste("%s() does not work on objects of the new engine yet. This one was set",
                         "up with engine = \"event_walk\"."), fn)
   runs <- .opal_old_engine_runs(objects)
-  paste(text, if (is.na(runs)) {
+  paste(c(text, if (is.na(runs)) {
     sprintf(paste("If the engine of opal 0.2.0 can run the model, %s() works on it when it is",
                   "set up with opal_setup(cfg, engine = \"0.2.0\")."), fn)
   } else if (runs) {
@@ -121,7 +166,22 @@
   } else {
     paste("The engine of opal 0.2.0 cannot run this model, so", paste0(fn, "()"),
           "has to wait for a later version of opal.")
-  })
+  }, if (!isFALSE(runs)) .opal_gate_differs(objects)), collapse = " ")
+}
+
+# What to know of the advice to use the engine of 0.2.0: under the default preset its rules are
+# others than those of the new engine, and it takes the default rows of `outputs` only. NULL when
+# there is nothing.
+.opal_gate_differs <- function(objects) {
+  configs <- lapply(objects[vapply(objects, .opal_is_v7, TRUE)], `[[`, "config")
+  any_is <- function(f) any(vapply(configs, f, TRUE))
+  c(if (!length(configs) ||
+        any_is(function(cfg) !identical(.opal_setting(cfg, "preset"), "legacy"))) {
+      "That is another model, with other rules (see ?opal_setup), so its results differ."
+    },
+    if (any_is(function(cfg) !.opal_outputs_are_default(cfg$outputs))) {
+      "It takes only the default rows of cfg$outputs."
+    })
 }
 
 # What does the same as `fn` for an object of the new engine, which `fn` never works on.

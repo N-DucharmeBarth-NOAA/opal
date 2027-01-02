@@ -522,18 +522,19 @@
   lapply(at[late], function(k) phase[k])
 }
 
-# What depends on the map, the random set or the estimation mode (R9): made again by
-# this function when one of them changes. `random` and `mode` are not used yet: #361
-# gives the bias adjustments and the deviation map the rules of R33 to R35, which need
-# both. Until then they are the rows of the `parameters` table in every mode.
+# What depends on the map, the random set or the way of estimating (R9): made again by
+# this function when one of them changes. `sampled`: for MCMC (R35).
 .opal_engine_map_constants <- function(inputs, cfg, map = inputs$map, random = inputs$random,
-                                       mode = "fit",
+                                       sampled = FALSE,
                                        rows = .opal_engine_parameter_rows(cfg, inputs$versions)) {
-  settlement <- .opal_engine_settlement(cfg, inputs, rows)
-  list(priors = .opal_engine_priors(cfg, rows, map),
-       initial_ages = .opal_engine_initial_ages(rows),
-       settlement = settlement,
-       deviation_map = .opal_engine_deviation_map(settlement, rows))
+  settlement <- .opal_engine_settlement(cfg, inputs)
+  out <- list(priors = .opal_engine_priors(cfg, rows, map),
+              initial_ages = .opal_engine_initial_ages(rows, map$init_rdev_a),
+              settlement = settlement,
+              deviation_map = .opal_engine_deviation_map(cfg, settlement, rows, map),
+              deviation_terms = .opal_engine_deviation_terms(cfg, rows, map))
+  b <- .opal_deviation_bias_values(cfg, c(out, inputs["options"]), rows, map, random, sampled)
+  .opal_with_bias(cfg, out, rows, b)
 }
 
 # One row per element with a prior, on the estimation scale; under the default preset one
@@ -642,16 +643,14 @@
   inputs
 }
 
-# The initial deviation of each age class and its bias adjustment: 0 without a row, as
-# in 0.2.0 (#358). No rows without initial deviations.
-.opal_engine_initial_ages <- function(rows) {
+# The initial deviation of each age class (the first element of those that share a value, as in
+# R/engine-deviations.R); .opal_with_bias() adds its bias adjustment. No rows without initial
+# deviations.
+.opal_engine_initial_ages <- function(rows, map) {
   deviation <- rows[rows$parameter == "initial_deviation", , drop = FALSE]
-  bias <- rows[rows$parameter == "initial_bias_adjustment", , drop = FALSE]
-  b <- bias$init[match(deviation$index, bias$index)]
-  b[is.na(b)] <- 0
   .opal_data_frame(list(age_class = as.integer(deviation$index),
-                        deviation = deviation$position,
-                        bias_adjustment = b), nrow(deviation))
+                        deviation = .opal_deviation_element(map, nrow(deviation)),
+                        bias_adjustment = numeric(nrow(deviation))), nrow(deviation))
 }
 
 # Checks at the start values -----------------------------------------------------------
@@ -678,11 +677,12 @@
   all_classes <- inputs$options$spawning_classes == "all"
   inputs$options$spawning_classes <- "all"
   curves <- .opal_engine_curves(inputs$parameters, inputs)
-  biology <- curves$biology[[.opal_engine_first_biology(inputs$events)]]
+  first <- .opal_engine_first_biology(inputs$events)
+  biology <- curves$biology[[first]]
   unfished <- .opal_survivorship(exp(-biology$natural_mortality), .opal_first_entry(inputs))
   output <- unfished * biology$spawning_potential
   # The spawning potential, where it is given, takes the place of its three factors.
-  given <- !anyNA(inputs$biology$spawning_potential)
+  given <- !anyNA(inputs$biology$spawning_potential[inputs$biology$biology %in% first])
   if (!(sum(output) > 0)) {
     .opal_abort("setup_parameter_value", paste(
       "Spawning output is zero at every age at the starting values, so B0 cannot be reached.",

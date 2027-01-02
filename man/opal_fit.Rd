@@ -21,7 +21,7 @@ opal_fit(
   n_passes = 2L,
   check = TRUE,
   check_args = list(),
-  newton_steps = 0L,
+  newton_steps = NULL,
   verbose = getOption("opal.verbose", 0L),
   start = NULL
 )
@@ -67,8 +67,9 @@ rebuild \code{RTMB::MakeADFun()}. Core arguments are reserved.}
 \item{check_args}{Named arguments passed to \code{\link[=opal_check]{opal_check()}}.}
 
 \item{newton_steps}{Maximum number of Newton steps after the last pass, for
-an \code{opal_obj} with fixed effects only. The default \code{0} takes none. See
-Details.}
+an \code{opal_obj} with fixed effects only. With the default \code{NULL} opal takes them
+on the new engine when the gradient is above the limit of the check; \code{0}
+takes none. See Details.}
 
 \item{verbose}{Progress output for an \code{opal_obj}: \code{0} (silent), \code{1} (one
 line per step) or \code{2} (also the optimiser traces); \code{TRUE} and \code{FALSE} are
@@ -89,7 +90,7 @@ passes. A completed optimisation does not guarantee convergence: inspect
 \code{summary(assessment)} and \code{assessment$validation$fit} before using results.
 }
 \details{
-For the object workflow, use \code{opal_fit(assessment, n_passes = 2L, control = NULL, check = TRUE, check_args = list(), newton_steps = 0L, verbose = getOption("opal.verbose", 0L), start = NULL)}.
+For the object workflow, use \code{opal_fit(assessment, n_passes = 2L, control = NULL, check = TRUE, check_args = list(), newton_steps = NULL, verbose = getOption("opal.verbose", 0L), start = NULL)}.
 Configuration comes from the object; change bounds, maps, or metadata with
 \code{\link[=opal_update]{opal_update()}}. Omitting \code{control} uses the stored controls, or the Opal defaults.
 Refitting an unchanged target preserves its posterior with the provenance
@@ -146,10 +147,29 @@ Hessian is not positive definite. They need a fixed-effect model: with
 random effects the last pass is kept unchanged, with a warning. The record
 is stored in \code{assessment$fit$diagnostics$optimisation$newton}.
 
+By default (\code{newton_steps = NULL}) opal takes at most 5 such steps by itself
+for a model set up with \code{opal_setup(engine = "event_walk")} without random
+effects, and only when the last pass stopped with a gradient above the limit of
+the check (\code{check_args = list(gradient_tolerance = )}, else 0.001), without the
+parameters held at a bound. A message (class \code{opal_fit_newton_steps}) says so,
+and \code{\link[=summary.opal_obj]{summary.opal_obj()}} shows it; the record then has \code{automatic = TRUE}. It
+does not depend on \code{check}. \code{newton_steps = 0} switches it off. On the engine of
+opal 0.2.0 the default takes none. There are none either when \code{nlminb()} stopped at
+its limit of iterations or evaluations: that fit is not finished, so go on with
+\code{opal_fit(fit)}. The record is that of the last call: a fit that is fitted again and
+needs no more steps has none.
+
+\strong{Time of the steps.} Each step needs the Hessian: well under a second for a small
+model, 4 seconds for Indian Ocean yellowfin (310 parameters) and about 25 for the
+bundled bigeye model (294). For a long profile, a grid or many starts of such a
+model, \code{fit_args = list(newton_steps = 0)} (\code{newton_steps = 0} in
+\code{\link[=opal_multistart]{opal_multistart()}}) saves that time. The message gives the time of the steps when
+it was above 5 seconds.
+
 \code{verbose} reports progress through \code{\link[=message]{message()}}, so \code{\link[=suppressMessages]{suppressMessages()}}
 silences it. At \code{1}, one line per \code{nlminb()} pass (objective, convergence
 code, maximum absolute gradient, iterations, elapsed time), one for the
-Newton polish when \code{newton_steps > 0} (steps, maximum gradient before and
+Newton polish when there is one (steps, maximum gradient before and
 after, why it stopped), and a final line with the total time and the
 \code{\link[=opal_check]{opal_check()}} result. At \code{2}, also \code{nlminb()}'s iteration trace
 (\code{trace = 1}, unless \code{control} sets \code{trace}) and, for models with random

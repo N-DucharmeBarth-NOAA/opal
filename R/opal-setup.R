@@ -128,11 +128,13 @@ opal_setup <- function(cfg, engine = c("0.2.0", "event_walk")) {
                        .opal_setup_check_catch_shares,
                        .opal_setup_check_catch_interval,
                        function(cfg, issue) .opal_setup_check_biology(cfg, issue, new)))
-  phase("values", list(.opal_setup_check_parameter_values,
+  phase("values", c(if (new) list(.opal_setup_check_shared_init), list(
+                       .opal_setup_check_parameter_values,
                        .opal_setup_check_selectivity,
                        .opal_setup_check_growth_values,
                        .opal_setup_check_shares,
-                       .opal_setup_check_priors))
+                       .opal_setup_check_priors,
+                       .opal_setup_check_random_density)))
   # Narrow bins are looked at only with sound likelihood options.
   sound_likelihood <- TRUE
   phase("likelihood", list(function(cfg, issue) {
@@ -193,8 +195,13 @@ opal_setup <- function(cfg, engine = c("0.2.0", "event_walk")) {
          function(cfg, issue) .opal_setup_message_grid_start(cfg, engine_inputs),
          function(cfg, issue) .opal_setup_message_grid_tails(cfg, engine_inputs),
          function(cfg, issue) .opal_setup_message_catchability_start(cfg, engine_inputs),
-         function(cfg, issue) .opal_setup_message_bias_adjustment(engine_inputs),
-         .opal_setup_message_bias_fixed),
+         function(cfg, issue) .opal_setup_message_bias_adjustment(engine_inputs, new)),
+    if (!new || identical(.opal_setting(cfg, "preset"), "legacy")) {
+      list(.opal_setup_message_bias_fixed)
+    },
+    if (new) list(
+      function(cfg, issue) .opal_setup_message_bias_unused(cfg, engine_inputs),
+      function(cfg, issue) .opal_setup_check_deviation_weight(cfg, engine_inputs, issue)),
     list(function(cfg, issue) {
       if (!sound_mortality || is.null(engine_inputs)) return(invisible(NULL))
       if (new) return(.opal_engine_spawning_message(engine_inputs))
@@ -395,10 +402,15 @@ print.opal_setup <- function(x, ...) {
   if (length(indices)) cat(sprintf("Indices: %s\n", .opal_enumerate(indices, max = 10L)))
   pt <- cfg$parameters
   est <- pt[.opal_setup_effective_estimate(cfg), , drop = FALSE]
-  n_est <- sum(is.na(est$share)) +
-    nrow(unique(est[!is.na(est$share), c("quantity", "parameter", "share"), drop = FALSE]))
-  cat(sprintf("Parameters: %d rows, %d estimated (a shared element counts once)\n", nrow(pt),
-              n_est))
+  count <- function(rows) {
+    sum(is.na(rows$share)) +
+      nrow(unique(rows[!is.na(rows$share), c("quantity", "parameter", "share"), drop = FALSE]))
+  }
+  n_random <- count(est[est$random %in% TRUE, , drop = FALSE])
+  cat(sprintf("Parameters: %d rows, %d estimated (%sa shared element counts once)\n", nrow(pt),
+              count(est), if (n_random) {
+                sprintf("%d fixed effects, %d random effects; ", count(est) - n_random, n_random)
+              } else ""))
   origins <- table(factor(pt$origin, levels = .opal_structure_options$origin))
   cat("Parameter rows by origin:",
       paste(sprintf("%s %d", names(origins), as.integer(origins)), collapse = ", "), "\n")
@@ -1876,10 +1888,10 @@ print.opal_setup <- function(x, ...) {
   for (problem in unique(text)) issue("setup_parameter_value", problem)
 }
 
-# Each `x` as text with 3 digits, or as many as show that it is not the `other` value.
-.opal_format_apart <- function(x, other) {
+# Each `x` as text with 3 digits (or `least`), or as many as show that it is not the `other` value.
+.opal_format_apart <- function(x, other, least = 3L) {
   mapply(function(x, other) {
-    digits <- 3L
+    digits <- least
     while (digits < 15L && x != other && format(x, digits = digits) == format(other, digits = digits)) {
       digits <- digits + 1L
     }
@@ -1928,6 +1940,28 @@ print.opal_setup <- function(x, ...) {
   sprintf("%s %s, or give M by age.", text, .opal_capitalise(paste(c(
     if (any(below)) "start the length bins lower",
     if (any(!below)) "end the length bins higher"), collapse = " and ")))
+}
+
+# Rows with one label are one estimate, which has one starting value: RTMB would start at the mean
+# of theirs. For the new engine; that of 0.2.0 has always taken the mean.
+.opal_setup_check_shared_init <- function(cfg, issue) {
+  pt <- cfg$parameters
+  k <- which(!is.na(pt$share) & pt$estimate %in% TRUE & is.finite(pt$init))
+  label <- .opal_key(pt$quantity, pt$parameter, pt$share)[k]
+  for (rows in split(k, factor(label, unique(label)))) {
+    value <- pt$init[rows]
+    if (diff(range(value)) <= 1e-9 * max(1, abs(value))) next
+    parameter <- pt$parameter[rows[1L]]
+    # Other parameters need more keys than the index.
+    call <- if (parameter %in% .opal_deviation_vectors) {
+      sprintf(", for example cfg <- parameter_values(cfg, \"%s\", init = %s, index = %s)",
+              parameter, signif(value[1L], 6), .opal_index_text(pt$index[rows]))
+    } else ""
+    issue("setup_share_conflict", sprintf(paste(
+      "Parameter '%s' elements sharing '%s' are one estimate but have different `init`: %s.",
+      "Give them the same value%s."), parameter, pt$share[rows[1L]],
+      .opal_enumerate(signif(unique(value), 6)), call))
+  }
 }
 
 # Elements sharing a level (0.2.0 map levels) agree in what makes them one
@@ -1987,6 +2021,35 @@ print.opal_setup <- function(x, ...) {
         "The share label '%s' is used by %s; on this engine these are one parameter, so the label would tie them together. Give each quantity its own label.",
         r$share[1], .opal_enumerate(unique(r$quantity), quote = TRUE)))
     }
+  }
+}
+
+# Whether the rows `pt` are deviations, which have a density of their own as random effects.
+.opal_is_deviation <- function(parameter) grepl("_deviation$", parameter)
+
+# Any other random effect has its prior as its density. Without one the integral over it is not
+# that of a model. But catchability is integrated with a flat prior on its logarithm where it has
+# none (ENGINE-SPEC R41). Under the legacy preset the model is that of the import.
+.opal_setup_check_random_density <- function(cfg, issue) {
+  if (.opal_setting(cfg, "preset") %in% "legacy") return(invisible(NULL))
+  pt <- cfg$parameters
+  lik <- cfg$likelihood[cfg$likelihood$component == "prior", , drop = FALSE]
+  weight <- any(lik$use %in% TRUE & !(lik$lambda %in% 0))
+  none <- pt$random %in% TRUE & pt$estimate %in% TRUE & !.opal_is_deviation(pt$parameter) &
+    pt$parameter != "catchability" &
+    (!weight | pt$prior %in% "none" | pt$prior_lambda %in% 0)
+  for (parameter in unique(pt$parameter[none])) {
+    issue("setup_random_density", sprintf(paste(
+      "'%s' is a random effect without a density: what is not a deviation needs a prior with a",
+      "weight for that. To estimate it as usual: cfg <- parameter_values(cfg, \"%s\", random = FALSE).",
+      "To keep it random, %s."),
+      parameter, parameter, if (weight || pt$prior[none & pt$parameter == parameter][1L] == "none") {
+        paste0(sprintf("give it a prior with priors(cfg, \"%s\", ...)", parameter), if (!weight) {
+          " and the priors a weight: weights(cfg, \"prior\", use = TRUE, lambda = 1)"
+        })
+      } else {
+        "give the priors a weight: weights(cfg, \"prior\", use = TRUE, lambda = 1)"
+      }))
   }
 }
 
