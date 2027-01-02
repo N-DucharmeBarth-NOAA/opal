@@ -204,6 +204,7 @@
 # quantities that the table `outputs` asks for are reported too (R45).
 .opal_engine_terms <- function(parameters, inputs, walk = NULL) {
   o <- inputs$options
+  parameters <- .opal_keep_averaged(parameters, inputs)
   sigma_r <- exp(parameters$log_sigma_r)
   rdev_est <- parameters$rdev_est
   init_rdev_a <- parameters$init_rdev_a

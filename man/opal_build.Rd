@@ -60,6 +60,9 @@ initial deviations that are random effects are drawn first, from a normal
 distribution with mean 0 and SD \code{sigma_r}, and the observations use the
 drawn values; deviations fixed by the map keep their values. Fixed-effect
 deviations are not drawn. The same holds for \code{\link[=rebuild_opal_object]{rebuild_opal_object()}}.
+Catchability that the model averages over because of the setting
+\code{average_catchability} (see \code{\link[=opal_config]{opal_config()}}) keeps its value, with or without a
+prior.
 
 The bias adjustment is the model's: with \code{bias_adj_y} or \code{init_bias_adj_a}
 at \code{b} below 1 (an absent \code{init_bias_adj_a} is 0), mean recruitment in the

@@ -14,7 +14,8 @@
   first_catch_step = 1L, catch_method = "harvest_rate", catch_newton_steps = 3L, f_cap = 2,
   catch_penalty_cv = 0.05, catch_spread_warning = 1 / 6, biology_timing = "auto",
   biology_grid_months = 1L, composition_require_aligned = FALSE, growth_plus_group = "none",
-  initial_state = "equilibrium", prior_mapped_only = FALSE)
+  initial_state = "equilibrium", prior_mapped_only = FALSE,
+  average_catchability = "auto")
 
 #' Summarise a configuration
 #'
