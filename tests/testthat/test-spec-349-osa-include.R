@@ -121,7 +121,7 @@ test_that("the bundled opakapaka fit: include implies a residual (#349)", {
   expect_gt(sum(!result$residuals$include), 0L)
 })
 
-# Reference values of upstream/dev b69f483b (R 4.6.2).
+# Reference values of the stored fit to the corrected example (#433), R 4.6.2.
 test_that("the SDNR summary of the opakapaka fit does not change (#349)", {
   x <- spec349_quiet(opal_read(system.file("extdata", "opaka_quickstart_fit.rds", package = "opal")))
   s <- opal_derived(spec349_quiet(opal_osa(x)), "osa")$summary
@@ -129,8 +129,8 @@ test_that("the SDNR summary of the opakapaka fit does not change (#349)", {
   expect_equal(s$n, c(75, 7, 1103, 94))
   expect_equal(s$excluded, c(0, 0, 172, 25))
   expect_equal(s$failures, c(0, 0, 0, 0))
-  expect_equal(s$sdnr, c(0.212224796282, 0.158031621200, 1.046694052858,
-                         1.312672910824), tolerance = 1e-6)
+  expect_equal(s$sdnr, c(1.093738502656, 0.763053906603, 1.045453346801,
+                         1.308875036791), tolerance = 1e-6)
 })
 
 test_that("the SDNR summary of every family does not change (#349)", {

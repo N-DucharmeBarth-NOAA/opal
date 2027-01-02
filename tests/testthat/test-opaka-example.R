@@ -3,13 +3,36 @@
 test_that("the example differs from the fixed copy in its corrections only", {
   new <- opaka_quickstart_inputs()
   old <- opaka_fixed_inputs()
-  corrected <- c("A1", "A2", "init_bias_adj_a", "bias_adj_y")
-  expect_identical(names(new$data), names(old$data)[match(names(new$data), names(old$data))])
-  expect_setequal(names(new$data), names(old$data))
-  same <- setdiff(names(old$data), corrected)
-  expect_identical(new$data[same], old$data[same])
-  for (name in corrected) expect_false(identical(new$data[[name]], old$data[[name]]), info = name)
-  expect_identical(new[c("parameters", "map")], old[c("parameters", "map")])
+  changed <- function(part) {
+    expect_setequal(names(new[[part]]), names(old[[part]]))
+    Filter(function(name) !identical(new[[part]][[name]], old[[part]][[name]]), names(old[[part]]))
+  }
+  expect_setequal(changed("data"), c("A1", "A2", "init_bias_adj_a", "bias_adj_y", "cpue_data"))
+  expect_identical(changed("parameters"), "log_cpue_tau")
+  expect_identical(changed("map"), character())
+  # Of the indices the values only.
+  rows <- function(x) x$data$cpue_data[names(x$data$cpue_data) != "value"]
+  expect_identical(rows(new), rows(old))
+})
+
+test_that("the indices have the observation error that the model assumes", {
+  skip_on_cran()
+  inputs <- opaka_quickstart_inputs()
+  index <- inputs$data$cpue_data$index
+  sd <- exp(inputs$parameters$log_cpue_tau)
+  expect_equal(sd, c(0.2, 0.15))
+  # data-raw/opaka-indices.R: the values without error, times one draw.
+  error <- withr::with_seed(1949, rnorm(length(index), 0, sd[index]),
+                            .rng_kind = "Mersenne-Twister", .rng_normal_kind = "Inversion")
+  expected <- opaka_fixed_inputs()$data$cpue_data$value
+  expect_equal(inputs$data$cpue_data$value, expected * exp(error), tolerance = 1e-12)
+  # The residuals of the stored fit: a variance that the assumed one allows (99%).
+  fit <- suppressWarnings(opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
+                                                package = "opal")))
+  residual <- log(fit$data$cpue_data$value / as.numeric(opal_report(fit)$cpue_pred))
+  n <- as.vector(table(index))
+  chi2 <- as.vector(tapply(residual^2, index, sum)) / sd^2
+  expect_true(all(chi2 > qchisq(0.005, n) & chi2 < qchisq(0.995, n)))
 })
 
 test_that("the youngest class has the length that Stock Synthesis gives to age 0", {

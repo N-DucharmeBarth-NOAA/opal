@@ -76,8 +76,12 @@ observations from two fleets:
 \item \code{index}: Integer index identifier (1 for Comm, 2 for ResFish)
 \item \code{metric}: Data type ("cpue")
 \item \code{units}: Unit code (1 for biomass)
-\item \code{value}: CPUE observations
-\item \code{se}: Log-space standard error (0.0001 in every row)
+\item \code{value}: CPUE observations: what the Stock Synthesis model
+expects, scaled to a mean near one, times a simulated lognormal
+error with standard deviation 0.2 (Comm) or 0.15 (ResFish)
+\item \code{se}: Log-space standard error (0.0001 in every row). The
+model's standard deviation of the indices is in \code{log_cpue_tau}
+instead; \code{\link[=opaka_quickstart_inputs]{opaka_quickstart_inputs()}} sets it to the two values above
 }
 Comm fleet (fleet 1) covers 1949-2023 (75 obs). ResFish survey (fleet 3)
 covers 2017-2023 (7 obs).

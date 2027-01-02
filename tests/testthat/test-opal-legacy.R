@@ -974,7 +974,9 @@ test_that("init_from() on bundled 0.2.0 fits reproduces their objective from the
   # opakapaka: the stored quickstart fit.
   fit <- suppressWarnings(opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
                                                 package = "opal")))
-  cfg <- legacy_config("opakapaka")
+  example <- opaka_quickstart_inputs()
+  cfg <- quiet(opal_from_legacy(example$data, list(first_year = 1949, dt = 1),
+                                example$parameters, example$map))
   cfg <- init_from(cfg, fit)
   cfg$legacy <- NULL   # recomputed from the natural-unit tables
   obj <- suppressWarnings(opal_rtmb(opal_obj(quiet(opal_setup(cfg)))))

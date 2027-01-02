@@ -61,7 +61,8 @@ opaka_quickstart_inputs <- function() {
     log_sigma_r = as.numeric(opaka_parameters$log_sigma_r),
     log_cpue_q = as.numeric(opaka_parameters$log_cpue_q),
     cpue_creep = as.numeric(rep(opaka_parameters$cpue_creep, model_data$n_index)),
-    log_cpue_tau = rep(log(0.1), model_data$n_index),
+    # The errors that the indices were drawn with (data-raw/opaka-indices.R).
+    log_cpue_tau = log(c(0.2, 0.15)),
     log_cpue_omega = as.numeric(rep(opaka_parameters$log_cpue_omega, model_data$n_index)),
     log_lf_tau = rep(log(0.1), model_data$n_fishery),
     log_L1 = as.numeric(opaka_parameters$log_L1),
