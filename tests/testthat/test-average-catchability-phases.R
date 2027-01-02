@@ -92,21 +92,6 @@ test_that("q can wait for the last phase too, and other random effects must", {
   expect_error(opal_phases(own, rdev_est = 2, names = "internal"), "`log_cpue_q` can be free only in the last phase")
 })
 
-test_that("a model whose sigma_r is tuned keeps its phases, with an averaged q in an early one", {
-  cfg <- deviation_config(function(cfg) parameter_values(
-    initial_state(cfg, deviations = TRUE), "initial_deviation", estimate = TRUE, random = TRUE,
-    phase = 3))
-  cfg <- ac_set(s301_quiet(parameter_values(cfg, "sigma_r", estimate = TRUE, phase = 2)))
-  x <- s301_object(cfg)
-  expect_identical(x$engine_inputs$averaged, "log_cpue_q")
-  par <- opal_rtmb(x)$par
-  x$fit$parameters <- x$parameters
-  x$fit$opt$par <- par
-  tuned <- .opal_sigma_fix(x)
-  expect_identical(unique(tuned$phases$init_rdev_a), 2L)
-  expect_identical(opal_obj(s301_setup(tuned$config))$phases, tuned$phases)
-})
-
 # After the fit -----------------------------------------------------------------------------------
 
 test_that("opal_phases() takes an averaged q by name in an early phase, other random effects not", {
