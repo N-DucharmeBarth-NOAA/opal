@@ -14,8 +14,9 @@ opaka_quickstart_inputs <- function() {
   model_data <- opaka_data
   model_data$n_index <- 2L
   model_data$priors <- NULL
-  model_data$A1 <- 0
-  model_data$A2 <- model_data$A1 + model_data$n_age - 1L
+  # The classes are of age 0 to 43. The reference ages of growth, `A1` and `A2`, are still
+  # those of the data, 1 and 44: opal_model() counts the ages of growth from 1, whatever
+  # `min_age` is, so 1 stands for age 0 of Stock Synthesis.
   model_data$min_age <- 0
   model_data$age_a <- seq(model_data$min_age, by = 1, length.out = model_data$n_age)
   model_data$sex_ratio <- rep(1, model_data$n_age)
@@ -38,15 +39,17 @@ opaka_quickstart_inputs <- function() {
   )
   model_data$lf_switch <- 1L
 
+  # The bias adjustment goes by the year of the recruits: a fish of age a in 1949 is of
+  # 1949 - a, and the deviation of a year makes the recruits of the next one.
   bias_years <- c(1931, 1974, 2021.88, 2022.43)
   model_data$init_bias_adj_a <- get_bias_adj_vector(
-    years = 1949 - (model_data$age_a - 1),
+    years = 1949 - model_data$age_a,
     do_rec_bias_ramp = TRUE,
     bias_years = bias_years,
     max_bias_adj = 0.869
   )
   model_data$bias_adj_y <- get_bias_adj_vector(
-    years = (1949 - 1) + model_data$years,
+    years = 1949 + model_data$years,
     do_rec_bias_ramp = TRUE,
     bias_years = bias_years,
     max_bias_adj = 0.869
@@ -58,7 +61,8 @@ opaka_quickstart_inputs <- function() {
     log_sigma_r = as.numeric(opaka_parameters$log_sigma_r),
     log_cpue_q = as.numeric(opaka_parameters$log_cpue_q),
     cpue_creep = as.numeric(rep(opaka_parameters$cpue_creep, model_data$n_index)),
-    log_cpue_tau = rep(log(0.1), model_data$n_index),
+    # The errors that the indices were drawn with (data-raw/opaka-indices.R).
+    log_cpue_tau = log(c(0.2, 0.15)),
     log_cpue_omega = as.numeric(rep(opaka_parameters$log_cpue_omega, model_data$n_index)),
     log_lf_tau = rep(log(0.1), model_data$n_fishery),
     log_L1 = as.numeric(opaka_parameters$log_L1),

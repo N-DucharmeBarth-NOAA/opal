@@ -905,7 +905,7 @@ test_that("M by length off the length bins: one message, and none of the older c
 })
 
 test_that("a legacy import with M by length off the length bins runs as in 0.2.0, with a warning", {
-  quick <- opaka_quickstart_inputs()
+  quick <- opaka_fixed_inputs()
   # M in 17 bins of 5 cm from 30 cm; the youngest fish are smaller.
   data <- quick$data
   data$M <- rep(0.135, 17)

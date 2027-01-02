@@ -50,8 +50,8 @@ knitr::kable(opal_derived(opaka, "osa")$summary[,
 
 SDNR is the standard deviation of normalised OSA residuals. Values above one
 indicate more residual variation than expected under the fitted observation
-model; values below one indicate less. This example has relatively small CPUE
-SDNRs and a larger research-fleet composition SDNR. These are prompts to examine
+model; values below one indicate less. The two CPUE SDNRs are consistent with
+one here, and that of the research-fleet composition is larger. These are prompts to examine
 variance assumptions, weighting, and model flexibility. They are not automatic
 instructions to reweight the data. The chi-squared intervals assume independent
 normal residuals with known model parameters, so fitted-parameter effects make

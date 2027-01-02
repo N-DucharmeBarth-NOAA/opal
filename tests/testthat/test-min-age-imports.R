@@ -129,8 +129,8 @@ test_that("the message comes whenever labels and growth differ, with the ages of
 })
 
 test_that("the advice on growth ages can be followed twice, and ends the message", {
-  # The bundled Opakapaka: 19.2 cm in the youngest class, 6.0 cm with its ages corrected.
-  inputs <- opaka_quickstart_inputs()
+  # The Opakapaka example before #433: 19.2 cm in the youngest class, 6.0 cm with its ages right.
+  inputs <- opaka_fixed_inputs()
   cfg <- engine_quiet(opal_from_legacy(inputs$data, list(first_year = 1949, dt = 1),
                                        inputs$parameters, inputs$map))
   said <- growth_ages_said(cfg)

@@ -88,7 +88,7 @@ These are raw inputs: \code{\link[=opal_obj]{opal_obj()}} does not build a model
 they are. \code{\link[=opaka_quickstart_inputs]{opaka_quickstart_inputs()}} makes the starting values from them:
 it converts \code{par_sel} from SS3's natural values to opal's selectivity
 parameters, starts \code{log_B0} at 9 (the value here is SS3's log R0), sets
-\code{log_cpue_tau} to \code{log(0.1)}, repeats \code{cpue_creep} and \code{log_cpue_omega} for
+\code{log_cpue_tau} to \code{log(0.2)} and \code{log(0.15)}, repeats \code{cpue_creep} and \code{log_cpue_omega} for
 the two indices, uses the first recruitment deviation for the initial age
 structure (\code{init_rdev_a}), moves the other deviations one year earlier (the
 last is 0), and adds \code{log_lf_tau} and \code{log_init_F_f}.

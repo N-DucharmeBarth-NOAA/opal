@@ -82,8 +82,7 @@ test_that("a library without the new engine skips its cases, and only them", {
     for (folder in c("Meta", "data", "R")) dir.create(file.path(path, folder), recursive = TRUE)
     writeLines(c("Package: opal", "Version: 0.2.4", "Built: R 4.6.2; ; 2026-12-24; unix"),
                file.path(path, "DESCRIPTION"))
-    writeLines(paste0("export(", c("opal_setup", "opal_obj", "opal_from_legacy",
-                                    "opaka_quickstart_inputs"), ")"), file.path(path, "NAMESPACE"))
+    writeLines(paste0("export(", c("opal_setup", "opal_obj", "opal_from_legacy"), ")"), file.path(path, "NAMESPACE"))
     items <- benchmark_model_datasets("io_yft")
     saveRDS(cbind(items, items), file.path(path, "Meta", "data.rds"))
     if (!is.null(setup)) {

@@ -13,7 +13,8 @@
 
 devtools::load_all()
 
-inputs <- opaka_quickstart_inputs()
+# A fixed copy: the reference is about the model, not about the bundled example (#433).
+inputs <- readRDS("tests/testthat/_fixtures/opaka-inputs-fixed.rds")
 obj <- RTMB::MakeADFun(
   func = cmb(opal_model, inputs$data),
   parameters = inputs$parameters,

@@ -72,7 +72,7 @@ test_that("the random-effect objective and gradient do not change (#356)", {
 })
 
 test_that("fixed-effect simulation does not change (#356)", {
-  sim <- spec356_sim(opaka_obj(), seed = 42L)
+  sim <- spec356_sim(opaka_obj(opaka_fixed_inputs()), seed = 42L)
   expect_equal(c(sum(sim$cpue_log_obs), sum(sim$cpue_log_obs^2),
                  sum(sim$lf_obs_flat * seq_along(sim$lf_obs_flat))),
                c(-324.966995262416, 1329.653020494147, 9162904), tolerance = 1e-10)

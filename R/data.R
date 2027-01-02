@@ -491,8 +491,12 @@
 #'       \item \code{index}: Integer index identifier (1 for Comm, 2 for ResFish)
 #'       \item \code{metric}: Data type ("cpue")
 #'       \item \code{units}: Unit code (1 for biomass)
-#'       \item \code{value}: CPUE observations
-#'       \item \code{se}: Log-space standard error (0.0001 in every row)
+#'       \item \code{value}: CPUE observations: what the Stock Synthesis model
+#'         expects, scaled to a mean near one, times a simulated lognormal
+#'         error with standard deviation 0.2 (Comm) or 0.15 (ResFish)
+#'       \item \code{se}: Log-space standard error (0.0001 in every row). The
+#'         model's standard deviation of the indices is in `log_cpue_tau`
+#'         instead; [opaka_quickstart_inputs()] sets it to the two values above
 #'     }
 #'     Comm fleet (fleet 1) covers 1949-2023 (75 obs). ResFish survey (fleet 3)
 #'     covers 2017-2023 (7 obs).
@@ -582,7 +586,8 @@
 #'
 #' @note These are raw inputs: [opal_obj()] does not build them as they are.
 #' [opaka_quickstart_inputs()] makes the model's data list from them: it sets the
-#' ages to 0-43 (`age_a`, `min_age`, and `A1` and `A2` with them), adds the sex
+#' ages to 0-43 (`age_a` and `min_age`; `A1` and `A2` stay 1 and 44, because
+#' [opal_model()] counts the ages of growth from 1 in any case), adds the sex
 #' ratio, the length compositions of [opaka_lf] and the recruitment bias
 #' adjustment, and replaces `priors`, whose indices do not match the
 #' parameter list.
@@ -686,7 +691,7 @@
 #' they are. [opaka_quickstart_inputs()] makes the starting values from them:
 #' it converts `par_sel` from SS3's natural values to opal's selectivity
 #' parameters, starts `log_B0` at 9 (the value here is SS3's log R0), sets
-#' `log_cpue_tau` to `log(0.1)`, repeats `cpue_creep` and `log_cpue_omega` for
+#' `log_cpue_tau` to `log(0.2)` and `log(0.15)`, repeats `cpue_creep` and `log_cpue_omega` for
 #' the two indices, uses the first recruitment deviation for the initial age
 #' structure (`init_rdev_a`), moves the other deviations one year earlier (the
 #' last is 0), and adds `log_lf_tau` and `log_init_F_f`.
@@ -798,7 +803,9 @@
 #' simulation-experiment workflows and diagnostics.
 #'
 #' @details
-#' The object is a list with three elements: `om`, `em`, and `em_no_platoon`. Each element is a
+#' The object is a list with two elements, `om` and `em`. Both runs are without
+#' growth platoons, like opal. They are continuous-F models, and `em` fitted
+#' indices without observation error, unlike those of [opaka_data]. Each element is a
 #' sub-list that contains `sprseries` (spawning biomass time series) and `cpue`
 #' (standardized index output). The contained data frames have the following
 #' structures:
@@ -824,12 +831,9 @@
 #'   \item{em$sprseries}{A data.frame with 100 rows and 2 columns: same format as `om$sprseries`.}
 #'   \item{em$cpue}{A data.frame with 107 rows and 7 columns: same column names as `om$cpue`,
 #'     with `Obs` shown as numeric in the EM output shown here.}
-#'   \item{em_no_platoon$sprseries}{A data.frame with 100 rows and 2 columns: same format as `om$sprseries`.}
-#'   \item{em_no_platoon$cpue}{A data.frame with 107 rows and 7 columns: same column names as `om$cpue`,
-#'     with `Obs` shown as numeric in the EM output shown here.}
 #' }
 #'
-#' @format A list with three named elements, `om`, `em`, and `em_no_platoon`, each containing the
+#' @format A list with two named elements, `om` and `em`, each containing the
 #'   SS3 `sprseries` and `cpue` outputs as data.frames suitable for plotting
 #'   and comparison of true vs estimated indices and spawning biomass trajectories.
 #'
@@ -842,8 +846,6 @@
 #'   str(opaka_truth)
 #'   plot(opaka_truth$om$sprseries$Yr, opaka_truth$om$sprseries$SSB, type = "l")
 #'   lines(opaka_truth$em$sprseries$Yr, opaka_truth$em$sprseries$SSB, col = "red")
-#'   lines(opaka_truth$em_no_platoon$sprseries$Yr,
-#'         opaka_truth$em_no_platoon$sprseries$SSB, col = "blue")
 #'   # Compare CPUE
 #'   head(opaka_truth$om$cpue)
 #'   head(opaka_truth$em$cpue)
