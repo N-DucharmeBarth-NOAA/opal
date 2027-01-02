@@ -86,7 +86,7 @@
     # Only what holds names of the engine: a fleet or a label of the user keeps its own.
     k <- intersect(c("parameters", "map", "random", "bounds", "phases", "build", "fit"), names(x))
     x[k] <- present(unclass(x)[k])
-    k <- intersect(c("priors", "version_values"), names(x$engine_inputs))
+    k <- intersect(c("priors", "version_values", "deviation_terms"), names(x$engine_inputs))
     x$engine_inputs[k] <- present(x$engine_inputs[k])
     # What a point of a profile holds; its labels are the user's.
     if (!is.null(x[["pinned"]])) {
@@ -1365,7 +1365,8 @@ opal_build <- function(x, silent = TRUE) .opal_build(x, silent)
 #'   their likelihoods without the `cpue`, `lf` and `wf` lambdas. Penalties
 #'   (`lp_penalty`) do not affect the draws either.
 #' * A prior in `data$priors` on a random deviation block makes `simulate()`
-#'   fail.
+#'   fail. The new engine draws from both densities together where the prior is
+#'   normal, and other random effects from their normal or lognormal prior.
 #' * Random deviations that share a map level are drawn separately, not as one
 #'   value.
 #' * A model built directly with `RTMB::MakeADFun()` does not know which

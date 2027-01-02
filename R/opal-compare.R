@@ -215,7 +215,8 @@
 #'   leaves them out;
 #' * given with a note where the observations are the same, but the weights
 #'   (`lambda`, input sample sizes and their caps and variance adjustments, SDs
-#'   of an index), the priors, the number of deviations, the rule of the penalty
+#'   of an index), the priors, the number of deviations that their density
+#'   counts (under the default preset not the fixed ones), the rule of the penalty
 #'   on catch that is not there, the catches, a fixed `sigma_r` or the bias
 #'   adjustments are others. It is then not only a difference in fit;
 #' * given without a note where none of these differ. A difference in the model

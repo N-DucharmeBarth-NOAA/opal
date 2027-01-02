@@ -226,7 +226,7 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
   e <- .opal_fit_elements(x, ctx)
   estimated <- !is.na(e$position) & !e$random
   held <- x[["pinned"]]$at
-  k <- if (readable) match(label, e$label) else .opal_profile_element_row(label, element, e, problem)
+  k <- if (readable) .opal_rows_labelled(label, e)[1L] else .opal_profile_element_row(label, element, e, problem)
   if (is.na(k)) {
     problem(.opal_no_readable_text(label, e, held, element = element, profile = TRUE))
   }
@@ -245,7 +245,14 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
       format(signif(if (readable) at$value[1L] else at$engine_value[1L], 5))) else
         "' is not estimated in this fit, so it has no profile.")
   }
-  # The one that was named first: it is the name in all texts.
+  # The one that was named first: it is the name in all texts. For a step of a year with one
+  # deviation it is that of the year.
+  if (readable && !label %in% e$label) {
+    .opal_inform("profile_shared", sprintf(paste(
+      "opal_profile(): '%s' has the deviation of the whole year, '%s', so all steps of the year",
+      "are held."), label, e$label[k]))
+    label <- e$label[k]
+  }
   same <- c(k, setdiff(which(e$block == e$block[k] & e$position %in% e$position[k]), k))
   if (length(same) > 1L) {
     .opal_inform("profile_shared", sprintf(

@@ -109,7 +109,8 @@ have another distribution, if one of the two models has such fish and
 leaves them out;
 \item given with a note where the observations are the same, but the weights
 (\code{lambda}, input sample sizes and their caps and variance adjustments, SDs
-of an index), the priors, the number of deviations, the rule of the penalty
+of an index), the priors, the number of deviations that their density
+counts (under the default preset not the fixed ones), the rule of the penalty
 on catch that is not there, the catches, a fixed \code{sigma_r} or the bias
 adjustments are others. It is then not only a difference in fit;
 \item given without a note where none of these differ. A difference in the model

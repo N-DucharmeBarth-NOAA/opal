@@ -181,13 +181,21 @@
       "%s(): `years` and `step_in_year` select rows indexed by model step (the deviations of a quantity and recruitment_bias_adjustment); '%s' is not indexed by step.",
       verb, parameter))
   }
-  # Only the per-step deviation map has one row per model step; per-year and
-  # per-event rows are indexed otherwise.
+  # With the "per_year" deviation map a row is a model year (R34).
+  by_year <- FALSE
   if (parameter %in% c("recruitment_deviation", "recruitment_bias_adjustment")) {
     map <- unique(cfg$recruitment$deviations)
-    if (length(map) && !identical(map, "per_step")) {
-      .opal_abort("verb_value", sprintf(
-        "%s(): `years` and `step_in_year` need the \"per_step\" deviation map (one row per model step); recruitment() has `deviations = \"%s\"`. Use `index`.",
+    by_year <- identical(map, "per_year")
+    if (by_year && !is.null(step_in_year)) {
+      .opal_abort("verb_value", sprintf(paste(
+        "%s(): recruitment() has `deviations = \"per_year\"`: a deviation is that of a whole",
+        "year, so `step_in_year` selects nothing. Use `years` alone."), verb))
+    }
+    # One settlement in a step: "per_event" is one row per step too.
+    if (length(map) > 1L || (identical(map, "per_event") && nrow(cfg$recruitment) > 1L)) {
+      .opal_abort("verb_value", sprintf(paste(
+        "%s(): `years` and `step_in_year` need one row per model step or model year;",
+        "recruitment() has `deviations = \"%s\"`. Use `index`."),
         verb, paste(map[map != "per_step"], collapse = "\", \"")))
     }
   }
@@ -218,7 +226,7 @@
   keep <- rep(TRUE, nrow(cal))
   if (!is.null(years)) keep <- keep & cal$year %in% years
   if (!is.null(step_in_year)) keep <- keep & cal$step_in_year %in% step_in_year
-  cal$step[keep]
+  if (by_year) unique(.opal_deviation_index(cfg, cal$step[keep])) else cal$step[keep]
 }
 
 # `slot =` of parameter_values() and priors() (CONFIG-SPEC 5.12a): the rows
@@ -533,9 +541,16 @@ timing <- function(cfg, process, target = NULL, fraction, steps = NULL, fraction
 #'   `recruitment_bias_adjustment` rows (`init` 1, or 0 where the deviations
 #'   are fixed; fixed).
 #'
-#' On this version of the engine only the default (settlement at the
-#' spawning event, `"per_step"`) runs; other rows are kept and
-#' `opal_setup()` (#243) reports the stage that adds them (stage 7).
+#' With settlement at the spawning event, the default, the new engine
+#' (`opal_setup(engine = "event_walk")`) runs every `deviations`; that of opal
+#' 0.2.0 runs `"per_step"` only. Other rows are kept, and `opal_setup()` reports
+#' the stage that adds them (stage 7).
+#'
+#' **Deviations per year** (`"per_year"`): all steps of a model year take one
+#' deviation, so `sigma_r` is the standard deviation of a whole year. One
+#' deviation for the four quarters of a year varies recruitment of the year more
+#' than four independent ones with the same `sigma_r`, whose errors partly
+#' cancel: a `sigma_r` of 0.6 for quarters is about 0.32 for years.
 #'
 #' @param cfg An [opal_config()] object.
 #' @param pool The spawning pool (a pool of `cfg$spawning`).
@@ -1162,6 +1177,12 @@ weights.opal_config <- function(object, component, target = NULL, group = "all",
 #' growth rates) takes only a lognormal prior (a normal prior on its
 #' estimation scale); `opal_setup()` (#243) rejects other combinations.
 #'
+#' A normal prior on recruitment deviations that are random effects or sampled is a
+#' second density beside that of `sigma_r`, and on the new engine their bias adjustment
+#' follows both. `sigma_r` has to be fixed then. The adjustment does not follow a prior
+#' of another form. A mean other than 0 moves mean recruitment off the
+#' curve.
+#'
 #' **Rows written:** `parameters`: `prior`, `prior_par1`, `prior_par2`,
 #' `prior_lambda` and `origin = "user"` of the matched rows. `prior = "none"`
 #' sets `prior_par1` and `prior_par2` to `NA`.
@@ -1182,14 +1203,16 @@ weights.opal_config <- function(object, component, target = NULL, group = "all",
 #' @param index Elements (column `index`); `NULL` matches any. For a
 #'   step-indexed parameter (a quantity's deviations and
 #'   `recruitment_bias_adjustment`) `index` is the **model step**
-#'   (`cfg$calendar$step`), not a year.
+#'   (`cfg$calendar$step`), not a year; with
+#'   [recruitment()]`(deviations = "per_year")` it is the number of the model year.
 #' @param years,step_in_year For step-indexed parameters, instead of
 #'   `index`: the model years (`cfg$calendar$year`) of the rows and, with
 #'   `dt < 1`, the step within the year (`cfg$calendar$step_in_year`, `1` to
-#'   `1 / dt`); `years` alone matches every step of the year. A year or step
-#'   outside the model, a parameter that is not step-indexed, a deviation
-#'   map other than `"per_step"` (see [recruitment()]), and `index` given
-#'   with either are errors. Values given for the matched rows (`init`,
+#'   `1 / dt`); `years` alone matches every step of the year. `step_in_year`
+#'   does not apply to the recruitment deviations of whole years. A year or step
+#'   outside the model, a parameter that is not step-indexed, deviations of
+#'   several settlements in a step (`"per_event"`, see [recruitment()]), and
+#'   `index` given with either are errors. Values given for the matched rows (`init`,
 #'   `lower`, ...) are in table order, as with `index`, not paired with
 #'   `years`.
 #' @param quantity Quantity (e.g. `"selectivity_length"` or

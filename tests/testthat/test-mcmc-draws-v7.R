@@ -94,11 +94,14 @@ test_that("draws keep the bias adjustment they were sampled with (#301)", {
   cfg <- s301_quiet(parameter_values(mcmc_config(), "recruitment_bias_adjustment",
                                      init = c(1, 0.5, 1, 1, 1)))
   x <- s301_object(cfg)
-  said <- s301_said(utils::capture.output(opal_mcmc(
-    x, sampler = mock_opal_sampler, check = FALSE)), "bias_adjust_value")
-  expect_length(said, 1L)
+  # opal_mcmc() samples with 1 (#361); draws from elsewhere are those of the model as it is.
+  utils::capture.output(said <- s301_said(
+    y <- opal_mcmc(x, sampler = mock_opal_sampler, check = FALSE), "mcmc_bias_adjustment"))
+  expect_match(said, "not with that of the configuration, which is for a penalised fit (mean 0.9, now 1)",
+               fixed = TRUE)
+  expect_identical(y$mcmc$bias_adjustment$recruitment, rep(1, 5))
   expect_length(s301_said(opal_mcmc(s301_object(mcmc_config()), sampler = mock_opal_sampler,
-                                    check = FALSE), "bias_adjust_value"), 0L)
+                                    check = FALSE), "mcmc_bias_adjustment"), 0L)
   draws <- mcmc_draws(x, n = 2L, sd = 0.1)
   y <- mcmc_attach(x, draws)
   expect_identical(y$mcmc$bias_adjustment, list(recruitment = c(1, 0.5, 1, 1, 1),

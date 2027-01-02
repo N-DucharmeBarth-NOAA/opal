@@ -128,11 +128,12 @@ opal_setup <- function(cfg, engine = c("0.2.0", "event_walk")) {
                        .opal_setup_check_catch_shares,
                        .opal_setup_check_catch_interval,
                        function(cfg, issue) .opal_setup_check_biology(cfg, issue, new)))
-  phase("values", list(.opal_setup_check_parameter_values,
+  phase("values", c(if (new) list(.opal_setup_check_shared_init), list(
+                       .opal_setup_check_parameter_values,
                        .opal_setup_check_selectivity,
                        .opal_setup_check_growth_values,
                        .opal_setup_check_shares,
-                       .opal_setup_check_priors))
+                       .opal_setup_check_priors)))
   # Narrow bins are looked at only with sound likelihood options.
   sound_likelihood <- TRUE
   phase("likelihood", list(function(cfg, issue) {
@@ -193,8 +194,13 @@ opal_setup <- function(cfg, engine = c("0.2.0", "event_walk")) {
          function(cfg, issue) .opal_setup_message_grid_start(cfg, engine_inputs),
          function(cfg, issue) .opal_setup_message_grid_tails(cfg, engine_inputs),
          function(cfg, issue) .opal_setup_message_catchability_start(cfg, engine_inputs),
-         function(cfg, issue) .opal_setup_message_bias_adjustment(engine_inputs),
-         .opal_setup_message_bias_fixed),
+         function(cfg, issue) .opal_setup_message_bias_adjustment(engine_inputs, new)),
+    if (!new || identical(.opal_setting(cfg, "preset"), "legacy")) {
+      list(.opal_setup_message_bias_fixed)
+    },
+    if (new) list(
+      function(cfg, issue) .opal_setup_message_bias_unused(cfg, engine_inputs),
+      function(cfg, issue) .opal_setup_check_deviation_weight(cfg, engine_inputs, issue)),
     list(function(cfg, issue) {
       if (!sound_mortality || is.null(engine_inputs)) return(invisible(NULL))
       if (new) return(.opal_engine_spawning_message(engine_inputs))
@@ -1928,6 +1934,28 @@ print.opal_setup <- function(x, ...) {
   sprintf("%s %s, or give M by age.", text, .opal_capitalise(paste(c(
     if (any(below)) "start the length bins lower",
     if (any(!below)) "end the length bins higher"), collapse = " and ")))
+}
+
+# Rows with one label are one estimate, which has one starting value: RTMB would start at the mean
+# of theirs. For the new engine; that of 0.2.0 has always taken the mean.
+.opal_setup_check_shared_init <- function(cfg, issue) {
+  pt <- cfg$parameters
+  k <- which(!is.na(pt$share) & pt$estimate %in% TRUE & is.finite(pt$init))
+  label <- .opal_key(pt$quantity, pt$parameter, pt$share)[k]
+  for (rows in split(k, factor(label, unique(label)))) {
+    value <- pt$init[rows]
+    if (diff(range(value)) <= 1e-9 * max(1, abs(value))) next
+    parameter <- pt$parameter[rows[1L]]
+    # Other parameters need more keys than the index.
+    call <- if (parameter %in% .opal_deviation_vectors) {
+      sprintf(", for example cfg <- parameter_values(cfg, \"%s\", init = %s, index = %s)",
+              parameter, signif(value[1L], 6), .opal_index_text(pt$index[rows]))
+    } else ""
+    issue("setup_share_conflict", sprintf(paste(
+      "Parameter '%s' elements sharing '%s' are one estimate but have different `init`: %s.",
+      "Give them the same value%s."), parameter, pt$share[rows[1L]],
+      .opal_enumerate(signif(unique(value), 6)), call))
+  }
 }
 
 # Elements sharing a level (0.2.0 map levels) agree in what makes them one

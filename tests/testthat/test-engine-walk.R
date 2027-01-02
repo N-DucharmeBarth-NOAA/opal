@@ -211,11 +211,11 @@ test_that("rows of settlement: their shares and their deviations", {
     settlement = data.frame(step = c(1L, 1L, 2L), partition_set = c(1L, 2L, 2L),
                             share = c(0.25, 0.75, 1), deviation = c(2L, 1L, 2L),
                             bias_adjustment = c(0, 1, 0)),
-    # Deviation 1 is half of parameter 2; deviation 2 is 0.2 and parameter 1.
-    deviation_map = list(r0 = c(0, 0.2),
-                         entries = data.frame(row = 1:2, column = 2:1, weight = c(0.5, 1))))
+    # Deviation 1 is half of parameter 2; deviation 2 is parameters 1 and 3.
+    deviation_map = list(entries = data.frame(row = c(1, 2, 2), column = c(2, 1, 3),
+                                              weight = c(0.5, 1, 1))))
   expect_equal(.opal_first_entry(inputs), c(0.125, 0.875))
-  expect_equal(.opal_recruitment_multiplier(list(rdev_est = c(0.1, 0.5), log_sigma_r = log(0.4)),
+  expect_equal(.opal_recruitment_multiplier(list(rdev_est = c(0.1, 0.5, 0.2), log_sigma_r = log(0.4)),
                                             inputs), exp(c(0.3, 0.25 - 0.08, 0.3)))
 })
 
@@ -305,11 +305,11 @@ test_that("deviations of recruitment and of the initial ages", {
   expect_equal(w$numbers[, 1, 1], start)
   expect_equal(w$numbers_unfished[, 1, 1], start)
 
-  # The map: r0 + M z, with a row that two elements make and one that is fixed.
+  # The map: M z, with a row that two elements make.
   inputs <- walk_model(walk_events(3))$inputs
-  inputs$deviation_map <- list(entries = data.frame(row = c(2, 1, 2), column = c(1, 2, 3),
-                                                    weight = c(0.5, 1, 2)), r0 = c(0, 0, 0.7))
-  parameters <- replace(inputs$parameters, "rdev_est", list(c(0.1, 0.2, 0.3)))
+  inputs$deviation_map <- list(entries = data.frame(row = c(2, 1, 2, 3), column = 1:4,
+                                                    weight = c(0.5, 1, 2, 1)))
+  parameters <- replace(inputs$parameters, "rdev_est", list(c(0.1, 0.2, 0.3, 0.7)))
   expect_equal(.opal_recruitment_multiplier(parameters, inputs),
                exp(c(0.2, 0.05 + 0.6, 0.7)))
 })

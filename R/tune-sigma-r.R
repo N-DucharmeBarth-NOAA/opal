@@ -26,26 +26,61 @@
 # recruitment deviations read from a file: "ss3" has them as rows with `estimated`
 # FALSE. A deviation fixed at 0 stands for one that such a model does not have, and
 # one of a block whose penalty has weight 0 has no part in the objective.
+#
+# One that several steps or ages share is one row, the first (#361). `weight`: how often the
+# density of opal counts it, with the weight (lambda) of the block; 1 but for a weight on the new
+# engine and a shared deviation under its legacy preset.
 .opal_sigma_deviations <- function(x, mt, method) {
+  blocks <- .opal_bias_blocks_of(x)
   se <- c(mt$se_y, mt$se_a)
-  dev <- c(as.numeric(x$fit$parameters$rdev_y), as.numeric(x$fit$parameters$init_rdev_a))
+  dev <- unlist(lapply(blocks, function(block) as.numeric(x$fit$parameters[[block$parameter]])))
+  # On the new engine one at a bound has a standard error, but its value is not free.
   estimated <- !is.na(se)
+  estimated[.opal_sigma_positions(x, mt$at_bound)] <- FALSE
   count <- if (method == "ss3") estimated | unlist(.opal_sigma_fixed(x)) else estimated
-  data.frame(dev = dev, se = se, b = c(mt$b_y, mt$b_a), estimated = estimated)[count, ]
+  first <- unlist(lapply(blocks, function(block) .opal_sigma_first_of_shared(x, block$parameter)))
+  data.frame(dev = unname(dev), se = se, b = c(mt$b_y, mt$b_a), estimated = estimated,
+             weight = unlist(lapply(blocks, function(block) .opal_sigma_weight(x, block)),
+                             use.names = FALSE))[count & first, ]
+}
+
+# The deviations of `at`, positions by block, as positions among all.
+.opal_sigma_positions <- function(x, at) {
+  c(at$rdev_y, length(x$fit$parameters[[.opal_bias_blocks_of(x)$recruitment$parameter]]) +
+      at$init_rdev_a)
+}
+
+# Whether an element is the first of those that share its estimate; TRUE for a fixed one.
+.opal_sigma_first_of_shared <- function(x, parameter) {
+  n <- length(x$parameters[[parameter]])
+  .opal_deviation_element(x$map[[parameter]], n) == seq_len(n)
+}
+
+.opal_sigma_weight <- function(x, block) {
+  n <- length(x$parameters[[block$parameter]])
+  if (!.opal_is_v7(x)) return(rep(1, n))
+  variance <- .opal_bias_prior_variance(x, block, n)
+  # A fixed deviation that "ss3" counts is one that Stock Synthesis reads. One without a density
+  # says nothing of sigma_r.
+  ifelse(.opal_bias_estimated(x, block$parameter), ifelse(variance > 0, 1 / variance, 0), 1)
 }
 
 # The deviations that "ss3" counts though they are fixed, by block.
 .opal_sigma_fixed <- function(x) {
-  lambdas <- get_lambdas(.opal_data_of(x))
   parameters <- if (is.null(x$fit$parameters)) x$parameters else x$fit$parameters
-  lapply(.opal_bias_blocks, function(block) {
-    lambdas[[block$lambda]] != 0 & !.opal_bias_estimated(x, block$parameter) &
+  lapply(.opal_bias_blocks_of(x), function(block) {
+    .opal_bias_lambda(x, block) != 0 & !.opal_bias_estimated(x, block$parameter) &
       as.numeric(parameters[[block$parameter]]) != 0
   })
 }
 
-# The sigma_R that the deviations imply under "update".
-.opal_sigma_update <- function(counted) sqrt(stats::var(counted$dev) + mean(counted$se^2))
+# The sigma_R that the deviations imply under "update". The variance of one with weight w is
+# sigma_R^2 / w, so w times its square and its SE^2 is what counts.
+.opal_sigma_update <- function(counted) {
+  w <- counted$weight
+  square <- sum(w * (counted$dev - mean(counted$dev))^2) / (nrow(counted) - 1)
+  sqrt(square + mean(w * counted$se^2))
+}
 
 # Slope in log(sigma_R) of the penalty with weight w on log(sigma_R):
 # w log(sigma_R) + sum(dev^2) / (2 sigma_R^2). SS3 has w = sum(b), opal the number
@@ -55,16 +90,32 @@
 # The slope in log(sigma_R) of SS3's objective at the fit `x`, from opal's:
 # opal's penalty, over every element of the two blocks, is taken out and SS3's,
 # over the deviations that count, put in. b is held, as in an SS3 run.
+# With a weight w on the density of a deviation both have w times its square, and SS3's penalty
+# has w b, as b is then at most 1 / w.
 .opal_sigma_ss3_slope <- function(x, counted, sigma_r) {
   free <- .opal_sigma_free(x)
-  own <- 0
-  lambdas <- get_lambdas(.opal_data_of(x))
-  for (block in .opal_bias_blocks) {
+  own <- .opal_sigma_own_penalty(x)
+  as.vector(free$object$gr(free$par))[free$position] -
+    .opal_sigma_penalty_slope(own$dev, own$n, sigma_r) +
+    .opal_sigma_penalty_slope(sqrt(counted$weight) * counted$dev, sum(counted$weight * counted$b),
+                              sigma_r)
+}
+
+# What the penalty of opal has in the fit `x`: `n`, how often it counts log(sigma_R), and `dev`,
+# the deviations times the root of their weight.
+.opal_sigma_own_penalty <- function(x) {
+  parts <- lapply(.opal_bias_blocks_of(x), function(block) {
     dev <- as.numeric(x$fit$parameters[[block$parameter]])
-    own <- own + lambdas[[block$lambda]] * .opal_sigma_penalty_slope(dev, length(dev), sigma_r)
-  }
-  as.vector(free$object$gr(free$par))[free$position] - own +
-    .opal_sigma_penalty_slope(counted$dev, sum(counted$b), sigma_r)
+    count <- rep(1, length(dev))
+    if (.opal_is_v7(x)) {
+      terms <- x[["engine_inputs"]]$deviation_terms
+      terms <- terms[terms$parameter == block$parameter, , drop = FALSE]
+      count <- replace(0 * count, terms$position, terms$count)
+    }
+    count <- .opal_bias_lambda(x, block) * count
+    list(n = sum(count), dev = sqrt(count) * dev)
+  })
+  list(n = sum(vapply(parts, `[[`, 1, "n")), dev = unlist(lapply(parts, `[[`, "dev")))
 }
 
 # The change in log(sigma_R) that "ss3" asks for. With slope g, sigma_R^2 (1 - g / n)
@@ -81,6 +132,10 @@
 # The tape of the fit `x` with log(sigma_R) as a free parameter.
 .opal_sigma_free <- function(x) {
   x$map$log_sigma_r <- NULL
+  if (.opal_is_v7(x)) {
+    # Its prior counts, also where only those of estimated parameters do.
+    x$engine_inputs$priors$use[x$engine_inputs$priors$parameter == "log_sigma_r"] <- TRUE
+  }
   object <- .opal_make_tape(x, x$fit$parameters, x$map, x$random, silent = TRUE)
   list(object = object, par = object$par, position = which(names(object$par) == "log_sigma_r"))
 }
@@ -96,15 +151,12 @@
   k <- free$position
   hessian <- tryCatch(as.matrix(free$object$he(free$par)), error = function(e) NA_real_)
   if (!all(is.finite(hessian))) return(list(se = NA_real_, problem = "no_hessian"))
-  lambdas <- get_lambdas(.opal_data_of(x))
-  own <- sum(vapply(.opal_bias_blocks, function(block) {
-    lambdas[[block$lambda]] * sum(as.numeric(x$fit$parameters[[block$parameter]])^2)
-  }, numeric(1)))
-  hessian[k, k] <- hessian[k, k] + 2 * (sum(counted$dev^2) - own) / sigma_r^2
+  own <- sum(.opal_sigma_own_penalty(x)$dev^2)
+  hessian[k, k] <- hessian[k, k] + 2 * (sum(counted$weight * counted$dev^2) - own) / sigma_r^2
   # Left out: what is active at a bound, and any deviation held at one, as it does not
   # count (`counted` has no row for it).
   point <- .opal_bias_point(x, tolerance)
-  deviation <- names(point$par) %in% vapply(.opal_bias_blocks, `[[`, "", "parameter")
+  deviation <- names(point$par) %in% vapply(.opal_bias_blocks_of(x), `[[`, "", "parameter")
   active <- append(point$active | (point$held & deviation), FALSE, after = k - 1L)
   se <- .opal_bias_se(list(object = list(he = function(par) hessian), par = free$par,
                            active = active))
@@ -321,20 +373,33 @@
 # default becomes a value that opal_update() keeps. The bounds stay what they were:
 # opal_update() makes default ones again when the map changes.
 .opal_sigma_fix <- function(x) {
+  new <- .opal_is_v7(x)
+  if (new) x <- .opal_sigma_fix_v7(x)
   x$map$log_sigma_r <- factor(NA)
-  x$configuration$origins[c("parameters", "map")] <- "supplied"
+  if (!new) x$configuration$origins[c("parameters", "map")] <- "supplied"
   position <- which(names(x$fit$opt$par) == "log_sigma_r")
   if (!length(position)) return(x)
   x$fit$opt$par <- x$fit$opt$par[-position]
   x$bounds <- lapply(x$bounds, function(side) side[-position])
+  # The new engine has them from the configuration.
+  if (new) return(x)
   phases <- .opal_sigma_phases(x$phases, x$parameters, x$map)
   # A plan with a phase for sigma_R alone can be invalid without it.
-  valid <- tryCatch({
+  x["phases"] <- list(if (.opal_phases_valid(phases, x)) phases)
+  x
+}
+
+# Whether the phases of `x` are those of its configuration, in either form.
+.opal_phases_configured <- function(x) {
+  sets <- function(phases) .opal_phase_sets(phases, x$parameters, x$map, x$random)
+  identical(sets(x$phases), sets(.opal_engine_inputs(x[["config"]])$phases))
+}
+
+.opal_phases_valid <- function(phases, x) {
+  tryCatch({
     .opal_phase_sets(phases, x$parameters, x$map, x$random)
     TRUE
   }, error = function(e) FALSE)
-  x["phases"] <- list(if (valid) phases)
-  x
 }
 
 # A phase plan without sigma_R, in either form of `phases` (see opal_obj()). `map` has
@@ -375,18 +440,23 @@
 # higher sigma_R can start where the stock cannot support the catches.
 .opal_sigma_start <- function(x, vectors, sigma_r) {
   old_sigma_r <- .opal_sigma_value(x)
+  v7 <- .opal_is_v7(x)
   new <- x
-  data <- .opal_data_of(x)
-  data[names(vectors)] <- vectors
-  new["data"] <- list(data)
-  new$parameters <- x$fit$parameters
-  new$parameters$log_sigma_r[] <- log(sigma_r)
+  if (v7) {
+    new <- .opal_set_bias(x, vectors, sigma_r)
+  } else {
+    data <- .opal_data_of(x)
+    data[names(vectors)] <- vectors
+    new["data"] <- list(data)
+    new$parameters <- x$fit$parameters
+    new$parameters$log_sigma_r[] <- log(sigma_r)
+  }
   par <- x$fit$opt$par
-  for (block in .opal_bias_blocks) {
-    free <- .opal_bias_estimated(x, block$parameter)
+  for (block in .opal_bias_blocks_of(x)) {
+    free <- .opal_bias_estimated(x, block$parameter) &
+      .opal_sigma_first_of_shared(x, block$parameter)
     if (!any(free)) next
-    # Not shared (.opal_bias_check_formula()): one value per free element, in the
-    # order of the map's levels.
+    # One value per estimate, in the order of the map's levels.
     map <- x$map[[block$parameter]]
     level <- if (is.null(map)) seq_along(free) else as.integer(map)
     position <- which(names(par) == block$parameter)[level[free]]
@@ -396,16 +466,73 @@
     if (length(x$bounds$lower)) shifted <- pmax(shifted, x$bounds$lower[position])
     if (length(x$bounds$upper)) shifted <- pmin(shifted, x$bounds$upper[position])
     par[position] <- shifted
-    new$parameters[[block$parameter]][free] <- shifted
+    # The new engine's parameters are those of the configuration.
+    if (!v7) new$parameters[[block$parameter]][free] <- shifted
   }
   new$fit$opt$par <- par
   new
 }
 
-# The bias adjustment in the data of `x`.
-.opal_sigma_bias_of <- function(x) {
-  data <- .opal_data_of(x)
-  list(bias_adj_y = data[["bias_adj_y"]], init_bias_adj_a = data[["init_bias_adj_a"]])
+# The configuration, with `sigma_r` fixed, without it in its phases, in both their forms. A phase that
+# only freed it frees nothing or repeats the one before, so it goes, and the numbers close up.
+.opal_phases_without_sigma_r <- function(cfg) {
+  free <- .opal_setup_free_phases(cfg)
+  kept <- integer()
+  for (k in which(colSums(free) > 0)) {
+    if (!length(kept) || !identical(free[, k], free[, kept[length(kept)]])) kept <- c(kept, k)
+  }
+  p <- cfg$parameters
+  p$phase[p$parameter == "sigma_r"] <- NA_integer_
+  ph <- cfg$phases
+  if (nrow(ph)) {
+    other <- ph[!(ph$parameter %in% "sigma_r"), , drop = FALSE]
+    # The table says how many phases there are, so each needs a row.
+    for (k in setdiff(if (nrow(other)) kept, other$phase)) {
+      row <- other[1L, , drop = FALSE]
+      at <- which(p$parameter == row$parameter & .opal_key(p$quantity, p$version, p$target, p$group,
+                                                           p$index) ==
+                    .opal_key(row$quantity, row$version, row$target, row$group, row$index))[1L]
+      row$phase <- k
+      row$free <- free[at, k]
+      other <- rbind(other, row)
+    }
+    other <- other[other$phase %in% kept, , drop = FALSE]
+    other$phase <- match(other$phase, kept)
+    # Without a second phase nothing is left to say, and the other form is not read in its place.
+    cfg$phases <- if (length(kept) > 1L) other else ph[0L, , drop = FALSE]
+    if (length(kept) < 2L) p$phase <- NA_integer_
+  } else {
+    p$phase <- match(p$phase, kept)
+  }
+  cfg$parameters <- p
+  cfg
+}
+
+.opal_sigma_fix_v7 <- function(x) {
+  # Phases given with opal_update() are the object's own.
+  own <- !.opal_phases_configured(x)
+  p <- x[["config"]]$parameters
+  k <- p$parameter == "sigma_r"
+  p$estimate[k] <- FALSE
+  p$init[k] <- .opal_sigma_value(x)
+  x$config$parameters <- p
+  x$config <- .opal_phases_without_sigma_r(x[["config"]])
+  model <- .opal_configured_model(x)
+  if (own) {
+    phases <- .opal_sigma_phases(x$phases, x$parameters, model$map)
+    x["phases"] <- list(if (.opal_phases_valid(phases, model)) phases)
+  } else if (!is.null(x$phases)) {
+    phases <- .opal_engine_inputs(x[["config"]])$phases
+    if (!.opal_phases_valid(phases, model)) {
+      x$config$phases <- x[["config"]]$phases[0L, , drop = FALSE]
+      x$config$parameters$phase <- NA_integer_
+      phases <- NULL
+    }
+    x["phases"] <- list(phases)
+  }
+  x[c("engine_inputs", "map")] <- model[c("engine_inputs", "map")]
+  x$parameters$log_sigma_r <- model$parameters$log_sigma_r
+  x
 }
 
 .opal_sigma_value <- function(x) exp(unname(as.numeric(x$fit$parameters$log_sigma_r)[1]))
@@ -442,7 +569,7 @@
 # The bias adjustment `share` of the way from the one of `x` to `asked`.
 .opal_sigma_between <- function(x, asked, share) {
   if (share == 1) return(asked)
-  for (block in .opal_bias_blocks) {
+  for (block in .opal_bias_blocks_of(x)) {
     if (is.null(asked[[block$vector]])) next
     used <- .opal_bias_values(x, block)
     asked[[block$vector]] <- used + share * (asked[[block$vector]] - used)
@@ -452,7 +579,7 @@
 
 # How far `asked` is from the bias adjustment that the fit `x` used, per deviation.
 .opal_sigma_b_change <- function(x, asked) {
-  .opal_bias_in_use(x, asked) - .opal_bias_in_use(x, .opal_data_of(x))
+  .opal_bias_in_use(x, asked) - .opal_bias_in_use(x, .opal_bias_of(x))
 }
 
 # The state before the first refit: `fit` with sigma_R fixed and, where the fit has
@@ -461,7 +588,7 @@
 .opal_sigma_first_state <- function(fit, fn, estimated, tolerance) {
   mt <- .opal_bias_compute(fit, fn, estimated, strict = FALSE, gradient_tolerance = tolerance)
   vectors <- if (is.null(mt)) {
-    .opal_sigma_bias_of(fit)
+    .opal_bias_of(fit)
   } else {
     .opal_bias_vectors(mt, fit, "values", estimated)
   }
@@ -583,11 +710,14 @@
 # Those of them whose adjustment still moves.
 .opal_sigma_at_bound_moves <- function(state, tolerance) {
   if (is.null(state$mt)) return(character())
-  length_y <- length(state$x$fit$parameters$rdev_y)
-  met <- .opal_sigma_bounds_met(state)
-  bound <- c(met$rdev_y, length_y + met$init_rdev_a)
+  bound <- .opal_sigma_positions(state$x, .opal_sigma_bounds_met(state))
   moves <- which(abs(.opal_sigma_b_change(state$x, state$vectors)) > tolerance)
   moves <- moves[moves %in% bound]
+  if (.opal_is_v7(state$x)) {
+    tables <- .opal_bias_tables(state$x, state$mt)
+    return(c(tables$recruitment$label, tables$initial$label)[moves])
+  }
+  length_y <- length(state$x$fit$parameters$rdev_y)
   ifelse(moves <= length_y, sprintf("rdev_y[%d]", moves),
          sprintf("init_rdev_a[%d]", moves - length_y))
 }
@@ -640,14 +770,14 @@
 .opal_inform_sigma_r_estimated <- function(x) {
   # Which blocks are penalised, and whether opal_tune_sigma_r() would accept the fit.
   found <- .opal_informing({
-    lambdas <- get_lambdas(.opal_data_of(x))
-    n <- vapply(.opal_bias_blocks, function(block) {
+    blocks <- .opal_bias_blocks_of(x)
+    n <- vapply(blocks, function(block) {
       sum(.opal_bias_estimated(x, block$parameter))
     }, integer(1))
-    penalised <- vapply(.opal_bias_blocks, function(block) {
-      !block$parameter %in% x$random && lambdas[[block$lambda]] > 0
+    penalised <- vapply(blocks, function(block) {
+      !block$parameter %in% x$random && .opal_bias_lambda(x, block) > 0
     }, logical(1))
-    refused <- vapply(.opal_bias_blocks[n > 0L], function(block) {
+    refused <- vapply(blocks[n > 0L], function(block) {
       length(.opal_bias_refusals(x, block)) > 0L
     }, logical(1))
     list(penalised = any(.opal_bias_estimated(x, "log_sigma_r")) && any(penalised & n > 0L),
@@ -762,6 +892,11 @@
 #' because one that estimates `sigma_r` often has not; every refit has to
 #' converge.
 #'
+#' **On the new engine** (`opal_setup(engine = "event_walk")`) a deviation that several
+#' steps or ages share counts once, in the sums and in the number of deviations. With a
+#' weight on the deviations the squares and `b` are multiplied by it. Only a prior on the
+#' deviations, and a weight under the legacy preset, are refused.
+#'
 #' **When there is no estimate** the function stops with an error that says why,
 #' and returns nothing. All these errors have the class
 #' `opal_tune_sigma_r_no_estimate`, and the refits so far in the element `path`
@@ -805,11 +940,13 @@
 #' `"update"` does not use it, and says so. The bounds of `sigma_r` in the model
 #' are not used; `limits` are.
 #'
-#' **Keeping the result in a configuration.** To build the tuned model from the
+#' **Keeping the result in a configuration.** On the new engine the result has a
+#' configuration of its own, `tuned$config`, with `sigma_r` fixed at the answer and the
+#' adjustment in its rows. With the engine of opal 0.2.0, to build the tuned model from the
 #' configuration `cfg` of `fit`:
 #'
 #' ```
-#' cfg <- init_from(cfg, tuned)
+#' cfg <- init_from(cfg, tuned, fixed = "replace")
 #' cfg <- parameter_values(cfg, "sigma_r", estimate = FALSE)
 #' cfg <- parameter_values(cfg, "recruitment_bias_adjustment",
 #'                         init = tuned$data$bias_adj_y)
@@ -838,6 +975,9 @@
 #'   Posterior draws and derived results are dropped, as they belong to the old
 #'   model. As in every `opal_obj`, `x$parameters` holds the values from which the last
 #'   refit started, and `x$fit$parameters` the estimates.
+#'   A phase that only freed `sigma_r` is gone. On the new engine the configuration of
+#'   the result has the phases too, but not those that [opal_update()] gave the object:
+#'   the object keeps these.
 #'   `x$fit$diagnostics$sigma_r_tuning` records `method`; `outcome`
 #'   (`"settled"`); `sigma_r`; `approximate_se`, the standard error of `log(sigma_r)`
 #'   from the refits beside the answer; `se_log_sigma_r`, for `"ss3"` the one with `b`
@@ -845,7 +985,8 @@
 #'   `se_note`, why `"ss3"` has none;
 #'   `n_deviations`, how many estimated ones count; `sum_b`, the sum of the
 #'   adjustments that count; `bias_adj_y` and `init_bias_adj_a`,
-#'   those of the last refit; `path`, a table with one row per refit of the search
+#'   those of the last refit (on the new engine the tables `recruitment` and `initial`, as
+#'   in [methot_taylor_ramp()]); `path`, a table with one row per refit of the search
 #'   (`sigma_r`; the `implied` value; the `distance` to the answer in `log(sigma_r)`;
 #'   and `b_change`, the largest change of the bias adjustment); `probe`, the same for
 #'   the two values about 5% below and above the answer; `several`, whether there may
@@ -874,7 +1015,6 @@
 #' @export
 opal_tune_sigma_r <- function(fit, method = c("update", "ss3"), start = NULL,
                               max_refits = 40L, tolerance = 1e-3, limits = c(0.05, 3), ...) {
-  .opal_gate("opal_tune_sigma_r", list(fit))
   fn <- "opal_tune_sigma_r"
   if (missing(method)) method <- "update"
   .opal_sigma_check_arguments(fn, method, start, max_refits, tolerance, limits, list(...))
@@ -907,6 +1047,7 @@ opal_tune_sigma_r <- function(fit, method = c("update", "ss3"), start = NULL,
   if (check) x <- .opal_run_check(x, "fit", args$check_args)
   x$fit$diagnostics$sigma_r_tuning <- .opal_sigma_record(fit, x, found, method, tolerance, limits,
                                                               several, held)
+  if (.opal_is_v7(fit)) .opal_inform_shared_sd(x, fn)
   .opal_inform_bias_fixed(fit, x, fn)
   .opal_inform_sigma_r_found(.opal_sigma_value(x), found$probe_se, fn, method,
                              prior = method == "ss3" && .opal_sigma_has_prior(x))
@@ -916,14 +1057,14 @@ opal_tune_sigma_r <- function(fit, method = c("update", "ss3"), start = NULL,
 # What opal_tune_sigma_r() stores with its result.
 .opal_sigma_record <- function(fit, x, found, method, tolerance, limits, several, held) {
   counted <- found$state$counted
-  bias <- .opal_sigma_bias_of(x)
-  list(method = method, outcome = found$outcome, sigma_r = .opal_sigma_value(x),
+  bias <- if (.opal_is_v7(x)) .opal_bias_tables(x, found$state$mt, .opal_bias_of(x)) else
+    .opal_bias_of(x)
+  c(list(method = method, outcome = found$outcome, sigma_r = .opal_sigma_value(x),
        approximate_se = found$probe_se, se_log_sigma_r = held$se,
        se_note = .opal_sigma_se_note(held$problem),
-       n_deviations = sum(counted$estimated), sum_b = sum(counted$b),
-       bias_adj_y = bias$bias_adj_y, init_bias_adj_a = bias$init_bias_adj_a,
+       n_deviations = sum(counted$estimated), sum_b = sum(counted$weight * counted$b)), bias, list(
        path = found$path, probe = found$probe,
        several = several, n_refits = found$n_refits, tolerance = tolerance, limits = limits,
        first = list(par = fit$fit$opt$par, objective = fit$fit$opt$objective,
-                    B0 = opal_report(fit)$B0, sigma_r = .opal_sigma_value(fit)))
+                    B0 = .opal_fit_B0(fit), sigma_r = .opal_sigma_value(fit))))
 }
