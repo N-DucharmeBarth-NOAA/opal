@@ -116,8 +116,8 @@ plot_recruitment_trend <- function(x, source = "fit", labels = NULL) {
   points <- bind("deviations", above)
   # A model without deviations has its panel, with a word in the middle of its years.
   none <- do.call(rbind, lapply(which(n_dev == 0L), function(j) data.frame(
-    t = mean(range(parts[[j]]$unfished$t)), model = factor(strip[j], strip),
-    panel = factor(above, c(above, below)))))
+    t = mean(range(parts[[j]]$unfished$t)), from = min(parts[[j]]$unfished$t),
+    to = max(parts[[j]]$unfished$t), model = factor(strip[j], strip), panel = factor(above, c(above, below)))))
   lines <- do.call(rbind, lapply(seq_along(parts), function(j) {
     line <- .opal_trend_line(parts[[j]])
     if (!is.null(line)) cbind(line, model = factor(strip[j], strip), panel = factor(above, c(above, below)))
@@ -135,7 +135,8 @@ plot_recruitment_trend <- function(x, source = "fit", labels = NULL) {
   }
   if (!is.null(none)) {
     p <- p + geom_text(aes(y = 0), data = none, label = "no deviations estimated", vjust = -1,
-                       size = 3.2)
+                       size = 3.2) +
+      geom_blank(aes(x = .data$from), data = none) + geom_blank(aes(x = .data$to), data = none)
   }
   if (!is.null(lines)) {
     # Black and thick, to stand out from the points and from the line at 0.

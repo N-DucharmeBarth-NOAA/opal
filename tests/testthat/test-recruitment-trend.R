@@ -351,6 +351,9 @@ test_that("grids with a failed scenario, and models without deviations (#311)", 
   expect_match(as.character(layout$model)[2], "No deviations estimated")
   alone <- s301_quiet(plot_recruitment_trend(list(with = x, same = x)))
   expect_identical(two$labels$caption, alone$labels$caption)
+  # The panel without deviations has the years of its model.
+  years <- ggplot2::ggplot_build(two)$layout$panel_params[[2]]$x.range
+  expect_true(years[1] <= 2001 && years[2] >= 2005)
   # Alone it has both panels, and the two lines below are one.
   one <- plot_recruitment_trend(none)
   built <- ggplot2::ggplot_build(one)
