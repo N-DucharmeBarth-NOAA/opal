@@ -8,25 +8,37 @@ cp_fit <- function(distribution = "dirichlet_multinomial", b0 = NULL) {
   if (!is.null(b0)) cfg$parameters$init[cfg$parameters$parameter == "B0"] <- b0
   s301_attach(cfg)
 }
-cp_time <- function(...) list(seconds = list(index_obs = 1, comp_obs = 1), tape = 0)
 cp_osa <- function(x, ..., years = 2001:2002) {
   s301_quiet(opal_osa(x, method = "one_step", years = years, max_hours = Inf, ...))
 }
 cp_table <- function(x) opal_derived(x, "osa")$residuals
 
-# The calls of RTMB and of the evaluations before them, `stop_at` the first of them that fails.
+# The `calls` of RTMB, `stop_at` the first of them that fails, the evaluations `before` them and the
+# times that are `timed`. All replacements have the same text in every test, as the files belong to
+# the text of the functions.
 cp_count <- function(stop_at = Inf, env = parent.frame()) {
   seen <- new.env()
-  seen$calls <- 0L
+  seen$calls <- seen$before <- seen$timed <- 0L
   # The trial of TMB's output, once per session, is no part of a calculation.
   .opal_walks_readable()
-  real <- .opal_predict_now
+  real <- list(predict = .opal_predict_now, before = .opal_clock_before)
   testthat::local_mocked_bindings(
-    .opal_time_residuals = cp_time, .opal_time_evaluation = function(...) 1,
+    .opal_time_residuals = function(...) {
+      seen$timed <- seen$timed + 1L
+      list(seconds = list(index_obs = 1, comp_obs = 1), tape = 0)
+    },
+    .opal_time_evaluation = function(...) {
+      seen$timed <- seen$timed + 1L
+      1
+    },
+    .opal_clock_before = function(...) {
+      seen$before <- seen$before + 1L
+      real$before(...)
+    },
     .opal_predict_now = function(...) {
       seen$calls <- seen$calls + 1L
       if (seen$calls >= stop_at) stop("the computer was switched off")
-      real(...)
+      real$predict(...)
     }, .package = "opal", .env = env)
   seen
 }
@@ -53,12 +65,8 @@ test_that("a run that was stopped goes on where it was, with the numbers of one 
   expect_identical(seen$calls, whole$calls - 2L)
   # Once more: everything is read, also the evaluations before the calls and the times.
   again <- cp_count()
-  testthat::local_mocked_bindings(
-    .opal_time_residuals = function(...) stop("timed again"),
-    .opal_time_evaluation = function(...) stop("timed again"),
-    .opal_clock_before = function(...) stop("evaluated again"), .package = "opal")
   expect_identical(cp_table(cp_osa(x, directory = directory)), whole$table)
-  expect_identical(again$calls, 0L)
+  expect_identical(c(again$calls, again$before, again$timed), c(0L, 0L, 0L))
   # Another seed gives other random points in the ranges of the counts, from the same files.
   other <- cp_table(cp_osa(x, directory = directory, seed = 9))
   expect_identical(again$calls, 0L)
@@ -94,11 +102,69 @@ test_that("another fit, or a file that is broken, is calculated and not read", {
   seen$calls <- 0L
   expect_identical(cp_table(cp_osa(x, directory = directory)), first$table)
   expect_identical(seen$calls, first$calls)
-  # Another version of the engine's code, or of how residuals are calculated.
-  testthat::local_mocked_bindings(.opal_checkpoint_version = 2L, .package = "opal")
+  # Another calculation of the residuals, in a function that the engine does not reach.
+  was <- .opal_predict_runs
+  testthat::local_mocked_bindings(.opal_predict_runs = function(...) {
+    out <- was(...)
+    out
+  }, .package = "opal")
   seen$calls <- 0L
   cp_osa(x, directory = directory)
   expect_identical(seen$calls, first$calls)
+})
+
+test_that("the files belong to the versions of RTMB and TMB and to the code", {
+  x <- cp_fit("multinomial")
+  key <- .opal_osa_fit_key(x)
+  expect_identical(.opal_osa_fit_key(x), key)
+  expect_false(.opal_osa_fit_key(x, c(RTMB = "0.0.1", TMB = .opal_package_version("TMB"))) == key)
+  expect_false(.opal_osa_fit_key(x, c(RTMB = .opal_package_version("RTMB"), TMB = "0.0.1")) == key)
+  reached <- names(.opal_reached_code(list(a = .opal_index_residuals,
+                                           b = .opal_engine_composition_residuals)))
+  expect_in(c(".opal_predict_now", ".opal_given_before", ".opal_residual_data", ".opal_logits",
+              ".opal_scale_logits", ".opal_index_points", ".opal_reach"), reached)
+})
+
+test_that("a file with a changed bit, another content or another name is noticed", {
+  store <- .opal_osa_store(cp_fit("multinomial"), withr::local_tempdir(), list(years = 1))
+  get <- function(piece, value) .opal_checkpoint(store, piece, function() value)
+  value <- data.frame(below = c(0.1, 0.2), reason = "")
+  get("a", value)
+  file <- list.files(store$directory, full.names = TRUE)
+  expect_silent(expect_identical(get("a", "new"), value))
+  saved <- readRDS(file)
+  # A bit in the last number, which readRDS() does not notice.
+  bad <- saved
+  at <- utils::tail(grepRaw(writeBin(0.2, raw(), endian = "big"), saved$content, fixed = TRUE, all = TRUE), 1)
+  bad$content[at + 7L] <- xor(bad$content[at + 7L], as.raw(1))
+  expect_false(identical(unserialize(bad$content)$value, value))
+  saveRDS(bad, file)
+  expect_identical(.opal_checkpoint_done(store), 0)
+  expect_message(got <- get("a", "new"), class = "opal_osa_checkpoint_damaged", basename(file))
+  expect_identical(got, "new")
+  expect_silent(expect_identical(get("a", value), "new"))
+  for (content in list(1, list(hash = "x", content = 1), NULL)) {
+    saveRDS(content, file)
+    expect_message(get("a", value), class = "opal_osa_checkpoint_damaged")
+  }
+  # The file of another piece under this name.
+  get("b", "of b")
+  other <- setdiff(list.files(store$directory, full.names = TRUE), file)
+  file.copy(other, file, overwrite = TRUE)
+  expect_message(got <- get("a", value), class = "opal_osa_checkpoint_damaged")
+  expect_identical(got, value)
+})
+
+test_that("a share is integrated twice with a directory too, on two scales", {
+  x <- cp_fit("dirichlet")
+  seen <- cp_count()
+  table <- cp_table(cp_osa(x, years = 2001))
+  calls <- seen$calls
+  expect_true(any(abs(table$residual[table$type == "length"]) > 1, na.rm = TRUE))
+  seen$calls <- 0L
+  expect_identical(cp_table(cp_osa(x, years = 2001, directory = withr::local_tempdir())), table)
+  # None of the second ones is taken from the file of the first.
+  expect_identical(seen$calls, calls)
 })
 
 test_that("a directory that cannot be used, and one that goes away", {

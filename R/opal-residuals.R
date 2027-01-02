@@ -198,7 +198,9 @@
 #'   if it is not there. Each finished part is kept in it. After a stop, or in another session, the same
 #'   call with the same fit goes on where it ended and gives the same numbers; what is lost is the part
 #'   that was being calculated, as a rule a minute, and for a large model up to about an hour. The files
-#'   belong to the fit and to the versions of opal's engine, RTMB and TMB, and are not used for others.
+#'   belong to the fit and to the versions of opal's calculation, RTMB and TMB, and are not used for
+#'   others; a damaged one is calculated again, with a message. Two sessions can use one folder at the same time, but
+#'   give them different `types` or `years`: otherwise both do the same work.
 #'   Delete the folder when you have saved the result with [opal_save()].
 #' @return An updated object. [opal_derived()] returns its residual table,
 #'   dataset summaries, and calculation settings. In the residual table,

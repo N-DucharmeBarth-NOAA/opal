@@ -7,15 +7,19 @@
 # there. So nothing else has to know where it stopped, and the numbers are those of a run without a
 # stop.
 #
-# A file is named by a hash of what the piece depends on: the fit, the code of the calculation and the
-# versions of RTMB and TMB (.opal_osa_fit_key()), and the arguments of the piece.
+# A file is named by a hash of what the piece depends on: the fit, the code of the engine and of the
+# residuals and the versions of RTMB and TMB (.opal_osa_fit_key()), and the arguments of the piece.
+# The same hashes are in the file, with one of its content: a file that was damaged or got a wrong
+# name is calculated again.
 
-# What all pieces of one fit share. A change of how residuals are calculated needs another number.
-.opal_checkpoint_version <- 1L
-.opal_osa_fit_key <- function(x) {
-  .opal_obj_hash(list(.opal_checkpoint_version, x$identity, .opal_engine_signature(),
-                      as.character(utils::packageVersion("RTMB")),
-                      as.character(utils::packageVersion("TMB"))))
+# What all pieces of one fit share. The code of the residuals also has what only says how far the
+# calculation is: better to calculate once too often than to read a number of another calculation.
+.opal_osa_fit_key <- function(x, versions = vapply(c("RTMB", "TMB"), .opal_package_version, "")) {
+  .opal_obj_hash(list(x$identity, .opal_engine_signature(), .opal_osa_code(), versions))
+}
+.opal_osa_code <- function() {
+  .opal_code_checksum(list(index = .opal_index_residuals,
+                           composition = .opal_engine_composition_residuals))
 }
 
 # The store of a run in `directory`, NULL without one: `fit` and `choice` are hashes, and `warned`
@@ -35,24 +39,34 @@
 # expected to take. `read()` is called instead of `make()` where there was a file.
 .opal_checkpoint <- function(store, piece, make, seconds = 0, read = function() NULL) {
   if (is.null(store)) return(make())
-  file <- file.path(store$directory,
-                    paste0("osa-", .opal_obj_hash(list(store$fit, piece)), ".rds"))
-  saved <- .opal_read_checkpoint(file, store$fit)
-  if (!is.null(saved)) {
+  piece <- .opal_obj_hash(list(store$fit, piece))
+  file <- file.path(store$directory, paste0("osa-", piece, ".rds"))
+  saved <- .opal_read_checkpoint(file)
+  if (!is.null(saved) && identical(saved$fit, store$fit) && identical(saved$piece, piece)) {
     read()
     return(saved$value)
   }
+  if (file.exists(file)) {
+    .opal_inform("osa_checkpoint_damaged", sprintf(paste(
+      "opal_osa(): '%s' is damaged or holds something else. That part is calculated again and the",
+      "file is replaced."), file))
+  }
   value <- make()
-  .opal_write_checkpoint(list(fit = store$fit, choice = store$choice, seconds = seconds,
-                              value = value), file, store)
+  .opal_write_checkpoint(list(fit = store$fit, piece = piece, choice = store$choice,
+                              seconds = seconds, value = value), file, store)
   value
 }
 
-# NULL for no file, and for one that cannot be read: the piece is calculated again.
-.opal_read_checkpoint <- function(file, fit) {
+# What was saved in `file`, NULL for no file and for one that is not as it was written. A changed bit
+# does not stop readRDS(), and could be in a number, so the content is kept as bytes with their hash.
+.opal_read_checkpoint <- function(file) {
   if (!file.exists(file)) return(NULL)
-  saved <- tryCatch(suppressWarnings(readRDS(file)), error = function(e) NULL)
-  if (is.list(saved) && identical(saved$fit, fit) && "value" %in% names(saved)) saved
+  tryCatch(suppressWarnings({
+    saved <- readRDS(file)
+    if (is.raw(saved$content) && identical(saved$hash, .opal_obj_hash(saved$content))) {
+      unserialize(saved$content)
+    }
+  }), error = function(e) NULL)
 }
 
 # Under another name first, so that a stop while writing leaves no half file. A file that cannot be
@@ -60,7 +74,8 @@
 .opal_write_checkpoint <- function(saved, file, store) {
   new <- tempfile("writing-", tmpdir = store$directory)
   done <- tryCatch(suppressWarnings({
-    saveRDS(saved, new)
+    content <- serialize(saved, NULL)
+    saveRDS(list(hash = .opal_obj_hash(content), content = content), new)
     file.rename(new, file)
   }), error = function(e) FALSE)
   if (isTRUE(done)) return(invisible())
@@ -79,7 +94,7 @@
   if (is.null(store)) return(0)
   files <- list.files(store$directory, "^osa-.*[.]rds$", full.names = TRUE)
   sum(vapply(files, function(file) {
-    saved <- .opal_read_checkpoint(file, store$fit)
-    if (identical(saved$choice, store$choice)) saved$seconds else 0
+    saved <- .opal_read_checkpoint(file)
+    if (identical(saved$fit, store$fit) && identical(saved$choice, store$choice)) saved$seconds else 0
   }, numeric(1)))
 }

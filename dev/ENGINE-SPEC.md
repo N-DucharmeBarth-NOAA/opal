@@ -302,8 +302,9 @@ choice of fleets or years or because they are of the other kind, split a call.
   evaluation near the fit already gives more than `max_hours`, it stops there.
 * **Checkpoints** *(proposed, #312)*. With a `directory` each call of RTMB, each
   block of bins whose shapes are found beforehand, and the measured times are kept
-  in files named by a hash of the fit, the engine's signature, the versions of
-  RTMB and TMB, and the arguments of the piece. The same call of `opal_osa()` takes
+  in files named by a hash of the fit, the engine's signature, the checksum of the
+  code of the residuals, the versions of RTMB and TMB, and the arguments of the
+  piece. A file has a hash of its content and is made again if it does not fit. The same call of `opal_osa()` takes
   the same way and reads them, so a run that was stopped gives the numbers of
   one that was not.
 * **Fast residuals at one draw** (#312, decided 2027-01-01: the default with

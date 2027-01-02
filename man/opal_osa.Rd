@@ -51,7 +51,9 @@ long it would take. \code{Inf} calculates whatever it takes.}
 if it is not there. Each finished part is kept in it. After a stop, or in another session, the same
 call with the same fit goes on where it ended and gives the same numbers; what is lost is the part
 that was being calculated, as a rule a minute, and for a large model up to about an hour. The files
-belong to the fit and to the versions of opal's engine, RTMB and TMB, and are not used for others.
+belong to the fit and to the versions of opal's calculation, RTMB and TMB, and are not used for
+others; a damaged one is calculated again, with a message. Two sessions can use one folder at the same time, but
+give them different \code{types} or \code{years}: otherwise both do the same work.
 Delete the folder when you have saved the result with \code{\link[=opal_save]{opal_save()}}.}
 }
 \value{

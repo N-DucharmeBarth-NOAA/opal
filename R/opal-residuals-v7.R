@@ -88,6 +88,9 @@
                     if (4 * seconds > max_hours * 3600) ", max_hours = Inf, directory = \"osa_exact\"" else "",
                     if (seconds > 60) sprintf(", which will take at least %s",
                                               .opal_format_duration(seconds)) else "")
+    if (grepl("directory = ", call)) {
+      call <- paste0(call, ". What is finished is kept in the folder 'osa_exact' of the working directory")
+    }
   } else call <- paste0(call, ")")
   .opal_inform("osa_draw", paste(
     "opal_osa(): these residuals are taken at one draw of the random effects given all data. They are",
