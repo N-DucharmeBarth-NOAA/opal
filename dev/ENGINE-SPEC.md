@@ -1993,6 +1993,18 @@ constant of R32 and R54 and the pooled tails included. Every property of a sampl
   the likelihood) with their effective sample sizes `1 / k` as weights, which is what they count for in the
   fit. `plot_cpue()` gives each index a y scale that its seasons share. Bars are 95% intervals.
 
+**R64. Trend of the recruitment deviations.** *(decided 2027-01-01: two panels, the t-test; the rest
+proposed, #311)* After Merino et al. (2022). `get_recruitment_trend(x)` fits a straight line by least
+squares to the estimated deviations over the time of their spawning and gives the t-test of its slope.
+Each estimate counts once: fixed deviations not at all, those that share one at the mean of their
+times. Deviations with a standard error above 0.8 times the one that they would have without data are left
+out; that SD comes from the objective's own density, so that a shared one counts as often as there. No autocorrelation in the test: in simulations the plain test gave p below
+0.1 in 12.5% of data sets without a trend, and one with autocorrelation in 15%; the
+autocorrelation of the residuals from the line is reported, over consecutive spawnings *(2027-01-02)*. The unfished spawning output over B0 is that of the same fit. Beside it stands
+that of the same model with every deviation 0, initial and fixed ones too (project lead, 2027-01-01): it
+is below B0 by the bias adjustment, and the area between the two is what the deviations do. For draws it is the
+median over the draws. The trend is no part of `opal_check()`.
+
 ### 10.2 ADREPORT
 
 **R45.** The `outputs` table decides what is ADREPORTed. The default is
@@ -2422,6 +2434,7 @@ it in the code (`.github/CONTRIBUTING.md`).
 | R7, R52 | One-step-ahead residuals | Thygesen et al. (2017); for compositions, Trijoulet et al. (2023); a random point in the range of a count: Dunn and Smyth (1996) | RTMB's `oneStepPredict()` and `OBS()`; TMB's `tmbprofile()` (Kristensen et al. 2016) |
 | R7 (`simulate()`) | A gamma of shape a below 1 as one of shape a + 1 times U^(1 / a), on the log scale | Marsaglia and Tsang (2000) | |
 | 9.1 | Fish beyond the length grid put in the end bins | | Stock Synthesis |
+| R64 | Trend of the recruitment deviations as a diagnostic, its t-test and the limit of 0.1 | Merino et al. (2022) | the paper; which deviations count, and the lower panel, are opal's own |
 | R63 | Observed against expected mean size of a sample, with the variance of size over the sample size | Francis (2011), method TA1.8 | the paper; the factor for the two Dirichlet likelihoods follows from their variances |
 | R34 | Deviations indexed by spawning step | | Stock Synthesis, MULTIFAN-CL (Fournier, Hampton and Sibert 1998) and opal 0.2.0 |
 | 5, R12 (stage 10) | Catch equation of continuous F | Baranov (1918) | Stock Synthesis's hybrid method |
@@ -2456,6 +2469,8 @@ it in the code (`.github/CONTRIBUTING.md`).
   A.M., Minte-Vera, C.V. and Campana, S.E. (2018). The growth cessation model:
   a growth model for species showing a near cessation in growth with
   application to bigeye tuna (Thunnus obesus). Marine Biology 165, 76.
+* Merino, G. et al. (2022). Investigating trends in process error as a diagnostic for
+  integrated fisheries stock assessments. Fisheries Research 256, 106478.
 * Methot, R.D. and Taylor, I.G. (2011). Adjusting for bias due to variability
   of estimated recruitments in fishery assessment models. Canadian Journal of
   Fisheries and Aquatic Sciences 68, 1744-1760.

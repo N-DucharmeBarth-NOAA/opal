@@ -224,6 +224,15 @@ are what the likelihood sees: the Dirichlet-multinomial rounds the counts to
 whole fish, and for this fishery the rounding drops a good part of many samples
 (the `setup_dm_integerization` message above).
 
+`opal_fit_summary()` puts the fit on one page: what is assumed, whether the fit converged, the parameters
+that need attention, how well each data set is fitted, the objective, and the parameters without the
+long series of deviations and the selectivity of 17 fleets.
+
+```{r}
+#| label: fit1-summary
+opal_fit_summary(fit1)
+```
+
 `opal_estimates()` returns every estimate under the keys of the configuration
 tables, in the tables' units, with its standard error, whether it sits at a
 bound and who wrote its row. The index, the fishery just plotted and the
@@ -234,6 +243,16 @@ biomass scale:
 est1 <- opal_estimates(fit1)
 subset(est1, label == "B0" | grepl("^(llcpue|fishing_other_4):", label),
        c("label", "unit", "estimate", "se", "at_bound", "origin"))
+```
+
+Printed whole, the table has the start, the bounds and a note on what needs a look, and it
+shortens long series. `fixed = TRUE` adds the parameters that are not estimated, and
+`deviations = FALSE` leaves the deviations out:
+
+```{r}
+#| label: fit1-estimates-all
+est1
+opal_estimates(fit1, sdreport = FALSE, fixed = TRUE, deviations = FALSE)
 ```
 
 `catchability` here is the centred q that the engine estimates, relative to the
@@ -523,6 +542,13 @@ in the slots of `form()` (`descending_width` was fixed, so it has no row):
 est_r <- opal_estimates(fit_r)
 subset(est_r, label == "B0" | grepl("^(llcpue_s[1-4]|fishing_other_4):", label),
        c("label", "unit", "estimate", "se", "at_bound", "origin"))
+```
+
+The refined model on one page, with its fixed parameters:
+
+```{r}
+#| label: r-summary
+opal_fit_summary(fit_r, fixed = TRUE)
 ```
 
 `B0` has no unit in this model: it is spawning output, and SS3's spawning

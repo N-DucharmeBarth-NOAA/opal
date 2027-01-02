@@ -84,6 +84,7 @@ reference:
       - opal_phase_records
       - opal_par_index
       - opal_estimates
+      - opal_fit_summary
       - opal_parameter_names
       - opal_update
       - opal_attach_fit
@@ -109,6 +110,7 @@ reference:
       - plot_osa_residuals
       - plot_composition
       - plot_mean_size
+      - plot_recruitment_trend
       - plot_prior_posterior
       - opal_posterior
       - opal_derived
@@ -190,7 +192,6 @@ reference:
       - check_bounds
       - check_estimability
       - get_cor_pairs
-      - get_par_table
       - extract_fixed
   - title: Model components
     desc: Lower-level functions used by the assessment model and advanced workflows.
