@@ -61,7 +61,8 @@ test_that("an adjustment that is given with the draws is used", {
   for (wrong in list(list(recruitment = 1), list(recruitment = rep(1.1, 5)), other,
                      list(recruitment = rep(-0.1, 5)), list(recruitment = c(NA, rep(1, 4))),
                      list(recruitment = rep("1", 5)), list(rec = rep(1, 5)), list(),
-                     list(recruitment = rep(1, 5), initial = 1))) {
+                     list(recruitment = rep(1, 5), initial = 1),
+                     list(recruitment = rep(1, 5), recruits = 1))) {
     expect_error(opal_attach_mcmc(x, with_bias(wrong), check = FALSE),
                  "numbers from 0 to 1: 5 for recruitment, one for each settlement, and 0 for the",
                  class = "opal_mcmc_given_bias")

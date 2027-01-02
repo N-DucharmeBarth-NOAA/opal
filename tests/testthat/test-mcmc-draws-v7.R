@@ -225,7 +225,8 @@ test_that("SparseNUTS's tools take the draws, as the refusal of the object says 
 
 test_that("draws keep the bias adjustment of the initial ages too (#301)", {
   x <- s301_object(setup_legacy_config("opakapaka"))
-  y <- mcmc_attach(x, mcmc_draws(x, n = 2L))
+  y <- mcmc_attach(x, mcmc_with_bias(mcmc_draws(x, n = 2L),
+                                     .opal_bias_in_inputs(x[["engine_inputs"]])))
   old <- y$mcmc
   expect_gt(length(old$bias_adjustment$initial), 0L)
   old$bias_adjustment$initial <- rep(1, length(old$bias_adjustment$initial))
