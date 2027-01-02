@@ -22,7 +22,11 @@ test_that("both engines give the same adjusted fit, and the configuration rebuil
   fit <- lapply(c(old = "0.2.0", new = "event_walk"), function(engine) {
     s301_fit(s301_object(cfg, engine = engine))
   })
-  adjusted <- lapply(fit, function(x) s301_quiet(opal_bias_adjust(x, max_refits = 5)))
+  # The same Newton steps on both: by default the new engine takes them only above the limit of the
+  # gradient, and the refits then agree to that limit.
+  adjusted <- lapply(fit, function(x) {
+    s301_quiet(opal_bias_adjust(x, max_refits = 5, newton_steps = 5L))
+  })
   expect_equal(adjusted$new$fit$opt$par[["log_B0"]], adjusted$old$fit$opt$par[["log_B0"]],
                tolerance = 1e-8)
   used <- adjusted$new$fit$diagnostics$bias_adjustment
@@ -164,7 +168,7 @@ test_that("opal_tune_sigma_r() gives the same on both engines and writes the con
   for (method in c("update", "ss3")) {
     x <- lapply(c(old = "0.2.0", new = "event_walk"), function(engine) {
       fit <- s301_fit(s301_object(cfg, engine = engine))
-      tryCatch(s301_quiet(opal_tune_sigma_r(fit, method = method)),
+      tryCatch(s301_quiet(opal_tune_sigma_r(fit, method = method, newton_steps = 5L)),
                opal_tune_sigma_r_no_estimate = function(e) e)
     })
     expect_identical(class(x$new), class(x$old))
@@ -270,4 +274,28 @@ test_that("the formula keeps the adjustment of a deviation that a profile holds 
     parameter_values(cfg, "recruitment_deviation", index = 9, init = 0, estimate = FALSE)
   })
   expect_identical(methot_taylor_ramp(fixed)$recruitment$bias_adjustment[9], 0)
+})
+
+test_that("the refits take their last steps as opal_fit() does, and one message says so", {
+  fit <- bias_fit()
+  record <- function(x) x$fit$diagnostics$optimisation$newton
+  # Stopped early, so that each refit needs steps.
+  early <- list(n_passes = 1L, control = list(rel.tol = 1e-4))
+  for (fn in list(opal_bias_adjust, opal_tune_sigma_r)) {
+    call <- function(...) tryCatch(do.call(fn, c(list(fit), early, list(...))), error = identity)
+    said <- s301_said(x <- call(), "fit_newton_steps")
+    expect_length(said, 1L)
+    if (!inherits(x, "error")) expect_true(record(x)$automatic)
+    expect_length(s301_said(call(newton_steps = 5L), "fit_newton_steps"), 0L)
+  }
+  expect_match(said, "opal_tune_sigma_r\\(\\): in [0-9]+ of its fits")
+  # Without early stops the adjustment is that of refits that always take five.
+  twice <- lapply(list(list(), list(newton_steps = 5L)), function(steps) {
+    s301_quiet(do.call(opal_bias_adjust, c(list(fit, max_refits = 5), steps)))
+  })
+  expect_equal(twice[[1L]]$fit$opt$par[["log_B0"]], twice[[2L]]$fit$opt$par[["log_B0"]], tolerance = 1e-4)
+  # The engine of 0.2.0 takes five, as before.
+  old <- s301_quiet(opal_bias_adjust(s301_fit(s301_object(bias_config(preset = "legacy"),
+                                                          engine = "0.2.0"))))
+  expect_identical(record(old)$max_steps, 5L)
 })
