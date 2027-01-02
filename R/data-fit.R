@@ -29,7 +29,9 @@
 #' proportion, with p the expected one: the root of `p (1 - p) / (n * lambda)` for the
 #' multinomial, of `p (1 - p) / n * (n + theta) / (1 + theta)` for the Dirichlet-multinomial, and
 #' of `p (1 - p) / (n * theta + 1)` for the Dirichlet. It leaves out that `add_to_comp` narrows
-#' the scatter, which matters for a constant of about 0.01 or more.
+#' the scatter, which matters for a constant of about 0.01 or more. With an effective sample size
+#' (`n * lambda`) below one fish `sd` can be above 1: it is then the weight of the sample in the likelihood, not a
+#' spread that proportions can have.
 #'
 #' In a model imported from opal 0.2.0 (the legacy preset) a sample in a step without catch of its
 #' fleet is compared with equal proportions in all bins, whatever the estimates are: it does not
@@ -63,7 +65,8 @@
 #'     `x$config$data$indices`), `observed`, `expected`, `sd_log`, `sd_log_total` and `lambda`.
 #'
 #'   A model without such data gives a table without rows.
-#' @seealso [plot_composition()], [plot_cpue()], [opal_data_weights()]
+#' @seealso [get_mean_size_fit()] and [plot_mean_size()] for the mean size of each sample;
+#'   [plot_composition()], [plot_cpue()], [opal_data_weights()]
 #' @family assessment diagnostics
 #' @examples
 #' inputs <- opaka_quickstart_inputs()
@@ -74,12 +77,9 @@
 #' x <- opal_fit(x, newton_steps = 5)
 #' head(get_index_fit(x))
 #'
-#' # The mean length of each sample, observed and expected.
-#' fit <- get_composition_fit(x)
-#' mid <- (fit$bin_lower + fit$bin_upper) / 2
-#' means <- aggregate(cbind(observed = observed * mid, expected = expected * mid) ~ fleet + year,
-#'                    fit, sum)
-#' head(means)
+#' # The mean length of each sample, observed and expected: of the bins that the likelihood
+#' # compares, not of `bin_lower` and `bin_upper`, which reach further at the ends.
+#' head(get_mean_size_fit(x))
 #' }
 #' @name data_fit
 NULL
@@ -221,9 +221,8 @@ get_index_fit <- function(x) {
 }
 
 # The `lower` and `upper` edges of the bins of each of `records`. Where the fish outside the size
-# range are in the end bins, these reach to the end of the sample's own bins, unless `widen` is
-# FALSE.
-.opal_sample_edges <- function(cfg, inputs, records, widen = TRUE) {
+# range are in the end bins, these reach to the end of the sample's own bins.
+.opal_sample_edges <- function(cfg, inputs, records) {
   d <- cfg$data$compositions
   key <- function(x) .opal_key(x$fleet, x$type, x$year, x$month, x$season, x$sex)
   rows <- split(seq_len(nrow(d)), factor(key(d), unique(key(records))))
@@ -232,7 +231,7 @@ get_index_fit <- function(x) {
   lapply(seq_len(nrow(records)), function(i) {
     scheme <- inputs$schemes[[records$scheme[i]]]
     edges <- scheme$edges
-    if (widen && scheme$tails != "truncate") {
+    if (scheme$tails != "truncate") {
       b <- rows[[key(records[i, ])]]
       own <- range(d$bin_lower[b], d$bin_upper[b])
       units <- d$bin_units[b[1L]] %||% NA

@@ -67,7 +67,8 @@ than 95\%. The uncertainty of the estimates is not in the bar.
 
 In a model imported from opal 0.2.0 (the legacy preset) a sample in a step without catch of its
 fleet is compared with equal proportions in all bins, which is no prediction of the model. It is
-drawn as a cross, without an interval of its mean, and its \code{expected}, \code{sd} and \code{residual} are \code{NA}.
+drawn as a cross, without an interval of its mean, and its \code{expected}, \code{sd}, \code{residual} and the quantiles of
+the expected composition are \code{NA}.
 \code{\link[=opal_setup]{opal_setup()}} names these samples in a warning.
 
 \strong{Weights for the sample sizes.} \code{get_mean_size_fit(x, by = "fleet")} has for each fleet the variance

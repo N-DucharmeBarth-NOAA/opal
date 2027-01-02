@@ -29,7 +29,8 @@
 #'
 #' In a model imported from opal 0.2.0 (the legacy preset) a sample in a step without catch of its
 #' fleet is compared with equal proportions in all bins, which is no prediction of the model. It is
-#' drawn as a cross, without an interval of its mean, and its `expected`, `sd` and `residual` are `NA`.
+#' drawn as a cross, without an interval of its mean, and its `expected`, `sd`, `residual` and the quantiles of
+#' the expected composition are `NA`.
 #' [opal_setup()] names these samples in a warning.
 #'
 #' **Weights for the sample sizes.** `get_mean_size_fit(x, by = "fleet")` has for each fleet the variance
@@ -80,9 +81,10 @@ plot_mean_size <- function(x, type = c("length", "weight", "lf", "wf"), fishery 
   named <- .opal_diagnostic_names(x)
   bins <- .opal_plot_samples_of(x, type, named, fishery, years, "plot_mean_size")
   first <- bins[!duplicated(bins$row), , drop = FALSE]
-  keep <- c("fishery", "fleet", "sex", "year", "season", "step", "row", "n", "lambda", "flat")
+  keep <- c("fishery", "fleet", "sex", "year", "season", "step", "t", "row", "n", "lambda", "flat")
   df <- cbind(first[intersect(keep, names(first))], .opal_mean_sizes(bins)[as.character(first$row), ])
-  df$time <- if (is.null(named)) df$year else .opal_step_time(named, df$step)$time
+  # When the sample was taken, where the engine has times within a step.
+  df$time <- if (!is.null(df$t)) df$t else if (is.null(named)) df$year else .opal_step_time(named, df$step)$time
   df <- df[order(df$fishery, df$time), , drop = FALSE]
   # In the order of the year.
   if (!is.null(df$season) && !all(is.na(df$season))) df$season <- factor(df$season, named$slots)
@@ -100,7 +102,7 @@ get_mean_size_fit <- function(x, by = c("sample", "fleet")) {
   fit <- .opal_composition_fit(x)
   names(fit)[names(fit) == "expected"] <- "predicted"
   fit$row <- fit$sample
-  fit$middle <- .opal_bin_middles(x)
+  fit$middle <- .opal_own_bins(x)$middle
   first <- !duplicated(fit$sample)
   of <- function(columns) fit[first, columns, drop = FALSE]
   size <- .opal_mean_sizes(fit)
@@ -128,11 +130,13 @@ get_mean_size_fit <- function(x, by = c("sample", "fleet")) {
   out
 }
 
-# The middles of the bins of all samples, in the order of .opal_composition_fit().
-.opal_bin_middles <- function(x) {
+# The `middle` and `width` of the bins of all samples, in the order of .opal_composition_fit(): those
+# of the bins themselves, also where the end bins are drawn wider.
+.opal_own_bins <- function(x) {
   inputs <- x[["engine_inputs"]]
-  edges <- .opal_sample_edges(x[["config"]], inputs, inputs$composition_records, widen = FALSE)
-  as.numeric(unlist(lapply(edges, function(e) (e$lower + e$upper) / 2)))
+  edges <- lapply(inputs$schemes, `[[`, "edges")[inputs$composition_records$scheme]
+  data.frame(middle = as.numeric(unlist(lapply(edges, function(e) (e[-1L] + e[-length(e)]) / 2))),
+             width = as.numeric(unlist(lapply(edges, diff))))
 }
 
 # For each sample `row` of `bins` the mean size and its SD, and the quantiles.

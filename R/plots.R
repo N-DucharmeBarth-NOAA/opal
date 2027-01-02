@@ -215,6 +215,22 @@ plot_catch <- function(data, obj = NULL, plot_resid = FALSE, weight_units = NULL
   df
 }
 
+# The models' `frames` with `is_obs`: whether an observation is to be drawn, which no earlier model has in
+# its `cell` (series and step). Several in one cell are told apart by the month of the data or, where a
+# model does not know it, by their order.
+.opal_plot_first_seen <- function(frames) {
+  several <- unlist(lapply(frames, function(f) f$cell[duplicated(f$cell)]))
+  dated <- all(vapply(frames, function(f) !is.null(f[["data_month"]]), TRUE))
+  seen <- character()
+  lapply(frames, function(f) {
+    within <- if (dated) f$data_month else stats::ave(seq_len(nrow(f)), f$cell, FUN = seq_along)
+    cell <- ifelse(f$cell %in% several, paste(f$cell, within), f$cell)
+    f$is_obs <- !(cell %in% seen)
+    seen <<- union(seen, cell)
+    f
+  })
+}
+
 # Panels of the models of a configured list: one for each index and month of
 # the year, over the union of the models' indices and calendar times, so each
 # model is drawn where it has values (partly overlapping years are fine, and a
@@ -229,7 +245,6 @@ plot_catch <- function(data, obj = NULL, plot_resid = FALSE, weight_units = NULL
 .opal_plot_cpue_panels <- function(frames, labels, year_start_month) {
   first <- frames[[1]]
   known <- unique(first$series)
-  seen <- character()
   mapped <- list()
   for (j in seq_along(frames)) {
     f <- frames[[j]]
@@ -254,10 +269,9 @@ plot_catch <- function(data, obj = NULL, plot_resid = FALSE, weight_units = NULL
     known <- union(known, f$series)
     f$key <- paste(f$series, f$month %% 12L)
     f$cell <- paste(f$series, f$month)
-    f$is_obs <- !(f$cell %in% seen)
-    seen <- union(seen, f$cell)
     frames[[j]] <- f
   }
+  frames <- .opal_plot_first_seen(frames)
   # Panel labels and order from the first model that has each one.
   all <- do.call(rbind, lapply(frames, function(f) f[c("key", "series", "slot", "month")]))
   all <- all[!duplicated(all$key), , drop = FALSE]
@@ -432,16 +446,13 @@ plot_cpue <- function(data, object = NULL, labels = NULL, relative = NULL, colou
     levels_all <- unique(ordered)
     # Observations: the first model's, then a later model's at panels and times
     # no earlier model has, as for configured models.
-    seen <- character()
-    frames <- lapply(frames, function(f) {
+    frames <- .opal_plot_first_seen(lapply(frames, function(f) {
       f$unit <- NA_real_
       f$series <- f$index
       f$panel_order <- match(f$panel, levels_all)
-      cell <- paste(f$panel, f$time)
-      f$is_obs <- !(cell %in% seen)
-      seen <<- union(seen, cell)
+      f$cell <- paste(f$panel, f$time)
       f
-    })
+    }))
   } else {
     frames <- .opal_plot_cpue_panels(frames, labels, metas[[1]]$year_start_month)
   }
@@ -462,6 +473,8 @@ plot_cpue <- function(data, object = NULL, labels = NULL, relative = NULL, colou
   obs <- obs[order(obs$panel, obs$time), , drop = FALSE]
   observed <- "Observed"
 
+  # A line needs two points.
+  alone <- stats::ave(seq_len(nrow(df)), df$Model, df$panel, FUN = length) == 1L
   # The bar of the data alone, where an extra SD makes another one.
   extra <- obs[obs$sigma > obs$given * (1 + 1e-9), , drop = FALSE]
   reach <- stats::qnorm(0.975)
@@ -481,7 +494,7 @@ plot_cpue <- function(data, object = NULL, labels = NULL, relative = NULL, colou
     geom_point(data = obs, aes(colour = observed, shape = .data$lambda != 0), fill = "white") +
     scale_shape_manual(values = c(`TRUE` = 16, `FALSE` = 21), guide = "none") +
     geom_line(aes(y = .data$pred, colour = .data$Model, linewidth = .data$Model,
-                  group = interaction(.data$Model, .data$panel))) +
+                  group = interaction(.data$Model, .data$panel)), data = df[!alone, , drop = FALSE]) +
     .opal_scale_linewidth_labels(labels) +
     .opal_scale_colour_labels(labels, extra = c(Observed = .opal_colours[["truth"]]), colours = colours) +
     labs(x = "Year", y = if (relative) "CPUE (relative to series mean)" else "CPUE", colour = "Model",
@@ -498,11 +511,13 @@ plot_cpue <- function(data, object = NULL, labels = NULL, relative = NULL, colou
     .opal_theme() +
     # Below the panels, which need the width when there are many.
     theme(legend.position = "bottom")
-  # A line needs two points.
-  lone <- df[stats::ave(seq_len(nrow(df)), df$Model, df$panel, FUN = length) == 1L, , drop = FALSE]
-  if (nrow(lone)) {
-    p <- p + geom_point(aes(y = .data$pred, colour = .data$Model), data = lone, shape = 95,
-                        size = 6, show.legend = FALSE)
+  if (any(alone)) {
+    p <- p + geom_point(aes(y = .data$pred, colour = .data$Model), data = df[alone, , drop = FALSE],
+                        shape = 95, size = 6, show.legend = all(alone))
+  }
+  # The key of the observations is open where all of them are.
+  if (all(obs$lambda == 0)) {
+    p <- p + guides(colour = guide_legend(override.aes = list(shape = 21)))
   }
   if (by_index) p <- p + .opal_plot_index_limits(df)
   p + facet_wrap(~panel, scales = scales)
@@ -510,8 +525,10 @@ plot_cpue <- function(data, object = NULL, labels = NULL, relative = NULL, colou
 
 # An invisible point in each panel at the top of its index, so that the seasons of an index
 # keep one scale when each panel has its own.
+# Only the bars that are drawn count, `is_obs`, and every line.
 .opal_plot_index_limits <- function(df) {
-  top <- pmax(exp(log(df$value) + stats::qnorm(0.975) * df$sigma), df$pred, na.rm = TRUE)
+  bar <- ifelse(df$is_obs, exp(log(df$value) + stats::qnorm(0.975) * df$sigma), NA)
+  top <- pmax(bar, df$pred, na.rm = TRUE)
   df$top <- stats::ave(top, df$series, FUN = function(v) max(v, na.rm = TRUE))
   geom_blank(aes(x = .data$time, y = .data$top),
              data = df[!duplicated(df$panel), , drop = FALSE], inherit.aes = FALSE)
@@ -530,7 +547,7 @@ plot_cpue <- function(data, object = NULL, labels = NULL, relative = NULL, colou
     frame <- if (nrow(fit)) data.frame(
       index = match(fit$index, unique(fit$index)), ts = fit$step, year = fit$year,
       value = fit$observed, se = fit$sd_log, time = fit$t, pred = fit$expected,
-      sigma = fit$sd_log_total, given = .opal_index_sd(fit$sd_log, fit$lambda),
+      month = data[["config"]]$data$indices[["month"]][fit$row], sigma = fit$sd_log_total, given = .opal_index_sd(fit$sd_log, fit$lambda),
       lambda = fit$lambda)
     return(list(meta = meta, frame = .opal_plot_cpue_slots(frame, fit$index, meta)))
   }
@@ -558,7 +575,8 @@ plot_cpue <- function(data, object = NULL, labels = NULL, relative = NULL, colou
   cpue$pred <- report$cpue_pred
   cpue$lambda <- get_lambdas(data)$cpue[if ("index" %in% names(cpue)) cpue$index else 1L]
   cpue$sigma <- .opal_index_sd(report$cpue_sigma, cpue$lambda)
-  cpue$given <- .opal_index_sd(cpue$se, cpue$lambda)
+  # By the whole name: `$` would take `season` of a data list without `se`.
+  cpue$given <- if (is.null(cpue[["se"]])) cpue$sigma else .opal_index_sd(cpue[["se"]], cpue$lambda)
   list(meta = meta, frame = as.data.frame(cpue))
 }
 
@@ -569,6 +587,8 @@ plot_cpue <- function(data, object = NULL, labels = NULL, relative = NULL, colou
   frame$series <- series
   frame$slot <- if (meta$per_year > 1L) meta$slots[meta$calendar$step_in_year[frame$ts]] else
     NA_character_
+  # Before the month of the step takes its place.
+  frame$data_month <- frame[["month"]]
   frame$month <- as.integer(round(meta$calendar$t_start[frame$ts] * 12))
   frame
 }
