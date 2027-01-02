@@ -50,7 +50,7 @@ they were sampled with. Draws that opal has stored know theirs. Others are
 taken to have the full adjustment that \code{\link[=opal_mcmc]{opal_mcmc()}} samples with, which can
 differ from that of a penalised fit, as after \code{\link[=opal_bias_adjust]{opal_bias_adjust()}}; a message
 (\code{opal_mcmc_attached_bias}) says when it does. If they were sampled with
-another one, give it in the list: \code{list(samples = , warmup = , bias_adjustment = list(recruitment = , initial = ))}, with a number from 0 to 1
+another one, give it in the list: \code{list(samples = , warmup = , bias_adjustment = list(recruitment = , initial = ))}, with a number, 0 or more,
 for each settlement of recruits and each initial age, as in
 \code{y$mcmc$bias_adjustment} of a sampled object. The objective that \code{\link[=opal_rtmb]{opal_rtmb()}}
 gives of a penalised fit has the adjustment of the fit:

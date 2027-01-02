@@ -58,13 +58,13 @@ test_that("an adjustment that is given with the draws is used", {
   y <- mcmc_attach(x, with_bias(list(recruitment = other)))
   expect_identical(y$mcmc$bias_adjustment, list(recruitment = other, initial = numeric()))
   expect_equal(attached_biomass(y), biomass_by_hand(draws, other), tolerance = 1e-6)
-  for (wrong in list(list(recruitment = 1), list(recruitment = rep(1.1, 5)), other,
+  for (wrong in list(list(recruitment = 1), list(recruitment = c(Inf, rep(1, 4))), other,
                      list(recruitment = rep(-0.1, 5)), list(recruitment = c(NA, rep(1, 4))),
                      list(recruitment = rep("1", 5)), list(rec = rep(1, 5)), list(),
                      list(recruitment = rep(1, 5), initial = 1),
                      list(recruitment = rep(1, 5), recruits = 1))) {
     expect_error(opal_attach_mcmc(x, with_bias(wrong), check = FALSE),
-                 "numbers from 0 to 1: 5 for recruitment, one for each settlement, and 0 for the",
+                 "finite numbers, 0 or more: 5 for recruitment, one for each settlement, and 0 for",
                  class = "opal_mcmc_given_bias")
   }
   # The error for changed draws gives a list that keeps theirs.
@@ -84,14 +84,36 @@ test_that("the adjustment follows the weight and the prior, as in opal_mcmc()", 
                                       rec_lambda = lambda)
   prior <- s301_quiet(priors(cfg(0), "recruitment_deviation", prior = "normal", par1 = 0,
                              par2 = 0.3))
-  for (case in list(list(cfg(4), 0.25), list(prior, 0.25), list(cfg(1), 1))) {
+  # Weight 0.5: more than 1.
+  for (case in list(list(cfg(4), 0.25), list(prior, 0.25), list(cfg(1), 1), list(cfg(0.5), 2))) {
     x <- s301_object(s301_quiet(parameter_values(case[[1]], "recruitment_bias_adjustment",
                                                  init = attached_ramp)))
     y <- mcmc_attach(x)
     expect_equal(y$mcmc$bias_adjustment$recruitment, rep(case[[2]], 5))
     sampled <- mcmc_quiet(x, sampler = mock_opal_sampler, seed = 1, num_samples = 2L, check = FALSE)
     expect_identical(y$mcmc$bias_adjustment, sampled$mcmc$bias_adjustment)
+    # The list that the error for changed draws recommends.
+    mcmc <- sampled$mcmc
+    again <- mcmc_attach(x, list(samples = mcmc$samples, warmup = mcmc$warmup,
+                                 bias_adjustment = mcmc$bias_adjustment))
+    expect_identical(again$mcmc$bias_adjustment, mcmc$bias_adjustment)
   }
+  # And by hand, with 2.
+  draws <- mcmc_draws(x, n = 4L, sd = 0.1)
+  by_hand <- rowMeans(apply(draws, 1L, function(p) {
+    s301_walk(rdev = p[sprintf("rdev_est[%d]", 1:5)], b = rep(2, 5))$SB
+  }))
+  expect_equal(attached_biomass(mcmc_attach(x, draws)), unname(by_hand), tolerance = 1e-6)
+  # Weight 2, so 0.5 for all, and a ramp with the same mean.
+  x <- s301_object(s301_quiet(parameter_values(cfg(2), "recruitment_bias_adjustment",
+                                               init = attached_ramp)))
+  said <- s301_said(opal_attach_mcmc(x, mcmc_draws(x), check = FALSE), "mcmc_attached_bias")
+  expect_match(said, "a penalised fit (4 of 5 values differ). If", fixed = TRUE)
+  # Wrong names are an error before anything is said.
+  wrong <- mcmc_draws(x)
+  colnames(wrong)[1] <- "other"
+  expect_identical(s301_conditions(opal_attach_mcmc(x, wrong))$class %in% "opal_mcmc_attached_bias",
+                   FALSE)
   # opal_mcmc() refuses deviations without a density, so opal does not know theirs.
   x <- s301_object(s301_quiet(parameter_values(cfg(0), "recruitment_bias_adjustment",
                                                init = attached_ramp)))

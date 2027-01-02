@@ -35,7 +35,7 @@
 #' differ from that of a penalised fit, as after [opal_bias_adjust()]; a message
 #' (`opal_mcmc_attached_bias`) says when it does. If they were sampled with
 #' another one, give it in the list: `list(samples = , warmup = ,
-#' bias_adjustment = list(recruitment = , initial = ))`, with a number from 0 to 1
+#' bias_adjustment = list(recruitment = , initial = ))`, with a number, 0 or more,
 #' for each settlement of recruits and each initial age, as in
 #' `y$mcmc$bias_adjustment` of a sampled object. The objective that [opal_rtmb()]
 #' gives of a penalised fit has the adjustment of the fit:
@@ -61,12 +61,14 @@ opal_attach_mcmc <- function(x, mcmc, settings = list(), check = TRUE,
   v7 <- .opal_is_v7(x)
   .opal_check_draws_owner(x, mcmc)
   given <- if (is.list(mcmc)) mcmc[["bias_adjustment"]]
-  if (v7) bias <- bias %||% .opal_attached_bias(x, given, stored = inherits(mcmc, "opal_mcmc")) else
-    if (!is.null(given)) .opal_abort_given_bias(x)
+  if (!v7 && !is.null(given)) .opal_abort_given_bias(x)
   candidate <- .opal_attach_mcmc(
     mcmc, if (v7) .opal_draw_layout(x) else opal_rtmb(x, fresh = TRUE), settings)
   if (is.null(candidate)) stop("Supply posterior draws.", call. = FALSE)
-  if (v7) candidate$bias_adjustment <- bias
+  if (v7) {
+    candidate$bias_adjustment <- bias %||%
+      .opal_attached_bias(x, given, stored = inherits(mcmc, "opal_mcmc"))
+  }
   candidate$target_id <- x$identity$target
   candidate$fit_id <- x$identity$fit
   candidate$payload_id <- .opal_obj_hash(unclass(candidate))
@@ -410,12 +412,15 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
   paste(c(recruitment = "recruitment", initial = "initial-age")[blocks], collapse = " and ")
 }
 
-# The mean adjustment of the object `x` and that of sampled deviations.
+# The mean adjustment of the object `x` and that of sampled deviations, or if these look the same how
+# many values differ.
 .opal_bias_means_text <- function(x, blocks) {
   paste(vapply(blocks, function(name) {
     now <- .opal_bias_in_inputs(x[["engine_inputs"]])[[name]]
     then <- .opal_bias_in_inputs(.opal_inputs_for(x, sampled = TRUE))[[name]]
-    sprintf("mean %s, now %s", format(signif(mean(now), 2)), format(signif(mean(then), 2)))
+    means <- format(signif(c(mean(now), mean(then)), 2), trim = TRUE, drop0trailing = TRUE)
+    if (means[1L] != means[2L]) return(sprintf("mean %s, now %s", means[1L], means[2L]))
+    sprintf("%d of %d values differ", sum(abs(now - then) > 1e-8), length(now))
   }, ""), collapse = "; ")
 }
 
@@ -450,7 +455,8 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
   .opal_bias_in_inputs(target$x[["engine_inputs"]])
 }
 
-# `given`, as the engine takes it: a number from 0 to 1 for each settlement and each initial age.
+# `given`, as the engine takes it: a number for each settlement and each initial age. There is no upper
+# limit: that of deviations with a weight below 1 is 1 / weight (.opal_deviation_variance()).
 .opal_given_bias <- function(x, given) {
   needed <- lengths(.opal_bias_in_inputs(x[["engine_inputs"]]))
   valid <- is.list(given) && !is.null(names(given)) && !anyDuplicated(names(given)) &&
@@ -458,7 +464,7 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
     all(vapply(names(needed), function(name) {
       b <- given[[name]]
       length(b) == needed[[name]] &&
-        (!length(b) || (is.numeric(b) && all(is.finite(b)) && all(b >= 0 & b <= 1)))
+        (!length(b) || (is.numeric(b) && all(is.finite(b)) && all(b >= 0)))
     }, NA))
   if (!valid) .opal_abort_given_bias(x)
   lapply(stats::setNames(nm = names(needed)), function(name) as.numeric(given[[name]]))
@@ -472,8 +478,8 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
   }
   needed <- lengths(.opal_bias_in_inputs(x[["engine_inputs"]]))
   .opal_abort("mcmc_given_bias", sprintf(paste(
-    "opal_attach_mcmc(): `bias_adjustment` must be list(recruitment = , initial = ) with numbers",
-    "from 0 to 1: %d for recruitment, one for each settlement, and %d for the initial ages. Leave it",
+    "opal_attach_mcmc(): `bias_adjustment` must be list(recruitment = , initial = ) with finite",
+    "numbers, 0 or more: %d for recruitment, one for each settlement, and %d for the initial ages. Leave it",
     "out for the adjustment with which opal_mcmc() samples."),
     needed[["recruitment"]], needed[["initial"]]))
 }
