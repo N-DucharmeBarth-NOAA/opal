@@ -113,7 +113,7 @@ test_that("the engine of 0.2.0 refuses, and names the new one", {
   # What does not run there is not sent there.
   x <- fleet_quiet(opal_obj(opal_setup(fleet_weights(cfg, target = "a", n_cap = 3),
                                        engine = "event_walk")))
-  expect_error(plot_cpue(x), "cannot run this model", class = "opal_engine_unsupported")
+  expect_error(opal_project(x), "cannot run this model", class = "opal_engine_unsupported")
   # A wrong value is one on both engines.
   cfg$likelihood$n_cap[cfg$likelihood$target %in% "a" &
                          cfg$likelihood$component == "length_composition"] <- -1
@@ -331,4 +331,44 @@ test_that("a profile by fleet has the term of each fleet under its own distribut
   }
   expect_s3_class(fleet_quiet(plot_opal_profile(x, type = "fleets", component = "length_composition")),
                   "ggplot")
+})
+
+test_that("residuals, mean sizes and proportions use the distribution of each fleet", {
+  # Held at the starting values, so that the models have the same population.
+  held <- function(distributions) {
+    cfg <- setup_legacy_config("opakapaka")
+    for (fleet in names(distributions)) {
+      cfg <- fleet_weights(cfg, target = fleet, distribution = distributions[[fleet]])
+    }
+    if ("length_comp_theta" %in% cfg$parameters$parameter) {
+      cfg <- fleet_quiet(parameter_values(cfg, "length_comp_theta", init = 2, estimate = FALSE))
+    }
+    fleet_quiet(opal_fit(opal_obj(opal_setup(cfg, engine = "event_walk")), n_passes = 1L,
+                         control = list(iter.max = 0), check = FALSE))
+  }
+  mixed <- c(fleet_1 = "dirichlet_multinomial", fleet_3 = "multinomial")
+  fits <- lapply(c(list(mixed), lapply(mixed, function(d) replace(mixed, 1:2, d))), held)
+  expect_identical(fits[[1L]]$fit$opt$par, fits$fleet_1$fit$opt$par)
+  results <- lapply(fits, function(x) {
+    osa <- fleet_quiet(opal_osa(x, types = "length", progress = FALSE))
+    list(osa = opal_derived(osa, "osa"), size = fleet_quiet(get_mean_size_fit(x)),
+         proportions = fleet_quiet(get_composition_fit(x)))
+  })
+  pick <- function(result, what, fleet) {
+    d <- if (what == "osa") result$osa$residuals else result[[what]]
+    d <- d[d$type == "length" & d$fleet %in% fleet, , drop = FALSE]
+    row.names(d) <- NULL
+    d
+  }
+  for (fleet in names(mixed)) {
+    for (what in c("osa", "size", "proportions")) {
+      got <- pick(results[[1L]], what, fleet)
+      expect_gt(nrow(got), 0L)
+      expect_identical(unique(got$distribution), mixed[[fleet]])
+      expect_equal(got, pick(results[[fleet]], what, fleet), info = paste(fleet, what))
+    }
+  }
+  # The distribution matters to them.
+  expect_gt(max(abs(pick(results$fleet_1, "osa", "fleet_1")$residual -
+                      pick(results$fleet_3, "osa", "fleet_1")$residual), na.rm = TRUE), 0.1)
 })
