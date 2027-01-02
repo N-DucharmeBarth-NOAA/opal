@@ -147,6 +147,29 @@ test_that("the dark line is the model with all deviations 0, and falls by the bi
   expect_equal(area$ymax, r$value)
 })
 
+test_that("the dark line of draws: the median, also where a deviation is fixed at another value", {
+  skip_on_cran()
+  # The bias adjustment, and with it the line, changes with the sigma_r of each draw.
+  cfg <- s301_free(mcmc_config(), "sigma_r")
+  k <- which(cfg$parameters$parameter == "recruitment_deviation")
+  cfg$parameters$estimate[k[2]] <- FALSE
+  cfg$parameters$init[k[2]] <- 1
+  x <- s301_object(cfg)
+  m <- mcmc_attach(x, mcmc_draws(x, sd = 0.2))
+  context <- .opal_posterior_context(m)
+  values <- context$values
+  none <- vapply(seq_len(nrow(values)), function(i) {
+    p <- .opal_draw_parameters(m)(values[i, ])
+    p$rdev_est <- 0 * p$rdev_est
+    s <- .opal_table_ssb(.opal_engine(p, context$inputs, keep_history = TRUE), p, context$inputs,
+                         m$config, "step")
+    s$value[s$quantity == "dynamic_unfished_spawning_biomass"][6] / exp(p$log_B0)
+  }, 1)
+  expect_gt(diff(range(none)), 0.01)
+  expect_equal(get_recruitment_trend(m, source = "mcmc")$unfished$no_deviations[6],
+               stats::median(none), tolerance = 1e-6)
+})
+
 test_that("sigma_r is that of the fit", {
   cfg <- s301_free(mcmc_config(), "sigma_r")
   x <- s301_attach(cfg, shift = 0.2)
