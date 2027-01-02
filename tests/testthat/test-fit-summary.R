@@ -15,8 +15,7 @@ summary_fit <- local({
 test_that("the parts are those of the functions that make them", {
   x <- summary_fit()
   s <- s301_quiet(opal_fit_summary(x))
-  expect_named(s, c("model", "convergence", "attention", "data_fit", "objective", "parameters", "notes",
-                    "stock"))
+  expect_named(s, c("model", "convergence", "attention", "data_fit", "objective", "parameters", "notes"))
   e <- s301_quiet(opal_estimates(x, deviations = FALSE))
   expect_equal(as.data.frame(s$parameters), as.data.frame(e))
   expect_equal(s$objective, opal_data_weights(x))
@@ -92,7 +91,7 @@ test_that("an estimated curve that leaves the grid is named", {
   expect_match(.opal_summary_attention(far, e)$why, "outside the range", all = FALSE)
 })
 
-test_that("the page is printed with the stock last, for both engines and with random effects", {
+test_that("the page is printed, for both engines and with random effects", {
   x <- summary_fit()
   text <- utils::capture.output(print(s301_quiet(opal_fit_summary(x))))
   heads <- match(c("Convergence", "Parameters that need attention", "Objective", "Parameters",
@@ -107,6 +106,9 @@ test_that("the page is printed with the stock last, for both engines and with ra
                                                 package = "opal")))
   s <- s301_quiet(opal_fit_summary(old, se = FALSE))
   expect_output(print(s), "log_B0")
+  # The size of the stock is not on the page; its last line says where it is, for each engine.
+  expect_identical(utils::tail(text, 1L), "Size of the stock: get_ssb(fit)")
+  expect_output(print(s), "Size of the stock: plot_biomass_spawning\\(fit\\)$")
   # An unchecked fit without standard errors: no gradient, and the page does not say all is well.
   page <- paste(utils::capture.output(print(s)), collapse = "\n")
   expect_match(page, "attention\nGradients and estimates at a bound are not known")
@@ -242,30 +244,6 @@ test_that("long lists are cut with their number, the total is the objective, ran
   e$se[e$status != "fixed"] <- 0.1
   e$se[e$status == "random"][2] <- NA
   expect_identical(.opal_summary_attention(random, e)$label, "recruitment_deviation[2002]")
-})
-
-test_that("the size of the stock: that of get_ssb(), at the end, with the errors of the fit", {
-  x <- summary_fit()
-  s <- opal_fit_summary(x, se = FALSE)
-  r <- get_ssb(x)
-  of <- function(quantity, step = max(r$step)) r$value[r$quantity == quantity & r$step == step]
-  expect_equal(s$stock$value, c(exp(x$fit$parameters$log_B0), of("spawning_biomass"), of("static_depletion"),
-                                of("dynamic_depletion")))
-  expect_identical(s$stock$year, c(NA, 2006L, 2006L, 2006L))
-  expect_true(all(is.na(s$stock$se)))
-  x <- s301_quiet(opal_update(x, outputs = x$config$outputs))
-  s <- opal_fit_summary(x, se = FALSE)
-  d <- opal_derived(x, "outputs")
-  d <- d[d$quantity == "static_depletion", ]
-  expect_equal(s$stock$se[3], d$se[nrow(d)])
-  expect_false(isTRUE(all.equal(d$se[nrow(d)], d$se[1])))
-  text <- utils::capture.output(print(s))
-  expect_gt(match("Size of the stock", text), match("Parameters", text))
-  # The engine of 0.2.0 has the same, with the year where the fit has a configuration.
-  old <- s301_attach(s301_object(x$config, engine = "0.2.0"))
-  new <- s301_attach(s301_object(x$config))
-  both <- lapply(list(old, new), function(x) opal_fit_summary(x, se = FALSE)$stock)
-  expect_equal(both[[1]][c("year", "value")], both[[2]][c("year", "value")], tolerance = 1e-6)
 })
 
 test_that("models without a fixed effect have a table and a page", {

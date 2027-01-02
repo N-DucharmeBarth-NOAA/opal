@@ -1975,8 +1975,8 @@ changing the fit object's identity or its engine side (#337, #342, #348).
   type and fleet of compositions (variance of the standardised mean sizes, theta). `objective` is
   `opal_data_weights()` without the shares, or the terms with random effects; `parameters` is
   `opal_estimates()` without deviations and selectivity unless asked for; `notes` has the messages on
-  standard errors; `stock`, last, has B0 and the spawning output at the end, absolute, over B0 and over that
-  without fishing. Without standard errors the page says that uncertain estimates cannot be named
+  standard errors. The size of the stock is not on the page (project lead, 2027-01-02): its last line names
+  `get_ssb()`. Without standard errors the page says that uncertain estimates cannot be named
   and, when an estimate at its bound is the reason, how to get them; "None found" stands only where bounds and gradients
   were looked at. What needs attention is named also when it is not in the table. It optimises
   nothing.

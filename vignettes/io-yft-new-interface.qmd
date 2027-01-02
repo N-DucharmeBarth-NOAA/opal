@@ -225,8 +225,8 @@ whole fish, and for this fishery the rounding drops a good part of many samples
 (the `setup_dm_integerization` message above).
 
 `opal_fit_summary()` puts the fit on one page: what is assumed, whether the fit converged, the parameters
-that need attention, how well each data set is fitted, the objective, the parameters without the
-long series of deviations and the selectivity of 17 fleets, and last the size of the stock.
+that need attention, how well each data set is fitted, the objective, and the parameters without the
+long series of deviations and the selectivity of 17 fleets.
 
 ```{r}
 #| label: fit1-summary
