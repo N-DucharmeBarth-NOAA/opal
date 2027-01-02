@@ -25,9 +25,23 @@
 #'   only.
 #' @return An updated object containing a table, component contributions,
 #'   conditional fits, and failed-point messages, accessible with [opal_derived()].
+#'   Of that result
+#'   * `table` has a row for each value: the objective, its change from that of `x`
+#'     (`delta`), the gradients, whether the point `passes`, and its `error`;
+#'   * `components` has the objective of each value by component (`value`, `component`,
+#'     `objective`);
+#'   * `fleets`, on the new engine, has the parts of the components (`target`): indices,
+#'     the fleets of the compositions, and the parameters of the priors. They add up to
+#'     their component;
+#'   * `fits` has the conditional fits.
+#'
+#'   Terms include their weights (lambdas). `xtabs()` puts them side by side (see the
+#'   examples of [opal_derived()]), and [plot_opal_profile()] draws them.
 #' @details This profiles the complete penalised objective, including priors
 #'   and process penalties; it is a likelihood profile only when those terms
-#'   are absent. Fixed effects can be profiled in a Laplace model, but random
+#'   are absent. A parameter that the fit does not estimate has no profile: compare
+#'   fits at values that you give with [opal_grid()]. Fixed effects can be profiled in a
+#'   Laplace model, but random
 #'   effect blocks cannot. Shared map elements are fixed together. The
 #'   original fit is the reference; a negative objective difference indicates
 #'   that a conditional fit improved on it. Failed points are never interpolated.
@@ -111,7 +125,7 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
     update$data <- .opal_runtime_data(.opal_data_of(x), x$map, x$fit$parameters)
   }
   said <- new.env()
-  fits <- vector("list", length(values)); table <- components <- vector("list", length(values))
+  fits <- vector("list", length(values)); table <- components <- fleets <- vector("list", length(values))
   for (i in seq_along(values)) {
     attempt <- tryCatch({
       candidate <- if (v7) .opal_pin(x, held, i) else {
@@ -138,11 +152,15 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
                            candidate$bounds$lower, candidate$bounds$upper)
       } else list(max_gradient = 0, max_gradient_kkt = 0)
       biology <- opal_diagnose(candidate)
-      report <- opal_report(candidate)
-      terms <- if (v7) report$objective_terms else {
+      if (v7) {
+        by <- .opal_profile_terms(candidate)
+        terms <- by$terms
+        fleets[[i]] <- if (!is.null(by$fleets)) data.frame(value = values[i], by$fleets)
+      } else {
+        report <- opal_report(candidate)
         terms <- intersect(c("lp_prior_w", "lp_penalty_w", "lp_rec_w",
           "lp_init_rec_w", "lp_cpue_w", "lp_lf_w", "lp_wf_w"), names(report))
-        vapply(report[terms], sum, numeric(1))
+        terms <- vapply(report[terms], sum, numeric(1))
       }
       components[[i]] <- data.frame(value = values[i], component = names(terms),
         objective = terms)
@@ -165,7 +183,8 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
     # Stored by readable name, and with what .opal_profile_shown() needs for the internal one.
     result[c("element", "mapped_elements")] <- NULL
     result$parameter <- held$labels[1L]
-    result <- c(result, list(labels = held$labels, unit = held$unit, names = names,
+    result <- c(result, list(fleets = do.call(rbind, fleets), labels = held$labels,
+                             unit = held$unit, names = names,
                              internal = held$internal))
     .opal_inform_steps("opal_profile", said, length(values))
     .opal_inform_profile(.opal_profile_shown(result), name, random = length(x$random) > 0L,
@@ -261,7 +280,9 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
     problem("'", own[k], if (NROW(at)) sprintf(
       "' is held at %s by this point of a profile. Profile another estimate, or this one in the fit.",
       format(signif(if (readable) at$value[1L] else at$engine_value[1L], 5))) else
-        "' is not estimated in this fit, so it has no profile.")
+        "' is not estimated in this fit, so it has no profile.",
+      # A grid of a point would not know what the point holds.
+      if (!NROW(at) && is.null(held)) .opal_grid_instead(x, e[k, ], ctx$dt))
   }
   # The one that was named first: it is the name in all texts. For a step of a year with one
   # deviation it is that of the year.
@@ -299,13 +320,11 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
   result[c("names", "internal")] <- NULL
   if (names == "readable") return(result)
   result$table$value <- internal$values
-  # By place, because two internal values can have the same natural one. Every point that was fitted
-  # has all the components.
-  fitted <- which(is.na(result$table$error))
-  if (length(fitted)) {
-    result$components$value <- rep(internal$values[fitted],
-                                   each = nrow(result$components) / length(fitted))
+  # By place, because two internal values can have the same natural one.
+  for (terms in c("components", "fleets")) if (!is.null(result[[terms]])) {
+    result[[terms]]$value <- internal$values[.opal_profile_point(result$table, result[[terms]])]
   }
+  if (!is.null(result$fleets)) result$fleets <- .opal_internal_targets(result$fleets)
   result$unit <- NA_character_
   shown <- c("parameter", "element", "mapped_elements", "labels")
   result[shown] <- internal[shown]
@@ -330,6 +349,21 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
   list(parameter = vector, element = at$position[1L], mapped_elements = at$position,
        labels = if (several) sprintf("%s[%d]", vector, at$position) else vector,
        values = vapply(held, function(at) at$engine_value[1L], 1))
+}
+
+# How to compare fits at values of a parameter that is fixed, the row `row` of the elements of `x`:
+# the call, where the parameter has one value and 10% less than it is inside the bounds.
+.opal_grid_instead <- function(x, row, dt) {
+  text <- " To compare fits at values that you give, use opal_grid()"
+  p <- x[["config"]]$parameters
+  p <- p[p$parameter == row$parameter, , drop = FALSE]
+  value <- signif(0.9 * .opal_table_values(row, dt)$estimate, 3)
+  if (nrow(p) != 1L || row$value == 0 || !is.finite(value) || value <= p$lower || value >= p$upper) {
+    return(paste0(text, " with a configuration for each: see ?opal_grid."))
+  }
+  sprintf(paste0(text, ", for example opal_grid(x, list(as_fitted = x$config, lower = ",
+                 "parameter_values(x$config, \"%s\", init = %s)))."), row$parameter,
+          format(value, scientific = FALSE))
 }
 
 # The internal name of each element with its place in the vector, as 0.2.0's engine has it in the
@@ -417,30 +451,6 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
                     format(signif(limits[match(engine[duplicated(engine)][1L], bounds)], 5)), unit))
   }
   list(values = if (is.null(internal)) values else in_unit(engine), scaled = engine)
-}
-
-#' Plot an objective profile
-#' @param x An Opal object with a stored profile.
-#' @param name Name of the stored profile.
-#' @param names `"readable"` or `"internal"` names and values of a profile on the
-#'   new engine; by default those that [opal_profile()] was called with.
-#' @return A ggplot. Failed conditional fits are shown as crosses when their
-#'   objectives are available; errors remain in the stored table.
-#' @family assessment sensitivity
-#' @export
-plot_opal_profile <- function(x, name = "profile", names = NULL) {
-  result <- opal_derived(x, name, names)
-  ggplot2::ggplot(result$table, ggplot2::aes(x = .data$value, y = .data$delta)) +
-    ggplot2::geom_hline(yintercept = 0, colour = "grey60") +
-    ggplot2::geom_point(ggplot2::aes(shape = .data$passes), size = 2.5) +
-    ggplot2::scale_shape_manual(values = c(`FALSE` = 4, `TRUE` = 16)) +
-    ggplot2::labs(x = if (is.null(result$labels)) {
-        paste0(result$parameter, "[", result$element, "]")
-      } else paste0(result$labels[1L], if (!is.na(result$unit)) sprintf(" (%s)", result$unit)),
-      y = "Change in penalised objective", shape = "Checks pass",
-      subtitle = if (!is.null(result$labels) && all(is.na(result$table$objective))) {
-        "No value could be fitted."
-      }) + .opal_theme()
 }
 
 #' Fit a reproducible grid of assessment scenarios

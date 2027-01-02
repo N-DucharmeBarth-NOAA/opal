@@ -19,7 +19,23 @@
 #'   calculated, with a message that says how to keep them in the object (see
 #'   [opal_update()]). The
 #'   fits of a profile are whole objects; those under `x$derived` are stored
-#'   without the configuration on the new engine (see [opal_profile()]).
+#'   without the configuration on the new engine. [opal_profile()] says what the tables of a
+#'   profile are.
+#' @examples
+#' \donttest{
+#' # A short profile of the new engine, its terms side by side, and which of them matter.
+#' inputs <- opaka_quickstart_inputs()
+#' cfg <- opal_from_legacy(inputs$data, list(first_year = 1, dt = 1), inputs$parameters,
+#'                         inputs$map)
+#' fit <- opal_fit(opal_obj(opal_setup(cfg, engine = "event_walk")))
+#' fit <- opal_profile(fit, "B0", c(4000, 4500, 5000))
+#' result <- opal_derived(fit, "profile")
+#' result$table[c("value", "objective", "delta", "passes")]
+#' round(xtabs(objective ~ value + component, result$components), 1)
+#' round(xtabs(objective ~ value + target, result$fleets,
+#'             subset = component == "length_composition"), 1)
+#' plot_opal_profile(fit, type = "components")
+#' }
 #' @family assessment workflow
 #' @export
 opal_derived <- function(x, name, names = NULL) {

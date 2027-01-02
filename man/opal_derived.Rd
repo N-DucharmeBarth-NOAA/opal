@@ -22,10 +22,27 @@ The stored result after checking source identity and integrity. When
 calculated, with a message that says how to keep them in the object (see
 \code{\link[=opal_update]{opal_update()}}). The
 fits of a profile are whole objects; those under \code{x$derived} are stored
-without the configuration on the new engine (see \code{\link[=opal_profile]{opal_profile()}}).
+without the configuration on the new engine. \code{\link[=opal_profile]{opal_profile()}} says what the tables of a
+profile are.
 }
 \description{
 Retrieve a stored assessment analysis
+}
+\examples{
+\donttest{
+# A short profile of the new engine, its terms side by side, and which of them matter.
+inputs <- opaka_quickstart_inputs()
+cfg <- opal_from_legacy(inputs$data, list(first_year = 1, dt = 1), inputs$parameters,
+                        inputs$map)
+fit <- opal_fit(opal_obj(opal_setup(cfg, engine = "event_walk")))
+fit <- opal_profile(fit, "B0", c(4000, 4500, 5000))
+result <- opal_derived(fit, "profile")
+result$table[c("value", "objective", "delta", "passes")]
+round(xtabs(objective ~ value + component, result$components), 1)
+round(xtabs(objective ~ value + target, result$fleets,
+            subset = component == "length_composition"), 1)
+plot_opal_profile(fit, type = "components")
+}
 }
 \seealso{
 Other assessment workflow:
