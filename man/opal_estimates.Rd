@@ -111,8 +111,8 @@ elements held by the same estimate, \code{"; "}-separated, or \code{NA}.
 \item \code{at_bound}: \code{TRUE} when a fixed effect is held at a bound by the rule of
 \code{\link[=opal_check]{opal_check()}}'s \code{metrics$at_bounds} (within tolerance of the bound with
 the gradient pointing out of it). The gradient is the current fit check's,
-else the \code{sdreport}'s (computed or given); with neither (an unchecked fit
-and \code{sdreport = FALSE}), and for random effects, \code{at_bound} is \code{NA}. With a
+else the \code{sdreport}'s (computed or given), else the one that \code{\link[=opal_fit]{opal_fit()}} stored; with none of them (an
+unchecked fit that was attached, and \code{sdreport = FALSE}), and for random effects, \code{at_bound} is \code{NA}. With a
 parameter at a bound no standard error is given (see above).
 \item \code{origin}: \code{"default"}, \code{"data"}, \code{"preset"} or \code{"user"}, the row's
 \code{origin} in the table when the model was built.

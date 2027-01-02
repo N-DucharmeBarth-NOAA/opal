@@ -58,7 +58,9 @@ quarter of the range of lengths or ages for a place on it, such as \code{l50};
 \item of a selectivity curve that leaves the range of lengths or ages, with the text of \code{\link[=opal_setup]{opal_setup()}}.
 }
 
-Deviations and selectivity are looked at too when they are not in the table.
+Deviations and selectivity are looked at too when they are not in the table. Without standard errors, as
+with \code{se = FALSE} or with an estimate at its bound, uncertain estimates cannot be named, and the page
+says so.
 
 \strong{Fit to the data.} One line for each data set:
 \itemize{
