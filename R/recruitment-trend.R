@@ -282,9 +282,10 @@ get_recruitment_trend <- function(x, source = "fit") {
     parameters <- zero(x$fit$parameters)
     return(of(.opal_numeric_pass(parameters, inputs), parameters, inputs))
   }
-  # As draws of a model without them, whose walk is taped once.
-  x$parameters <- zero(x$parameters)
+  # As draws of a model without them, whose walk is taped once. The draws are read, and checked
+  # against their model, before it changes.
   context <- .opal_posterior_context(x)
+  x$parameters <- zero(x$parameters)
   drawn <- rep(names(x$parameters), vapply(names(x$parameters), function(name) {
     nlevels(x$map[[name]] %||% factor(seq_along(x$parameters[[name]])))
   }, 1L))
