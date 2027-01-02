@@ -98,7 +98,17 @@
        slots = .opal_plot_slot_labels(cal, seasons), fleets = s$fleets,
        fleet_labels = s$fleet_labels, index_names = names,
        count_units = s$count_units, mass_units = s$mass_units,
+       spawning_unit = .opal_plot_spawning_unit(x),
        count_factor = .opal_unit_factor(s$count_units, "count"))
+}
+
+# The unit of spawning output, NA where that is no biomass. A record from before `b0_unit` does not say:
+# then it is taken to be one.
+.opal_plot_spawning_unit <- function(x) {
+  s <- x$configuration$setup
+  biomass <- .opal_biomass_unit_name(s$mass_units, s$count_units)
+  if (.opal_is_v7(x)) return(if (.opal_spawning_is_biomass(x[["config"]])) biomass else NA_character_)
+  if ("b0_unit" %in% names(s)) s$b0_unit %||% NA_character_ else biomass
 }
 
 # Calendar time of the engine's steps; `n` is the number of values asked for

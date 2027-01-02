@@ -339,9 +339,9 @@ ages_fit <- function(cfg, engine = "event_walk") {
   engine_quiet(opal_attach_fit(x, list(par = par, objective = as.numeric(opal_rtmb(x)$fn(par)),
                                        convergence = 0L), check = FALSE))
 }
-ages_said <- function(cfg, fit, id = "init_from_reference_ages") {
+ages_said <- function(cfg, fit, id = "init_from_reference_ages", ...) {
   m <- character()
-  withCallingHandlers(init_from(cfg, fit), message = function(c) {
+  withCallingHandlers(init_from(cfg, fit, ...), message = function(c) {
     if (inherits(c, paste0("opal_", id))) m <<- c(m, conditionMessage(c))
     invokeRestart("muffleMessage")
   })
@@ -368,6 +368,17 @@ test_that("init_from() says nothing of reference ages for cessation growth", {
   expect_length(ages_said(age0_config(1, form = "cessation"), fit), 0)
   expect_length(ages_said(age0_config(1), fit), 0)
   expect_length(ages_said(age0_config(1), ages_fit(age0_config(0))), 1)
+})
+
+test_that("init_from() says nothing of reference ages where `cfg` keeps lengths of its own", {
+  fit <- ages_fit(age0_config(0))
+  cfg <- engine_quiet(parameter_values(parameter_values(
+    age0_config(1), "growth_L1", init = 35, estimate = FALSE), "growth_L2", init = 85,
+    estimate = FALSE))
+  expect_length(ages_said(cfg, fit), 0)
+  expect_length(ages_said(cfg, fit, fixed = "replace"), 1)
+  expect_length(ages_said(engine_quiet(parameter_values(cfg, "growth_L1", estimate = TRUE)), fit),
+                1)
 })
 
 test_that("init_from() gives no calls that setup refuses", {

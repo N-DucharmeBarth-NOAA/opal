@@ -147,16 +147,13 @@ test_that("Opakapaka simulates with random recruitment and initial deviations", 
 test_that("simulate() stops where the draws would be wrong, and says why", {
   e <- objective_random(objective_inputs())
   prior <- e$priors[1, ]
-  prior[c("parameter", "distribution")] <- c("rdev_est", "normal")
+  prior[c("parameter", "distribution")] <- c("rdev_est", "student")
   prior[c("position", "par1", "par2", "lambda", "use")] <- list(1L, 0, 1, 1, TRUE)
   with_prior <- e
   with_prior$priors <- prior
   obj <- objective_object(with_prior)
   expect_true(is.finite(obj$fn()))
-  expect_error(obj$simulate(), "cannot draw 'rdev_est', random effects that have a prior")
-  shared <- e
-  shared$map$rdev_est <- factor(c(1, 1, 2, 3, 4))
-  expect_error(objective_object(shared)$simulate(), "'rdev_est': some share one value")
+  expect_error(obj$simulate(), "cannot draw 'rdev_est': a prior of these random effects is not normal")
 })
 
 test_that("a weight of 0 on deviations: drawn without it, with a warning", {
@@ -268,12 +265,12 @@ test_that("index residuals with random effects are given the SD that the weight 
   e$index_records$lambda <- c(1, 0.25, 4, 0, 1)
   e$index_records <- e$index_records[c(4, 1, 5, 3, 2), ]
   got <- NULL
-  testthat::local_mocked_bindings(.opal_predict_index = function(object, cells, others, sd) {
-    got <<- list(cells = cells, others = others, sd = sd)
+  testthat::local_mocked_bindings(.opal_predict_index = function(object, cells, others, sd, given) {
+    got <<- list(cells = cells, others = others, sd = sd, given = given)
     data.frame(residual = 0 * cells, reason = "")
   }, .package = "opal")
   .opal_index_residuals(e, e$parameters, cfg$data$indices, years = c(2001:2004))
-  expect_equal(got, list(cells = 1:3, others = 5L, sd = c(0.1, 0.4, 0.15)))
+  expect_equal(got, list(cells = 1:3, others = 5L, sd = c(0.1, 0.4, 0.15), given = integer()))
 })
 
 test_that("an index with weight 0 is simulated without it, with a warning by name", {

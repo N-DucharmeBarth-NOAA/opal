@@ -39,11 +39,11 @@ bias <- function(cfg, parameter) cfg$parameters$init[cfg$parameters$parameter ==
 test_that("init_from() names the parameters of the fit that have no row", {
   cfg <- opaka_cfg()
   fit <- opaka_fit()
-  expect_null(with_messages(init_from(cfg, fit))$messages$init_from_no_rows)
+  expect_null(with_messages(init_from(cfg, fit, fixed = "replace"))$messages$init_from_no_rows)
   short <- cfg
   short$parameters <- cfg$parameters[!cfg$parameters$parameter %in%
     c("initial_deviation", "initial_bias_adjustment", "initial_f"), ]
-  r <- with_messages(init_from(short, fit))
+  r <- with_messages(init_from(short, fit, fixed = "replace"))
   text <- r$messages$init_from_no_rows
   expect_length(text, 1)
   expect_match(text, "log_init_F_f) of 'fleet_1'", fixed = TRUE)
@@ -54,12 +54,12 @@ test_that("init_from() names the parameters of the fit that have no row", {
   run <- sub("^.*To keep them, run ", "", sub(" and then init_from\\(\\) again.*$", "", text))
   added <- list2env(list(cfg = r$value))
   quiet(eval(parse(text = run), added))
-  expect_null(with_messages(init_from(added$cfg, fit))$messages$init_from_no_rows)
+  expect_null(with_messages(init_from(added$cfg, fit, fixed = "replace"))$messages$init_from_no_rows)
   # Values the model takes anyway without a row are not reported.
   values <- fit$fit$parameters
   values$log_init_F_f[] <- log(1e-8)
   values$init_rdev_a[] <- 0
-  expect_null(with_messages(init_from(short, values))$messages$init_from_no_rows)
+  expect_null(with_messages(init_from(short, values, fixed = "replace"))$messages$init_from_no_rows)
 })
 
 test_that("initial_state() writes a bias adjustment of 0 with deviations fixed at 0", {
@@ -153,7 +153,7 @@ test_that("a default prior moves with a new starting value, and another stays", 
   same <- with_messages(parameter_values(cfg, "catchability", init = old[1]))
   expect_null(same$messages$verb_prior_moved)
   # init_from() leaves priors: the rebuilt model has the fit's objective.
-  from <- quiet(init_from(cfg, list(log_cpue_q = log(3))))
+  from <- quiet(init_from(cfg, list(log_cpue_q = log(3)), fixed = "replace"))
   expect_identical(prior(from), old)
 })
 
@@ -181,7 +181,7 @@ test_that("a selectivity prior moves by its slot's rule", {
 test_that("init_from() takes the fit's bias adjustment with a fixed deviation", {
   cfg <- quiet(parameter_values(small_cfg(), "recruitment_deviation", estimate = FALSE))
   values <- list(rdev_y = c(0.3, 0, -0.2, 0, 0, 0))
-  r <- with_messages(init_from(cfg, values))
+  r <- with_messages(init_from(cfg, values, fixed = "replace"))
   # A parameter list has no adjustment: as parameter_values() gives it, 1.
   expect_identical(bias(r$value, "recruitment_bias_adjustment"), c(1, 0, 1, 0, 0, 0))
   expect_match(r$messages$verb_bias_adjustment, "of 2 recruitment deviation(s)", fixed = TRUE)
@@ -190,10 +190,10 @@ test_that("init_from() takes the fit's bias adjustment with a fixed deviation", 
 test_that("the printed initial_state() call keeps the initial F already there", {
   cfg <- quiet(initial_state(small_cfg(), "equilibrium", initial_f = 0.25))
   values <- list(init_rdev_a = rep(0.1, 8))
-  r <- with_messages(init_from(cfg, values))
+  r <- with_messages(init_from(cfg, values, fixed = "replace"))
   text <- r$messages$init_from_no_rows
   expect_match(text, 'initial_state(cfg, method = "equilibrium", deviations = TRUE)', fixed = TRUE)
   added <- spec379_run(spec379_calls(gsub("[[:space:]]+", " ", text)), r$value)
   expect_identical(added$parameters$init[added$parameters$parameter == "initial_f"], 0.25)
-  expect_null(with_messages(init_from(added, values))$messages$init_from_no_rows)
+  expect_null(with_messages(init_from(added, values, fixed = "replace"))$messages$init_from_no_rows)
 })

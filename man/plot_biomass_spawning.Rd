@@ -49,9 +49,9 @@ For a model built with \code{\link[=opal_setup]{opal_setup()}} the time axis is 
 time (the configuration's start year and \code{dt}). Objects of opal 0.2.0 (and
 legacy fits) plot as before, with the engine's steps as years.
 
-A model of the new engine has a band, the 95\% interval, when its object has the standard
-errors. They are calculated with \code{x <- opal_update(x, outputs = x$config$outputs)}. The
-interval is that of a lognormal distribution.
+A fit of the new engine has a band, the 95\% interval, that of a lognormal distribution. A fit that
+does not have the standard errors stored gets them for the plot, which can take some seconds at each call
+in a large model; \code{x <- opal_update(x, outputs = x$config$outputs)} stores them.
 }
 \examples{
 assessment <- opal_read(system.file("extdata", "opaka_quickstart_fit.rds",

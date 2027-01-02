@@ -77,7 +77,7 @@ test_that("a deviation that moves on and off its bound does not settle, and is n
 
   # The right ones: those at a bound now or in the refit before whose adjustment moves.
   x <- tune_base()
-  b <- .opal_sigma_bias_of(x)
+  b <- .opal_bias_of(x)
   b$bias_adj_y[c(8, 20)] <- b$init_bias_adj_a[2] <- 0
   state <- list(x = x, vectors = b, mt = list(at_bound = list(rdev_y = c(8L, 11L))),
                 was_at_bound = list(init_rdev_a = 2L))

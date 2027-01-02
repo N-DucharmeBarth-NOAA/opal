@@ -294,7 +294,47 @@ choice of fleets or years or because they are of the other kind, split a call.
   years: 20 of 28, and with 0.6 5 of 28. The log values and their means are
   shifted by 100, because RTMB also integrates the mean, which fails near 0.
 * All residuals are calculated by default; `opal_osa()` (#312) gives the
-  expected time before it starts and shows its progress.
+  expected time before it starts and shows its progress. *(proposed, #312)*
+  Above `max_hours`, 24 by default, it stops before the calculation. The time is
+  taken from four residuals of each kind, calculated first, and the expected
+  number of evaluations: for a count the values whose probability at the fit is
+  within exp(25) of the observed one, for an index value 63. Where the time of one
+  evaluation near the fit already gives more than `max_hours`, it stops there.
+* **Checkpoints** *(proposed, #312)*. With a `directory` each call of RTMB, each
+  block of bins whose shapes are found beforehand, and the measured times are kept
+  in files named by a hash of the fit, the engine's signature, the checksum of the
+  code of the residuals, the versions of RTMB and TMB, and the arguments of the
+  piece. A file has a hash of its content and is made again if it does not fit. The same call of `opal_osa()` takes
+  the same way and reads them, so a run that was stopped gives the numbers of
+  one that was not.
+* **Fast residuals at one draw** (#312, decided 2027-01-01: the default with
+  random effects; the exact ones are the recommended last step). The random
+  effects are drawn once given all data, the fixed effects held at the fit, and
+  the residuals are those of the fixed-effect model at the draw. If the model is
+  true the draw and the data have the joint distribution of the model, so these
+  residuals are independent and standard normal; at the most likely random
+  effects they are too small. They are weak against a slow change that the
+  random effects take up. *(proposed)* The draw is the last step of two short
+  chains of SparseNUTS on the random effects alone, scaled by the Laplace
+  approximation, which must reach an R-hat of 1.1 and 40 effective draws; else
+  there is an error and no residual. A draw from the Laplace approximation alone
+  gave an index SDNR of 0.47 for 0.32 on Opakapaka. Averaged catchability is
+  drawn too, so its first value has a residual.
+* **Averaged catchability, exact residuals** (#444, #312). Without a prior the first value that
+  counts of each catchability in the random set has no predictive density, and
+  before it is known the density of every other value has no finite integral.
+  It is left out with the reason "informs catchability" and is given to all the
+  others, also to those before it in time. That changes none of them: the
+  integral over this catchability given its first value is the same constant
+  whatever the other random effects are. *(proposed)* opal's own default prior
+  counts as none here; one of the user gives the value a residual.
+* **Several deviations** (#312). Against integration on a grid, with two or
+  three recruitment deviations of SD 0.6 to 1.5, samples of 30 to 100 fish from
+  overlapping cohorts, outliers and weak cohorts: the largest error of about
+  5,800 composition residuals was 0.13. Starting from other random effects as a
+  check was tried and is not used: in artificial models (bins follow
+  exp(a + b u)) 15 of 516 were off by more than 0.3, most of them small
+  residuals, and four other starts noticed one of them and raised two false alarms.
 
 *(Proposed, #296.)* An internal builder (`.opal_engine_object()`:
 `MakeADFun()` on the inputs) makes the tape. The tests of #299 and #300 fit with a
@@ -355,6 +395,7 @@ biomass in their product, rates per step, ages in steps.
 | `initial_ages` | initial deviation: age class, position in `init_rdev_a` and bias adjustment (0 without a row, #358); sorted by age class. No rows without initial deviations |
 | `settlement` | settlement event: its `event` and `step` (that of the spawning, R34), `spawning_record` (the `ref` of the spawning record its recruits come from), the row of the deviation map, spawning pool, partition set, share and bias adjustment (1 without a row); in order of time |
 | `deviation_map` | entry of M (section 7) |
+| `deviation_terms` | value that the density of the deviations counts, and how often (section 7) *(proposed, #361)* |
 | `parameters`, `map`, `bounds`, `priors`, `random`, `phases` | as today, from the `parameters` and `phases` tables; each parameter is a vector. `phases` is below |
 | `constants` | input that 0.2.0 holds as data (M, maturity, `growth_age_offset` in steps, ...): the same shape as `parameters`, so that estimating one later only moves it |
 | `index_obs`, `comp_obs` | flat vectors of the observations (R7) |
@@ -818,7 +859,7 @@ engine(theta, inputs):
   for each selectivity v:           sel[v], sel_w[v] (at age), s[v] (at length)   # R58
   for each distinct interval d:    S[v, d] = exp(-M_a[v] * d)
   nll  = -log density of z and of the initial-age deviations   # section 7
-  rdev = r0 + M z;  b = section 7
+  rdev = M z;  b = section 7
   N, N0, alpha, beta, penalty = initial state (4.3)
 
   for each event e, in table order:
@@ -1326,16 +1367,19 @@ expectation of the guard in R32.
 **Simulation, priors and weights** *(proposed, #363)*. Two limits of
 `simulate()` in 0.2.4 (its help page, #356) are settled here.
 
-* *A prior on random deviations.* In 0.2.4 `simulate()` stops, because the
-  prior evaluates a second density of the same random vector. In the order of
-  section 4.2 it would run, but the draws would ignore the prior: with SDs 0.6
-  and 1 they had SD 0.60, where the two densities together imply 0.51. The
-  deviations have their distribution already, so under the default preset
-  setup refuses a prior on deviations that are random, unless their own density has
-  the weight 0: then the prior is the only one, as for another random effect
-  *(proposed, #301)*. Until #361 `simulate()` still stops for such a model. Under the legacy
-  preset the fit stays as it is, and simulation stops with an error that says
-  why.
+* *A prior on random effects.* In 0.2.4 `simulate()` stops, because the prior
+  evaluates a second density of the same random vector. In the order of section
+  4.2 it would run, but the draws would ignore the prior: with SDs 0.6 and 1
+  they had SD 0.60, where the two densities together imply 0.51. On this engine
+  random deviations are drawn once, from the product of their density, with its
+  weight, and their normal priors, which is normal too: precision `lambda *
+  count / sigma_r^2 + 1 / s^2`. Other random effects, whose only density is
+  their prior, are drawn from it where it is normal or lognormal. A prior of an
+  element that the map fixes does not count. With a prior of another form, or
+  without any, simulation stops with an error that says so *(decided 2027-01-01,
+  #361)*. Under the default preset setup refuses a prior beside the density of
+  random deviations, as they have their distribution already, unless that has the
+  weight 0: then the prior is the only one *(proposed, #301)*.
 * *Weights (lambda).* In 0.2.4 the draws ignore them. By decision
   (2026-12-24) simulated data and residuals follow a weight where the weighted
   term is a known distribution of the data: indices and deviations have SD
@@ -1349,12 +1393,11 @@ expectation of the guard in R32.
   lambda and SDs, and a multinomial sample is written with n = fish / lambda,
   `n_cap` NA and `var_adjust` 1 (`.opal_simulated_counts()`).
 * *Fixed and shared deviations.* `simulate()` keeps a random deviation that
-  the map fixes at its value. It stops when random deviations share a value,
-  until #361.
-* *Open for #361:* deviations with a weight are drawn with SD `sigma_r /
-  sqrt(lambda)`, but the walk still corrects their mean by `b sigma_r^2 / 2`, so
-  that with a weight below 1 the simulated mean recruitment lies above the
-  curve (1.72 times at lambda 0.25 and `sigma_r` 0.6), as the fitted model says.
+  the map fixes at its value. It draws each
+  estimate once: elements that share it have the same value (#361).
+* *Weighted deviations* are drawn with SD `sigma_r / sqrt(lambda)`, and their bias
+  adjustment follows the weight (R35; decided 2026-12-31), so that simulated mean
+  recruitment lies on the curve.
 
 **The objective** is the sum of the reported weighted terms (invariant 6).
 The report keeps the seven components that `opal_data_weights()` reads
@@ -1366,19 +1409,19 @@ initial state.
 
 ## 7. Recruitment deviations and bias adjustment
 
-This section is the work of #361; setup writes the identity map until
-then.
+This section is the work of #361: the map and the density first, then the bias
+adjustment.
 
 **R33.** A map from the configuration says which deviation each settlement
 event uses, so deviations can be per step, per year or per event. *(proposed,
-#361)* They are a linear map of the estimated values, `rdev = r0 + M z`. M has
-one row per settlement event and one column per estimated deviation; `z`,
+#361)* They are a linear map of the estimated values, `rdev = M z`. M has
+one row per settlement event; `z`,
 named `rdev_est` (**new**, decided 2026-12-30) in the parameter list under both
 presets, replaces `rdev_y` as the estimated vector (0.2.0's `random = "rdev_y"`
 is translated on import; a fit of the new engine that was stored with `rdev_y`
 gets the new name from `opal_read()`, and `rdev_y` in `phases` on the new
 engine is an error that names `rdev_est`; `opal_phases()` also takes
-`recruitment_deviation`); `r0` is 0 except for a deviation fixed at another value. The density
+`recruitment_deviation`). The density
 is on z: independent normal, mean 0, SD `sigma_r`. Fixed means `estimate =
 FALSE`; a deviation held only by its phase, or by a profile, keeps its column,
 density term and b. By decision (2026-12-22) a fixed deviation is therefore
@@ -1390,8 +1433,8 @@ not estimated pulls an estimated `sigma_r` down.
 | `deviations = "per_step"` | identity |
 | `deviations = "per_year"` | indicator: the steps of one model year share a column; `sigma_r` is then an annual SD |
 | `deviations = "per_event"` | as `"per_step"` with one `recruitment` row |
-| row with `estimate = FALSE` | a zero row, the value in `r0` |
-| no row for a step | a zero row, 0 in `r0` |
+| row with `estimate = FALSE` | a column of its own, which the density leaves out |
+| no row for a step | a zero row |
 | rows with one `share` label | one column |
 
 Initial-age deviations follow R33 in the same way: under the default preset a
@@ -1409,6 +1452,17 @@ preset all are counted, as in 0.2.0 *(proposed, #361)*.
 | 4 | 1 | 1 |
 | 5 | 2 | 1 |
 
+As every parameter vector, `rdev_est` has one element per row of `parameters`.
+Rows that share an estimate are tied by the object's map, and M uses the first of
+them only. A fixed deviation keeps an entry of M, so that its value stands in one
+place, the parameter list. *(proposed, #361)*
+
+`deviation_terms` says what the density counts, for both blocks: `parameter`
+(`rdev_est` or `init_rdev_a`), `position` in it, and `count`, how often. Under the
+default preset every estimate has one row with count 1. The penalty is
+`-lambda * sum(count * log N(z; 0, sigma_r))`, and `simulate()` draws z with SD
+`sigma_r / sqrt(lambda * count)`. *(proposed, #361)*
+
 **R34. Index.** A recruitment deviation is indexed by its spawning step, as in
 0.2.0, SS3 and MULTIFAN-CL. With the legacy timing (spawning and settlement at
 fraction 1) the recruits of deviation s enter at the start of step s + 1.
@@ -1424,15 +1478,38 @@ the map and the estimation mode:
 
 | Deviations | b |
 |---|---|
-| random effects (Laplace), or sampled (MCMC) | 1 |
+| random effects (Laplace), or sampled (MCMC) | the variance of their density over `sigma_r^2`: 1; with a weight lambda `1 / lambda`; with a normal prior too, see below |
 | penalised fixed effects | the `recruitment_bias_adjustment` rows (a ramp, or 1) |
 | fixed at 0 | 0 |
 | fixed at another value (for example `init_from()`, then `estimate = FALSE`) | the b it came with: its `recruitment_bias_adjustment` row, in every mode |
 
 The rules one by one:
 
+* One function gives the b of every deviation from the configuration, the set of
+  random effects and whether the deviations are sampled
+  (`.opal_deviation_bias_values()`); setup, `opal_mcmc()` and, later, phased
+  random effects (#281) and projections (#310) call it. *(proposed, #361)*
 * An imported ramp is used for penalised fits only. Setup says when a ramp is
-  set aside *(proposed, #361)*.
+  set aside (`setup_bias_adjustment_unused`) *(proposed, #361)*. A deviation
+  without a row of its own has b = 0.
+* **Weights** (decided 2026-12-31). A weight lambda above 0 on the deviations is
+  the same model as the SD `sigma_r / sqrt(lambda)`, and b follows it: `1 / lambda`
+  for random and sampled deviations, and the formula below for penalised ones.
+  Values in the configuration are used as they are in penalised fits. Setup names
+  the SD that the weight means (`setup_deviation_weight`). Under the legacy preset b does not follow a weight.
+* **Normal priors on random or sampled deviations** *(proposed, #361)*. `b
+  sigma_r^2` is the variance of the whole density, that of the deviations and a
+  normal prior of SD s together: `b = 1 / (lambda * count + (sigma_r / s)^2)`,
+  with a weight of the prior in s. Without a prior this is the rule above. With
+  lambda 0 the prior is the only density, and b is `(s / sigma_r)^2`: 1 when s
+  is `sigma_r`, the same model as the usual one. With b = 1 a prior with s 0.3
+  at `sigma_r` 0.6 would put mean recruitment 13% below the curve. Other priors
+  than normal ones are not in b. A prior mean other than 0 moves mean
+  recruitment, as it says. b is a constant, right at one `sigma_r` only, so an
+  estimated `sigma_r` beside such a prior is refused, on both presets, by setup
+  and by `opal_mcmc()` *(decided 2027-01-01)*.
+* **Without a density** (lambda 0 and no normal prior) random and sampled
+  deviations are refused, and `opal_bias_adjust()` gives b = 0.
 * Fixing a deviation at its own estimate leaves that recruitment unchanged
   (decided 2026-12-22); with b = 0 it would rise by `exp(0.5 * sigma_r^2)`,
   20% at SD 0.6.
@@ -1444,11 +1521,17 @@ The rules one by one:
   `opal_estimates()` and values in its unit, and its results show both (decided
   2026-12-31). A name of the engine is an error that gives the readable one, unless
   the user asks for internal names (`names = "internal"`, decided 2026-12-31).
-* `init_from()` given a fitted object also writes the b that the fit used into
-  the `recruitment_bias_adjustment` and `initial_bias_adjustment` rows (1
-  after a Laplace fit), and says when this replaces a ramp;
-  `opal_bias_adjust()` gives a new one. Given a plain parameter list it leaves
-  those rows alone and says so. In 0.2.x it copies the estimates only
+* `init_from()` given a fitted object also writes the b that the fit used into the
+  `recruitment_bias_adjustment` and `initial_bias_adjustment` rows, and says so,
+  when both penalise the deviations. The b of random effects follows from their
+  being that, so a penalised `cfg` keeps its own. Under `fixed = "keep"` it also
+  keeps its own, all of it and with a message, when any of its values is other
+  than 0 and 1, whoever wrote them: half a ramp is no ramp. Recruitment and the
+  initial state are decided each for itself. `"replace"` takes the fit's
+  *(proposed, #373)*; `opal_bias_adjust()` gives a new one. Given a plain
+  parameter list it leaves those rows alone and says so. In 0.2.x it copies the
+  estimates only, and so it does from a fit of that engine. Where the fit held a
+  deviation at 0 and the configuration estimates it, the configuration keeps its b
   *(proposed, #373)*.
 * In the first row of the table 1 stands for `diag(M M')` under the default
   preset. Under the legacy preset, whose density counts a deviation shared by m
@@ -1457,23 +1540,44 @@ The rules one by one:
   of the number of steps that use each column. It does not apply to fixed
   deviations *(proposed, #361)*.
 * `opal_mcmc()` samples the deviations, so its build uses the first row
-  whatever mode the fit had *(proposed, #361)*.
+  whatever mode the fit had, and says so when the fit had another b
+  (`mcmc_bias_adjustment`) *(proposed, #361)*. Draws that another program made from
+  the runtime of the object keep the b of the object, with which they were sampled.
 * Initial-age deviations follow the same rules with `initial_bias_adjustment`.
   The mode is decided per parameter vector: recruitment deviations can be
   random while the initial-age deviations are penalised *(proposed, #361)*.
 
-**Shared deviations in penalised fits** (#361). In 0.2.4 `opal_bias_adjust()`
-(#359) refuses a fit in which several steps or ages share a deviation: its
-formula, `b = 1 - SE^2 / sigma_r^2`, takes each to have its own N(0, sigma_r^2)
-density, while 0.2.x counts a shared one once per step. By decision
-(2026-12-22) #361 derives and tests b for recruitment deviations shared by
-several steps, and initial-age deviations shared by several ages, with the
-density counting each once (R33), and lifts the refusal. *(proposed, #361)*
-Starting point for the derivation, for `rdev = M z`: the variance the density
-gives a deviation less the variance left after the fit, `b = diag(M M') -
-diag(M Cov(z) M') / sigma_r^2`. With M an indicator this is the formula above
-with the SE of the shared value. Under the legacy preset, which counts a shared
-deviation once per step, the refusal stays unless #361 derives that case too.
+**Penalised fits: the formula** (#361). `opal_bias_adjust()` gives
+
+    b = diag(M V M') - diag(M Cov(z) M') / sigma_r^2,   V[k] = 1 / (lambda * count[k]),
+
+kept within 0 and its first term, with `count` from `deviation_terms` and `Cov(z)`
+the block of the inverse Hessian over all estimated parameters: the variance the
+density gives a deviation less the variance left after the fit. A deviation of its
+own, or one that m steps share under the default preset, has
+`1 - SE^2 / sigma_r^2` (Methot and Taylor 2011); one that m steps share under the
+legacy preset has `1/m - SE^2 / sigma_r^2`, and a message says that its SD is
+`sigma_r / sqrt(m)`. Initial-age deviations follow the same rule. The refusal of
+0.2.4 for shared deviations is lifted on this engine. *(proposed, #361)*
+
+By the law of total variance the estimates vary by the first term less the second,
+so estimated recruits average the estimated curve. This is exact for data that are
+linear in the deviations with normal errors, when the true deviations follow the
+density. In simulations (Opakapaka, quarterly yellowfin; steps tied at the end, in
+pairs, by year) the mean multiplier was 0.995 to 1.004 and B0 off by at most 3%, as
+without sharing. When the data are not linear, estimated recruits were 1 to 6% too
+high at `sigma_r` 0.6 in one-deviation cases. When the fit shares deviations that are
+independent in truth, the formula does not hold: with four quarters sharing one, B0
+was 9% too high; with the last three steps of a series it made no difference. A short
+series with an unknown B0 can be worse: with an index of five years alone, estimated
+recruits were 12% above the curve, and on it with B0 and catchability known.
+
+**Deviations at a bound** *(proposed, #361)*. The SE of a deviation at a bound is
+the one it would have without it: the deviations stay in the Hessian from which b is
+computed, other parameters at a bound do not. If that Hessian is not positive
+definite, those at a bound get b = 0, as in 0.2.4. With b = 0 at a bound, b jumps
+between refits: of 240 simulated fits 180 settled with it, and all 240 with this
+rule.
 
 **`sigma_r` of penalised fits** (#377). `opal_tune_sigma_r()` refits with
 `sigma_r` fixed until the value a refit implies is the value it was given. Under
@@ -1487,7 +1591,14 @@ negative to positive, with b computed again at each value. The slope counts
   those at a bound. Under `"ss3"` so do those fixed at a value other than 0, with
   their b, as Stock Synthesis counts deviations it reads (decided 2026-12-30); not
   in a block whose lambda is 0, and with a lambda other than 0 and 1 the fit is
-  refused. Shared ones are refused, with `opal_bias_adjust()`, until #361; one then counts once.
+  refused under the legacy preset.
+* A shared deviation counts once, in the sums and in the number of deviations
+  *(proposed, #361)*. With `w = lambda * count` the weight of the density,
+  `"update"` is `sigma_r^2 = (sum(w (z - mean(z))^2) / (K - 1)) + mean(w SE^2)` over
+  the K distinct values, and `"ss3"` has `sum(w b)` for the weight of
+  `log(sigma_r)` and `w z^2` for the squares.
+* On this engine the result is written into the configuration: `sigma_r` fixed at
+  the answer, and the rows of b *(proposed, #361)*.
 * The next value is a secant step in `log(sigma_r)`. The search has settled when
   the distance to the zero of the secant, not only the change, and the change of
   b are within `tolerance`: towards `sigma_r` = 0 the change vanishes for any data.
@@ -1534,15 +1645,11 @@ name the b of each.
 
 **R36. Legacy preset.** *(proposed, #361)* Every step has its own column in M
 unless its deviation is fixed or tied. A deviation fixed in the `parameters`
-table has a zero row in M and its value in `r0`, and tied ones share a column,
-as under the default preset, so that `simulate()` neither redraws nor
-separates them. What differs is the density: the terms 0.2.0 counts for fixed
-values are added after the density of z, from `rdev`, and a value shared by m
-steps gets its m terms as one density with SD `sigma_r / sqrt(m)` plus the
-remainder, which depends on `sigma_r` only. The objective is that of 0.2.0,
-the penalty still runs over every step, and `simulate()` draws with the SD
-that the objective implies (it would use `sigma_r` if the further copies were
-added after the density). Initial-age deviations are treated in the same way. In penalised fits a fixed deviation
+table keeps its value, and tied ones share a column, as under the default preset,
+so that `simulate()` neither redraws nor separates them. What differs is `deviation_terms`: a fixed value has a
+row too, and a value shared by m steps has count m. The objective is that of
+0.2.0, whose penalty runs over every step, and `simulate()` draws a shared value
+with the SD that this implies, `sigma_r / sqrt(m)`. Initial-age deviations are treated in the same way. In penalised fits a fixed deviation
 keeps its ramp value; in fits with random effects or MCMC it follows the last
 two rows of the table in R35. Penalised legacy fits are then unchanged; legacy
 fits with random effects and MCMC of legacy models change through b (R35), by
@@ -1798,7 +1905,7 @@ partition, the others are sums.
 `get_selectivity()` are internal, `.opal_v6_recruitment()` and `.opal_v6_selectivity()`, until #309.
 
 *(proposed, #311)* `plot_biomass_spawning()` and `plot_recruitment()` have a 95% band: from the standard
-errors that the fit stores (R45), lognormal, or with `source = "mcmc"` the quantiles of the draws.
+errors that the fit stores (R45) or that are calculated for the plot, lognormal, or with `source = "mcmc"` the quantiles of the draws.
 
 | Function | Further columns | Kind | By year |
 |---|---|---|---|
@@ -1821,12 +1928,14 @@ fraction removed by each removal, and `"fishing_mortality"`: for each removal,
 section 5), divided among fleets in proportion to their rates (0 where H is
 0); summed over the removals of a step, divided by `dt`, and averaged over the
 steps of a year, those without a removal counting as 0. The harvest rate has no annual form, and
-with several removals in a step a row for each. `get_catch()` adds those of a step; with
+with several removals in a step a row for each, at its own time. `get_catch()` adds those of a step, and
+every other flow by step has the time at which the step begins *(2027-01-02)*; with
 `by_age = TRUE` it also has the numbers at age by partition. `get_selectivity()` gives a curve once,
 at the first step for which it holds. `get_recruitment()`
 gives recruits at the time they enter the population (deviation s at step s +
-1), with the spawning step in the column `spawning_step`; age class 1 of the
-initial state is the first row, with `spawning_step` NA. Average and apical F
+1), with the spawning step, from `settlement`, in the column `spawning_step`; age class 1 of the
+initial state is the first row, with `spawning_step` NA, as where no recruits or those of several
+spawnings enter. Fleets are in the order of the data, those without any catch left out. Average and apical F
 are stage 3.
 
 *(proposed, #311)* For annual tables, class a (from 1) belongs to the year of
@@ -1842,6 +1951,15 @@ walk of every draw, with its history, on one tape that is made at the first draw
 the same values but for rounding, and about 15 times as fast as in plain numbers on
 IO yellowfin. A draw that fails a check on the tape is judged in plain numbers.
 `opal_posterior()` summarises rows of the table `outputs`, with the columns of R44.
+Its summary of the parameters is that of the draws in the unit of `opal_estimates()`;
+`opal_derived(names = "internal")` gives that on the engine's scale.
+
+*(proposed)* From the same walks the check takes spawning biomass and both depletions at
+every time of R44, whatever the table `outputs` asks for, and judges their R-hat and
+effective sample size by the limits for the parameters, on both engines
+(`metrics$quantities`, without their values). A series that is the same in every draw
+(range within 1e-10 of its size) or that the model does not have is left out; one that is
+not finite in some draw fails the check.
 
 **R63. The fit to the data.** *(decided 2027-01-01, #311)*
 `get_composition_fit(x)` has a row for each bin of each composition record, and
@@ -1856,7 +1974,10 @@ constant of R32 and R54 and the pooled tails included. Every property of a sampl
   `(n + theta) / (n (1 + theta))` (Dirichlet-multinomial) or `1 / (n theta + 1)` (Dirichlet). The
   covariance of the proportions has the same factor k, so the variance of a sample's mean size is k
   times the variance of size in the expected composition. `get_mean_size_fit(x)` has the
-  observed and expected mean with this SD, one row for each sample (Francis 2011, TA1.8).
+  observed and expected mean with this SD, one row for each sample (Francis 2011, TA1.8). With
+  `by = "fleet"` it has the variance of the standardised differences for each type and fleet, and for the
+  multinomial its inverse, the multiplier of the sample size (project lead, 2026-12-24, #312; the
+  argument proposed). Samples of weight 0 and flat ones do not count.
 * Weights are in the SDs as in simulated data (section 6): an index has `sd / sqrt(lambda)`, and a
   `lambda` of 0 counts as 1. The Dirichlet kinds have no distribution with another weight, so no SD
   (NA). One function (`.opal_sampling_factor()`) gives k here and for the residuals of #312. Records
@@ -1904,6 +2025,20 @@ error of class `opal_covariance_invalid` when it is not valid. Its
 argument `max_distance` accepts another distance from the optimum, as that of
 `opal_estimates()`, and nothing else. It is not part of the
 identity of the fit, which can be without it.
+
+**R63.** *(decided 2027-01-01)* `opal_fit()` takes the last steps of a fit by itself and
+records that it did. *(proposed, #301)* `newton_steps = NULL`, the default, takes at most
+5 Newton steps after the last pass of the last phase when the largest gradient, without the
+parameters held at a bound (`opal_check()`), is above the limit of the check that applies to the
+fit, and else none. The steps do not depend on `check`. A number is taken as it is, and 0
+switches the steps off. None are taken when `nlminb()` stopped at its limit of iterations
+or evaluations *(proposed, #301)*: that fit is not finished. After its other messages,
+such as false convergence, they are. With random effects there are none (#314), nor on 0.2.0's engine. A step
+that fails leaves the point before it. The record (`fit$diagnostics$optimisation$newton`) has
+`automatic` (also `FALSE`, for steps that the user asked for), the number of steps, why they
+stopped and the gradient before and after.
+Profiles, grids, several starts and the refits of `opal_bias_adjust()` and
+`opal_tune_sigma_r()` fit in the same way.
 
 ### 10.3 Projections
 
@@ -2182,10 +2317,12 @@ Decided, with the row of DESIGN.md section 9 or the invariant (section 6):
 | 2026-12-29 (#377) | When the b of a deviation goes to and fro between refits, `opal_tune_sigma_r()` goes half of the way to the b asked for; `opal_bias_adjust()` stays without such a step, because the effect is small | R35 |
 | 2026-12-30 (#377) | `opal_tune_sigma_r()`: no reliable value is an error, also when the approximate standard error of `log(sigma_r)` is above 0.5; `"ss3"` returns its value also where Stock Synthesis, which keeps b during a run, would have no estimate, without a warning; it counts deviations fixed at a value other than 0; the search covers 0.05 to 3 and starts at the value of the fit, or at 0.6; a message gives the answer with its interval, and `opal_fit()` says when `sigma_r` is estimated with penalised deviations | R35 |
 | 2026-12-30 (#304) | The default preset accumulates the tails of length at age (`length_grid_tails`), from the change of the default engine on; the legacy preset renormalises | 9.1, R49 |
+| 2026-12-31 (#361) | The bias adjustment follows a weight (lambda) on the recruitment and initial-age deviations, without an extra option; values given in the configuration are used as they are in penalised fits; lambda 0 is refused for random and sampled deviations; the legacy preset stays as it is | R35 |
 | 2026-12-31 (#360) | Default preset: the CV of length outside the reference ages is that of the nearest one, as in Stock Synthesis; the legacy preset keeps the straight line, with a warning where the SD is not above 0 | 9.5 |
 | 2026-12-31 (#302) | Under `"uncentred"` hyperstability is relative to the unfished stock, on the condition that the estimated results do not change | section 8 |
 | 2026-12-31 (#302, to come after it) | With random effects an uncentred q is integrated by default, with a setting to switch it off | R41 |
 | 2026-12-31 (#302) | The SD of 5 of the default prior on the uncentred q is final, after the trial on real models | section 8 |
+| 2027-01-01 (#301) | `opal_fit()` takes the last Newton steps automatically on the new engine when the gradient is above the limit of the check, and records that it took them | R63 |
 
 Earlier rows of section 9 (D1 to D3, #239) cover R10, R14, R18 and R20;
 invariants cover R24 (11) and part of R3, R48 and R50; CONFIG-SPEC covers R19.
@@ -2199,7 +2336,7 @@ Proposed, by the issue that settles each:
 | #281 | the start of the last phase (after R9) |
 | #296 | R2-R4, R7 (flat observation vectors, internal builder), R8, R9, R11-R13, R17, R18, R22, R23, R25, R30, R49, the order of work (12) |
 | #300 | section 1: several samples per step on import, one value per component; R56 (own density, message on theta) |
-| #301 | R5, R6, R48 (v7 stores the tables); R59 (the tables, `not_run`), R60, weight samples by partition (6), partition columns of public tables (R61) |
+| #301 | R5, R6, R48 (v7 stores the tables); the details of R63; R59 (the tables, `not_run`), R60, weight samples by partition (6), partition columns of public tables (R61) |
 | #298 | default catch timing (R12); models without a length grid (3.3); where a sample bin lies partly inside the size range it is kept whole (CONFIG-SPEC section 5.2) |
 | #302 | R38-R41 |
 | #303 | R5, R6, R25, R45 (rows by partition, `vulnerable_biomass` of a fleet, ages of `numbers` and `recruitment`), R62 |

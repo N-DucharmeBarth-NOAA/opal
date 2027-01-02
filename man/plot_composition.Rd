@@ -41,8 +41,9 @@ midpoints. Horizontal observed and fitted segments show the bin extents.
 Rows that are removed, have a sample size of zero or a likelihood weight
 (\code{lambda}) of zero are excluded. Density divides both observed
 proportions and fitted probabilities by bin width.
-End bins that pool native tails (\code{minbin}/\code{maxbin}, \code{min_size}/\code{max_size}) extend to the ends
-of the native grid; \code{"auto"} uses density when this makes a row's bin
+End bins that hold the fish outside the size range (\code{min_size}, \code{max_size}) extend to the ends of
+the sample's own bins, or for a data list of opal 0.2.0 (\code{minbin}, \code{maxbin}) to those of the native grid;
+\code{"auto"} uses density when this makes a row's bin
 widths differ. With \code{lf_tails} or \code{wf_tails} \code{"truncate"}, fitted
 probabilities exclude the tail mass and are renormalised over the kept
 bins, while the observed end bins include the tail counts, so fitted and

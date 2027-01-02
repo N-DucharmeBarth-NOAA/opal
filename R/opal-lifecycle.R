@@ -348,10 +348,12 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 # start, passes, Newton polish, attach and check) so that changes to one step
 # (start values, progress output, per-pass records, phases) touch one place.
 .opal_optimise <- function(x, n_passes = 2L, control = NULL,
-                           check = TRUE, check_args = list(), newton_steps = 0L,
+                           check = TRUE, check_args = list(), newton_steps = NULL,
                            verbose = 0L, start = NULL) {
   validate_opal_obj(x)
   verbose <- .opal_optimise_check_args(x, n_passes, check, newton_steps, verbose)
+  # It decides about the last steps, also of a fit that is not checked.
+  if (is.null(newton_steps) && .opal_is_v7(x)) .opal_last_steps_limit(check_args)
   started <- proc.time()[["elapsed"]]
   if (!is.null(control)) x <- opal_update(x, control = control)
   .opal_check_estimates_any(x, "opal_fit")
@@ -392,7 +394,11 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
       x, object, sets[[length(sets)]], length(sets), run,
       proc.time()[["elapsed"]] - last_started)
   }
-  polished <- .opal_optimise_polish(object, run$opt, x$bounds, newton_steps, verbose)
+  polished <- if (is.null(newton_steps)) {
+    .opal_optimise_last_steps(x, object, run$opt, check_args, verbose)
+  } else {
+    .opal_optimise_asked_steps(x, object, run$opt, newton_steps, verbose)
+  }
   # Up to here: building, the passes and the polish; not attaching or checking.
   elapsed <- list(build = build, passes = run$elapsed,
                   total = proc.time()[["elapsed"]] - started)
@@ -432,6 +438,8 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
       !is.finite(n_passes) || n_passes < 1 || n_passes != as.integer(n_passes)) {
     stop("`n_passes` must be a positive integer.", call. = FALSE)
   }
+  # NULL: opal decides (.opal_optimise_last_steps()).
+  newton_steps <- newton_steps %||% 0L
   if (length(newton_steps) != 1L || !is.numeric(newton_steps) ||
       !is.finite(newton_steps) || newton_steps < 0 ||
       newton_steps != as.integer(newton_steps)) {
@@ -571,6 +579,99 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
     }
   }
   list(opt = opt, newton = newton)
+}
+
+# What a fit does without `newton_steps` (decided 2027-01-01): on the new engine and without random
+# effects at most 5 Newton steps, when nlminb() stopped with a gradient above the limit of the check.
+# They are taken whether the fit is checked or not, so that it does not depend on that. The record
+# has `automatic` and the gradient that was judged, that of the parameters not held at a bound.
+.opal_optimise_last_steps <- function(x, object, opt, check_args, verbose) {
+  none <- list(opt = opt, newton = NULL)
+  if (!.opal_is_v7(x) || length(object$env$random)) return(none)
+  # That fit is not finished, and the check fails all the same.
+  if (.opal_at_limit(opt)) return(none)
+  limit <- .opal_last_steps_limit(check_args)
+  before <- .opal_largest_gradient(x, object, opt$par)
+  # One that is not finite has no step.
+  if (!isTRUE(before > limit)) return(none)
+  out <- .opal_optimise_polish(object, opt, x$bounds, 5L, verbose)
+  after <- if (out$newton$steps) .opal_largest_gradient(x, object, out$opt$par) else before
+  out$newton <- c(out$newton, list(automatic = TRUE, max_gradient_kkt_before = before,
+                                   max_gradient_kkt_after = after))
+  said <- .opal_condition("fit_newton_steps", sprintf(paste(
+    "opal_fit(): the optimiser stopped with a largest gradient of %s, above %s, so opal %s.",
+    "newton_steps = 0 switches this off."), .opal_format_apart(before, limit, 2L), format(limit),
+    if (out$newton$steps) {
+      sprintf("took %d Newton step%s%s: now %s", out$newton$steps,
+              if (out$newton$steps == 1L) "" else "s",
+              if (out$newton$elapsed > 5) paste(" in", .opal_format_seconds(out$newton$elapsed)) else "",
+              format(signif(after, 2)))
+    } else {
+      sprintf("tried a Newton step, which was not possible (%s)",
+              .opal_newton_stop_reason(out$newton$stopped))
+    }), "message")
+  said$steps <- out$newton$steps
+  message(said)
+  out
+}
+
+# The limit of the gradient that applies to a fit with these `check_args`.
+.opal_last_steps_limit <- function(check_args) {
+  limit <- (if (is.list(check_args)) check_args[["gradient_tolerance"]]) %||%
+    formals(opal_check)$gradient_tolerance
+  if (!is.numeric(limit) || length(limit) != 1L || !is.finite(limit) || limit <= 0) {
+    stop("Diagnostic thresholds must be positive finite scalars.", call. = FALSE)
+  }
+  limit
+}
+
+# Whether nlminb() stopped at its limit of iterations or evaluations.
+.opal_at_limit <- function(opt) {
+  !identical(as.integer(opt$convergence), 0L) && any(grepl("limit reached", opt$message, fixed = TRUE))
+}
+
+# The Newton steps that the user asks for. On the new engine the record has the gradient that the
+# check judges, as above, for the line in print().
+.opal_optimise_asked_steps <- function(x, object, opt, newton_steps, verbose) {
+  own <- .opal_is_v7(x) && !length(object$env$random) && newton_steps > 0
+  before <- if (own) .opal_largest_gradient(x, object, opt$par)
+  out <- .opal_optimise_polish(object, opt, x$bounds, newton_steps, verbose)
+  if (own) {
+    out$newton <- c(out$newton, list(
+      automatic = FALSE, max_gradient_kkt_before = before,
+      max_gradient_kkt_after = .opal_largest_gradient(x, object, out$opt$par)))
+  }
+  out
+}
+
+# The largest gradient at `par` without the parameters held at a bound.
+.opal_largest_gradient <- function(x, object, par) {
+  .opal_kkt_gradient(par, object$gr(par), x$bounds$lower, x$bounds$upper)$max_gradient_kkt
+}
+
+# Evaluates `code`, one of the several fits of the function `fn`, without the message on the Newton
+# steps, and counts it in `said`; .opal_inform_steps() gives one for all.
+.opal_count_steps <- function(code, said) {
+  withCallingHandlers(code, opal_fit_newton_steps = function(m) {
+    said$newton <- c(said$newton, m$steps)
+    invokeRestart("muffleMessage")
+  })
+}
+
+# `n`: how many fits there were, where that is known.
+.opal_inform_steps <- function(fn, said, n = NULL) {
+  if (is.null(said$newton)) return(invisible())
+  .opal_inform("fit_newton_steps", sprintf(paste(
+    "%s(): in %d of %s fits the optimiser stopped with a gradient above the limit. %s",
+    "Each fit has the record. newton_steps = 0 switches this off."),
+    fn, length(said$newton), if (is.null(n)) "its" else format(n), if (all(said$newton > 0L)) {
+      "opal took Newton steps there."
+    } else if (any(said$newton > 0L)) {
+      sprintf("opal took Newton steps in %d of them; in %d no step was possible.",
+              sum(said$newton > 0L), sum(said$newton == 0L))
+    } else {
+      "opal tried Newton steps there, but none was possible."
+    }))
 }
 
 .opal_newton_stop_reason <- function(stopped) {
@@ -748,6 +849,38 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   out
 }
 
+# What to do about a theta of the Dirichlet-multinomial at its default upper bound or a higher one: it
+# has no finite optimum, because the samples scatter no more than random samples of fish. Below
+# that a wider bound can help. A text for each component with one, and `n`, how many there are;
+# NULL without.
+.opal_theta_at_upper <- function(x, at_bounds) {
+  rows <- .opal_named_rows(x)$rows
+  high <- .opal_parameter_spec_get("length_comp_theta")$engine_upper - 1e-6
+  at <- at_bounds$parameter[at_bounds$bound == "upper" & at_bounds$bound_value >= high]
+  rows <- rows[rows$engine_name %in% at &
+                 rows$parameter %in% c("length_comp_theta", "weight_comp_theta"), , drop = FALSE]
+  if (!NROW(rows) || anyNA(rows$target)) return(NULL)
+  bound <- .opal_table_values(transform(
+    rows, value = at_bounds$bound_value[match(rows$engine_name, at_bounds$parameter)]), 1)$estimate
+  # Rounded down, so that it is inside the bounds.
+  value <- format(floor(min(bound) * 10^(3 - floor(log10(min(bound))))) /
+                    10^(3 - floor(log10(min(bound)))), digits = 15)
+  text <- vapply(unique(rows$parameter), function(parameter) {
+    fleets <- rows$target[rows$parameter == parameter]
+    component <- sub("_comp_theta", "_composition", parameter, fixed = TRUE)
+    sprintf(paste(
+      "The %s samples of %s scatter no more than random samples of fish, so theta has no finite",
+      "optimum and wider bounds do not help. Fix it there, with",
+      "parameter_values(cfg, \"%s\", target = %s, init = %s, estimate = FALSE), or use the",
+      "multinomial, for all fleets, since the engine takes one distribution:",
+      "weights(cfg, \"%s\", distribution = \"multinomial\")."),
+      sub("_comp_theta", "", parameter, fixed = TRUE), .opal_enumerate(fleets, quote = TRUE),
+      parameter, if (length(fleets) == 1L) sprintf("\"%s\"", fleets) else
+        sprintf("c(%s)", paste(sprintf("\"%s\"", fleets), collapse = ", ")), value, component)
+  }, "")
+  list(n = nrow(rows), text = unname(text))
+}
+
 # The test a BLAS fault breaks, for the advice: the Hessian test when it
 # failed, else the estimability check.
 .opal_blas_test <- function(metrics) {
@@ -759,7 +892,8 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 # "opal_converged_at_bounds". As SS3 users do, the user fixes the parameters
 # or changes their bounds: in the configuration only, for the new engine (`v7`).
 .opal_at_bounds_warning <- function(at_bounds, context = "fit", passed = TRUE,
-                                  listed = TRUE, table_bounds = NULL, v7 = FALSE) {
+                                  listed = TRUE, table_bounds = NULL, v7 = FALSE,
+                                  theta = NULL) {
   n <- nrow(at_bounds)
   shown <- seq_len(min(n, 5L))
   value <- vapply(at_bounds$bound_value[shown], format, character(1), digits = 6)
@@ -789,12 +923,17 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
            "posterior of ", if (one) "this parameter" else "these parameters",
            " is truncated by the bounds and unreliable.")
   }
-  text <- paste0(message, "\nAs in SS3, fix ",
-    if (one) "the parameter" else "the parameters", " or change ",
+  # Wider bounds do not help a theta at its upper one (.opal_theta_at_upper()).
+  others <- n - theta$n %||% 0L
+  one <- others == 1L
+  advice <- if (others > 0L) paste0("\nAs in SS3, fix ",
+    if (!is.null(theta)) "the other " else "the ", if (one) "parameter" else "parameters",
+    " or change ",
     if (one) "its" else "their", " bounds: widen the bounds (",
     if (!v7) "opal_update(x, bounds = ...), or ", "lower/upper in parameter_values()) or fix ",
     if (one) "it" else "them", " (", if (!v7) "map to NA, or ", "parameter_values(..., ",
     "estimate = FALSE)).")
+  text <- paste0(message, if (length(theta$text)) paste0("\n", theta$text, collapse = ""), advice)
   if (identical(context, "fit")) {
     .opal_condition("converged_at_bounds", text, "warning")
   } else {
@@ -945,6 +1084,15 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   list(target = x$identity$target, posterior = x$mcmc$payload_id)
 }
 
+# The error of a failed check with `stop_on_failure`. It has the object `x`, whose fit or draws can have
+# taken hours and would be lost. rlang keeps the last error of a session, which stop() does not. The
+# message says so of draws: that of a fit is also shown in the tables of grids and starts.
+.opal_abort_check_failed <- function(message, x, scope) {
+  rlang::abort(paste0(message, if (scope == "mcmc") paste(
+    " The object with the draws is in this error: x <- rlang::last_error()$object")),
+               class = c("opal_check_failed", "opal_condition"), object = x, call = NULL)
+}
+
 # opal_check()'s rules for its thresholds, shared with opal_bias_adjust().
 .opal_check_thresholds <- function(gradient_tolerance, max_rhat, min_ess,
                                    stop_on_failure) {
@@ -977,8 +1125,14 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 #' @param gradient_tolerance Maximum absolute fitting gradient over the parameters
 #'   not held at a bound (see Details).
 #' @param max_rhat Maximum rank-normalised R-hat.
-#' @param min_ess Minimum bulk and tail effective sample sizes.
-#' @param stop_on_failure Stop rather than warn when a check fails.
+#' @param min_ess Minimum bulk and tail effective sample sizes, 400 by default as
+#'   recommended for results that advice is based on (Vehtari et al. 2021;
+#'   Monnahan 2024). A smaller one, such as 100, is fine while you explore a
+#'   model, not for its final run.
+#' @param stop_on_failure Stop rather than warn when a check fails. The error, of
+#'   class `opal_check_failed`, has the object with its results, such as new
+#'   draws: `rlang::last_error()$object`, or in a script
+#'   `tryCatch(..., opal_check_failed = function(e) e$object)`.
 #' @param penalty_tolerance,catch_tolerance Biological thresholds as in [opal_diagnose()].
 #' @return The object with an attached validation record.
 #' @details
@@ -999,6 +1153,42 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 #' For a model set up with `opal_setup(engine = "event_walk")` the table
 #' `metrics$parameters` also has the `label` of each parameter in
 #' [opal_estimates()].
+#'
+#' **Quantities of interest.** The limits on R-hat and effective sample size
+#' apply also to spawning biomass and to static and dynamic depletion at every
+#' time step, since these can mix worse than every parameter. (A data list with
+#' seasons for the engine of opal 0.2.0, made without `opal_setup()`, has them
+#' once a year, and so has its check.) The table `metrics$quantities` has the
+#' numbers, and in `finite` whether a quantity is finite in every draw; one that
+#' is not fails the check. It says how well a quantity was sampled,
+#' not what its value is; for that see [opal_posterior()]. A quantity that is
+#' the same in every draw, such as static depletion before any fishing, is left
+#' out. With `opal_mcmc(laplace = TRUE)` there is no such table, because the
+#' quantities need the random effects.
+#'
+#' **When the check of the draws fails**, the warning says what failed and what
+#' to try. All are arguments of [opal_mcmc()].
+#' * R-hat above, or effective sample size below its limit: run longer chains,
+#'   with a larger `num_warmup` and `num_samples`. If one parameter or quantity
+#'   stays far behind the others, look at its prior, its bounds and the data that
+#'   inform it.
+#' * A parameter that is the same in every draw, or chains that stand at
+#'   different values (an infinite R-hat): the sampler could not move. Look at the
+#'   starting values and the bounds.
+#' * Divergences: `control = list(adapt_delta = 0.95)`, or closer to 1, which
+#'   takes smaller steps. Longer chains do not remove them. If some remain, the
+#'   posterior has a shape that the sampler cannot follow: a more informative
+#'   prior or fewer parameters can help.
+#' * Iterations at the largest tree depth: a larger `max_treedepth`, such as
+#'   `control = list(max_treedepth = 12)`. Each step deeper can double the time.
+#' * Draws that fail the checks of biology or bounds: they are in
+#'   `metrics$biology$failures` with their reasons. Such values are possible under
+#'   the priors and the data, so look at these.
+#'
+#' `summary()` of a sampled model shows the smallest effective sample size, the
+#' largest R-hat, the divergences and the iterations at the largest tree depth,
+#' also of a check that passed. Report the first three with the results
+#' (Monnahan 2024).
 #'
 #' **Convergence at bounds.** A parameter is held at a bound when it lies
 #' within a small tolerance of the bound (`1e-6` of the bound range, or
@@ -1060,7 +1250,11 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 #'
 #' R-hat and the bulk and tail effective sample sizes are those of Vehtari et
 #' al. (2021), computed by the \pkg{posterior} package.
-#' @references Vehtari, A., Gelman, A., Simpson, D., Carpenter, B. and Bürkner,
+#' @references Monnahan, C.C. 2024. Toward good practices for Bayesian data-rich
+#'   fisheries stock assessments using a modern statistical workflow. Fisheries
+#'   Research 275: 107024. \doi{10.1016/j.fishres.2024.107024}
+#'
+#'   Vehtari, A., Gelman, A., Simpson, D., Carpenter, B. and Bürkner,
 #'   P.-C. 2021. Rank-normalization, folding, and localization: An improved
 #'   R-hat for assessing convergence of MCMC (with discussion). Bayesian
 #'   Analysis 16: 667-718. \doi{10.1214/20-BA1221}
@@ -1072,7 +1266,7 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 #' assessment$validation$fit$metrics
 #' @export
 opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
-                       max_rhat = 1.01, min_ess = 100, stop_on_failure = FALSE,
+                       max_rhat = 1.01, min_ess = 400, stop_on_failure = FALSE,
                        penalty_tolerance = 1e-10, catch_tolerance = 1e-6) {
   scope <- match.arg(scope)
   validate_opal_obj(x, results = scope == "mcmc")
@@ -1088,7 +1282,9 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
     .opal_warn_unidentified(x)
   } else character()
   if (scope == "fit") .opal_inform_init_bias_adj(x)
-  result <- tryCatch({
+  # The posterior package can say of the parameters and again of the quantities that it capped an
+  # effective sample size.
+  result <- tryCatch(.opal_say_once({
     if (scope == "fit") {
       object <- opal_rtmb(x, fresh = TRUE)
       par <- x$fit$opt$par
@@ -1124,7 +1320,13 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
       if (.opal_is_v7(x)) x$fit$hessian <- .opal_hessian_record(x, hessian, gradient, positive)
       object$env$last.par.best <- x$fit$last_par_best
       estimability <- if (!nothing) {
-        tryCatch(check_estimability(object, hessian), error = identity)
+        # It says so when all is well, which the check does too, for every fit of a grid.
+        withCallingHandlers(tryCatch(check_estimability(object, hessian), error = identity),
+                            message = function(m) {
+                              if (.opal_verbose_level(getOption("opal.verbose", 0L)) < 1L) {
+                                invokeRestart("muffleMessage")
+                              }
+                            })
       }
       if (!nothing) x$fit$estimability <- .opal_compact_estimability(estimability,
         .opal_expand_parameter_names(names(par)), names(par))
@@ -1173,8 +1375,7 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
       m <- x$mcmc
       keep <- seq.int(m$warmup + 1L, dim(m$samples)[1L])
       draws <- m$samples[keep, , m$par_names, drop = FALSE]
-      diagnostics <- posterior::summarise_draws(posterior::as_draws_array(draws),
-        "rhat", "ess_bulk", "ess_tail")
+      parameters <- .opal_draw_diagnostics(draws)
       divergent <- depth_hits <- 0L
       sampler_known <- is.list(m$sampler_params) && length(m$sampler_params) == m$chains &&
         length(m$max_treedepth) == 1L && is.finite(m$max_treedepth) && m$max_treedepth > 0
@@ -1190,21 +1391,19 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
           depth_hits <- depth_hits + sum(params[, "treedepth__"] >= m$max_treedepth)
         }
       }
-      parameters <- as.data.frame(diagnostics)
       if (.opal_is_v7(x)) parameters$label <- .opal_draw_labels(x, parameters$variable)
       metrics <- list(parameters = parameters, divergences = divergent,
                       treedepth_hits = depth_hits, sampler_diagnostics_known = sampler_known)
-      metrics$biology <- if (.opal_obj_has_random(x) && m$parameter_scope != "complete") {
-        .opal_draws_not_checked()
+      checked <- if (.opal_obj_has_random(x) && m$parameter_scope != "complete") {
+        list(biology = .opal_draws_not_checked())
       } else .opal_check_draws(x, penalty_tolerance, catch_tolerance)
-      passes <- m$chains >= 2L && all(is.finite(diagnostics$rhat)) &&
-        all(diagnostics$rhat <= max_rhat) && all(is.finite(diagnostics$ess_bulk)) &&
-        all(is.finite(diagnostics$ess_tail)) && all(diagnostics$ess_bulk >= min_ess) &&
-        all(diagnostics$ess_tail >= min_ess) && sampler_known && divergent == 0 && depth_hits == 0 &&
-        metrics$biology$passes
+      metrics <- c(metrics, checked)
+      within <- function(table) .opal_chains_within(table, max_rhat, min_ess)
+      passes <- m$chains >= 2L && within(parameters) && sampler_known && divergent == 0 &&
+        depth_hits == 0 && metrics$biology$passes && within(metrics$quantities)
     }
     list(passes = isTRUE(passes), metrics = metrics, error = NULL)
-  }, error = function(e) list(passes = FALSE,
+  }, new.env(), every = scope == "mcmc"), error = function(e) list(passes = FALSE,
     metrics = if (scope == "fit") list(status = "check failed") else list(),
     error = conditionMessage(e)))
   record <- c(result, list(identity = .opal_check_identity(x, scope),
@@ -1219,6 +1418,7 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
   if (scope == "fit" && is.data.frame(at_bounds) && nrow(at_bounds)) {
     warning(.opal_at_bounds_warning(at_bounds, passed = record$passes,
                                     table_bounds = .opal_table_bounds(x, at_bounds),
+                                    theta = .opal_theta_at_upper(x, at_bounds),
                                     v7 = .opal_is_v7(x)))
   }
   # Invalid observed catch warns, whatever the check decides.
@@ -1231,12 +1431,15 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
             call. = FALSE)
   }
   if (!record$passes) {
-    message <- paste0("The ", scope, " check failed; results are retained.",
+    message <- paste0("The ", scope, " check failed",
+                      if (stop_on_failure) ", and `stop_on_failure` is TRUE." else
+                        "; results are retained.",
                       if (scope == "mcmc") .opal_mcmc_failed_text(x, record),
                       if (!is.null(record$error)) paste0(" ", record$error),
                       if (!is.null(record$metrics$hessian_error)) {
                         paste0(" The Hessian test failed: ", record$metrics$hessian_error)
                       },
+                      if (scope == "fit") .opal_gradient_failed_text(x),
                       if (.opal_blas_found(record$metrics$blas)) {
                         paste0("\n", .opal_blas_advice(record$metrics$blas,
                                                        .opal_blas_test(record$metrics)))
@@ -1244,7 +1447,7 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
                         paste0("\nThe BLAS check itself failed, so a faulty BLAS ",
                                "library could not be ruled out.")
                       })
-    if (stop_on_failure) stop(message, call. = FALSE)
+    if (stop_on_failure) .opal_abort_check_failed(message, x, scope)
     warning(message, call. = FALSE)
   }
   x

@@ -10,20 +10,41 @@
 #' Retrieve a stored assessment analysis
 #' @param x An `opal_obj`.
 #' @param name Name of the analysis under `x$derived`.
-#' @param names For a profile on the new engine: `"readable"` names with values in
-#'   the unit of [opal_estimates()], or `"internal"` ones with values on the scale
-#'   of the engine. By default those that [opal_profile()] was called with; a
-#'   profile has both.
-#' @return The stored result after checking source identity and integrity. The
+#' @param names For a profile or a posterior on the new engine: `"readable"` names
+#'   with values in the unit of [opal_estimates()], or `"internal"` ones with values
+#'   on the scale of the engine. By default those that [opal_profile()] was called
+#'   with, and readable ones for a posterior; both are stored.
+#' @return The stored result after checking source identity and integrity. When
+#'   `name` is `"outputs"` and a fit of the new engine has none, they are
+#'   calculated, with a message that says how to keep them in the object (see
+#'   [opal_update()]). The
 #'   fits of a profile are whole objects; those under `x$derived` are stored
-#'   without the configuration on the new engine (see [opal_profile()]).
+#'   without the configuration on the new engine. [opal_profile()] says what the tables of a
+#'   profile are.
+#' @examples
+#' \donttest{
+#' # A short profile of the new engine, its terms side by side, and which of them matter.
+#' inputs <- opaka_quickstart_inputs()
+#' cfg <- opal_from_legacy(inputs$data, list(first_year = 1, dt = 1), inputs$parameters,
+#'                         inputs$map)
+#' fit <- opal_fit(opal_obj(opal_setup(cfg, engine = "event_walk")))
+#' fit <- opal_profile(fit, "B0", c(4000, 4500, 5000))
+#' result <- opal_derived(fit, "profile")
+#' result$table[c("value", "objective", "delta", "passes")]
+#' round(xtabs(objective ~ value + component, result$components), 1)
+#' round(xtabs(objective ~ value + target, result$fleets,
+#'             subset = component == "length_composition"), 1)
+#' plot_opal_profile(fit, type = "components")
+#' }
 #' @family assessment workflow
 #' @export
 opal_derived <- function(x, name, names = NULL) {
   validate_opal_obj(x, results = TRUE)
   if (!is.null(names)) names <- .opal_names_choice("opal_derived", x, names)
+  if (identical(name, "outputs") && .opal_is_v7(x) && is.null(x$derived[[name]])) {
+    x <- .opal_outputs_now(x)
+  }
   record <- x$derived[[name]]
-  if (is.null(record) && identical(name, "outputs") && .opal_is_v7(x)) .opal_outputs_missing(x)
   if (is.null(record)) stop("No stored analysis named '", name, "'.", call. = FALSE)
   other_table <- identical(name, "outputs") && .opal_is_v7(x) &&
     !identical(record$settings$outputs_id, .opal_outputs_id(x[["config"]]))
@@ -33,9 +54,13 @@ opal_derived <- function(x, name, names = NULL) {
   }
   .opal_check_posterior_outputs(x, name, record)
   result <- record$result
+  if (.opal_is_v7(x) && "quantities" %in% names(record$settings)) {
+    return(.opal_posterior_shown(result, names))
+  }
   if (!is.null(names) && !(is.list(result) && "reference_objective" %in% names(result))) {
-    .opal_abort("names_argument", sprintf(
-      "opal_derived(): `names` is for a profile, which '%s' is not. Leave it out.", name))
+    .opal_abort("names_argument", sprintf(paste(
+      "opal_derived(): `names` is for a profile or a posterior of the new engine, which '%s' is",
+      "not. Leave it out."), name))
   }
   .opal_points(.opal_profile_shown(result, names), .opal_point_whole, x = x)
 }
@@ -70,8 +95,10 @@ opal_derived <- function(x, name, names = NULL) {
 #' @return An updated object. [opal_derived()] returns long-form `parameters`
 #'   and `reports` summaries, report dimensions, draw identifiers, and the
 #'   source MCMC validation status. Element indices follow R's column order.
-#'   With `engine = "event_walk"`, `parameters` also has the `label` of each
-#'   parameter in [opal_estimates()], its values being on the engine's scale, and
+#'   With `engine = "event_walk"`, `parameters` has the `label` and the `unit` of
+#'   each parameter in [opal_estimates()], and its mean, SD and quantiles are those
+#'   of the draws in this unit. `opal_derived(x, "posterior", names = "internal")`
+#'   gives the same for the engine's names and scale, such as `log_B0`.
 #'   `reports` has the columns of `opal_derived(x, "outputs")` (year, step, time,
 #'   partition, quantity, units and so on) with the summary of the draws in place
 #'   of the value and its standard error, and no dimensions.
@@ -147,14 +174,44 @@ opal_posterior <- function(x,
   rows <- .opal_posterior_rows(x[["config"]]$outputs, quantities)
   context <- .opal_posterior_context(x, draws)
   outputs <- .opal_draw_outputs(x, context, rows)
-  parameters <- .opal_posterior_parameters(context$values, probs)
-  parameters$label <- .opal_draw_labels(x, parameters$parameter)
-  result <- list(parameters = parameters,
+  internal <- .opal_posterior_parameters(context$values, probs)
+  internal$label <- .opal_draw_labels(x, internal$parameter)
+  result <- list(parameters = .opal_posterior_readable(x, context$values, probs),
+                 internal = internal,
                  reports = cbind(outputs$keys, .opal_posterior_summary(outputs$values, probs)),
                  draws = context$ids, probs = probs, validation = summary(x)$checks$mcmc)
   .opal_store_derived(x, name, result, "mcmc",
                       list(quantities = quantities, probs = probs, draws = draws,
                            outputs_id = .opal_outputs_id(x[["config"]])))
+}
+
+# The summary of the draws `values` in the unit of opal_estimates(). Each draw is converted, so that
+# mean and SD are right too.
+.opal_posterior_readable <- function(x, values, probs) {
+  ctx <- .opal_names_context_v7(x)
+  e <- .opal_draw_elements(x, colnames(values), ctx)
+  # As in .opal_table_values(), for all draws of a parameter at once.
+  for (i in which(!is.na(e$parameter))) {
+    values[, i] <- if (e$parameter[i] == "selectivity") {
+      .opal_sel_to_natural(values[, i], e$kind[i], e$mu[i], e$s[i])
+    } else .opal_parameter_from_engine(values[, i], e$parameter[i], ctx$dt)
+  }
+  cbind(data.frame(label = e$label, unit = e$unit, internal = colnames(values)),
+        .opal_posterior_summary(values, probs))
+}
+
+# A posterior as opal_posterior() stored it, with readable or internal names and values. One that an
+# earlier version stored has internal values only.
+.opal_posterior_shown <- function(result, names = NULL) {
+  if (is.null(result$internal)) {
+    if (!identical(names, "readable")) return(result)
+    .opal_abort("names_argument", paste(
+      "opal_derived(): this posterior was stored by an earlier version of opal, with the engine's",
+      "values only. Make it again with opal_posterior(x)."))
+  }
+  if (identical(names, "internal")) result$parameters <- result$internal
+  result$internal <- NULL
+  result
 }
 
 # The values of `rows`, of a table `outputs`, for the draws of `context`: `keys` says what each value
@@ -237,8 +294,9 @@ opal_posterior <- function(x,
 #'   Rows that are removed, have a sample size of zero or a likelihood weight
 #'   (`lambda`) of zero are excluded. Density divides both observed
 #'   proportions and fitted probabilities by bin width.
-#'   End bins that pool native tails (`minbin`/`maxbin`, `min_size`/`max_size`) extend to the ends
-#'   of the native grid; `"auto"` uses density when this makes a row's bin
+#'   End bins that hold the fish outside the size range (`min_size`, `max_size`) extend to the ends of
+#'   the sample's own bins, or for a data list of opal 0.2.0 (`minbin`, `maxbin`) to those of the native grid;
+#'   `"auto"` uses density when this makes a row's bin
 #'   widths differ. With `lf_tails` or `wf_tails` `"truncate"`, fitted
 #'   probabilities exclude the tail mass and are renormalised over the kept
 #'   bins, while the observed end bins include the tail counts, so fitted and
@@ -304,19 +362,19 @@ plot_composition <- function(x, type = c("length", "weight", "lf", "wf"), fisher
   first <- df[!duplicated(df$row), , drop = FALSE]
   name <- as.character(if (is.null(first$fleet)) first$fishery else first$fleet)
   off <- first$lambda == 0
-  flat <- by == "fleet" & first$flat & !off
+  flat <- first$flat & !off
   count <- function(k) {
     n <- tabulate(match(name[k], unique(name[k])))
     .opal_enumerate(sprintf("%s (%d)", unique(name[k]), n), 3L)
   }
   c(if (any(off)) paste0("Left out, not fitted (weight 0): ", count(off)),
-    if (any(flat)) paste0("Left out, no catch in the step, so compared with\nequal proportions: ",
-                          count(flat)))
+    if (any(flat)) paste0(if (by == "fleet") "Left out, no catch in the step, so compared with\n" else
+      "No prediction, no catch in the step, so compared with\n", "equal proportions: ", count(flat)))
 }
 
 # The composition samples of a model of either engine, a row for each bin: `fishery` (number),
-# `row` of the sample, `step`, `year`, the bins with their `middle`, which is that of the bin itself
-# where an end bin was widened, `observed` and `predicted` proportions, and of the likelihood `n`,
+# `row` of the sample, `step`, `year`, the bins with their `middle` and `width`, which are those of the
+# bin itself where an end bin was widened, `observed` and `predicted` proportions, and of the likelihood `n`,
 # `theta`, `distribution` and `lambda`. Only those of `fishery` and `years`; an error without any.
 .opal_plot_samples_of <- function(x, type, named, fishery, years, fn) {
   if (!is.null(years) && !(is.numeric(years) && length(years) && all(is.finite(years)))) {
@@ -333,21 +391,29 @@ plot_composition <- function(x, type = c("length", "weight", "lf", "wf"), fisher
   df <- df[(is.null(fishery) | df$fishery %in% fishery) & (is.null(years) | df$year %in% years), ,
            drop = FALSE]
   if (!nrow(df)) .opal_plot_no_samples()
+  # Beside samples of one sex, those of both need a name too.
+  if (!is.null(df$sex) && !all(is.na(df$sex))) df$sex[is.na(df$sex)] <- "sexes combined"
   df
 }
 
 .opal_plot_samples_old <- function(x, type) {
   object <- opal_rtmb(x, fresh = TRUE)
   p <- object$env$last.par.best
-  rows <- .opal_composition_rows(.opal_data_of(x), object$env$parList(par = p), object$report(p), type)
+  data <- .opal_data_of(x)
+  rows <- .opal_composition_rows(data, object$env$parList(par = p), object$report(p), type)
   # Those of a weight of 0 too; not those of a fishery that is removed or without fish.
-  rows <- Filter(function(z) z$include || (z$lambda == 0 && z$n > 0), rows)
-  # Those compared with equal proportions, as the warning of opal_setup() finds them.
-  none <- .opal_informing(.opal_compositions_without_catch(.opal_data_of(x))$samples)
+  removed <- data[["removal_switch_f"]]
+  rows <- Filter(function(z) {
+    z$include || (z$lambda == 0 && removed[z$fishery] == 0 && z$n > 0)
+  }, rows)
+  # Those compared with equal proportions, as the warning of opal_setup() finds them, but also
+  # where they have a weight of 0.
+  data$lambdas[c("lf", "wf")] <- NULL
+  none <- .opal_informing(.opal_compositions_without_catch(data)$samples)
   none <- none[none$type == c(lf = "length", wf = "weight")[[type]], , drop = FALSE]
   do.call(rbind, lapply(rows, function(z) data.frame(
     fishery = z$fishery, year = z$year, row = z$row, bin = z$bin, bin_lower = z$bin_lower,
-    bin_upper = z$bin_upper, middle = z$bin_middle, observed = z$observed / sum(z$observed),
+    bin_upper = z$bin_upper, middle = z$bin_middle, width = z$bin_width, observed = z$observed / sum(z$observed),
     predicted = z$predicted, step = z$step, n = z$n,
     theta = c(NA, z$concentration / z$n, z$concentration)[z$family],
     distribution = c("multinomial", "dirichlet", "dirichlet_multinomial")[z$family],
@@ -359,13 +425,13 @@ plot_composition <- function(x, type = c("length", "weight", "lf", "wf"), fisher
   .opal_check_new_object(x, fn)
   opal_rtmb(x)
   fit <- .opal_composition_fit(x)
-  fit$middle <- .opal_bin_middles(x)
+  fit[c("middle", "width")] <- .opal_own_bins(x)
   fit <- fit[fit$type == c(lf = "length", wf = "weight")[[type]], , drop = FALSE]
   if (!nrow(fit)) return(NULL)
   data.frame(fishery = match(fit$fleet, named$fleets), year = fit$year, row = fit$sample,
              bin = stats::ave(fit$sample, fit$sample, FUN = seq_along), bin_lower = fit$bin_lower,
-             bin_upper = fit$bin_upper, middle = fit$middle, observed = fit$observed,
-             predicted = fit$expected, step = fit$step, n = fit$n, theta = fit$theta,
+             bin_upper = fit$bin_upper, middle = fit$middle, width = fit$width, observed = fit$observed,
+             predicted = fit$expected, step = fit$step, t = fit$t, n = fit$n, theta = fit$theta,
              distribution = fit$distribution, lambda = fit$lambda, flat = fit$flat, sex = fit$sex)
 }
 
@@ -392,8 +458,9 @@ plot_composition <- function(x, type = c("length", "weight", "lf", "wf"), fisher
 # differ only in how far they were widened have the same bins in the likelihood: the widest are drawn.
 .opal_plot_sum_samples <- function(df) {
   bins <- vapply(split(df, df$row), function(z) {
-    paste(c(z$middle, z$bin_upper[-nrow(z)]), collapse = ",")
+    paste(c(z$middle, z$width), collapse = ",")
   }, "")[as.character(df$row)]
+  # Without `lambda`: every configuration has one for a fleet and type, which cancels.
   df$weight <- 1 / .opal_sampling_factor(df$n, df$theta, df$distribution)
   sex <- if (is.null(df$sex)) rep(NA, nrow(df)) else df$sex
   group <- .opal_key(df$fishery, sex, bins)
@@ -416,7 +483,8 @@ plot_composition <- function(x, type = c("length", "weight", "lf", "wf"), fisher
   twice <- label$row[duplicated(label[-1L]) | duplicated(label[-1L], fromLast = TRUE)]
   k <- out$row %in% twice
   n_bin <- stats::ave(out$bin, out$row, FUN = length)
-  out$samples[k] <- sprintf("%s, %d bins (set %d)", out$samples[k], n_bin[k], out$row[k])
+  out$samples[k] <- sprintf("%s, %d %s (set %d)", out$samples[k], n_bin[k],
+                            ifelse(n_bin[k] == 1L, "bin", "bins"), out$row[k])
   row.names(out) <- NULL
   out
 }
@@ -427,7 +495,7 @@ plot_composition <- function(x, type = c("length", "weight", "lf", "wf"), fisher
   bins <- .opal_plot_bin_sets(df)
   first <- df[!duplicated(df$row), , drop = FALSE]
   bins <- bins[as.character(first$row)]
-  of <- if (by == "fleet") first$fishery else paste(first$fishery, first$step)
+  of <- if (by == "fleet") first$fishery else paste(first$fishery, first$year)
   mixed <- any(tapply(bins, of, function(z) length(unique(z))) > 1L)
   unequal <- any(vapply(split(df$bin_upper - df$bin_lower, df$row), function(w) {
     !isTRUE(all.equal(w, rep(w[1L], length(w))))

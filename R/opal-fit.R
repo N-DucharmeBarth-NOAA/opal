@@ -471,7 +471,7 @@
 #'
 #' @details
 #' For the object workflow, use `opal_fit(assessment, n_passes = 2L,
-#' control = NULL, check = TRUE, check_args = list(), newton_steps = 0L,
+#' control = NULL, check = TRUE, check_args = list(), newton_steps = NULL,
 #' verbose = getOption("opal.verbose", 0L), start = NULL)`.
 #' Configuration comes from the object; change bounds, maps, or metadata with
 #' [opal_update()]. Omitting `control` uses the stored controls, or the Opal defaults.
@@ -529,10 +529,29 @@
 #' random effects the last pass is kept unchanged, with a warning. The record
 #' is stored in `assessment$fit$diagnostics$optimisation$newton`.
 #'
+#' By default (`newton_steps = NULL`) opal takes at most 5 such steps by itself
+#' for a model set up with `opal_setup(engine = "event_walk")` without random
+#' effects, and only when the last pass stopped with a gradient above the limit of
+#' the check (`check_args = list(gradient_tolerance = )`, else 0.001), without the
+#' parameters held at a bound. A message (class `opal_fit_newton_steps`) says so,
+#' and [summary.opal_obj()] shows it; the record then has `automatic = TRUE`. It
+#' does not depend on `check`. `newton_steps = 0` switches it off. On the engine of
+#' opal 0.2.0 the default takes none. There are none either when `nlminb()` stopped at
+#' its limit of iterations or evaluations: that fit is not finished, so go on with
+#' `opal_fit(fit)`. The record is that of the last call: a fit that is fitted again and
+#' needs no more steps has none.
+#'
+#' **Time of the steps.** Each step needs the Hessian: well under a second for a small
+#' model, 4 seconds for Indian Ocean yellowfin (310 parameters) and about 25 for the
+#' bundled bigeye model (294). For a long profile, a grid or many starts of such a
+#' model, `fit_args = list(newton_steps = 0)` (`newton_steps = 0` in
+#' [opal_multistart()]) saves that time. The message gives the time of the steps when
+#' it was above 5 seconds.
+#'
 #' `verbose` reports progress through [message()], so [suppressMessages()]
 #' silences it. At `1`, one line per `nlminb()` pass (objective, convergence
 #' code, maximum absolute gradient, iterations, elapsed time), one for the
-#' Newton polish when `newton_steps > 0` (steps, maximum gradient before and
+#' Newton polish when there is one (steps, maximum gradient before and
 #' after, why it stopped), and a final line with the total time and the
 #' [opal_check()] result. At `2`, also `nlminb()`'s iteration trace
 #' (`trace = 1`, unless `control` sets `trace`) and, for models with random
@@ -654,8 +673,9 @@
 #' @param optimizer Legacy only: non-empty character name of the optimiser used.
 #' @param n_passes Number of sequential optimisation passes for an `opal_obj`.
 #' @param newton_steps Maximum number of Newton steps after the last pass, for
-#'   an `opal_obj` with fixed effects only. The default `0` takes none. See
-#'   Details.
+#'   an `opal_obj` with fixed effects only. With the default `NULL` opal takes them
+#'   on the new engine when the gradient is above the limit of the check; `0`
+#'   takes none. See Details.
 #' @param check Run fitting diagnostics for an `opal_obj`.
 #' @param verbose Progress output for an `opal_obj`: `0` (silent), `1` (one
 #'   line per step) or `2` (also the optimiser traces); `TRUE` and `FALSE` are
@@ -683,7 +703,7 @@ opal_fit <- function(data, obj, opt, bounds = NULL, control = NULL,
                      metadata = list(), mcmc = NULL, mcmc_settings = list(),
                      derived = list(), makeadfun_args = list(),
                      optimizer = "nlminb", n_passes = 2L,
-                     check = TRUE, check_args = list(), newton_steps = 0L,
+                     check = TRUE, check_args = list(), newton_steps = NULL,
                      verbose = getOption("opal.verbose", 0L), start = NULL) {
   if (inherits(data, "opal_obj")) {
     if (!missing(obj) || !missing(opt)) {
@@ -698,6 +718,8 @@ opal_fit <- function(data, obj, opt, bounds = NULL, control = NULL,
                           newton_steps = newton_steps, verbose = verbose, start = start))
   }
   .opal_refuse_point(data)
+  if (inherits(data, c("opal_config", "opal_setup"))) .opal_stop_before_object("opal_fit", data)
+  .opal_refuse_saved_file(data)
   if (!missing(obj)) .opal_refuse_new_runtime(obj)
   if (!is.null(start)) {
     stop("`start` applies only to an opal_obj; use opal_attach_fit() ",

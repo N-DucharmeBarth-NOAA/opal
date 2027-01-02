@@ -30,32 +30,42 @@
 }
 
 # A series of a model of the new engine as `year` (time), `value`, `low` and `high`: at the fit,
-# with the 95% interval of its standard error where the object has one, or the median and the
-# 2.5 and 97.5% quantiles of the draws. `table` is a function such as get_ssb().
+# with the 95% interval of its standard error, or the median and the 2.5 and 97.5% quantiles of the
+# draws. `table` is a function such as get_ssb(). `no_se`: the fit was asked for standard errors and
+# has none that is valid.
 .opal_plot_series <- function(x, table, quantity, source) {
   d <- table(x, source = source)
   if (!is.null(d$quantity)) d <- d[d$quantity == quantity, , drop = FALSE]
   if (source == "mcmc") {
-    q <- vapply(split(d$value, factor(d$step, unique(d$step))), stats::quantile, numeric(3L),
-                probs = c(0.5, 0.025, 0.975), names = FALSE, na.rm = TRUE)
+    # As opal_posterior(): a draw without a value leaves a gap.
+    q <- vapply(split(d$value, factor(d$step, unique(d$step))), function(v) {
+      if (anyNA(v)) rep(NA_real_, 3L) else
+        stats::quantile(v, c(0.5, 0.025, 0.975), names = FALSE)
+    }, numeric(3L))
     first <- !duplicated(d$step)
     return(data.frame(year = d$t[first], value = q[1L, ], low = q[2L, ], high = q[3L, ],
-                      row.names = NULL))
+                      no_se = FALSE, row.names = NULL))
   }
-  out <- data.frame(year = d$t, value = d$value, low = NA_real_, high = NA_real_)
-  se <- .opal_plot_stored_se(x, quantity)
+  out <- data.frame(year = d$t, value = d$value, low = NA_real_, high = NA_real_, no_se = FALSE)
+  se <- .opal_plot_se(x, quantity)
   if (is.null(se)) return(out)
+  out$no_se <- all(is.na(se))
   # Lognormal: these series are above 0.
-  spread <- exp(stats::qnorm(0.975) * se[match(d$step, as.integer(names(se)))] / out$value)
+  spread <- exp(stats::qnorm(0.975) * se[match(as.character(d$step), names(se))] / out$value)
   out$low <- out$value / spread
   out$high <- out$value * spread
   out
 }
 
-# The standard errors of the total of `quantity` by step that the object has, or NULL.
-.opal_plot_stored_se <- function(x, quantity) {
-  if (is.null(x$derived[["outputs"]])) return(NULL)
-  d <- opal_derived(x, "outputs")
+# The standard errors of the total of `quantity` by step, by the name of the step: those that the fit
+# has, or calculated now, which opal_derived() says. NULL for an object without a fit and for a quantity
+# that the table `outputs` does not ask for; one NA where they cannot be calculated.
+.opal_plot_se <- function(x, quantity) {
+  asked <- x[["config"]]$outputs
+  if (is.null(x$fit$opt) || !any(asked$adreport[asked$quantity == quantity])) return(NULL)
+  # A plot without a band is better than none.
+  d <- tryCatch(opal_derived(x, "outputs"), error = function(e) NULL)
+  if (is.null(d)) return(c(none = NA_real_))
   d <- d[d$quantity == quantity & d$partition == "all" & is.na(d$age_lower) & is.na(d$age_upper), ,
          drop = FALSE]
   if (nrow(d)) stats::setNames(d$se, d$step)
@@ -63,15 +73,25 @@
 
 # The band of `df$low` to `df$high` of each model, where there is one.
 .opal_plot_band <- function(df, labels, colours) {
+  # Before anything is drawn with them.
+  values <- .opal_chosen_colours(labels, colours)
   if (all(is.na(df$low))) return(NULL)
-  values <- .opal_label_colours(labels)
-  if (!is.null(colours)) values <- colours[names(values)]
   # A scale for the fill would give a second legend: a layer for each model.
-  lapply(labels, function(label) {
+  lapply(labels[labels %in% df$Model[!is.na(df$low)]], function(label) {
+    # A time without an interval is a gap.
     geom_ribbon(aes(x = .data$year, ymin = .data$low, ymax = .data$high),
-                data = df[df$Model == label & !is.na(df$low), , drop = FALSE],
-                fill = values[[label]], alpha = 0.2, inherit.aes = FALSE)
+                data = df[df$Model == label, , drop = FALSE], fill = values[[label]], alpha = 0.2,
+                inherit.aes = FALSE, na.rm = TRUE)
   })
+}
+
+# A caption where a fit has no valid standard error, and so no band, for a reason that the plot would
+# not show.
+.opal_plot_band_caption <- function(df, labels) {
+  bad <- labels %in% df$Model[df$no_se]
+  if (!any(bad)) return(NULL)
+  labs(caption = paste0("No 95% interval", if (length(labels) > 1L) paste0(" for ", .opal_enumerate(labels[bad], 3L)),
+                        ": the fit has no valid\nstandard errors, see opal_check()"))
 }
 
 .opal_plot_spawning_frame <- function(input, relative, source) {
@@ -85,7 +105,7 @@
   if (!is.null(input$meta)) years <- .opal_plot_time(input$meta, length(years))
   report <- .opal_plot_report(input$object)
   data.frame(year = years, value = report$spawning_biomass_y / if (relative) report$B0 else 1,
-             low = NA_real_, high = NA_real_)
+             low = NA_real_, high = NA_real_, no_se = FALSE)
 }
 
 # Recruitment in millions of fish, with that of the unfished stock, `R0`.
@@ -103,7 +123,7 @@
     if (!is.null(input$meta)) years <- .opal_plot_time(input$meta, length(years))
     report <- .opal_plot_report(input$object)
     data.frame(year = years, value = report$number_ysa[, 1, 1], low = NA_real_, high = NA_real_,
-               R0 = report$R0)
+               no_se = FALSE, R0 = report$R0)
   }
   scaled <- c("value", "low", "high", "R0")
   out[scaled] <- out[scaled] * factor / 1e6
@@ -115,6 +135,7 @@
 .opal_plot_catch_frame <- function(x, weight_units) {
   meta <- .opal_plot_meta(x)
   r <- x[["engine_inputs"]]$removals
+  if (!any(r$catch > 0)) .opal_plot_no_catch()
   pred <- get_catch(x)
   obs <- .opal_table_catch(list(catch = r$catch), NULL, x[["engine_inputs"]], x[["config"]], "step")
   units <- ifelse(r$in_weight[match(pred$fleet, r$fleet)],
@@ -128,11 +149,26 @@
   out[out$obs > 0, , drop = FALSE]
 }
 
+.opal_plot_no_catch <- function() {
+  .opal_abort("plot_no_catch", "No fleet takes a catch in this model, so there is none to plot.")
+}
+
 # The harvest rate of all fleets together at age: `year` (time), `age`, `value`, `partition`.
 .opal_plot_hrate_frame <- function(x) {
+  if (!nrow(x[["engine_inputs"]]$removals)) .opal_plot_no_catch()
   f <- get_f(x)
   f <- f[is.na(f$fleet) & f$quantity == "harvest_rate", , drop = FALSE]
   data.frame(year = f$t, age = f$age, value = f$value, partition = f$partition)
+}
+
+# Panels with the largest harvest rate in their strips, as the ridges of each have their own scale. `by`
+# is a column whose values have a panel each, if there are several.
+.opal_plot_largest_rate <- function(df, by = NULL) {
+  group <- if (is.null(by) || length(unique(df[[by]])) < 2L) rep("", nrow(df)) else paste0(df[[by]], "\n")
+  largest <- stats::ave(df$value, group, FUN = function(v) max(v, na.rm = TRUE))
+  text <- paste0(group, "Largest harvest rate ", formatC(largest, digits = 2L, format = "g"))
+  df$panel <- factor(text, unique(text[order(match(group, unique(group)))]))
+  df
 }
 
 # Panels by partition, in a model that has several.

@@ -44,7 +44,8 @@ matched row. \code{par1 = "init"} centres each row's prior on its \code{init}.}
 \item{index}{Elements (column \code{index}); \code{NULL} matches any. For a
 step-indexed parameter (a quantity's deviations and
 \code{recruitment_bias_adjustment}) \code{index} is the \strong{model step}
-(\code{cfg$calendar$step}), not a year.}
+(\code{cfg$calendar$step}), not a year; with
+\code{\link[=recruitment]{recruitment()}}\code{(deviations = "per_year")} it is the number of the model year.}
 
 \item{quantity}{Quantity (e.g. \code{"selectivity_length"} or
 \code{"selectivity_age"}, which share the parameter name \code{"selectivity"});
@@ -65,10 +66,11 @@ probability); see \code{dev/CONFIG-SPEC.md} section 5.12a.}
 \item{years, step_in_year}{For step-indexed parameters, instead of
 \code{index}: the model years (\code{cfg$calendar$year}) of the rows and, with
 \code{dt < 1}, the step within the year (\code{cfg$calendar$step_in_year}, \code{1} to
-\code{1 / dt}); \code{years} alone matches every step of the year. A year or step
-outside the model, a parameter that is not step-indexed, a deviation
-map other than \code{"per_step"} (see \code{\link[=recruitment]{recruitment()}}), and \code{index} given
-with either are errors. Values given for the matched rows (\code{init},
+\code{1 / dt}); \code{years} alone matches every step of the year. \code{step_in_year}
+does not apply to the recruitment deviations of whole years. A year or step
+outside the model, a parameter that is not step-indexed, deviations of
+several settlements in a step (\code{"per_event"}, see \code{\link[=recruitment]{recruitment()}}), and
+\code{index} given with either are errors. Values given for the matched rows (\code{init},
 \code{lower}, ...) are in table order, as with \code{index}, not paired with
 \code{years}.}
 }
@@ -88,6 +90,12 @@ Priors are in table units (fishery terms): normal (mean, SD), lognormal
 precision). A log-transformed parameter (e.g. \code{catchability}, \code{B0},
 growth rates) takes only a lognormal prior (a normal prior on its
 estimation scale); \code{opal_setup()} (#243) rejects other combinations.
+
+A normal prior on recruitment deviations that are random effects or sampled is a
+second density beside that of \code{sigma_r}, and on the new engine their bias adjustment
+follows both. \code{sigma_r} has to be fixed then. The adjustment does not follow a prior
+of another form. A mean other than 0 moves mean recruitment off the
+curve.
 
 \strong{Rows written:} \code{parameters}: \code{prior}, \code{prior_par1}, \code{prior_par2},
 \code{prior_lambda} and \code{origin = "user"} of the matched rows. \code{prior = "none"}

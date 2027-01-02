@@ -93,16 +93,16 @@ next generation of tuna stock assessment software**.
   by rebinning from length); and user-specified priors.
 - **Estimation and multiple minima**:
   `opal_fit(verbose = , start = , newton_steps = )` fits from the
-  supplied or a chosen start and optionally (default `newton_steps = 0`)
-  polishes the optimum with Newton steps; `opal_jitter()` and
-  `opal_multistart()` refit from jittered starts to look for multiple
-  minima. Phased estimation (`opal_phases()`, `opal_update(phases = )`)
-  brings parameters in step by step; `opal_compare()` tabulates fits of
-  the same model side by side, `opal_phase_records()` returns the
-  per-phase records and `opal_par_index()` converts between printed
-  parameter names and array notation. Optimisation diagnostics (elapsed
-  times, final-point gradients, Newton and phase records) are stored on
-  the fit.
+  supplied or a chosen start and polishes the optimum with Newton steps:
+  on request or, for a model of the new engine, by itself when the
+  gradient asks for it; `opal_jitter()` and `opal_multistart()` refit
+  from jittered starts to look for multiple minima. Phased estimation
+  (`opal_phases()`, `opal_update(phases = )`) brings parameters in step
+  by step; `opal_compare()` tabulates fits of the same model side by
+  side, `opal_phase_records()` returns the per-phase records and
+  `opal_par_index()` converts between printed parameter names and array
+  notation. Optimisation diagnostics (elapsed times, final-point
+  gradients, Newton and phase records) are stored on the fit.
 - **Estimation and diagnostics**: Fit an `opal_obj` with `opal_fit()`
   and check it with `opal_check()`; estimability checks,
   correlated-parameter detection, and parameter tables
@@ -242,11 +242,12 @@ report <- opal_report(assessment)
 Sampling can also start without fitting. It uses an isolated runtime,
 records settings and diagnostics, and preserves previous attempts in
 `mcmc_history`. A failed or unchecked attempt does not replace a
-checked, passing posterior. Short sampler runs are useful software
-checks, not evidence of convergence. When the object has bounds, which
-is the default, the chains can start in the wrong place; the known
-problems in `NEWS.md` give a way round. `opal_as_tmbfit(assessment)`
-supports existing SparseNUTS diagnostics.
+posterior that passed its check, if that one also passes the limits of
+the new check. Short sampler runs are useful software checks, not
+evidence of convergence. When the object has bounds, which is the
+default, the chains can start in the wrong place; the known problems in
+`NEWS.md` give a way round. `opal_as_tmbfit(assessment)` supports
+existing SparseNUTS diagnostics.
 
 Save and read work at every lifecycle stage. Files contain portable R
 data, a checksum, and scientific model metadata. Reading never optimises

@@ -502,7 +502,7 @@
 # they are.
 # A sample below one fish has none: its proportions would need a larger variance than
 # proportions can have. An n within 1e-9 of 1 is one fish.
-.opal_residual_data <- function(records, comp_obs, fleets = NULL, years = NULL) {
+.opal_residual_data <- function(records, comp_obs, fleets = NULL, years = NULL, types = NULL) {
   r <- records
   fish <- .opal_composition_is(r$distribution, "counts")
   weighted <- .opal_composition_is(r$distribution, "weighted") & r$lambda != 0
@@ -533,7 +533,8 @@
     table$reason[k][rev(cumsum(rev(x))) == 0] <- "exhausted counts"
     table$reason[k[length(k)]] <- "constrained final bin"
   }
-  chosen <- (is.null(fleets) | r$fleet %in% fleets) & (is.null(years) | r$year %in% years)
+  chosen <- (is.null(fleets) | r$fleet %in% fleets) & (is.null(years) | r$year %in% years) &
+    (is.null(types) | r$type %in% types)
   # Bins with a residual, calculated or not: each count takes its random number (R56).
   table$drawn <- table$reason == ""
   table$reason[table$drawn & !chosen[row]] <- "not calculated"
@@ -637,12 +638,19 @@
                     -stats::qnorm(upper, log.p = TRUE)))
 }
 
+# The model with the data of .opal_residual_data() in `inputs`, whose records have their `logit`.
+.opal_composition_object <- function(inputs, objective, parameters) {
+  .opal_observe_logits(.opal_engine_object(inputs, objective, parameters, silent = TRUE),
+                       inputs$composition_records)
+}
+
 # The composition residuals of a model at `parameters`. `objective` is a function of parameters
 # and inputs, as for .opal_engine_object(), that marks `comp_obs`. The random effects in
 # `parameters`, if the model has any, are only where the inner optimisations start.
 .opal_engine_composition_residuals <- function(inputs, objective, parameters,
-                                               fleets = NULL, years = NULL) {
-  data <- .opal_residual_data(inputs$composition_records, inputs$comp_obs, fleets, years)
+                                               fleets = NULL, years = NULL, clock = NULL,
+                                               types = NULL) {
+  data <- .opal_residual_data(inputs$composition_records, inputs$comp_obs, fleets, years, types)
   inputs$composition_records <- data$records
   inputs$comp_obs <- data$comp_obs
   expected <- function(parameters) {
@@ -654,10 +662,13 @@
     e <- expected(parameters)
     return(.opal_composition_residuals(data, e$p, e$theta))
   }
-  inputs$composition_records$logit <- .opal_logits(data$records, data$comp_obs)
-  object <- .opal_observe_logits(.opal_engine_object(inputs, objective, parameters, silent = TRUE),
-                                 inputs$composition_records)
-  e <- .opal_given_before(inputs, objective, parameters, object$env$obs$comp_obs, data, expected)
-  .opal_composition_residuals(data, e$p, e$theta,
-                              .opal_predict_compositions(object, data, e$p, e$theta))
+  .opal_with_tape_settings({
+    inputs$composition_records$logit <- .opal_logits(data$records, data$comp_obs)
+    object <- .opal_composition_object(inputs, objective, parameters)
+    object$env$opal_clock <- clock
+    e <- .opal_given_before(inputs, objective, parameters, object$env$obs$comp_obs, data,
+                            expected, clock)
+    .opal_composition_residuals(data, e$p, e$theta,
+                                .opal_predict_compositions(object, data, e$p, e$theta))
+  })
 }
