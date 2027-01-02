@@ -247,7 +247,7 @@ test_that("object plots resolve data and fitted predictions without cache mutati
 })
 
 test_that("the new interface agrees with the unchanged Opakapaka reference", {
-  inputs <- opaka_inputs()
+  inputs <- opaka_fixed_inputs()
   x <- opal_build(opal_obj(inputs$data, inputs$parameters, inputs$map))
   reference <- readRDS(test_path("_reference", "opaka-quickstart.rds"))
   for (point in c("start", "mle")) {

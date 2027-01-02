@@ -83,9 +83,7 @@ data <- opaka_data
 if (is.null(data$n_index)) data$n_index <- 2L
 data$priors  <- NULL
 
-# Anchor the growth curve at biological age 0 (SS3 indexes ages 0-43)
-data$A1      <- 0
-data$A2      <- data$A1 + (data$n_age - 1)
+# Ages as in SS3, 0-43; A1 and A2 stay 1 and 44 (the ages of growth count from 1)
 data$min_age <- 0
 ages <- data$age_a <- seq(data$min_age, by = 1, length.out = data$n_age)
 data$sex_ratio <- rep(1, data$n_age)
@@ -105,12 +103,12 @@ data <- prep_lf_data(data, lf_wide,
 calendar_years <- (1949 - 1) + data$years
 
 # SS3-style recruitment bias-adjustment ramps
-init_cohort_years <- 1949 - (data$age_a - 1)
+init_cohort_years <- 1949 - data$age_a
 data$init_bias_adj_a <- get_bias_adj_vector(
   years = init_cohort_years, do_rec_bias_ramp = TRUE,
   bias_years = c(1931, 1974, 2021.88, 2022.43), max_bias_adj = 0.869)
 data$bias_adj_y <- get_bias_adj_vector(
-  years = calendar_years, do_rec_bias_ramp = TRUE,
+  years = calendar_years + 1, do_rec_bias_ramp = TRUE,
   bias_years = c(1931, 1974, 2021.88, 2022.43), max_bias_adj = 0.869)
 ```
 
@@ -136,7 +134,7 @@ parameters <- list(
   log_h          = as.numeric(opaka_parameters$log_h),
   log_sigma_r    = as.numeric(opaka_parameters$log_sigma_r),
   log_cpue_q     = as.numeric(opaka_parameters$log_cpue_q),
-  log_cpue_tau   = rep(log(0.1), data$n_index),
+  log_cpue_tau   = log(c(0.2, 0.15)),
   log_cpue_omega = as.numeric(rep(opaka_parameters$log_cpue_omega, data$n_index)),
   log_lf_tau     = as.numeric(log(rep(0.1, data$n_fishery))),
   log_L1         = as.numeric(opaka_parameters$log_L1),
@@ -356,7 +354,9 @@ opal_save(assessment_lf, "opaka-assessment-sampled.rds")
 ```{r}
 #| label: mcmc-load
 #| message: false
-# Import the bundled legacy draws into the matching assessment configuration.
+# Import the bundled legacy draws. They are of the example before its correction
+# (#433): fish one year ahead in growth and indices without error. Sample again,
+# as above, for draws of the model fitted here.
 legacy_draws <- readRDS(system.file("extdata", "opaka_mcmc_fit.rds", package = "opal"))
 assessment_lf <- opal_attach_mcmc(assessment_lf, legacy_draws)
 summary(assessment_lf)

@@ -61,11 +61,10 @@ and CPUE observations, length structure, and prior specifications needed for the
 opakapaka assessment model.
 
 SS3 indexes ages from 0 to 43 (44 age classes), while opal uses 1-based
-internal indexing. To ensure the growth curve, survivorship, and all
-age-structured biology vectors align correctly with SS3, we set `A1 = 0`
-(anchoring the Schnute growth parameterization at biological age 0) and
-redefine `age_a` accordingly. The `min_age` field is passed to
-`get_growth()` so that the age sequence starts at 0 rather than 1.
+internal indexing. We set `min_age = 0` and redefine `age_a` accordingly, so
+that ages are labelled as in SS3. The reference ages of growth stay those of
+the data, `A1 = 1` and `A2 = 44`: `opal_model()` counts the ages of growth
+from 1 whatever `min_age` is, so 1 stands for SS3 age 0.
 
 ```{r}
 #| label: load-data
@@ -79,9 +78,7 @@ names(data)
 # remove priors
 data$priors <- NULL
 
-# set ages to anchor growth curve (since SS3 indexs from 0 to 43, but opal uses 1-based indexing)
-data$A1 <- 0
-data$A2 <- data$A1 + (data$n_age-1)
+# ages as in SS3, 0 to 43; A1 and A2 stay 1 and 44 (the ages of growth count from 1)
 data$min_age <- 0
 ages <- data$age_a <- seq(data$min_age, by = 1, length.out = data$n_age)
 ```
@@ -180,18 +177,17 @@ maximum bias adjustment fraction.
 
 Two ramps are constructed: one for the initial age cohorts (birth years
 1906–1949, applied via `init_bias_adj_a`) and one for the time-series
-cohorts (1949–2023, applied via `bias_adj_y`). Both use the SS3 EM's
-estimated ramp parameters.
+cohorts (1950–2024, applied via `bias_adj_y`). The four years and the maximum
+are those of an earlier SS3 run. The estimation model in `opaka_truth` has
+others, which the dynamics diagnostic below uses.
 
 ```{r}
 #| label: add-bias-ramp
 #| echo: true
 #| message: false
 # 1. INITIAL COHORTS (1906 to 1949)
-# Data ages are 1-based, so 1949 - (age - 1) gives the birth year.
-# Age_a = 1 (bio age 0) -> Born in 1949.
-# Age_a = 44 (bio age 43) -> Born in 1906.
-init_cohort_years <- 1949 - (data$age_a - 1)
+# age_a = 0 -> born in 1949; age_a = 43 -> born in 1906.
+init_cohort_years <- 1949 - data$age_a
 
 data$init_bias_adj_a <- get_bias_adj_vector(
   years = init_cohort_years,
@@ -206,7 +202,7 @@ data$init_bias_adj_a <- get_bias_adj_vector(
 calendar_years <- (1949-1) + data$years
 
 data$bias_adj_y <- get_bias_adj_vector(
-  years = calendar_years,
+  years = calendar_years + 1,
   do_rec_bias_ramp = TRUE,
   bias_years = c(1931, 1974, 2021.88, 2022.43),
   max_bias_adj = 0.869
@@ -244,7 +240,7 @@ parameters <- list(
   log_h = as.numeric(opaka_parameters$log_h),
   log_sigma_r = as.numeric(opaka_parameters$log_sigma_r),
   log_cpue_q = as.numeric(opaka_parameters$log_cpue_q),
-  log_cpue_tau = rep(log(0.1),data$n_index),
+  log_cpue_tau = log(c(0.2, 0.15)),  # the errors of the simulated indices
   log_cpue_omega = as.numeric(rep(opaka_parameters$log_cpue_omega, data$n_index)),
   log_lf_tau = as.numeric(log(rep(0.1, data$n_fishery))),
   log_L1 = as.numeric(opaka_parameters$log_L1),
@@ -775,17 +771,17 @@ ggplot(sel_df, aes(x = real_age, y = selectivity)) +
 ## Estimated spawning biomass
 
 The figure below compares opal's estimated spawning biomass trajectory
-(blue, with 95% confidence intervals) to three reference trajectories from
-SS3: the operating model truth (black), the SS3 estimation model with 3
-growth platoons (red), and an SS3 estimation model without platoons (dark
-green). The SS3 EM without platoons provides the most direct comparison to
-opal, which uses a single growth track with continuous PLA integration
-rather than discrete platoons.
+(blue, with 95% confidence intervals) to two reference trajectories from SS3:
+the operating model truth (black) and the SS3 estimation model (red). Both are
+without growth platoons, like opal.
 
-Opal's estimated trajectory tracks the SS3 EM (no platoon) closely in shape,
-with a persistent negative bias in scale of approximately 10–20%. This bias
-is an estimation-level difference, not a structural dynamics error, as
-demonstrated by the dynamics diagnostic below.
+This model is fitted to the two indices only. They have observation error here
+(standard deviations 0.2 and 0.15), where the SS3 estimation model fitted them
+without any, so they say little about the scale of the stock: the interval is
+wide, and the estimate can be well below or above the truth. This is an
+estimation-level difference, not an error of the dynamics, as the diagnostic
+below shows.
+
 ```{r}
 #| label: opt-spbio
 #| echo: true
@@ -833,7 +829,7 @@ four model variants that progressively relax constraints:
    using SS3-derived length selectivity parameters.
 
 2. **`obj_check_nosel`** (PLA selectivity; scale fixed): All parameters are
-   fixed at SS3's MLE values, with selectivity computed via opal's
+   fixed at SS3's MLE values, with SS3's own bias ramp, and selectivity computed via opal's
    probability-of-length-at-age (PLA) integration. If the trajectory matches SS3, any remaining gap in `obj`
    is an estimation-level difference.
 
@@ -969,6 +965,19 @@ sel_fa[3, ] <- platoon_frac[1] * sel3_p1
 
 data$sel_fa_external <- sel_fa
 
+# ---- The estimation model's own bias ramp ----
+# At SS3's deviations the recruits are SS3's only with SS3's bias adjustment.
+# Years and maximum from its control file.
+ss3_ramp <- function(years) get_bias_adj_vector(
+  years = years, do_rec_bias_ramp = TRUE,
+  bias_years = c(1942.72, 1948.32, 2046.5, 2048), max_bias_adj = 0.9981
+)
+data_ss3 <- data
+data_ss3$init_bias_adj_a <- ss3_ramp(init_cohort_years)
+data_ss3$bias_adj_y <- ss3_ramp(calendar_years + 1)
+data_ss3_nosel <- data_ss3
+data_ss3_nosel$sel_fa_external <- NULL
+
 # ---- Fix ALL parameters (no estimation) ----
 map_fixed <- list(
   log_B0       = factor(NA),
@@ -992,12 +1001,12 @@ map_fixed <- list(
 # ---- Build and evaluate: without selectivity override ----
 data_no_sel <- data
 data_no_sel$sel_fa_external <- NULL
-assessment_check_nosel <- opal_obj(data = data_no_sel, parameters = parameters_ss3, map = map_fixed)
+assessment_check_nosel <- opal_obj(data = data_ss3_nosel, parameters = parameters_ss3, map = map_fixed)
 obj_check_nosel <- opal_rtmb(assessment_check_nosel, fresh = TRUE)
 rep_check_nosel <- obj_check_nosel$report()
 
 # ---- Build and evaluate: with selectivity override ----
-assessment_check <- opal_obj(data = data, parameters = parameters_ss3, map = map_fixed)
+assessment_check <- opal_obj(data = data_ss3, parameters = parameters_ss3, map = map_fixed)
 obj_check <- opal_rtmb(assessment_check, fresh = TRUE)
 rep_check <- obj_check$report()
 
@@ -1074,7 +1083,7 @@ map_est$log_cpue_q <- NULL
 # map_est$log_init_F_f <- factor(c(1, rep(NA, data$n_fishery - 1)))
 
 # Build object using opal PLA model (with selectivity override)
-assessment_est <- opal_obj(data = data_no_sel, parameters = parameters_ss3,
+assessment_est <- opal_obj(data = data_ss3_nosel, parameters = parameters_ss3,
                      map = map_est)
 obj_est <- opal_rtmb(assessment_est, fresh = TRUE)
 

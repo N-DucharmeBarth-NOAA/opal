@@ -4,7 +4,7 @@ compare_fits <- local({
   cached <- NULL
   function() {
     if (is.null(cached)) {
-      inputs <- opaka_quickstart_inputs()
+      inputs <- opaka_fixed_inputs()
       x <- opal_build(opal_obj(inputs$data, inputs$parameters, inputs$map))
       # The default start ends at the higher Opakapaka minimum, the first
       # benchmark jitter at the lower one (#199).

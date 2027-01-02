@@ -610,7 +610,7 @@ Branch protection is configured in repository settings, not by this workflow.
 
 ## Numerical changes
 
-The golden test (`tests/testthat/test-golden-opaka.R`) compares the objective, gradient, and every `REPORT()` element of the 'opakapaka quickstart model against a stored reference, at both the starting values and the MLE. It also checks that the reference file was produced under the current `.opal_model_scientific_version`, and that the bundled example fit is compatible with the current model. `read_opal_fit()` uses the scientific version to identify fits created under an earlier model contract.
+The golden test (`tests/testthat/test-golden-opaka.R`) compares the objective, gradient, and every `REPORT()` element of the 'opakapaka quickstart model against a stored reference, at both the starting values and the MLE. It also checks that the reference file was produced under the current `.opal_model_scientific_version`, and that the bundled example fit is compatible with the current model. `read_opal_fit()` uses the scientific version to identify fits created under an earlier model contract. The model's inputs are a fixed copy, already prepared (`tests/testthat/_fixtures/opaka-inputs-fixed.rds`, #433), so the golden test does not see a change in data preparation: `test-opaka-example.R` does, which compares the inputs that `opaka_quickstart_inputs()` prepares with that copy.
 
 A numerical change is any change that alters the objective, gradient, or reported quantities for an existing model configuration. Examples include changes to dynamics, likelihoods, priors, data preparation, parameter transformations, or default values.
 

@@ -617,11 +617,9 @@ test_that("the R-side cases are named per model and smoke gates the setup cases"
                          c("io_yft_data", "io_yft_parameters", "io_yft_map")),
     io_yft_setup = list(c("opal_config", "biology", "opal_setup"), "io_yft_obs"),
     io_yft_build = list(c("opal_config", "biology", "opal_setup", "opal_obj"), "io_yft_obs"),
-    opaka_legacy = list(c("opaka_quickstart_inputs", "opal_from_legacy"), character()),
-    opaka_setup = list(c("opaka_quickstart_inputs", "opal_from_legacy", "opal_setup"),
-                       character()),
-    opaka_build = list(c("opaka_quickstart_inputs", "opal_from_legacy", "opal_setup",
-                         "opal_obj"), character()))
+    opaka_legacy = list("opal_from_legacy", character()),
+    opaka_setup = list(c("opal_from_legacy", "opal_setup"), character()),
+    opaka_build = list(c("opal_from_legacy", "opal_setup", "opal_obj"), character()))
   for (case in names(expected)) {
     expect_identical(benchmark_case_exports(case), expected[[case]][[1L]], info = case)
     expect_identical(benchmark_case_datasets(case), expected[[case]][[2L]], info = case)
@@ -711,7 +709,6 @@ mock_r_side_opal <- function(env = parent.frame()) {
     },
     opal_setup = note("opal_setup", structure(list(), class = "opal_setup")),
     opal_obj = note("opal_obj", structure(list(), class = "opal_obj")),
-    opaka_quickstart_inputs = function() list(data = list(), parameters = list(), map = list()),
     .package = "opal", .env = env)
   calls
   # The long tables are not the contract under test: skip loading them.
@@ -1085,7 +1082,7 @@ test_that("A/B runs skip R-side cases whose functions a library lacks", {
     library
   }
   data_sets <- c(benchmark_case_datasets("io_yft_data"), benchmark_model_datasets("bet"))
-  old <- c("opal_obj", "opal_from_legacy", "opaka_quickstart_inputs")
+  old <- c("opal_obj", "opal_from_legacy")
   new <- c(old, "opal_setup", "opal_config", "opal_data", "biology")
   libraries <- c(base = fake_library(old, data_sets), head = fake_library(new, data_sets))
   on.exit(unlink(libraries, recursive = TRUE), add = TRUE)
@@ -1125,10 +1122,9 @@ test_that("a BASE with opal_from_legacy but no biology skips only the biology ca
     saveRDS(cbind(items, items), file.path(library, "opal", "Meta", "data.rds"))
     library
   }
-  libraries <- c(base = fake(c("opal_data", "opal_from_legacy", "opal_obj", "opal_config",
-                               "opaka_quickstart_inputs")),
+  libraries <- c(base = fake(c("opal_data", "opal_from_legacy", "opal_obj", "opal_config")),
                  head = fake(c("opal_data", "opal_from_legacy", "opal_obj", "opal_config",
-                               "opaka_quickstart_inputs", "biology", "opal_setup")))
+                               "biology", "opal_setup")))
   on.exit(unlink(libraries, recursive = TRUE), add = TRUE)
   skipped <- benchmark_missing_datasets(benchmark_r_side_cases(), libraries)
   # io_yft_data and io_yft_legacy do not call biology(): they stay compared.

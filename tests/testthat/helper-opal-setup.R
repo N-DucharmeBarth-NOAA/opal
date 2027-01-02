@@ -3,7 +3,7 @@
 # The bundled 0.2.0 models as configurations (opal_from_legacy()), cached.
 setup_legacy_sources <- function() {
   if (is.null(.opal_test_cache$setup_legacy_sources)) {
-    quick <- opaka_quickstart_inputs()
+    quick <- opaka_fixed_inputs()
     wcpo <- get_data("wcpo_bet", include_parameters = TRUE)
     .opal_test_cache$setup_legacy_sources <- list(
       opal_baseline = list(data = opal_baseline_data, parameters = opal_baseline_parameters,

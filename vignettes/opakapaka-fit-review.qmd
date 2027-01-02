@@ -196,10 +196,9 @@ if (n_min >= 2L) {
 
 `r diff_text`
 
-opal keeps the bundled fit, and the reference values that the tests compare
-against, at the default start's minimum on purpose: the quickstart, the
-guides and the stored results then agree with what `opal_fit()` gives from
-the default start. Treat this as an example of what `opal_multistart()` is
+opal keeps the bundled fit at the default start's minimum on purpose: the
+quickstart, the guides and the stored fit then agree with what `opal_fit()`
+gives from the default start. Treat this as an example of what `opal_multistart()` is
 for. For your own model, run it from several jittered starts before settling
 on a fit, and compare the minima it finds (see `?opal_multistart` and
 `?opal_jitter`).

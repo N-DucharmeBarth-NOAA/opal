@@ -60,8 +60,7 @@ data(opaka_parameters)
 data_base <- opaka_data
 data_base$n_index <- 2L
 data_base$priors <- NULL
-data_base$A1 <- 0
-data_base$A2 <- data_base$A1 + data_base$n_age - 1
+# The reference ages of growth stay those of the data, 1 and 44: they count from 1.
 data_base$min_age <- 0
 data_base$age_a <- seq(data_base$min_age, by = 1, length.out = data_base$n_age)
 data_base$sex_ratio <- rep(1, data_base$n_age)
@@ -76,10 +75,10 @@ data_base <- prep_lf_data(
 )
 data_base$lf_switch <- 1L
 data_base$init_bias_adj_a <- get_bias_adj_vector(
-  1949 - (data_base$age_a - 1), 1, c(1931, 1974, 2021.88, 2022.43), 0.869
+  1949 - data_base$age_a, 1, c(1931, 1974, 2021.88, 2022.43), 0.869
 )
 data_base$bias_adj_y <- get_bias_adj_vector(
-  (1949 - 1) + data_base$years, 1, c(1931, 1974, 2021.88, 2022.43), 0.869
+  1949 + data_base$years, 1, c(1931, 1974, 2021.88, 2022.43), 0.869
 )
 data_base$sel_type_f <- c(1, 1, 2)
 ```
@@ -104,7 +103,7 @@ parameters_base <- list(
   log_sigma_r = as.numeric(opaka_parameters$log_sigma_r),
   log_cpue_q = as.numeric(opaka_parameters$log_cpue_q),
   cpue_creep = as.numeric(rep(opaka_parameters$cpue_creep, data_base$n_index)),
-  log_cpue_tau = rep(log(0.1), data_base$n_index),
+  log_cpue_tau = log(c(0.2, 0.15)),
   log_cpue_omega = as.numeric(rep(opaka_parameters$log_cpue_omega, data_base$n_index)),
   log_lf_tau = rep(log(0.1), data_base$n_fishery),
   log_L1 = as.numeric(opaka_parameters$log_L1),

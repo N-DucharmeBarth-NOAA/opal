@@ -13,6 +13,14 @@ benchmark_root <- function() {
   }
 }
 
+# The inputs of the Opakapaka example as opal 0.2.0 to 0.2.4 had them, made with
+# opaka_quickstart_inputs() at a6ab1d57, before the example was corrected (#433). Comparisons that
+# are about the model and not about the example use this copy, so they do not change with it: opal
+# 0.2.1, the golden reference, the two engines and the benchmarks (BASE and HEAD alike).
+opaka_fixed_inputs <- function() {
+  readRDS(file.path(benchmark_root(), "tests", "testthat", "_fixtures", "opaka-inputs-fixed.rds"))
+}
+
 # The R-side pipeline before MakeADFun() (#319): data, configuration, legacy
 # conversion, setup and the opal_obj() build. Opakapaka has no long tables, so
 # it has only the legacy, setup and build cases; IO yellowfin has all five.
@@ -187,12 +195,11 @@ benchmark_r_side_requirements <- function(case) {
   model <- benchmark_case_model(case)
   operation <- sub(".*_", "", case)
   io_yft <- model == "io_yft"
-  config <- if (io_yft) c("opal_config", "biology") else c("opaka_quickstart_inputs",
-                                                            "opal_from_legacy")
+  config <- if (io_yft) c("opal_config", "biology") else "opal_from_legacy"
   exports <- switch(operation,
     data = "opal_data",
     config = config,
-    legacy = c(if (!io_yft) "opaka_quickstart_inputs", "opal_from_legacy"),
+    legacy = "opal_from_legacy",
     setup = c(config, "opal_setup"),
     build = c(config, "opal_setup", "opal_obj"))
   datasets <- if (!io_yft) character() else if (operation == "legacy") {
@@ -346,7 +353,7 @@ benchmark_r_side_inputs <- function(case) {
     utils::data(list = name, package = "opal", envir = env)
   }
   if (identical(model, "opaka")) {
-    quick <- opal::opaka_quickstart_inputs()
+    quick <- opaka_fixed_inputs()
     return(list(data = quick$data, parameters = quick$parameters, map = quick$map,
                 calendar = list(first_year = 1949, dt = 1)))
   }
@@ -468,7 +475,7 @@ benchmark_kept_iterations <- function(measured, filtered = TRUE) {
 }
 
 benchmark_inputs <- function(model) {
-  if (identical(model, "opaka")) return(opal::opaka_quickstart_inputs())
+  if (identical(model, "opaka")) return(opaka_fixed_inputs())
   if (identical(model, "io_yft")) {
     env <- new.env()
     for (name in benchmark_model_datasets(model)) {
