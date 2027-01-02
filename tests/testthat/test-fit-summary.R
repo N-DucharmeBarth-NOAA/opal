@@ -96,9 +96,11 @@ test_that("the page is printed with the stock last, for both engines and with ra
   x <- summary_fit()
   text <- utils::capture.output(print(s301_quiet(opal_fit_summary(x))))
   heads <- match(c("Convergence", "Parameters that need attention", "Objective", "Parameters",
-                   "Fit to the data (near 1: as the likelihood expects)"), text)[c(1, 2, 5, 3, 4)]
+                   "Fit to the data"), text)[c(1, 2, 5, 3, 4)]
   expect_false(anyNA(heads))
   expect_false(is.unsorted(heads))
+  # What the numbers below the heading mean.
+  expect_match(text[heads[3] + 1L], "^Near 1: .* Above 1: fits worse")
   expect_lt(length(text), 50L)
   expect_lt(max(nchar(text)), 120L)
   old <- suppressWarnings(opal_read(system.file("extdata", "opaka_quickstart_fit.rds",

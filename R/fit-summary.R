@@ -31,9 +31,14 @@
 #'   size, as [get_mean_size_fit()] has it with `by = "fleet"`, and `theta`.
 #'
 #' Both are near 1 when the data scatter as much as the likelihood says. Above 1 they fit worse than
-#' that, below 1 better. With an estimated extra standard deviation or `theta` they are near 1 by the
-#' estimate. One number cannot show a misfit over time or at some sizes: see [plot_cpue()],
-#' [plot_mean_size()] and [plot_composition()].
+#' that. Below 1 they are closer to the model than that, as when the recruitment deviations follow the data
+#' or the standard deviation given with the data is too large. With an estimated extra standard deviation or
+#' `theta` they are near 1 by the estimate.
+#'
+#' These are plain residuals at the fit, no test: the estimates were chosen to make them small, so that they
+#' can be below 1 in a model that is right. The test is that of one-step-ahead residuals, [opal_osa()]. One number
+#' cannot show a misfit over time or at some sizes either: see [plot_cpue()], [plot_mean_size()] and
+#' [plot_composition()].
 #'
 #' **The size of the stock** comes last, because it is no part of the judgement of a fit. For a fit of the new
 #' engine the standard errors are those that it has (`opal_update(x, outputs = x$config$outputs)`
@@ -373,7 +378,9 @@ print.opal_fit_summary <- function(x, ...) {
     line("Gradients and estimates at a bound are not known here: run opal_check() on the fit.")
   }
 
-  head("Fit to the data (near 1: as the likelihood expects)")
+  head("Fit to the data")
+  line("Near 1: as the likelihood expects. Above 1: fits worse. Below 1: closer, as when deviations ",
+       "follow the data or the SD given is too large.")
   cat(.opal_summary_data_lines(x$data_fit), sep = "\n")
   line("See plot_cpue(), plot_mean_size() and plot_composition().")
 
