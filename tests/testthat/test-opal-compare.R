@@ -45,7 +45,7 @@ test_that("opal_compare() tabulates fits and their checks", {
   # max_gradient from the optimisation record.
   fit_only <- opal_compare(a = f$plain, what = "fit")
   expect_named(fit_only, c("fit", "objective", "delta", "n_par", "convergence",
-                           "max_gradient", "positive_hessian", "check_passed"))
+                           "max_gradient", "at_bounds", "positive_hessian", "check_passed"))
   expect_true(is.na(fit_only$check_passed) && is.na(fit_only$positive_hessian))
   expect_identical(fit_only$max_gradient,
                    f$plain$fit$diagnostics$optimisation$max_gradient)
@@ -149,7 +149,7 @@ test_that("opal_multistart()'s table uses the same columns as opal_compare()", {
   starts <- opal_jitter(f$x, n = 1L, seed = 174L)
   ms <- suppressWarnings(opal_multistart(f$x, starts, newton_steps = 5L, keep = "all"))
   cmp <- opal_compare(ms$fits, what = "fit")
-  for (name in c("objective", "convergence", "max_gradient", "positive_hessian",
+  for (name in c("objective", "convergence", "max_gradient", "at_bounds", "positive_hessian",
                  "check_passed")) {
     expect_identical(ms$table[[name]], cmp[[name]], info = name)
   }
@@ -158,8 +158,8 @@ test_that("opal_multistart()'s table uses the same columns as opal_compare()", {
   unchecked <- suppressWarnings(opal_multistart(f$x, starts, check = FALSE, keep = "all"))
   expect_true(all(is.na(unchecked$table$max_gradient)))
   expect_false(anyNA(opal_compare(unchecked$fits, what = "fit")$max_gradient))
-  expect_identical(names(unchecked$table)[1:7],
-                   c("start", "objective", "convergence", "max_gradient",
+  expect_identical(names(unchecked$table)[1:8],
+                   c("start", "objective", "convergence", "max_gradient", "at_bounds",
                      "positive_hessian", "check_passed", "elapsed"))
 })
 

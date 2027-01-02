@@ -439,6 +439,16 @@
     component <- paste0(type, "_composition")
     lk <- cfg$likelihood
     targets <- unique(items[[k]]$target)
+    # On the new engine each fleet has its own distribution, that of the fit.
+    if (isTRUE(items[[k]]$by_fleet)) {
+      of <- split(items[[k]]$target, factor(items[[k]]$distribution, unique(items[[k]]$distribution)))
+      calls <- c(calls, sprintf(
+        "cfg <- weights(cfg, %s, target = c(%s), distribution = %s)", .opal_quote(component),
+        vapply(of, function(x) paste(.opal_quote(unique(x)), collapse = ", "), ""),
+        .opal_quote(names(of))))
+      done[k] <- TRUE
+      next
+    }
     switch_value <- fit_data[[paste0(substr(type, 1L, 1L), "f_switch")]]
     # The fitted model's distribution, else `cfg`'s when it has a dispersion,
     # else the Dirichlet-multinomial (the only way to give the value rows).

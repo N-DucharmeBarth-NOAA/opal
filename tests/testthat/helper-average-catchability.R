@@ -1,4 +1,4 @@
-# Models and helpers of test-average-catchability.R and test-average-catchability-phases.R (#444).
+# Models and helpers of test-average-catchability.R, -phases.R, -uses.R and -fleets.R (#444).
 
 ac_free <- c("B0", "catchability", "recruitment_deviation")
 ac_value <- c(1.3, 1.1, 0.9, 0.8, 1)
@@ -70,4 +70,14 @@ opal_mcmc_quiet_warnings <- function(x) {
 ac_row <- function(x, label) {
   e <- opal_estimates(x)
   e[match(label, e$label), ]
+}
+# Two fleets with length samples, the Dirichlet-multinomial for "a" and the multinomial for "b", and
+# random recruitment.
+ac_by_fleet <- function(average) {
+  set <- function(cfg, ...) s301_quiet(weights(cfg, "length_composition", ...))
+  cfg <- set(s301_random(engine_config()), distribution = "multinomial")
+  cfg <- set(cfg, target = "a", distribution = "dirichlet_multinomial")
+  cfg <- s301_quiet(parameter_values(cfg, "length_comp_theta", target = "a", init = 2,
+                                     estimate = TRUE))
+  ac_set(s301_quiet(parameter_values(cfg, "catchability", estimate = TRUE)), average = average)
 }

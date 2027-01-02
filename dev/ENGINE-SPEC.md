@@ -78,7 +78,8 @@ part:
 The one-sample limit on compositions (#347: one sample per fleet, type and
 step) goes with #300. So does the rule that `distribution`, `n_cap`,
 `add_to_comp` and `tails` take one value per component (`setup_likelihood`)
-*(proposed, #300)*. *(proposed, #300)* The import places several samples of
+*(proposed, #300)*: each fleet has its own, and its theta follows its
+distribution. 0.2.0's engine keeps the rule. *(proposed, #300)* The import places several samples of
 one fleet, type and step in successive months of the step, because
 `data$compositions` is keyed by month; `legacy_sample_collision` stays for
 more samples than the step has months. All other stage messages are unchanged.
@@ -1377,7 +1378,8 @@ expectation of the guard in R32.
   random deviations are drawn once, from the product of their density, with its
   weight, and their normal priors, which is normal too: precision `lambda *
   count / sigma_r^2 + 1 / s^2`. Other random effects, whose only density is
-  their prior, are drawn from it where it is normal or lognormal. Catchability
+  their prior, are drawn from it where it is normal or lognormal, before the
+  deviations, which follow a `sigma_r` that is random itself. Catchability
   that opal only averages over keeps its value (section 8, #444). A prior of an
   element that the map fixes does not count. With a prior of another form, or
   without any, simulation stops with an error that says so *(decided 2027-01-01,
