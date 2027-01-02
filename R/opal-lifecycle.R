@@ -598,7 +598,7 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   after <- if (out$newton$steps) .opal_largest_gradient(x, object, out$opt$par) else before
   out$newton <- c(out$newton, list(automatic = TRUE, max_gradient_kkt_before = before,
                                    max_gradient_kkt_after = after))
-  .opal_inform("fit_newton_steps", sprintf(paste(
+  said <- .opal_condition("fit_newton_steps", sprintf(paste(
     "opal_fit(): the optimiser stopped with a largest gradient of %s, above %s, so opal %s.",
     "newton_steps = 0 switches this off."), .opal_format_apart(before, limit, 2L), format(limit),
     if (out$newton$steps) {
@@ -609,7 +609,9 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
     } else {
       sprintf("tried a Newton step, which was not possible (%s)",
               .opal_newton_stop_reason(out$newton$stopped))
-    }))
+    }), "message")
+  said$steps <- out$newton$steps
+  message(said)
   out
 }
 
@@ -651,7 +653,7 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 # steps, and counts it in `said`; .opal_inform_steps() gives one for all.
 .opal_count_steps <- function(code, said) {
   withCallingHandlers(code, opal_fit_newton_steps = function(m) {
-    said$newton <- (said$newton %||% 0L) + 1L
+    said$newton <- c(said$newton, m$steps)
     invokeRestart("muffleMessage")
   })
 }
@@ -659,9 +661,16 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 .opal_inform_steps <- function(fn, said, n) {
   if (is.null(said$newton)) return(invisible())
   .opal_inform("fit_newton_steps", sprintf(paste(
-    "%s(): in %d of %d fits the optimiser stopped with a gradient above the limit, and opal took",
-    "Newton steps. Each fit has the record. newton_steps = 0 switches this off."),
-    fn, said$newton, n))
+    "%s(): in %d of %d fits the optimiser stopped with a gradient above the limit. %s",
+    "Each fit has the record. newton_steps = 0 switches this off."),
+    fn, length(said$newton), n, if (all(said$newton > 0L)) {
+      "opal took Newton steps there."
+    } else if (any(said$newton > 0L)) {
+      sprintf("opal took Newton steps in %d of them; in %d no step was possible.",
+              sum(said$newton > 0L), sum(said$newton == 0L))
+    } else {
+      "opal tried Newton steps there, but none was possible."
+    }))
 }
 
 .opal_newton_stop_reason <- function(stopped) {
