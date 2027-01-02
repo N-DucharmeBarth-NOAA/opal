@@ -261,3 +261,23 @@ test_that("the size of the stock: that of get_ssb(), at the end, with the errors
   both <- lapply(list(old, new), function(x) opal_fit_summary(x, se = FALSE)$stock)
   expect_equal(both[[1]][c("year", "value")], both[[2]][c("year", "value")], tolerance = 1e-6)
 })
+
+test_that("models without a fixed effect have a table and a page", {
+  # As scenarios of a grid, where nothing but random effects, or nothing at all, is estimated.
+  random <- s301_random(s301_config(estimate = "recruitment_deviation", rec_lambda = 1))
+  base <- s301_config(estimate = "B0")
+  grid <- s301_quiet(opal_grid(s301_object(base), list(
+    fixed = s301_config(estimate = character()), random = random)))
+  n <- c(fixed = 0L, random = 5L)
+  for (name in names(n)) {
+    x <- grid$models[[name]]
+    e <- s301_quiet(opal_estimates(x, fixed = TRUE))
+    expect_identical(sum(e$status != "fixed"), n[[name]])
+    expect_true(all(c("start", "gradient", "gradient_ok") %in% names(e)))
+    s <- s301_quiet(opal_fit_summary(x))
+    expect_identical(c(s$model$estimated, s$model$random), c(0L, n[[name]]))
+    text <- utils::capture.output(print(s))
+    expect_match(text, "^0 parameters estimated", all = FALSE)
+    expect_false(any(grepl("not known", text)))
+  }
+})

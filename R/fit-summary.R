@@ -149,7 +149,8 @@ opal_fit_summary <- function(x, se = TRUE, fixed = FALSE, deviations = FALSE, ra
        max_gradient = m$max_gradient_kkt %||% NA_real_,
        positive_hessian = m$positive_hessian %||% NA, n_at_bound = length(s$at_bounds),
        # Without a check or standard errors nothing may be known of the gradient.
-       gradient_known = any(!is.na(table$gradient)), mcmc = s$checks$mcmc)
+       gradient_known = any(!is.na(table$gradient)) || !any(table$status == "estimated"),
+       mcmc = s$checks$mcmc)
 }
 
 .opal_summary_attention <- function(x, table) {
@@ -253,7 +254,8 @@ opal_fit_summary <- function(x, se = TRUE, fixed = FALSE, deviations = FALSE, ra
   out$theta <- size$theta[first]
   out$fitted <- size$lambda[first] > 0
   # The samples are in the order of time, the lines in that of the fleets.
-  if (new) out <- out[order(out$type, match(out$fleet, x[["config"]]$data$fleets$fleet)), , drop = FALSE]
+  cfg <- x[["config"]]
+  if (new) out <- out[order(out$type, match(out$fleet, cfg$data$fleets$fleet)), , drop = FALSE]
   row.names(out) <- NULL
   list(index = index, compositions = out[c("type", "fleet", "distribution", "samples", "variance", "theta",
                                            "fitted")])

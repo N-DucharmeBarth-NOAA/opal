@@ -40,7 +40,7 @@
     start <- start_of(rows)
     began <- fit$fit$diagnostics$optimisation
     began <- began$start$par %||% began$continued_from
-    if (length(began) == length(par)) start[!is.na(k)] <- unname(began)[k[!is.na(k)]]
+    if (length(par) && length(began) == length(par)) start[!is.na(k)] <- unname(began)[k[!is.na(k)]]
     table$start <- convert(rows, start)
     bound <- function(x, none) {
       value <- rep_len(as.numeric(x %||% none), length(par))[k]
@@ -50,7 +50,8 @@
     }
     table$lower <- bound(fit$bounds$lower, -Inf)
     table$upper <- bound(fit$bounds$upper, Inf)
-    if (length(gradient) == length(par)) {
+    # A model may have random effects only.
+    if (length(par) && length(gradient) == length(par)) {
       table$gradient <- gradient[k]
       tolerance <- .opal_estimates_record(fit)$settings$gradient_tolerance %||%
         formals(opal_check)$gradient_tolerance
