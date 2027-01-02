@@ -67,8 +67,21 @@ test_that("fixed elements with one label are numbered, an estimate keeps its lab
   expect_identical(anyDuplicated(e$label), 0L)
   creep <- e$label[e$parameter %in% "index_creep" & e$target == "2"]
   expect_match(creep, "index_creep \\([1-9]\\)$")
-  plain <- opal_estimates(table_fit(cfg), sdreport = FALSE)
+  # Estimated for the second of them only.
+  x <- s301_object(cfg, engine = "0.2.0")
+  two <- which(x$configuration$setup$index_names == "2")
+  map <- x$map
+  map$cpue_creep <- factor(ifelse(seq_along(x$parameters$cpue_creep) == two[2], 1, NA))
+  n <- length(x$bounds$lower) + 1L
+  x <- s301_quiet(opal_build(opal_update(
+    x, map = map, bounds = list(lower = rep(-Inf, n), upper = rep(Inf, n)))))
+  one <- spec348_attach(x)
+  plain <- opal_estimates(one, sdreport = FALSE)
+  e <- opal_estimates(one, sdreport = FALSE, fixed = TRUE)
   expect_identical(plain$label, e$label[e$status != "fixed"])
+  expect_true("2:index_creep" %in% plain$label)
+  creep <- e$label[e$parameter %in% "index_creep" & e$target == "2"]
+  expect_identical(creep, paste0("2:index_creep", c(" (1)", "", " (3)", " (4)")))
 })
 
 test_that("start, bounds and gradient are the engine's, in the units of the table", {

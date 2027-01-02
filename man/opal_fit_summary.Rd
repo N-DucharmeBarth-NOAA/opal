@@ -16,7 +16,7 @@ opal_fit_summary(
 \method{print}{opal_fit_summary}(x, ...)
 }
 \arguments{
-\item{x}{A fitted \code{\link[=opal_obj]{opal_obj()}}.}
+\item{x}{A fitted \code{\link[=opal_obj]{opal_obj()}}; for \code{print()} the value of \code{opal_fit_summary()}.}
 
 \item{se}{Whether to calculate standard errors of the parameters.}
 
@@ -24,8 +24,6 @@ opal_fit_summary(
 left out unless asked for, so that the report stays one page.}
 
 \item{...}{Not used.}
-
-\item{object}{The value of \code{opal_fit_summary()}; \code{x} in \code{print()}.}
 }
 \value{
 A list (class \code{opal_fit_summary}) that prints as a page, with the parts

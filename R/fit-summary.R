@@ -23,11 +23,10 @@
 #' engine the standard errors are those that it has (`opal_update(x, outputs = x$config$outputs)`
 #' calculates them).
 #'
-#' @param x A fitted [opal_obj()].
+#' @param x A fitted [opal_obj()]; for `print()` the value of `opal_fit_summary()`.
 #' @param se Whether to calculate standard errors of the parameters.
 #' @param fixed,deviations,random Rows of the parameter table, as in [opal_estimates()]. Deviations are
 #'   left out unless asked for, so that the report stays one page.
-#' @param object The value of `opal_fit_summary()`; `x` in `print()`.
 #' @param ... Not used.
 #' @return A list (class `opal_fit_summary`) that prints as a page, with the parts
 #'   `model`, `convergence`, `attention` (a data frame of `label` and `why`), `objective`
