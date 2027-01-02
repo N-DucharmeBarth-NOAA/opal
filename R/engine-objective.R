@@ -91,10 +91,11 @@
 # The residuals of the indices of a model at `parameters`, fixed and random, with the SD that
 # the weight implies: exact without random effects, else RTMB's predictions
 # (.opal_predict_index()). `indices` is the configuration's table, whose rows
-# `index_records$row` names; `objective` is that of .opal_engine_object(). `weak`: the positions
-# in `log_cpue_q` whose prior counts as none (.opal_informs_catchability()).
+# `index_records$row` names; `objective` is that of .opal_engine_object(). `informs`: for
+# each row why it has no residual but only informs a catchability, or "" (.opal_catchability_reason()).
 .opal_index_residuals <- function(inputs, parameters, indices, fleets = NULL, years = NULL,
-                                  objective = .opal_engine_objective, weak = integer(),
+                                  objective = .opal_engine_objective,
+                                  informs = .opal_catchability_reason(inputs),
                                   clock = NULL) {
   r <- inputs$index_records
   walk <- .opal_engine(parameters, inputs)
@@ -103,8 +104,8 @@
   chosen <- (is.null(fleets) | d$fleet %in% fleets) & (is.null(years) | d$year %in% years)
   observed <- inputs$index_obs[r$obs]
   reason <- ifelse(r$lambda == 0, "lambda = 0", ifelse(chosen, "", "not calculated"))
-  first <- .opal_informs_catchability(inputs, weak)
-  reason[first] <- .opal_reason$catchability
+  first <- informs != ""
+  reason[first] <- informs[first]
   k <- which(reason == "")
   z <- rep(NA_real_, nrow(r))
   if (length(inputs$random) && length(k)) {
@@ -134,9 +135,15 @@
 # whatever the value is. So it has no residual and is given to all the others, also to those
 # before it, which changes none of them. A prior at the positions `weak` counts as none.
 .opal_informs_catchability <- function(inputs, weak = integer()) {
+  .opal_catchability_reason(inputs, weak) != ""
+}
+
+# The same as the reason why these values have no residual, "" for the others.
+.opal_catchability_reason <- function(inputs, weak = integer()) {
   name <- "log_cpue_q"
   r <- inputs$index_records
-  if (!name %in% inputs$random) return(rep(FALSE, nrow(r)))
+  out <- rep("", nrow(r))
+  if (!name %in% inputs$random) return(out)
   position <- .opal_catchability_position(inputs)
   size <- length(inputs$parameters[[name]])
   map <- inputs$map[[name]]
@@ -147,7 +154,10 @@
   level <- level[position]
   k <- which(r$lambda != 0 & !is.na(level) & !level %in% known)
   k <- k[order(r$obs[k])]
-  seq_len(nrow(r)) %in% k[!duplicated(level[k])]
+  first <- k[!duplicated(level[k])]
+  out[first] <- ifelse(tabulate(match(level[k], level[first]), length(first)) == 1L, .opal_reason$only,
+                       .opal_reason$catchability)
+  out
 }
 
 # The position in `log_cpue_q` of each row of `index_records`.

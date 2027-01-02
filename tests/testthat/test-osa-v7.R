@@ -120,6 +120,15 @@ test_that("a random effect without a distribution or a prior stops the residuals
   testthat::with_mocked_bindings(
     expect_error(opal_osa(x), class = "opal_osa_no_prior", "log_B0.*neither fast nor exact"),
     .opal_draw_random_effects = function(...) stop("drawn"), .package = "opal")
+  # Recruitment without weight, which the chains did not settle on, with advice that led nowhere.
+  # The last one is fixed: no data speak of it.
+  cfg <- s301_random(s301_config(estimate = c("B0", "recruitment_deviation"), rec_lambda = 0))
+  rdev <- which(cfg$parameters$parameter == "recruitment_deviation")
+  cfg$parameters$estimate[rdev[length(rdev)]] <- FALSE
+  free <- s301_attach(cfg)
+  for (method in c("draw", "one_step")) {
+    expect_error(opal_osa(free, method = method), class = "opal_osa_no_prior", "rdev_est.*is random")
+  }
   inputs <- .opal_object_inputs(x)
   inputs$priors <- data.frame(parameter = "log_B0", position = 1L, distribution = "normal",
                               par1 = 6, par2 = 1, lambda = 1, use = TRUE)
@@ -155,7 +164,7 @@ test_that("blank residuals are counted as failures and in one warning", {
 test_that("the summary has the mean with its limit, for an index also of its last 20 years", {
   year <- 1991:2020
   z <- data.frame(dataset = "CPUE a", type = "index", distribution = "lognormal", source = "s",
-                  year = year, residual = ifelse(year > 2000, 0.5, -0.1), include = TRUE, reason = "")
+                  year = year, step = seq_along(year), residual = ifelse(year > 2000, 0.5, -0.1), include = TRUE, reason = "")
   z[z$year == 2005, c("residual", "include", "reason")] <- list(NA, FALSE, "not calculated")
   comps <- transform(z, dataset = "LF a", type = "length")
   s <- .opal_osa_summary(rbind(z, comps), 0.95)
@@ -165,6 +174,95 @@ test_that("the summary has the mean with its limit, for an index also of its las
   expect_equal(s$mean_late_limit, c(1.959964 / sqrt(19), NA), tolerance = 1e-6)
   none <- .opal_osa_summary(transform(z, residual = NA_real_, include = FALSE), 0.95)
   expect_true(all(is.na(none[c("mean", "mean_limit", "mean_late", "mean_late_limit")])))
+})
+
+test_that("the last 20 years are those of the index, also where they were not calculated", {
+  table <- data.frame(dataset = "CPUE a", distribution = "lognormal", type = "index", source = "s",
+                      year = 1991:2020, step = 1:30, residual = NA_real_, include = FALSE,
+                      reason = "not calculated")
+  early <- table$year <= 2000
+  table$residual[early] <- -0.8
+  table$include[early] <- TRUE
+  table$reason[early] <- ""
+  late <- function(table) unlist(.opal_osa_summary(table, 0.95)[c("mean_late", "mean_late_limit")], use.names = FALSE)
+  expect_identical(late(table), c(NA_real_, NA_real_))
+  table[11:12, c("residual", "include", "reason")] <- list(0.5, TRUE, "")
+  expect_equal(late(table), c(0.5, qnorm(0.975) / sqrt(2)))
+  # Years that are not in the fit do not count.
+  table$reason[21:30] <- "lambda = 0"
+  expect_equal(late(table), c(mean(rep(c(-0.8, 0.5), c(10, 2))), qnorm(0.975) / sqrt(12)))
+  table$reason[21:30] <- rep(c(.opal_osa_unused(FALSE, 1L), "outside the model years"), 5)
+  table$step[seq(22, 30, 2)] <- NA
+  expect_equal(late(table)[2], qnorm(0.975) / sqrt(12))
+})
+
+test_that("an index with two versions of catchability is two datasets", {
+  cfg <- vary(engine_config(), "catchability", "cpue", by = by_blocks(2003))
+  x <- s301_attach(s301_quiet(cfg))
+  y <- osa_quiet(x)
+  table <- osa_table(y)
+  index <- table[table$type == "index", ]
+  names <- rep(c("CPUE cpue (cpue_2001)", "CPUE cpue (cpue_2003)"), 2:3)
+  expect_identical(index$dataset[order(index$year)], names)
+  # The same names as in the table of weights.
+  w <- s301_quiet(opal_data_weights(y))
+  expect_true(all(sub("^CPUE ", "", unique(names)) %in% unlist(lapply(w, as.character))))
+  expect_identical(opal_derived(y, "osa")$summary$n[1:2], 2:3)
+  # Values that are not in the fit have the name of their time.
+  unused <- cfg
+  unused$likelihood$use[unused$likelihood$component == "index"] <- FALSE
+  index <- osa_table(osa_quiet(s301_attach(s301_quiet(unused))))
+  index <- index[index$type == "index", ]
+  expect_identical(index$dataset[order(index$year)], names)
+})
+
+test_that("the only value of an averaged catchability has no residual, fast or exact", {
+  cfg <- osa_random_q(osa_known_stock(sd = 0.2, value = 1.1, index_years = 3L))
+  x <- s301_attach(cfg)
+  for (method in c("draw", "one_step")) {
+    y <- s301_quiet(opal_osa(x, method = method))
+    table <- osa_table(y)
+    expect_identical(table$reason, .opal_reason$only)
+    expect_identical(table$residual, NA_real_)
+    for (type in c("time", "qq")) {
+      expect_error(plot_osa_residuals(y, type = type), class = "opal_osa_nothing_to_plot",
+                   "none of the 1 observations.*1: informs catchability")
+    }
+  }
+  inputs <- .opal_object_inputs(s301_attach(osa_random_q(osa_known_stock())))
+  expect_identical(.opal_catchability_reason(inputs), c(.opal_reason$catchability, rep("", 4)))
+  # One whose other values have no weight is the only one too.
+  inputs$index_records$lambda[-4] <- 0
+  expect_identical(.opal_catchability_reason(inputs), c("", "", "", .opal_reason$only, ""))
+})
+
+test_that("parts calculated apart make the table of one calculation", {
+  x <- s301_attach(osa_small_config())
+  all <- osa_table(osa_quiet(x))
+  parts <- list(list(types = "index"), list(types = "length", years = 2001:2002),
+                list(types = "length", years = 2003:2005))
+  tables <- lapply(parts, function(p) osa_table(do.call(osa_quiet, c(list(x), p))))
+  key <- c("dataset", "year", "bin")
+  joined <- do.call(rbind, lapply(tables, function(t) t[t$reason != "not calculated", ]))
+  joined <- unique(joined[c(key, "residual", "reason")])
+  found <- merge(all[key], joined, sort = FALSE, all.x = TRUE)
+  expect_identical(nrow(joined), nrow(all))
+  k <- match(.opal_key(all$dataset, all$year, all$bin), .opal_key(joined$dataset, joined$year, joined$bin))
+  expect_equal(joined$residual[k], all$residual, tolerance = 1e-6)
+  expect_identical(joined$reason[k], all$reason)
+})
+
+test_that("bins of samples that are not in the fit are in order", {
+  cfg <- osa_small_config()
+  rows <- sample(nrow(cfg$data$compositions))
+  cfg$likelihood$use[cfg$likelihood$component == "length_composition" & cfg$likelihood$target == "b"] <- FALSE
+  x <- s301_attach(cfg)
+  x$config$data$compositions <- x$config$data$compositions[rows, ]
+  inputs <- x$engine_inputs
+  inputs$composition_records <- inputs$composition_records[0, ]
+  table <- .opal_osa_composition_table(x, inputs, x$fit$parameters, NULL, NULL)
+  by <- split(table, table$sample)
+  expect_true(all(vapply(by, function(s) identical(s$bin, seq_len(nrow(s))) && !is.unsorted(s$bin_lower), NA)))
 })
 
 test_that("the message on a draw gives the call for the last 20 years of the indices", {
@@ -343,6 +441,38 @@ test_that("years without data between those with data are ignored, so that the p
   expect_error(opal_osa(x, years = integer()), class = "opal_osa_argument")
 })
 
+test_that("the message on a draw has the years of the index values in the fit", {
+  cfg <- s301_random(s301_config(value = c(1.3, 0.9, 1), sd = c(0.1, 0.2, 0.2), index_years = c(1L, 3L, 5L),
+                                 estimate = c("B0", "recruitment_deviation"), rec_lambda = 1))
+  said <- function(cfg) {
+    text <- NULL
+    withCallingHandlers(s301_quiet(withCallingHandlers(
+      x <- opal_osa(s301_attach(cfg)),
+      opal_osa_draw = function(m) text <<- conditionMessage(m))))
+    call <- regmatches(text, regexpr("opal_osa[(]x.*?[)](?=[.,])", text, perl = TRUE))
+    # The call runs.
+    y <- s301_quiet(eval(parse(text = call)[[1L]], list(x = x), asNamespace("opal")))
+    expect_true("osa_exact" %in% names(y$derived))
+    call
+  }
+  expect_match(said(cfg), "years = 2001:2005", fixed = TRUE)
+  # A value after the last model year.
+  late <- cfg
+  late$data$indices <- rbind(cfg$data$indices, transform(cfg$data$indices[3, ], year = 2009L))
+  k <- which(late$timing$process == "index")
+  late$timing <- rbind(late$timing, transform(late$timing[k[3], ], year = 2009L, step = NA_integer_))
+  row.names(late$data$indices) <- row.names(late$timing) <- NULL
+  inputs <- .opal_object_inputs(s301_attach(cfg))
+  expect_identical(.opal_osa_when(late, "index", late$data$indices$index, late$data$indices)$step[4], NA_integer_)
+  testthat::local_mocked_bindings(.opal_draw_random_effects = function(inputs, parameters, ...) {
+    list(parameters = parameters, evaluation = 0)
+  }, .package = "opal")
+  # No index in the fit: the call for all.
+  none <- cfg
+  none$likelihood$lambda[none$likelihood$component == "index"] <- 0
+  expect_message(opal_osa(s301_attach(none)), class = "opal_osa_draw", "method = \"one_step\")", fixed = TRUE)
+})
+
 test_that("the expected time is shown or stops a model with random effects, and none without", {
   x <- s301_attach(osa_known_stock())
   testthat::local_mocked_bindings(
@@ -400,8 +530,74 @@ test_that("the time of a residual is measured for both kinds of data", {
   # Every bin that has a residual, and no other.
   table <- osa_table(osa_quiet(x))
   expect_identical(sum(e$each$comp_obs > 0), sum(table$include & table$type == "length"))
-  timed <- s301_quiet(.opal_time_residuals(inputs, x$fit$parameters, chosen, e$each, 1e-6))
+  timed <- s301_quiet(.opal_time_residuals(inputs, x$fit$parameters, chosen, e$each, 1e-6, walk))
   expect_true(all(unlist(timed$seconds) > 1e-6))
+})
+
+test_that("the trial calls are those of the calculation", {
+  sd <- rep(0.02, 5)
+  cfg <- osa_random_q(osa_known_stock(sd))
+  x <- s301_attach(cfg)
+  inputs <- .opal_object_inputs(x)
+  # The last value has a catchability of its own: without it no value has a finite integral (Gemini SF4).
+  q <- inputs$index_records$catchability[1]
+  new <- nrow(inputs$versions) + 1L
+  inputs$index_records$catchability[5] <- new
+  own <- inputs$version_values$parameter == "log_cpue_q" & inputs$version_values$version == q
+  inputs$version_values <- rbind(inputs$version_values,
+                                 transform(inputs$version_values[own, ], version = new, position = 2L))
+  inputs$versions <- rbind(inputs$versions, transform(inputs$versions[q, ], version = new, name = "later"))
+  inputs$parameters$log_cpue_q <- rep(log(0.003), 2)
+  inputs$map$log_cpue_q <- NULL
+  walk <- .opal_engine(inputs$parameters, inputs)
+  ask <- .opal_trial("index_obs", inputs, inputs$parameters, list(), walk, integer())
+  expect_identical(.opal_with_tape_settings(ask(3L))$reason, "")
+  # The step is half the SD with the weight and the extra SD.
+  steps <- NULL
+  testthat::local_mocked_bindings(.opal_predict = function(..., h) steps <<- c(steps, h), .package = "opal")
+  ask(3L)
+  inputs$index_records$lambda[3] <- 0.25
+  .opal_trial("index_obs", inputs, inputs$parameters, list(), walk, integer())(3L)
+  expect_equal(steps, c(0.01, 0.02))
+  # Of counts and shares only one kind is asked for.
+  asked <- list()
+  testthat::local_mocked_bindings(
+    .opal_trial = function(...) structure(function(cells) asked[[length(asked) + 1L]] <<- cells,
+                                          counts = rep(c(TRUE, FALSE), 4)),
+    .opal_seconds = function(code) { force(code); 9 }, .package = "opal")
+  .opal_time_residuals(NULL, NULL, NULL, list(comp_obs = rep(c(20, 300), 4)), 0.01)
+  expect_true(all(unlist(asked) %% 2 == 0))
+})
+
+test_that("the expected number of counts follows the length of the sums", {
+  cfg <- s301_random(engine_config())
+  cfg$likelihood$distribution[cfg$likelihood$component == "length_composition"] <- "dirichlet_multinomial"
+  x <- s301_attach(cfg)
+  inputs <- .opal_object_inputs(x)
+  walk <- .opal_engine(x$fit$parameters, inputs)
+  data <- s301_quiet(.opal_residual_data(inputs$composition_records, inputs$comp_obs))
+  usual <- .opal_expected_count_walk(data, inputs, x$fit$parameters, walk)
+  small <- x$fit$parameters
+  small$log_lf_tau[] <- -30
+  expect_gt(.opal_expected_count_walk(data, inputs, small, walk), usual + 10)
+})
+
+test_that("quantities with standard errors are not on the tapes of residuals", {
+  cfg <- s301_random(s301_config(estimate = c("B0", "recruitment_deviation"), rec_lambda = 1))
+  x <- s301_attach(cfg)
+  seen <- NULL
+  real <- .opal_engine_object
+  opal_rtmb(x)
+  testthat::local_mocked_bindings(.opal_engine_object = function(inputs, ...) {
+    seen <<- c(seen, length(inputs$outputs))
+    real(inputs, ...)
+    # The time of an evaluation is taken with the runtime of the object, which leaves them out itself.
+  }, .opal_time_evaluation = function(...) 1e-4, .package = "opal")
+  expect_gt(length(.opal_object_inputs(x)$outputs), 0L)
+  osa_quiet(x)
+  s301_quiet(opal_osa(x))
+  expect_gt(length(seen), 2L)
+  expect_true(all(seen == 0))
 })
 
 test_that("the progress counts what is done, and the calculation leaves TMB's settings (#411)", {
@@ -494,12 +690,16 @@ test_that("the time of an observation is that of the table `timing`, the middle 
 
 test_that("the draw has the distribution given all data, and the residuals are those at it", {
   sd <- c(0.1, 0.2, 0.2, 0.1, 0.4)
-  x <- s301_attach(osa_random_q(osa_known_stock(sd)))
+  before <- TMB::config(DLL = "RTMB")
+  # A fit away from the starting values: the residuals are at the fit.
+  x <- s301_attach(osa_random_q(osa_known_stock(sd)), shift = 0.4)
+  expect_equal(x$fit$parameters$log_B0, x$parameters$log_B0 + 0.4)
   d <- log(c(1.3, 1.1, 0.9, 0.8, 1)) - osa_log_stock(x)
   # log q given all data is normal: the weighted mean of the values, with SD 1 / sqrt(sum(w)).
   w <- 1 / sd^2
   target <- .opal_draw_target(.opal_object_inputs(x), x$fit$parameters, .opal_engine_objective)
-  chains <- .opal_draw_chains(target, 600L, 3L)
+  set.seed(3)
+  chains <- .opal_draw_chains(target, 600L)
   q <- chains$samples[-seq_len(600), , "log_cpue_q"]
   expect_true(chains$settled)
   expect_identical(chains$last, unname(chains$samples[1200, 1, seq_along(target$object$par)]))
@@ -507,7 +707,6 @@ test_that("the draw has the distribution given all data, and the residuals are t
   expect_equal(mean(q), sum(w * d) / sum(w), tolerance = 4 / sqrt(300 * sum(w)) / abs(mean(q)))
   expect_equal(stats::sd(q) * sqrt(sum(w)), 1, tolerance = 4 / sqrt(600))
 
-  before <- TMB::config(DLL = "RTMB")
   expect_message(y <- opal_osa(x, seed = 5), class = "opal_osa_draw", "one_step")
   expect_identical(TMB::config(DLL = "RTMB"), before)
   result <- opal_derived(y, "osa")
@@ -533,7 +732,7 @@ test_that("a draw that does not settle gives no residuals, after a longer try", 
   x <- s301_attach(osa_random_q(osa_known_stock()))
   tried <- integer()
   settled_at <- Inf
-  testthat::local_mocked_bindings(.opal_draw_chains = function(target, n, seed) {
+  testthat::local_mocked_bindings(.opal_draw_chains = function(target, n) {
     tried <<- c(tried, n)
     list(last = target$object$par, rhat = 1.4, ess = 7, settled = n >= settled_at)
   }, .package = "opal")
@@ -559,14 +758,14 @@ test_that("a draw that takes long says so first", {
 })
 
 test_that("chains that disagree are not taken for settled", {
-  target <- list(object = list(par = c(a = 0)))
+  target <- list(object = list(par = c(a = 0)), variance = matrix(1))
   testthat::local_mocked_bindings(.package = "SparseNUTS", sample_snuts = function(...) {
     TMB::config(optimize.instantly = 1L - before$optimize.instantly, DLL = "RTMB")
     list(monitor = data.frame(rhat = now[1], ess_bulk = now[2]), samples = array(1:16, c(4, 2, 2)))
   })
   settled <- function(rhat, ess) {
     now <<- c(rhat, ess)
-    .opal_draw_chains(target, 2L, 1L)$settled
+    .opal_draw_chains(target, 2L)$settled
   }
   now <- NULL
   # A sampler that changes the settings of TMB leaves them as they were.
@@ -574,8 +773,53 @@ test_that("chains that disagree are not taken for settled", {
   expect_true(settled(1.05, 60))
   expect_identical(TMB::config(DLL = "RTMB"), before)
   # The draw is the last step: the first half of the steps are the warm-up.
-  expect_equal(.opal_draw_chains(target, 2L, 1L)$last, 4)
+  expect_equal(.opal_draw_chains(target, 2L)$last, 4)
   expect_false(settled(1.2, 60))
   expect_false(settled(1.05, 30))
   expect_false(settled(NA, 60))
+  # What is known of the others is in the message (Gemini N2).
+  testthat::local_mocked_bindings(.package = "SparseNUTS", sample_snuts = function(...) {
+    list(monitor = data.frame(rhat = c(NA, 1.6, 1), ess_bulk = c(NA, 7, 90)), samples = array(0, c(4, 2, 2)))
+  })
+  chains <- .opal_draw_chains(target, 2L)
+  expect_identical(chains[c("rhat", "ess", "settled")], list(rhat = 1.6, ess = 7, settled = FALSE))
+})
+
+test_that("the sampler gets the scale that was calculated and makes none itself", {
+  x <- s301_attach(s301_random(s301_config(estimate = c("B0", "recruitment_deviation"), rec_lambda = 1)))
+  target <- .opal_draw_target(.opal_object_inputs(x), x$fit$parameters, .opal_engine_objective)
+  by_sampler <- RTMB::sdreport(target$object, skip.delta.method = TRUE)$cov.fixed
+  expect_equal(target$variance, unname(by_sampler), tolerance = 1e-5)
+  testthat::local_mocked_bindings(sdreport = function(...) stop("calculated again"), .package = "RTMB")
+  expect_length(.opal_draw_chains(target, 20L)$last, 5L)
+  # Without a shape of the density at its top there is no draw.
+  testthat::local_mocked_bindings(.opal_engine_object = function(...) {
+    list(par = 1, fn = function(par) 1, env = list(last.par = c(1, 1), spHess = function(...) diag(c(1, 0))))
+  }, .package = "opal")
+  expect_error(.opal_draw_target(.opal_object_inputs(x), x$fit$parameters, .opal_engine_objective),
+               class = "opal_osa_draw_unsettled", "not positive definite")
+})
+
+test_that("seed = NULL goes on with the caller's random numbers, and each try has its own", {
+  x <- s301_attach(s301_random(s301_config(estimate = c("B0", "recruitment_deviation"), rec_lambda = 1)))
+  # Two seeds whose first number in 1 to 1e6 is the same left the same state (Gemini B3).
+  after <- function(seed) {
+    set.seed(seed)
+    s301_quiet(opal_osa(x, seed = NULL))
+    stats::runif(3)
+  }
+  expect_false(identical(after(68), after(895)))
+  expect_identical(after(68), after(68))
+  # The caller's stream goes on, by one number for the chains.
+  set.seed(68)
+  sample.int(.Machine$integer.max, 1L)
+  next_numbers <- stats::runif(3)
+  expect_identical(after(68), next_numbers)
+  seeds <- integer()
+  testthat::local_mocked_bindings(.package = "SparseNUTS", sample_snuts = function(..., seed) {
+    seeds <<- c(seeds, seed)
+    list(monitor = data.frame(rhat = 2, ess_bulk = 5), samples = array(0, c(4, 2, 6)))
+  })
+  expect_error(s301_quiet(opal_osa(x)), class = "opal_osa_draw_unsettled")
+  expect_length(unique(seeds), 2L)
 })

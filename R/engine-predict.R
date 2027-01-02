@@ -22,6 +22,9 @@
   catchability = paste0(
     "informs catchability: the first value of one without an informative prior; if the next ones are ",
     "all off on one side, look at this one"),
+  only = paste0(
+    "informs catchability: the only value of one without an informative prior, so it says nothing of ",
+    "the fit"),
   empty = "expected share almost zero: residual cannot be calculated")
 
 .opal_reason_outlier <- function(above) {

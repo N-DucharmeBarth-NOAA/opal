@@ -27,10 +27,10 @@
 .opal_draw_random_effects <- function(inputs, parameters, objective = .opal_engine_objective,
                                       lengths = .opal_draw_lengths) {
   target <- .opal_draw_target(inputs, parameters, objective)
-  seed <- sample.int(1e6L, 1L)
   .opal_inform_draw_time(target, lengths[1L])
   for (n in lengths) {
-    chains <- .opal_draw_chains(target, n, seed)
+    # Each try from starts of its own.
+    chains <- .opal_draw_chains(target, n)
     if (chains$settled) break
   }
   if (!chains$settled) {
@@ -46,7 +46,7 @@
 }
 
 # The model as a function of the random effects alone, at the fixed effects `parameters`, with the
-# `precision` of the Laplace approximation at the most likely random effects.
+# `variance` of the Laplace approximation at the most likely random effects.
 .opal_draw_target <- function(inputs, parameters, objective) {
   .opal_with_tape_settings({
     laplace <- .opal_engine_object(inputs, objective, parameters, silent = TRUE)
@@ -60,14 +60,21 @@
     # Away from the fit, as in the walks of the exact residuals.
     evaluation <- .opal_seconds(laplace$fn(laplace$par + 0.01))
     # A copy: TMB changes its matrix in place, and Matrix keeps an old factor in it.
-    precision <- as.matrix(env$spHess(best, random = TRUE))
+    variance <- tryCatch(chol2inv(chol(as.matrix(env$spHess(best, random = TRUE)))),
+                         error = function(e) NULL)
+    if (is.null(variance)) {
+      .opal_abort("osa_draw_unsettled", paste(
+        "opal_osa(): at the fit the data and the priors do not say where some of the random effects",
+        "are (their Hessian is not positive definite), so there are no fast residuals. Check the fit",
+        "with opal_check()."))
+    }
     held <- setdiff(names(parameters), inputs$random)
     map <- inputs$map
     map[held] <- lapply(parameters[held], function(x) factor(rep(NA, length(x))))
     at <- env$parList(par = best)[names(parameters)]
     object <- .opal_engine_object(inputs, objective, at, map = map, random = NULL, silent = TRUE)
   })
-  list(object = object, evaluation = evaluation, precision = methods::as(precision, "sparseMatrix"),
+  list(object = object, evaluation = evaluation, variance = variance,
        parameters = function(par) object$env$parList(par)[names(parameters)])
 }
 
@@ -86,18 +93,30 @@
 
 # Two chains of `n` steps after as many to adapt, each from a start of its own, and whether they
 # agree.
-.opal_draw_chains <- function(target, n, seed) {
+#
+# The sampler is scaled by the variance above, as a dense matrix. Left to choose, it would calculate
+# the same matrix again from differences of gradients. Its sparse form saves nothing: recruitment in all
+# years is tied together by the data, and 97 to 99% of the elements of the precision are not 0 in
+# Opakapaka and IO yellowfin (#312).
+#
+# The seed of the chains comes from the caller's random numbers, which go on from there: the sampler
+# itself would leave them in a state that only this seed decides.
+.opal_draw_chains <- function(target, n) {
   settings <- TMB::config(DLL = "RTMB")
   on.exit(do.call(TMB::config, c(settings, list(DLL = "RTMB"))))
+  seed <- sample.int(.Machine$integer.max, 1L)
   q <- NULL
-  utils::capture.output(suppressWarnings(suppressMessages(
-    q <- SparseNUTS::sample_snuts(target$object, num_samples = n, num_warmup = n, chains = 2L,
-                                  cores = 1L, seed = seed, init = "random", metric = "auto",
-                                  Q = target$precision, skip_optimization = TRUE, print = FALSE,
-                                  refresh = 0))))
-  rhat <- max(q$monitor$rhat)
-  ess <- min(q$monitor$ess_bulk)
+  utils::capture.output(suppressWarnings(suppressMessages(.opal_with_seed(
+    seed, q <- SparseNUTS::sample_snuts(
+      target$object, num_samples = n, num_warmup = n, chains = 2L, cores = 1L, seed = seed,
+      init = "random", metric = if (length(target$object$par) > 1L) "dense" else "diag",
+      Qinv = target$variance, skip_optimization = TRUE, print = FALSE, refresh = 0)))))
+  # One that is not known is a failure, but the message has the others.
+  known <- function(v, worst) if (all(is.na(v))) NA_real_ else worst(v, na.rm = TRUE)
+  rhat <- q$monitor$rhat
+  ess <- q$monitor$ess_bulk
   last <- q$samples[dim(q$samples)[1L], 1L, seq_along(target$object$par)]
-  list(last = unname(last), rhat = rhat, ess = ess, samples = q$samples,
-       settled = isTRUE(rhat <= .opal_draw_limits$rhat && ess >= .opal_draw_limits$ess))
+  list(last = unname(last), rhat = known(rhat, max), ess = known(ess, min), samples = q$samples,
+       settled = !anyNA(c(rhat, ess)) && max(rhat) <= .opal_draw_limits$rhat &&
+         min(ess) >= .opal_draw_limits$ess)
 }

@@ -18,6 +18,8 @@
   # Stops where the stored fit is not that of the object.
   opal_rtmb(x)
   inputs <- .opal_object_inputs(x)
+  # The quantities with standard errors are not needed, and would be on every tape.
+  inputs$outputs <- NULL
   # A random effect that the map fixes everywhere is none.
   free <- vapply(inputs$random, function(name) {
     map <- inputs$map[[name]]
@@ -35,28 +37,34 @@
   .opal_osa_check_priors(inputs)
   source <- if (!latent) "exact conditional CDF" else if (method == "draw")
     "one draw of the random effects" else "RTMB marginal OSA"
-  drawn <- NULL
-  if (latent && method == "draw") {
-    draw <- .opal_with_seed(seed, .opal_draw_random_effects(inputs, parameters))
-    parameters <- draw$parameters
-    drawn <- .opal_drawn_effects(inputs, parameters)
-    # Given the draw there is nothing left to integrate.
-    inputs$random <- character()
-  }
-  walk <- .opal_engine(parameters, inputs)
   weak <- .opal_default_prior_catchability(x[["config"]], inputs)
-  clock <- if (length(inputs$random)) {
-    chosen$call <- .opal_osa_call(seed, conf, name, types, fleets, years, directory)
-    .opal_osa_clock(x, inputs, parameters, walk, chosen, weak, max_hours, progress,
-                    .opal_osa_store(x, directory, chosen))
-  }
-  parts <- .opal_with_seed(seed, list(
-    index = if (nrow(inputs$index_records)) .opal_index_residuals(
-      inputs, parameters, chosen$indices,
-      if (is.null(types) || "index" %in% types) chosen$fleets else character(), chosen$years,
-      weak = weak, clock = clock),
-    composition = if (nrow(inputs$composition_records)) .opal_engine_composition_residuals(
-      inputs, .opal_engine_objective, parameters, chosen$fleets, chosen$years, clock, types)))
+  informs <- .opal_catchability_reason(inputs, weak)
+  drawn <- NULL
+  # The draw and the random points in the ranges of the counts from one stream of random numbers.
+  .opal_with_seed(seed, {
+    if (latent && method == "draw") {
+      draw <- .opal_draw_random_effects(inputs, parameters)
+      parameters <- draw$parameters
+      drawn <- .opal_drawn_effects(inputs, parameters)
+      # Given the draw there is nothing left to integrate. The first value of a catchability then has a
+      # residual, but not the only one: whatever it is, the catchability is drawn around it.
+      inputs$random <- character()
+      informs[informs != .opal_reason$only] <- ""
+    }
+    walk <- .opal_engine(parameters, inputs)
+    clock <- if (length(inputs$random)) {
+      chosen$call <- .opal_osa_call(seed, conf, name, types, fleets, years, directory)
+      .opal_osa_clock(x, inputs, parameters, walk, chosen, weak, max_hours, progress,
+                      .opal_osa_store(x, directory, chosen))
+    }
+    parts <- list(
+      index = if (nrow(inputs$index_records)) .opal_index_residuals(
+        inputs, parameters, chosen$indices,
+        if (is.null(types) || "index" %in% types) chosen$fleets else character(), chosen$years,
+        informs = informs, clock = clock),
+      composition = if (nrow(inputs$composition_records)) .opal_engine_composition_residuals(
+        inputs, .opal_engine_objective, parameters, chosen$fleets, chosen$years, clock, types))
+  })
   residuals <- rbind(.opal_osa_index_table(x, parts$index),
                      .opal_osa_composition_table(x, inputs, parameters, walk, parts$composition))
   if (is.null(residuals) || !nrow(residuals)) {
@@ -65,7 +73,10 @@
   residuals$source <- source
   row.names(residuals) <- NULL
   .opal_osa_warn(residuals)
-  if (!is.null(drawn)) .opal_inform_draw(chosen$indices$year, draw$evaluation, max_hours)
+  if (!is.null(drawn)) {
+    r <- inputs$index_records
+    .opal_inform_draw(chosen$indices$year[r$row[r$lambda != 0]], draw$evaluation, max_hours)
+  }
   result <- list(residuals = residuals, summary = .opal_osa_summary(residuals, conf), conf = conf,
                  conditioning = if (is.null(drawn)) {
                    "Fitted parameters; other observation streams held observed"
@@ -75,7 +86,8 @@
                                                    types = types, fleets = chosen$fleets, years = chosen$years))
 }
 
-# What the residuals at a draw are, in every call: they look like exact ones.
+# What the residuals at a draw are, in every call: they look like exact ones. `years`: those of the
+# index values in the fit.
 .opal_inform_draw <- function(years, evaluation, max_hours) {
   call <- "opal_osa(x, name = \"osa_exact\", method = \"one_step\""
   last <- max(years, -Inf)
@@ -239,8 +251,17 @@
   left <- setdiff(seq_len(nrow(d)), row)
   k <- c(row, left)
   none <- rep(NA_real_, length(left))
+  # A series with several versions of catchability is several datasets, as in opal_data_weights(). A
+  # value outside the model years goes with the nearest version.
+  inputs <- x[["engine_inputs"]]
+  step <- ifelse(is.na(when$step), ifelse(d$year > max(inputs$steps$year), max(inputs$steps$step), 1L),
+                 when$step)
+  version <- .opal_engine_version_at(inputs$version_index, "catchability", d$index, step, 1L)
+  used <- unique(data.frame(index = d$index, version = version))
+  label <- .opal_index_label(d$index, inputs$versions$name[version],
+                             d$index %in% used$index[duplicated(used$index)])
   .opal_osa_rows(list(
-    dataset = paste("CPUE", d$index[k]), type = "index", distribution = "lognormal",
+    dataset = paste("CPUE", label[k]), type = "index", distribution = "lognormal",
     index = as.character(d$index[k]), fleet = as.character(d$fleet[k]), row = k,
     year = as.integer(d$year[k]), step = when$step[k], t = when$t[k],
     observed = c(residuals$observed, d$value[left]), predicted = c(residuals$predicted, none),
@@ -294,6 +315,7 @@
       include = residuals$include, reason = residuals$reason))
   }
   left <- which(!id %in% in_engine)
+  left <- left[order(id[left], d$bin_lower[left])]
   if (length(left)) {
     i <- id[left]
     s <- samples[i, , drop = FALSE]
@@ -316,7 +338,7 @@
 
 # The SDNR and its interval by dataset, in the order of the table, and the mean with its `limit`:
 # by chance a mean is nearer to 0 than that with the probability `conf`. For an index also those of
-# its last 20 years: a slow drift of catchability shows there in the mean, and hardly in the SDNR
+# the last 20 years that it has in the fit, as far as they were calculated: a slow drift of catchability shows there in the mean, and hardly in the SDNR
 # (#312).
 .opal_osa_summary <- function(residuals, conf) {
   groups <- split(residuals, factor(residuals$dataset, levels = unique(residuals$dataset)))
@@ -333,8 +355,10 @@
 .opal_osa_late_years <- 20L
 .opal_osa_means <- function(z, conf) {
   limit <- function(n) if (n > 0L) stats::qnorm((1 + conf) / 2) / sqrt(n) else NA_real_
-  late <- z$residual[z$include & z$type == "index" &
-                       z$year > max(z$year[z$include], -Inf) - .opal_osa_late_years]
+  fitted <- z$type == "index" & !is.na(z$step) &
+    !z$reason %in% c("lambda = 0", .opal_osa_unused(FALSE, 1L))
+  late <- z$residual[z$include & fitted &
+                       z$year > max(z$year[fitted], -Inf) - .opal_osa_late_years]
   data.frame(mean_limit = limit(sum(z$include)),
              mean_late = if (length(late)) mean(late) else NA_real_,
              mean_late_limit = limit(length(late)))
@@ -380,7 +404,7 @@
   clock <- new.env(parent = emptyenv())
   clock$show <- isTRUE(progress)
   timed <- .opal_checkpoint(store, c("residuals", timing), function() {
-    .opal_time_residuals(inputs, parameters, chosen, evaluations$each, quick)
+    .opal_time_residuals(inputs, parameters, chosen, evaluations$each, quick, walk, weak)
   })
   clock$store <- store
   clock$each <- Map(`*`, evaluations$each, timed$seconds[names(evaluations$each)])
@@ -447,14 +471,21 @@
 # one for three, from the beginning to the end of the series, differ by two residuals. The
 # conditions of these residuals are not those of the real ones, so they are not kept. Series with
 # fewer than three residuals are not tried: `quick` is the time of one evaluation.
-.opal_time_residuals <- function(inputs, parameters, chosen, each, quick) {
+.opal_time_residuals <- function(inputs, parameters, chosen, each, quick, walk = NULL, weak = integer()) {
   seconds <- lapply(each, function(x) quick)
   tape <- 0
   .opal_walks_readable()
   .opal_with_tape_settings(for (name in names(each)) {
     cells <- which(each[[name]] > 0)
     if (length(cells) < 3L) next
-    ask <- .opal_trial(name, inputs, parameters, chosen)
+    ask <- .opal_trial(name, inputs, parameters, chosen, walk, weak)
+    # Counts and shares need a call of their own, so only the kind that will take longer is tried.
+    counts <- attr(ask, "counts")
+    if (!is.null(counts)) {
+      most <- sum(each[[name]][cells][counts[cells]]) >= sum(each[[name]][cells][!counts[cells]])
+      cells <- cells[counts[cells] == most]
+      if (length(cells) < 3L) next
+    }
     three <- cells[ceiling(length(cells) * c(1, 3, 5) / 6)]
     one <- .opal_seconds(ask(three[2L]))
     # The first call is slower, which matters in a small model.
@@ -466,18 +497,24 @@
   list(seconds = seconds, tape = tape)
 }
 
-# A function of a few observations of `name` that makes the first call of RTMB for them.
-.opal_trial <- function(name, inputs, parameters, chosen) {
+# A function of a few observations of `name` that makes the first call of RTMB for them, as
+# .opal_predict_index() and .opal_predict_compositions() do. For compositions its attribute `counts` says
+# which are counts, and not shares.
+.opal_trial <- function(name, inputs, parameters, chosen, walk, weak) {
   if (name == "index_obs") {
     object <- .opal_engine_object(inputs, .opal_engine_objective, parameters, silent = TRUE)
     object$env$obs$index_obs <- object$env$obs$index_obs + .opal_index_shift
-    sd <- inputs$index_records$sd_log[order(inputs$index_records$obs)]
+    r <- inputs$index_records
+    expected <- .opal_index_expected(walk$vulnerable, parameters, inputs, walk$vulnerable_unfished)
+    sd <- (expected$sd / sqrt(r$lambda))[order(r$obs)]
+    given <- r$obs[.opal_informs_catchability(inputs, weak)]
     return(function(cells) .opal_predict(
-      object, name, cells, seq_len(cells[1L] - 1L), discrete = FALSE, seed = NULL,
+      object, name, cells, sort(union(given, seq_len(cells[1L] - 1L))), discrete = FALSE, seed = NULL,
       adaptive = FALSE, h = min(sd[cells]) / 2, ytol = 10, maxit = 100))
   }
   data <- suppressWarnings(suppressMessages(.opal_residual_data(
     inputs$composition_records, inputs$comp_obs, chosen$fleets, chosen$years, chosen$types)))
+  ytol <- .opal_expected_count_walk(data, inputs, parameters, walk)
   inputs$composition_records <- data$records
   inputs$comp_obs <- data$comp_obs
   inputs$composition_records$logit <- .opal_logits(data$records, data$comp_obs)
@@ -486,24 +523,33 @@
   largest <- max(data$records$n[fish], 1)
   of <- data$table$record[match(seq_along(data$comp_obs), data$table$cell)]
   counts <- fish[match(of, data$records$record)]
-  function(cells) {
-    for (group in split(cells, counts[cells])) {
-      if (counts[group[1L]]) {
-        .opal_predict(object, name, group, seq_len(group[1L] - 1L), discrete = TRUE, seed = 1L,
-                      range = c(0, largest + 1), adaptive = FALSE, ytol = 25, maxit = largest + 1)
-      } else {
-        .opal_predict(object, name, group, seq_len(group[1L] - 1L), walk = FALSE, discrete = FALSE,
-                      range = c(-Inf, Inf), splineApprox = FALSE, seed = NULL)
-      }
+  structure(function(cells) {
+    if (counts[cells[1L]]) {
+      .opal_predict(object, name, cells, seq_len(cells[1L] - 1L), discrete = TRUE, seed = 1L,
+                    range = c(0, largest + 1), adaptive = FALSE, ytol = ytol, maxit = largest + 1)
+    } else {
+      .opal_predict(object, name, cells, seq_len(cells[1L] - 1L), walk = FALSE, discrete = FALSE,
+                    range = c(-Inf, Inf), splineApprox = FALSE, seed = NULL)
     }
-  }
+  }, counts = unname(counts))
+}
+
+# How far the sums over counts are expected to go (.opal_count_walk()), from the shapes at the fit.
+.opal_expected_count_walk <- function(data, inputs, parameters, walk) {
+  r <- data$records
+  p <- lapply(.opal_composition_expected(r, walk, inputs), `[[`, "p")
+  j <- match(data$table$record, r$record)
+  k <- which(data$table$reason == "")
+  k <- k[.opal_composition_is(r$distribution, "counts")[j[k]]]
+  .opal_count_walk(r, data$comp_obs, data$table[k, , drop = FALSE], j[k], p,
+                   .opal_composition_theta(r, parameters))
 }
 
 # The expected number of evaluations for each element of `index_obs` and of the `comp_obs` of
 # whole fish, 0 for those without a residual: `each` in one call, and in `all`. `before` is the
 # number of bins that .opal_given_before() works on.
 #
-# * A count is varied until its probability has fallen by exp(25), which is known from the fit.
+# * A count is varied until its probability has fallen by exp(25) or more, which is known from the fit.
 # * An index value is varied in steps of half and of a quarter of its SD over about 4.5 SDs of
 #   its prediction on each side: 22 and 41 evaluations on three assessment models.
 # * A share is integrated by integrate(), mostly with 15 x 21 x 2 points or less, and one above 1
@@ -526,6 +572,7 @@
   if (nrow(data$records)) {
     expected <- .opal_composition_expected(data$records, walk, inputs)
     theta <- .opal_composition_theta(data$records, parameters)
+    ytol <- .opal_expected_count_walk(data, inputs, parameters, walk)
     j <- match(data$table$record, data$records$record)
     for (i in which(data$table$reason == "")) {
       s <- j[i]
@@ -536,7 +583,7 @@
       share[data$table$cell[i]] <- if (record$distribution == "dirichlet") 300 else {
         x <- data$comp_obs[record$obs_start:record$obs_end]
         1 + .opal_counts_walked(x, data$table$bin[i], expected[[s]]$p, theta[[s]],
-                                record$distribution)
+                                record$distribution, ytol)
       }
     }
   }
@@ -545,9 +592,9 @@
        before = before)
 }
 
-# How many counts of a bin are less than exp(25) times less probable than the observed one,
+# How many counts of a bin are less than exp(ytol) times less probable than the observed one,
 # with the first on each side that is not.
-.opal_counts_walked <- function(x, bin, p, theta, distribution, ytol = 25) {
+.opal_counts_walked <- function(x, bin, p, theta, distribution, ytol) {
   f <- if (distribution == "multinomial") .opal_multinomial_bin else .opal_dirichlet_multinomial_bin
   left <- sum(x[bin:length(x)])
   value <- f(0:left, left, p[bin], sum(p[(bin + 1L):length(p)]), theta)

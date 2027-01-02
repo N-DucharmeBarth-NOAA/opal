@@ -333,15 +333,20 @@
 #'   the data, `step` the model's time step and `t` the time in years. `observed` and `predicted`
 #'   are index values, or proportions as the likelihood has them; `n` is the sample size in the
 #'   likelihood and `fish` the whole fish in the bin that the residual is calculated with. In a model
-#'   with random effects `predicted` is the value at the fit, with the random effects that all data
-#'   together make most likely. An exact residual compares `observed` with another value, the
-#'   prediction from the observations before it, so it cannot be worked out from these columns.
+#'   with random effects `predicted` depends on the kind of residual. For the fast ones it is the value
+#'   at the draw, with which they compare `observed`; it is another for each `seed`. For the exact ones
+#'   it is the value at the fit, with the random effects that all data together make most likely. An
+#'   exact residual compares `observed` with yet another value, the prediction from the observations
+#'   before it, so it cannot be worked out from these columns. `bin_lower` and `bin_upper` are the edges
+#'   of the bins that the fit has: where `min_size` and `max_size` leave bins out and add their fish to the
+#'   ends, the edges of the end bins are not moved outwards.
 #' * **Order.** Observations are in order of time, the values of all indices together. With random
 #'   effects and several indices the residuals of an index therefore differ from those of the engine of
 #'   opal 0.2.0, which takes the rows as they stand in the data: each is given other values before it.
 #' * **The summary** also has the `mean` of the residuals with its `mean_limit`: if the model is true the
 #'   mean is between minus and plus this with the probability `conf`. For an index `mean_late` and
-#'   `mean_late_limit` are the same for the last 20 of the years calculated. Blank residuals, so also
+#'   `mean_late_limit` are the same for the last 20 years that it has in the fit, as far as they
+#'   were calculated. Blank residuals, so also
 #'   extreme outliers, are in neither mean: look at `excluded` too. A mean beyond its limit says that the model
 #'   is off in one direction, as with a slow drift in catchability, which the SDNR hardly shows.
 #' * **Whole fish.** A multinomial or Dirichlet-multinomial sample is rounded to the nearest whole
@@ -349,18 +354,27 @@
 #'   counts as less than one fish (after `n_cap`, `var_adjust` and the weight) has no residual: such
 #'   a size is a weight and not a number of fish. Residuals of samples of a few fish are coarse.
 #' * **Weights.** Residuals follow the weight (lambda) of an index and of multinomial samples, as the
-#'   variance that it implies. Those of the two Dirichlet distributions do not, with a warning.
+#'   variance that it implies. Those of the two Dirichlet distributions do not, with a warning. With
+#'   random effects such a weight still counts in what the data say about these, so a weight other
+#'   than 1 makes these residuals as a whole too large or too small.
 #' * **Time.** Without random effects the residuals are exact and take seconds. With them each exact one
 #'   takes several evaluations of the model, every one with an optimisation of the random effects.
 #'   `opal_osa()` says how long it expects to take before it starts: about an hour and a half for a model
 #'   of 75 years with 1,300 residuals, but weeks for quarterly models with tens of thousands. It
 #'   stops above `max_hours`; choose `types`, `fleets` or `years` then. Chosen parts can be calculated in
 #'   several R sessions at the same time, with the same numbers.
+#' * **Parts calculated apart** are results of their own, under the `name` that you give each. The rows
+#'   that a part has are those whose `reason` is not `"not calculated"`; put together from several parts
+#'   they are the table of one calculation. Sessions that share a `directory` do not use each other's
+#'   files for different parts: where one call of RTMB ends and the next begins depends on what is
+#'   asked for.
 #' * **Averaged catchability.** With `method = "one_step"`, where catchability is a random effect without a prior, or with the wide
 #'   one that opal gives by default, the first value of each catchability has no residual, with the
 #'   reason `"informs catchability: ..."`: the model does not say where to expect it. All other values
 #'   are compared with their prediction given this one. So an outlier in the first value shows in the
-#'   next ones: when these are all far off on one side, look at the first value, not at them.
+#'   next ones: when these are all far off on one side, look at the first value, not at them. Fast
+#'   residuals have one for the first value too, but not for a value that is the only one of its
+#'   catchability: that follows it, whatever the value is.
 #' * **Other reasons** for a missing residual: `"not used in the fit (use = FALSE)"`, `"outside the
 #'   model years"`, `"no fish in the size range, or a sample size of 0"`, `"sample size below 1"`,
 #'   `"concentration below 1e-4"` (a Dirichlet bin that is expected to be empty) and
@@ -874,6 +888,13 @@ plot_osa_residuals <- function(x, name = "osa", type = c("time", "qq")) {
   type <- match.arg(type)
   df <- opal_derived(x, name)$residuals
   label <- .opal_osa_label(df$source)
+  if (!any(is.finite(df$residual))) {
+    why <- sort(table(sub(":.*", "", df$reason)), decreasing = TRUE)
+    .opal_abort("osa_nothing_to_plot", sprintf(paste(
+      "plot_osa_residuals(): none of the %d observations has a residual (%s). See the column `reason` of",
+      "opal_derived(x, \"%s\")$residuals."), nrow(df),
+      paste(sprintf("%d: %s", why, names(why)), collapse = "; "), name))
+  }
   df <- df[is.finite(df$residual), ]
   if (type == "qq") {
     p <- ggplot2::ggplot(df, ggplot2::aes(sample = .data$residual)) +

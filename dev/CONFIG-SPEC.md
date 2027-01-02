@@ -2749,6 +2749,7 @@ likelihood reads them (step 12.5 is step 12).
 | `osa_draw` | M | *(proposed, #312)* `opal_osa()` on the new engine of a model with random effects by the default method: the residuals are those at one draw of the random effects, what they can hide, and the call for the exact ones |
 | `osa_draw_unsettled` | E | *(proposed, #312)* the same when the two chains of the draw do not agree after the longer run (R-hat above 1.1, or fewer than 40 effective draws), or the most likely random effects are not found. No residuals |
 | `osa_resumed` | M | *(proposed, #312)* `opal_osa(method = "one_step", directory = )` finds parts of the same calculation in the folder: how much of it |
+| `osa_nothing_to_plot` | E | *(proposed, #312)* `plot_osa_residuals()`: no observation has a residual. Gives the reasons with their numbers |
 | `osa_checkpoint` | W | *(proposed, #312)* the same cannot write a part; once, and the calculation goes on |
 | `osa_checkpoint_damaged` | M | *(proposed, #312)* a file there is damaged or holds something else. Names it; that part is calculated again |
 | `osa_blank` | W | *(proposed, #312)* `opal_osa()` on the new engine: residuals that should be there could not be calculated or are extreme outliers; their number by reason |
