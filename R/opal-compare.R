@@ -4,7 +4,9 @@
 # opal_compare() and opal_multistart(). `fits` may contain NULL (a failed
 # multi-start run), which gives NA. With `gradient_fallback`, a fit without a
 # stored check takes max_gradient from its optimisation record (opal_compare);
-# opal_multistart() keeps NA there.
+# opal_multistart() keeps NA there. The gradient is the one that decides whether a fit converged:
+# the largest of the parameters that no bound holds (`max_gradient_kkt`, #288); `at_bounds` is the
+# number of those that one holds. A check stored before there was one has only the largest of all.
 .opal_fit_columns <- function(fits, gradient_fallback = FALSE) {
   records <- lapply(fits, function(fit) fit$validation$fit)
   opt_value <- function(name, type) {
@@ -17,18 +19,27 @@
       if (length(value) == 1L) as.vector(value, typeof(type)) else type[NA_integer_]
     }, type)
   }
-  max_gradient <- metric("max_gradient", numeric(1))
+  deciding <- function(o) .opal_scalar(o$max_gradient_kkt, .opal_scalar(o$max_gradient, NA_real_))
+  max_gradient <- vapply(records, function(record) deciding(record$metrics), numeric(1))
+  at_bounds <- vapply(records, function(record) {
+    held <- record$metrics$at_bounds
+    if (is.data.frame(held)) nrow(held) else NA_integer_
+  }, integer(1))
   if (gradient_fallback) {
     unchecked <- vapply(records, is.null, logical(1))
     max_gradient[unchecked] <- vapply(fits[unchecked], function(fit) {
       o <- fit$fit$diagnostics$optimisation
-      .opal_scalar(if (is.list(o)) o$max_gradient, NA_real_)
+      if (is.list(o)) deciding(o) else NA_real_
     }, numeric(1))
+    at_bounds[unchecked] <- vapply(fits[unchecked], function(fit) {
+      o <- fit$fit$diagnostics$optimisation
+      if (is.list(o) && !is.null(o$max_gradient_kkt)) length(o$kkt_masked) else NA_integer_
+    }, integer(1))
   }
   data.frame(
     objective = opt_value("objective", numeric(1)),
     convergence = opt_value("convergence", integer(1)),
-    max_gradient = max_gradient,
+    max_gradient = max_gradient, at_bounds = at_bounds,
     positive_hessian = metric("positive_hessian", logical(1)),
     check_passed = vapply(records, function(record) {
       if (is.null(record)) NA else isTRUE(record$passes)
@@ -157,9 +168,12 @@
 #' @details
 #' `"fit"` gives `objective`; `delta`, the objective above the lowest among
 #' the fits; `n_par`, the number of estimated fixed effects; `convergence`,
-#' the `nlminb()` code; `max_gradient`, the maximum absolute gradient from
-#' the stored [opal_check()] result or, for a fit not checked, from its
-#' optimisation record (`NA` without either); and `positive_hessian` and
+#' the `nlminb()` code; `max_gradient`, the maximum absolute gradient of the
+#' parameters that no bound holds, by which [opal_check()] judges the fit, from
+#' the stored check or, for a fit not checked, from its
+#' optimisation record (`NA` without either); `at_bounds`, the number of parameters
+#' that a bound holds, whose gradient is left out because it cannot become 0
+#' (`summary()` of the fit names them); and `positive_hessian` and
 #' `check_passed` from the stored check (`NA` if the fit was not checked).
 #' These are the columns of [opal_multistart()]'s table, except that its
 #' `max_gradient` is `NA` for unchecked fits.
@@ -311,8 +325,8 @@ opal_compare <- function(..., what = c("fit", "diagnostics"), parameters = FALSE
     out$delta <- columns$objective - min(columns$objective[comparable])
     out$delta[!comparable] <- NA
     out$n_par <- vapply(fits, function(f) length(f$fit$opt$par), integer(1))
-    out <- cbind(out, columns[c("convergence", "max_gradient", "positive_hessian",
-                                "check_passed")])
+    out <- cbind(out, columns[c("convergence", "max_gradient", "at_bounds",
+                                "positive_hessian", "check_passed")])
   }
   if ("diagnostics" %in% what) out <- cbind(out, .opal_diagnostic_columns(fits))
   if ("objective" %in% what) out <- cbind(out, compared$values)

@@ -7,9 +7,7 @@
 opal_data_weights(fit, cfg = NULL)
 }
 \arguments{
-\item{fit}{A fitted model without random effects: the result of
-\code{\link[=opal_fit]{opal_fit()}}. A fit with random effects is an error (\code{weights_fit}):
-its objective is the Laplace marginal, not the sum of the terms.}
+\item{fit}{A fitted model: the result of \code{\link[=opal_fit]{opal_fit()}}.}
 
 \item{cfg}{Optional: the \code{\link[=opal_config]{opal_config()}} the fit was set up from, to name
 fleets and indices; otherwise they are named by their position
@@ -59,6 +57,11 @@ n under the Dirichlet-multinomial, as it uses. Recruitment, initial
 recruitment, prior and penalty terms are rows of their own. Every term is
 weighted (its likelihood weight, \code{lambda}), and the shares are of the
 objective, the sum of the weighted terms (invariant 6).
+
+With random effects, such as recruitment deviations, the terms are those of the joint objective at
+the fitted random effects, and the shares are of their sum. The fit minimises another number, the
+objective with the random effects integrated out, which is not a sum of terms; the printout gives
+both. So compare the data sets of one fit with each other, not with those of a penalised fit.
 }
 \examples{
 \donttest{
