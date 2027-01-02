@@ -1375,7 +1375,8 @@ expectation of the guard in R32.
   random deviations are drawn once, from the product of their density, with its
   weight, and their normal priors, which is normal too: precision `lambda *
   count / sigma_r^2 + 1 / s^2`. Other random effects, whose only density is
-  their prior, are drawn from it where it is normal or lognormal. A prior of an
+  their prior, are drawn from it where it is normal or lognormal, before the
+  deviations, which follow a `sigma_r` that is random itself. A prior of an
   element that the map fixes does not count. With a prior of another form, or
   without any, simulation stops with an error that says so *(decided 2027-01-01,
   #361)*. Under the default preset setup refuses a prior beside the density of
