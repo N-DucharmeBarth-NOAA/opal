@@ -391,13 +391,14 @@
 
 # Whether the phases of `x` are those of its configuration, in either form.
 .opal_phases_configured <- function(x) {
-  sets <- function(phases) .opal_phase_sets(phases, x$parameters, x$map, x$random)
+  sets <- function(phases) .opal_phase_sets(phases, x$parameters, x$map, .opal_phase_random(x))
   identical(sets(x$phases), sets(.opal_engine_inputs(x[["config"]])$phases))
 }
 
-.opal_phases_valid <- function(phases, x) {
+# Whether the model `x` can have `phases`. `random`: what has to wait for the last phase.
+.opal_phases_valid <- function(phases, x, random = .opal_phase_random(x)) {
   tryCatch({
-    .opal_phase_sets(phases, x$parameters, x$map, x$random)
+    .opal_phase_sets(phases, x$parameters, x$map, random)
     TRUE
   }, error = function(e) FALSE)
 }
@@ -518,12 +519,14 @@
   x$config$parameters <- p
   x$config <- .opal_phases_without_sigma_r(x[["config"]])
   model <- .opal_configured_model(x)
+  # What opal only averages over can be in any phase.
+  random <- setdiff(model$random, model$engine_inputs$averaged)
   if (own) {
     phases <- .opal_sigma_phases(x$phases, x$parameters, model$map)
-    x["phases"] <- list(if (.opal_phases_valid(phases, model)) phases)
+    x["phases"] <- list(if (.opal_phases_valid(phases, model, random)) phases)
   } else if (!is.null(x$phases)) {
     phases <- .opal_engine_inputs(x[["config"]])$phases
-    if (!.opal_phases_valid(phases, model)) {
+    if (!.opal_phases_valid(phases, model, random)) {
       x$config$phases <- x[["config"]]$phases[0L, , drop = FALSE]
       x$config$parameters$phase <- NA_integer_
       phases <- NULL

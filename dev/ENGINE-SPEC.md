@@ -328,6 +328,9 @@ choice of fleets or years or because they are of the other kind, split a call.
   integral over this catchability given its first value is the same constant
   whatever the other random effects are. *(proposed)* opal's own default prior
   counts as none here; one of the user gives the value a residual.
+  Catchability as a fixed effect gives other residuals, which agree: in an index that is normal given
+  the stock the n residuals have the sum of squares of the n - 1 others, and those of
+  the compositions hardly change.
 * **Several deviations** (#312). Against integration on a grid, with two or
   three recruitment deviations of SD 0.6 to 1.5, samples of 30 to 100 fish from
   overlapping cohorts, outliers and weak cohorts: the largest error of about
