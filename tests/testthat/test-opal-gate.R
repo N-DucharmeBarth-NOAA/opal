@@ -349,7 +349,10 @@ test_that("the functions that work are not stopped, and every row names an expor
     },
     opal_posterior = function() opal_posterior(sampled(fit)),
     opal_grid_mcmc = function() sampled_grid(),
-    opal_grid_draws = function() opal_grid_draws(sampled_grid(), 4))
+    opal_grid_draws = function() opal_grid_draws(sampled_grid(), 4),
+    opal_osa = function() s301_quiet(opal_osa(fit)),
+    plot_osa_residuals = function() plot_osa_residuals(s301_quiet(opal_osa(fit))),
+    plot_osa_sdnr = function() plot_osa_sdnr(s301_quiet(opal_osa(fit))))
   expect_setequal(names(calls), setdiff(names(.opal_engine_functions), gate_refused()))
   for (fn in names(calls)) expect_no_error(calls[[fn]]())
 })
