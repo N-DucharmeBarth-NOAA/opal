@@ -1851,9 +1851,9 @@ changing the fit object's identity or its engine side (#337, #342, #348).
   `sdreport`; `NA` with neither); nothing is evaluated for it. Elements
   sharing an estimate can differ in table value; the row is the first's. `B0` has
   the unit mass units times count units only while spawning output is mature
-  biomass (every element of fecundity has opal's default, under either preset, or, in a
-  configuration written before #435, still its values; no spawning potential; not an
-  import), else `NA`; `growth_rmax` is in
+  biomass (every element of fecundity has opal's default, under either preset, or the numbers of the
+  weight in a configuration written before #435 or in an import *(#311, 2027-01-02)*; not values that the
+  user gives; no spawning potential), else `NA`; `growth_rmax` is in
   length units per year. One estimate for several indices (a recycled 0.2.0
   per-index value) is one row named by the first index, the others in `shared`.
   Without the record's catchability versions `version` is `NA`. `year` is the model year, the value
@@ -2856,9 +2856,11 @@ likelihood reads them (step 12.5 is step 12).
 | `catchability_argument` | E | `opal_catchability()`: `x` is not a fitted `opal_obj` |
 | `catchability_no_index` | E | `opal_catchability()`: the model has no index rows |
 | `plot_model_mix` | E | plots of a list of models: configured models and 0.2.0 models are mixed |
-| `new_engine_only` | E | *(#311)* `get_composition_fit()`, `get_index_fit()`, `get_mean_size_fit()`: `x` is not an object of the new engine. For one of 0.2.0's engine it names `opal_report()` and the plots |
-| `plot_runtime` | E | *(#311)* `plot_cpue()`, `plot_composition()`, `plot_mean_size()`: the RTMB objective of a model of the new engine in place of its object |
+| `new_engine_only` | E | *(#311)* `get_composition_fit()`, `get_index_fit()`, `get_mean_size_fit()` and the tables of the stock: `x` is not an object of the new engine. For one of 0.2.0's engine it names `opal_report()` and the plots |
+| `table_source` | E | *(proposed, #311)* `get_ssb()` and the other tables of the stock: `source` is not "fit" or "mcmc", or `draws` was given without "mcmc" |
+| `plot_runtime` | E | *(#311)* the plots of a fitted model: the RTMB objective of a model of the new engine in place of its object |
 | `plot_no_composition` | E | *(#311)* `plot_composition()`, `plot_mean_size()`: no sample matches the selection |
+| `plot_no_catch` | E | *(#311)* `plot_catch()`, `plot_hrate()`: no fleet takes a catch in the model |
 | `plot_no_cpue` | E | `plot_cpue()`: a model has no index observations used in the likelihood |
 | `plot_dt_mismatch` | E | `plot_cpue()`: the models have different step lengths |
 | `plot_series_mapped` | M | `plot_cpue()`: one model's series that split the year are drawn as another model's series |

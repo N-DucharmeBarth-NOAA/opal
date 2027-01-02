@@ -92,6 +92,7 @@ reference:
       - opal_check
       - opal_report
       - get_composition_fit
+      - get_ssb
       - opal_catchability
       - opal_io
       - opal_clear_cache
@@ -134,6 +135,7 @@ reference:
       - plot_catch
       - plot_cpue
       - plot_hrate
+      - plot_natural_mortality
       - plot_initial_numbers
       - plot_recruitment
   - title: Observation data
@@ -191,9 +193,8 @@ reference:
       - get_par_table
       - extract_fixed
   - title: Model components
-    desc: Lower-level functions used by the assessment model and advanced workflows. The natural-mortality plot takes a data list and an RTMB runtime.
+    desc: Lower-level functions used by the assessment model and advanced workflows.
     contents:
-      - plot_natural_mortality
       - cmb
       - convert_rtmb_selex_to_ss3
       - convert_ss3_selex_to_rtmb
@@ -208,10 +209,8 @@ reference:
       - get_length_like
       - get_maturity_at_age
       - get_pla
-      - get_recruitment
       - get_recruitment_prior
       - get_sd_at_age
-      - get_selectivity
       - get_unfished_init
       - get_weight_at_length
       - get_weight_like

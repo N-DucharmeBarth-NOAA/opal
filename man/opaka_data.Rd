@@ -108,8 +108,7 @@ instantaneous rate (0.135) across all ages.}
 \item{sel_type_f}{Selectivity function type by fishery (3 elements). Integer
 codes: 1 = logistic, 2 = double-normal, 3 = double Richards. Curves
 are evaluated on length; the optional \code{sel_basis_f} data element
-(1 = length, 2 = age) evaluates them on age instead (see
-\code{\link[=get_selectivity]{get_selectivity()}}).}
+(1 = length, 2 = age) evaluates them on age instead.}
 }
 
 \strong{Priors:}
