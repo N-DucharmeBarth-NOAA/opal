@@ -73,10 +73,18 @@ The configuration.
   `recruitment_bias_adjustment` rows (`init` 1, or 0 where the
   deviations are fixed; fixed).
 
-On this version of the engine only the default (settlement at the
-spawning event, `"per_step"`) runs; other rows are kept and
+With settlement at the spawning event, the default, the new engine
+(`opal_setup(engine = "event_walk")`) runs every `deviations`; that of
+opal 0.2.0 runs `"per_step"` only. Other rows are kept, and
 [`opal_setup()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md)
-(#243) reports the stage that adds them (stage 7).
+reports the stage that adds them (stage 7).
+
+**Deviations per year** (`"per_year"`): all steps of a model year take
+one deviation, so `sigma_r` is the standard deviation of a whole year.
+One deviation for the four quarters of a year varies recruitment of the
+year more than four independent ones with the same `sigma_r`, whose
+errors partly cancel: a `sigma_r` of 0.6 for quarters is about 0.32 for
+years.
 
 ## See also
 

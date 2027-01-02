@@ -128,9 +128,15 @@ deviations (<code>"per_step"</code>: one per step; <code>"per_year"</code>: one 
 <code>estimate</code> as the existing rows) and so are the
 <code>recruitment_bias_adjustment</code> rows (<code>init</code> 1, or 0 where the deviations
 are fixed; fixed).</p></li>
-</ul><p>On this version of the engine only the default (settlement at the
-spawning event, <code>"per_step"</code>) runs; other rows are kept and
-<code><a href="opal_setup.html">opal_setup()</a></code> (#243) reports the stage that adds them (stage 7).</p>
+</ul><p>With settlement at the spawning event, the default, the new engine
+(<code>opal_setup(engine = "event_walk")</code>) runs every <code>deviations</code>; that of opal
+0.2.0 runs <code>"per_step"</code> only. Other rows are kept, and <code><a href="opal_setup.html">opal_setup()</a></code> reports
+the stage that adds them (stage 7).</p>
+<p><strong>Deviations per year</strong> (<code>"per_year"</code>): all steps of a model year take one
+deviation, so <code>sigma_r</code> is the standard deviation of a whole year. One
+deviation for the four quarters of a year varies recruitment of the year more
+than four independent ones with the same <code>sigma_r</code>, whose errors partly
+cancel: a <code>sigma_r</code> of 0.6 for quarters is about 0.32 for years.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

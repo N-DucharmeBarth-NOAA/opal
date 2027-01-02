@@ -55,7 +55,11 @@ derived results are dropped, as they belong to the old model.
 vectors used by the last refit (`bias_adj_y`, `init_bias_adj_a`) with
 the `se_y`, `se_a`, `ramp`, `rmse` and `at_bound` they came from, the
 vectors of `fit` (`previous`), the first fit (`first`: `par`,
-`objective`, `B0`), `n_refits`, `max_change` and `tolerance_met`.
+`objective`, `B0`), `n_refits`, `max_change` and `tolerance_met`. For a
+fit of the new engine it has the tables `recruitment` and `initial` of
+[`methot_taylor_ramp()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/methot_taylor_ramp.md)
+in place of the vectors, with the adjustment of the last refit as
+`bias_adjustment` and that of `fit` as `previous`.
 
 ## Details
 
@@ -81,7 +85,8 @@ A fit that
 [`methot_taylor_ramp()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/methot_taylor_ramp.md)
 refuses is refused here too: random effects, a recruitment lambda other
 than 1 or a prior on the deviations, several steps or initial ages
-sharing one deviation, or a fit that has not converged.
+sharing one deviation, or a fit that has not converged. On the new
+engine weights and shared deviations are accepted (see there).
 
 Fix `sigma_R` where you can: a penalised fit underestimates it when it
 is estimated (see
@@ -141,9 +146,18 @@ The fit check
 runs once, on the last refit, unless `check = FALSE`. So a problem in an
 earlier refit that the next one resolves is not reported.
 
-**Keeping the adjustment in a configuration.** The adjusted values are
-in the model data of the result, not in a configuration. To build the
-adjusted model from the configuration `cfg` of `fit`:
+**Keeping the adjustment in a configuration.** On the new engine
+(`opal_setup(engine = "event_walk")`) the result has a configuration of
+its own, `adjusted$config`, with the adjusted values in the
+`recruitment_bias_adjustment` and `initial_bias_adjustment` rows of its
+parameters, so `opal_setup(adjusted$config, engine = "event_walk")`
+builds the adjusted model.
+[`init_from()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/init_from.md)
+takes them into another configuration.
+
+With the engine of opal 0.2.0 the adjusted values are in the model data
+of the result, not in a configuration. To build the adjusted model from
+the configuration `cfg` of `fit`:
 
     cfg <- init_from(cfg, adjusted)
     cfg <- parameter_values(cfg, "recruitment_bias_adjustment",

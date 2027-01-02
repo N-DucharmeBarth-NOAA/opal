@@ -3,15 +3,13 @@
 `init_from()` writes the estimates of a fitted model into the `init`
 column of a configuration's parameters table, so a model can be refitted
 from them or changed and refitted (for example, after adding a version
-of catchability). Values that the fit held fixed are taken too: where
-they replace a fixed value of `cfg` (a steepness, say), a message
-(`opal_init_from_fixed`) names them and gives the call that sets them
-back.
+of catchability). Values that `cfg` holds fixed, a steepness say, stay
+as they are unless you ask for those of the fit: see `fixed`.
 
 ## Usage
 
 ``` r
-init_from(cfg, fit)
+init_from(cfg, fit, fixed = c("keep", "replace"))
 ```
 
 ## Arguments
@@ -31,13 +29,39 @@ init_from(cfg, fit)
   returns it). The bare list of a fit with `engine = "event_walk"` is an
   error: give the fit.
 
+- fixed:
+
+  What happens to the parameters that `cfg` holds fixed (`estimate`
+  `FALSE`): `"keep"` (the default) leaves their values, `"replace"`
+  takes those of the fit. See Details.
+
 ## Value
 
 `cfg` with `init` updated (and `origin` `"user"` on changed rows).
 
 ## Details
 
-Call `init_from()` before changing the structure the fit was made with
+**Fixed values: `"keep"` or `"replace"`.** Every parameter that `cfg`
+estimates starts from the value of the fit. For those that it holds
+fixed there are two purposes:
+
+- `fixed = "keep"`: start my model from that fit. Use it for a
+  sensitivity run: `cfg` is the base model with another steepness,
+  natural mortality or `sigma_r`, and only its estimates should start
+  from the base fit.
+
+- `fixed = "replace"`: land on the fitted model. Use it when `cfg` has
+  to give the stock of the fit, for example before you change its
+  structure, or to keep the `sigma_r` that
+  [`opal_tune_sigma_r()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_tune_sigma_r.md)
+  has found.
+
+Either way a message (`opal_init_from_fixed`) names the fixed values
+that differ, with both numbers, and the other option. A fixed deviation
+that keeps its value keeps its bias adjustment too. The examples show
+both.
+
+**When to call it.** Before changing the structure the fit was made with
 (for example, before adding catchability or selectivity versions with
 [`vary()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/vary.md)):
 a version added afterwards copies the values of the version it comes
@@ -78,9 +102,18 @@ for which the fit has no value (`opal_init_from_no_values`).
 Selectivities that the fit does not name, because
 [`opal_update()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_update.md)
 gave fleets with one version other values, are not carried over, and a
-message says so. No bias adjustment is then taken from the fit; a
-message (`opal_init_from_bias_kept`) says where those of the fit are
-others.
+message says so. From a fit of the new engine
+(`opal_setup(engine = "event_walk")`) the deviations take the bias
+adjustment that the fit used too, so that an adjusted model stays
+adjusted; a message (`opal_init_from_bias_taken`) gives the values
+before and after. `cfg` keeps its own, with the message
+`opal_init_from_bias_kept`, when the deviations are random effects in
+the fit, and, with `fixed = "keep"`, when its own adjustment has any
+value other than 0 and 1, such as a ramp: that stays as a whole, for
+recruitment and for the initial state each. So it does after an earlier
+`init_from()`; `fixed = "replace"` takes that of the newer fit. From a
+fit of 0.2.0's engine none is taken, and the same message says where
+those of the fit are others.
 
 **Units.** A fit that was made from a configuration with another unit of
 length, mass or numbers is an error (`opal_init_from_units`): its values
@@ -101,13 +134,13 @@ gives the same row. The paragraphs on the bias adjustment and on sizes
 are about these.
 
 **Bias adjustment.** A fixed deviation and its adjustment belong
-together. From a fitted object, every fixed deviation that is not 0
-after the call, or changed in it, takes the fit's adjustment
-(`bias_adj_y` or `init_bias_adj_a`; without them, 1 for recruitment and
-0 for initial ages), whatever `cfg` had; one that was 0 and stays 0
-keeps its own, so a configuration given its own fit does not change.
-Where `cfg` has no bias adjustment rows and the fit's differs, the
-message names it. A deviation that is 0 in the fit and held at 0 in
+together. With `fixed = "replace"` and a fitted object, every fixed
+deviation that is not 0 after the call, or changed in it, takes the
+fit's adjustment (`bias_adj_y` or `init_bias_adj_a`; without them, 1 for
+recruitment and 0 for initial ages), whatever `cfg` had; one that was 0
+and stays 0 keeps its own, so a configuration given its own fit does not
+change. Where `cfg` has no bias adjustment rows and the fit's differs,
+the message names it. A deviation that is 0 in the fit and held at 0 in
 `cfg` (fixed, or without a row) with another adjustment than the fit's
 is named too: no number changes, but the starting objective can differ
 from the fit's. From a parameter list, a fixed deviation that goes from
@@ -161,8 +194,27 @@ cfg <- opal_from_legacy(inputs$data, list(first_year = 1949, dt = 1),
                         inputs$parameters, inputs$map)
 start <- inputs$parameters
 start$log_B0 <- 9.5
-cfg <- init_from(cfg, start)
-cfg$parameters[cfg$parameters$parameter == "B0", c("parameter", "init")]
+init_from(cfg, start)$parameters[1, c("parameter", "init")]
 #>   parameter     init
 #> 1        B0 13359.73
+# \donttest{
+# A base model with steepness fixed at 0.8, and a sensitivity with 0.7.
+steepness <- function(cfg) cfg$parameters$init[cfg$parameters$parameter == "steepness"]
+base <- parameter_values(cfg, "steepness", init = 0.8, estimate = FALSE)
+fit <- opal_fit(opal_obj(opal_setup(base)), newton_steps = 5)
+#> Parameters changed since import: their engine inputs are recomputed from the tables.
+#> The first age class is shown as age 0 years (min_age) and has a mean length of 19.2 cm, which growth gives to age 1 year: this model was imported from opal 0.2.0, which counts the ages of growth, and with them the reference ages A1 and A2, from one step. If the fish are too long for the age shown, A1 and A2 were meant as ages that count from min_age: cfg <- parameter_values(cfg, "growth_ref_age_1", init = 1); cfg <- parameter_values(cfg, "growth_ref_age_2", init = 44). If the length is right, the same calls with init = 0 and init = 43 end this message.
+#> All parameters are estimable
+low <- parameter_values(base, "steepness", init = 0.7)
+
+# Start the sensitivity from the base fit: it keeps its own steepness.
+steepness(init_from(low, fit))
+#> init_from(): `cfg` keeps its fixed values where the fit has others: steepness (0.7 in `cfg`, 0.8 in the fit). To take those of the fit: init_from(cfg, fit, fixed = "replace").
+#> [1] 0.7
+
+# Land on the fitted model instead: its steepness replaces that of `low`.
+steepness(init_from(low, fit, fixed = "replace"))
+#> init_from(): the values of the fit replace fixed values of `cfg`: steepness (0.7 in `cfg`, 0.8 in the fit). To keep those of `cfg`: init_from(cfg, fit, fixed = "keep").
+#> [1] 0.8
+# }
 ```

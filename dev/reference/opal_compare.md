@@ -134,10 +134,11 @@ the CV of length outside the reference ages, in which they can differ;
 
 - given with a note where the observations are the same, but the weights
   (`lambda`, input sample sizes and their caps and variance adjustments,
-  SDs of an index), the priors, the number of deviations, the rule of
-  the penalty on catch that is not there, the catches, a fixed `sigma_r`
-  or the bias adjustments are others. It is then not only a difference
-  in fit;
+  SDs of an index), the priors, the number of deviations that their
+  density counts (under the default preset not the fixed ones), the rule
+  of the penalty on catch that is not there, the catches, a fixed
+  `sigma_r` or the bias adjustments are others. It is then not only a
+  difference in fit;
 
 - given without a note where none of these differ. A difference in the
   model itself (its forms, its rules for spawning or length, its
@@ -214,8 +215,8 @@ opal_compare(`one phase` = one, `two phases` = two, parameters = TRUE)
 #>              TRUE         TRUE        2        1            2         target
 #>              TRUE         TRUE        2        2            2         target
 #>  max_gradient_opt max_gradient_kkt n_kkt_masked elapsed_build elapsed_total
-#>       7.32764e-12      7.32764e-12            0         0.720         1.092
-#>       8.13549e-12      8.13549e-12            0         0.374         1.140
+#>       7.32764e-12      7.32764e-12            0         0.749         1.121
+#>       8.13549e-12      8.13549e-12            0         0.379         1.171
 #>  fn_evals gr_evals attach_retried max_abs_par_diff largest_diff
 #>       197      134          FALSE      0.00000e+00         <NA>
 #>       273      189          FALSE      1.55431e-15   par_sel[5]
@@ -228,8 +229,8 @@ opal_compare(`two phases` = two, what = "phases")
 #>  two phases     1                  log_B0, log_cpue_q, init_rdev_a     47
 #>  two phases     2 log_B0, log_cpue_q, par_sel, rdev_y, init_rdev_a    127
 #>  objective max_gradient max_gradient_kkt n_passes elapsed
-#>    2062.07   0.00152843       0.00152843        2   0.389
-#>    1832.41   0.00589793       0.00589793        2   0.104
+#>    2062.07   0.00152843       0.00152843        2   0.409
+#>    1832.41   0.00589793       0.00589793        2   0.105
 #> (list columns not shown: par, active)
 # }
 ```

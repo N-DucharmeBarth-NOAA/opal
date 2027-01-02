@@ -123,6 +123,9 @@ change of the bias adjustment, at which the search has settled.</p></dd>
 Posterior draws and derived results are dropped, as they belong to the old
 model. As in every <code>opal_obj</code>, <code>x$parameters</code> holds the values from which the last
 refit started, and <code>x$fit$parameters</code> the estimates.
+A phase that only freed <code>sigma_r</code> is gone. On the new engine the configuration of
+the result has the phases too, but not those that <code><a href="opal_update.html">opal_update()</a></code> gave the object:
+the object keeps these.
 <code>x$fit$diagnostics$sigma_r_tuning</code> records <code>method</code>; <code>outcome</code>
 (<code>"settled"</code>); <code>sigma_r</code>; <code>approximate_se</code>, the standard error of <code>log(sigma_r)</code>
 from the refits beside the answer; <code>se_log_sigma_r</code>, for <code>"ss3"</code> the one with <code>b</code>
@@ -130,7 +133,8 @@ fixed as in Stock Synthesis (<code>NA</code> when there is none, and for <code>"
 <code>se_note</code>, why <code>"ss3"</code> has none;
 <code>n_deviations</code>, how many estimated ones count; <code>sum_b</code>, the sum of the
 adjustments that count; <code>bias_adj_y</code> and <code>init_bias_adj_a</code>,
-those of the last refit; <code>path</code>, a table with one row per refit of the search
+those of the last refit (on the new engine the tables <code>recruitment</code> and <code>initial</code>, as
+in <code><a href="methot_taylor_ramp.html">methot_taylor_ramp()</a></code>); <code>path</code>, a table with one row per refit of the search
 (<code>sigma_r</code>; the <code>implied</code> value; the <code>distance</code> to the answer in <code>log(sigma_r)</code>;
 and <code>b_change</code>, the largest change of the bias adjustment); <code>probe</code>, the same for
 the two values about 5% below and above the answer; <code>several</code>, whether there may
@@ -193,6 +197,10 @@ recruitment lambda other than 1, a prior on the deviations, or several steps
 or ages sharing one deviation. A fit that has not converged is accepted,
 because one that estimates <code>sigma_r</code> often has not; every refit has to
 converge.</p>
+<p><strong>On the new engine</strong> (<code>opal_setup(engine = "event_walk")</code>) a deviation that several
+steps or ages share counts once, in the sums and in the number of deviations. With a
+weight on the deviations the squares and <code>b</code> are multiplied by it. Only a prior on the
+deviations, and a weight under the legacy preset, are refused.</p>
 <p><strong>When there is no estimate</strong> the function stops with an error that says why,
 and returns nothing. All these errors have the class
 <code>opal_tune_sigma_r_no_estimate</code>, and the refits so far in the element <code>path</code>
@@ -230,9 +238,11 @@ yellowfin ones (88% with <code>sigma_r</code> fixed at the truth).</p>
 <p><strong>Priors.</strong> A prior on <code>sigma_r</code> is part of the objective of <code>"ss3"</code>.
 <code>"update"</code> does not use it, and says so. The bounds of <code>sigma_r</code> in the model
 are not used; <code>limits</code> are.</p>
-<p><strong>Keeping the result in a configuration.</strong> To build the tuned model from the
+<p><strong>Keeping the result in a configuration.</strong> On the new engine the result has a
+configuration of its own, <code>tuned$config</code>, with <code>sigma_r</code> fixed at the answer and the
+adjustment in its rows. With the engine of opal 0.2.0, to build the tuned model from the
 configuration <code>cfg</code> of <code>fit</code>:</p>
-<p></p><div class="sourceCode"><pre><code><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a>cfg <span class="ot">&lt;-</span> <span class="fu">init_from</span>(cfg, tuned)</span>
+<p></p><div class="sourceCode"><pre><code><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a>cfg <span class="ot">&lt;-</span> <span class="fu">init_from</span>(cfg, tuned, <span class="at">fixed =</span> <span class="st">"replace"</span>)</span>
 <span id="cb1-2"><a href="#cb1-2" tabindex="-1"></a>cfg <span class="ot">&lt;-</span> <span class="fu">parameter_values</span>(cfg, <span class="st">"sigma_r"</span>, <span class="at">estimate =</span> <span class="cn">FALSE</span>)</span>
 <span id="cb1-3"><a href="#cb1-3" tabindex="-1"></a>cfg <span class="ot">&lt;-</span> <span class="fu">parameter_values</span>(cfg, <span class="st">"recruitment_bias_adjustment"</span>,</span>
 <span id="cb1-4"><a href="#cb1-4" tabindex="-1"></a>                        <span class="at">init =</span> tuned<span class="sc">$</span>data<span class="sc">$</span>bias_adj_y)</span>

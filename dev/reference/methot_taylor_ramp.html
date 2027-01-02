@@ -90,6 +90,12 @@ step (0 at a bound) and <code>b_y</code> at each fixed one; <code>rmse</code>, t
 <code>ramp_y</code> and <code>b_y</code> where <code>se_y</code> is not <code>NA</code>; <code>at_bound</code>, the positions of
 the deviations at a bound (<code>rdev_y</code>, <code>init_rdev_a</code>); and <code>note</code> (<code>NULL</code>
 when there is none).</p>
+<p>For a fit of the new engine two data frames take the place of the vectors:
+<code>recruitment</code> (<code>NULL</code> without deviations) and <code>initial</code>, with a row for each
+deviation: <code>label</code> (its name in <code><a href="opal_estimates.html">opal_estimates()</a></code>), <code>year</code> and <code>step_in_year</code>,
+or <code>age</code>; its <code>estimate</code>; whether it is <code>estimated</code>; <code>se</code>; <code>at_bound</code>;
+<code>bias_adjustment</code>; and, for recruitment, <code>ramp</code>. The <code>bias_years</code> are then model
+years, with a step as a part of one (2001.25 is the second of four).</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
@@ -136,13 +142,30 @@ the second, stays there to the third and falls to 0 at the fourth
 deviations with a standard error; the breakpoints are model steps and may
 lie outside the model period. The ramp is an approximation to <code>b_y</code>: see
 <code>rmse</code>.</p>
+<p><strong>On the new engine</strong> (<code>opal_setup(engine = "event_walk")</code>) more fits are
+accepted. The adjustment is the variance that the density gives a deviation less
+the variance that is left after the fit, <code>v - SE^2 / sigma_R^2</code>, limited to 0-<code>v</code>:</p><ul><li><p>a deviation of its own, or one that several steps or ages share, has <code>v = 1</code>,
+because the density counts a shared one once;</p></li>
+<li><p>with a weight (lambda) on the deviations <code>v = 1 / lambda</code>, as such a weight is
+the same as a standard deviation of <code>sigma_R / sqrt(lambda)</code>; with a weight of
+0 the adjustment is 0;</p></li>
+<li><p>under the legacy preset, which counts a deviation that <code>m</code> steps share <code>m</code>
+times, <code>v = 1/m</code>, and a message says so. Weights are refused there.</p></li>
+</ul><p>A deviation at a bound has the standard error, and so the adjustment, that it
+would have without the bound: with 0 the refits of <code><a href="opal_bias_adjust.html">opal_bias_adjust()</a></code> can go to
+and fro for ever. The formula takes the true deviations to be shared as in the
+fit. In simulations with four quarters sharing one deviation that were independent
+in truth, <code>B0</code> came out 9% too high; with the last three steps of a series shared
+it made no difference. With a short series and an unknown <code>B0</code> estimated recruits can
+be further off the curve (12% with an index of five years alone).</p>
 <p>The adjustment is for penalised fits only. Deviations that are integrated
 out (random effects) or sampled (MCMC) need 1, or 1/m for one that <code>m</code> steps
 or initial ages share, because the recruitment prior counts every copy (with
 a recruitment lambda of 1). With 1 for a deviation that two steps share, mean
 recruitment comes out 6.5% too low at <code>sigma_R</code> 0.52. <code><a href="opal_fit.html">opal_fit()</a></code>,
 <code><a href="opal_multistart.html">opal_multistart()</a></code> and <code><a href="opal_mcmc.html">opal_mcmc()</a></code> warn about an adjustment below these
-values, and above 1/m for a shared deviation.</p>
+values, and above 1/m for a shared deviation. On the new engine such deviations
+always have the adjustment that they need, whatever the configuration has.</p>
     </div>
     <div class="section level2">
     <h2 id="references">References<a class="anchor" aria-label="anchor" href="#references"></a></h2>

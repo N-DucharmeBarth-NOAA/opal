@@ -72,7 +72,9 @@ parameter_values(
 
   Elements (column `index`); `NULL` matches any. For a step-indexed
   parameter (a quantity's deviations and `recruitment_bias_adjustment`)
-  `index` is the **model step** (`cfg$calendar$step`), not a year.
+  `index` is the **model step** (`cfg$calendar$step`), not a year; with
+  [`recruitment()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/recruitment.md)`(deviations = "per_year")`
+  it is the number of the model year.
 
 - quantity:
 
@@ -100,9 +102,10 @@ parameter_values(
   For step-indexed parameters, instead of `index`: the model years
   (`cfg$calendar$year`) of the rows and, with `dt < 1`, the step within
   the year (`cfg$calendar$step_in_year`, `1` to `1 / dt`); `years` alone
-  matches every step of the year. A year or step outside the model, a
-  parameter that is not step-indexed, a deviation map other than
-  `"per_step"` (see
+  matches every step of the year. `step_in_year` does not apply to the
+  recruitment deviations of whole years. A year or step outside the
+  model, a parameter that is not step-indexed, deviations of several
+  settlements in a step (`"per_event"`, see
   [`recruitment()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/recruitment.md)),
   and `index` given with either are errors. Values given for the matched
   rows (`init`, `lower`, ...) are in table order, as with `index`, not

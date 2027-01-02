@@ -113,7 +113,9 @@ Limits:
   lambdas. Penalties (`lp_penalty`) do not affect the draws either.
 
 - A prior in `data$priors` on a random deviation block makes
-  [`simulate()`](https://rdrr.io/r/stats/simulate.html) fail.
+  [`simulate()`](https://rdrr.io/r/stats/simulate.html) fail. The new
+  engine draws from both densities together where the prior is normal,
+  and other random effects from their normal or lognormal prior.
 
 - Random deviations that share a map level are drawn separately, not as
   one value.

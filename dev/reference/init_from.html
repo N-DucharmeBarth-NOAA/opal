@@ -8,14 +8,12 @@
 </script><script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no"><link href="../deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet"><script src="../deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="../deps/Roboto-0.5.0/font.css" rel="stylesheet"><link href="../deps/Fira_Code-0.5.0/font.css" rel="stylesheet"><link href="../deps/Montserrat-0.5.0/font.css" rel="stylesheet"><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet"><link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet"><script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><meta property="og:title" content="Starting values from a fit — init_from"><meta name="description" content="init_from() writes the estimates of a fitted model into the init
 column of a configuration's parameters table, so a model can be refitted
 from them or changed and refitted (for example, after adding a version of
-catchability). Values that the fit held fixed are taken too: where they
-replace a fixed value of cfg (a steepness, say), a message
-(opal_init_from_fixed) names them and gives the call that sets them back."><meta property="og:description" content="init_from() writes the estimates of a fitted model into the init
+catchability). Values that cfg holds fixed, a steepness say, stay as they are
+unless you ask for those of the fit: see fixed."><meta property="og:description" content="init_from() writes the estimates of a fitted model into the init
 column of a configuration's parameters table, so a model can be refitted
 from them or changed and refitted (for example, after adding a version of
-catchability). Values that the fit held fixed are taken too: where they
-replace a fixed value of cfg (a steepness, say), a message
-(opal_init_from_fixed) names them and gives the call that sets them back."><meta property="og:image" content="https://n-ducharmebarth-noaa.github.io/opal/logo.png"><meta name="robots" content="noindex"></head><body>
+catchability). Values that cfg holds fixed, a steepness say, stay as they are
+unless you ask for those of the fit: see fixed."><meta property="og:image" content="https://n-ducharmebarth-noaa.github.io/opal/logo.png"><meta name="robots" content="noindex"></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
@@ -64,14 +62,13 @@ replace a fixed value of cfg (a steepness, say), a message
     <p><code>init_from()</code> writes the estimates of a fitted model into the <code>init</code>
 column of a configuration's parameters table, so a model can be refitted
 from them or changed and refitted (for example, after adding a version of
-catchability). Values that the fit held fixed are taken too: where they
-replace a fixed value of <code>cfg</code> (a steepness, say), a message
-(<code>opal_init_from_fixed</code>) names them and gives the call that sets them back.</p>
+catchability). Values that <code>cfg</code> holds fixed, a steepness say, stay as they are
+unless you ask for those of the fit: see <code>fixed</code>.</p>
     </div>
 
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">init_from</span><span class="op">(</span><span class="va">cfg</span>, <span class="va">fit</span><span class="op">)</span></span></code></pre></div>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">init_from</span><span class="op">(</span><span class="va">cfg</span>, <span class="va">fit</span>, fixed <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"keep"</span>, <span class="st">"replace"</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -88,6 +85,12 @@ parameter list, <code>fit$parameters</code>, is used), or a 0.2.0 parameter list
 the engine scale (as <code>obj$env$parList()</code> returns it). The bare list of a
 fit with <code>engine = "event_walk"</code> is an error: give the fit.</p></dd>
 
+
+<dt id="arg-fixed">fixed<a class="anchor" aria-label="anchor" href="#arg-fixed"></a></dt>
+<dd><p>What happens to the parameters that <code>cfg</code> holds fixed
+(<code>estimate</code> <code>FALSE</code>): <code>"keep"</code> (the default) leaves their values, <code>"replace"</code>
+takes those of the fit. See Details.</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
@@ -95,7 +98,18 @@ fit with <code>engine = "event_walk"</code> is an error: give the fit.</p></dd>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
-    <p>Call <code>init_from()</code> before changing the structure the fit was
+    <p><strong>Fixed values: <code>"keep"</code> or <code>"replace"</code>.</strong> Every parameter that <code>cfg</code>
+estimates starts from the value of the fit. For those that it holds fixed there
+are two purposes:</p><ul><li><p><code>fixed = "keep"</code>: start my model from that fit. Use it for a sensitivity run:
+<code>cfg</code> is the base model with another steepness, natural mortality or
+<code>sigma_r</code>, and only its estimates should start from the base fit.</p></li>
+<li><p><code>fixed = "replace"</code>: land on the fitted model. Use it when <code>cfg</code> has to give the
+stock of the fit, for example before you change its structure, or to keep the
+<code>sigma_r</code> that <code><a href="opal_tune_sigma_r.html">opal_tune_sigma_r()</a></code> has found.</p></li>
+</ul><p>Either way a message (<code>opal_init_from_fixed</code>) names the fixed values that differ,
+with both numbers, and the other option. A fixed deviation that keeps its value
+keeps its bias adjustment too. The examples show both.</p>
+<p><strong>When to call it.</strong> Before changing the structure the fit was
 made with (for example, before adding catchability or selectivity
 versions with <code><a href="vary.html">vary()</a></code>): a version added afterwards
 copies the values of the version it comes from. One that <code>cfg</code> already has
@@ -126,9 +140,17 @@ versions or length bins than the fit. Values without a row are named
 (<code>opal_init_from_no_rows</code>), and so are the estimated rows for which the fit
 has no value (<code>opal_init_from_no_values</code>). Selectivities that the fit does
 not name, because <code><a href="opal_update.html">opal_update()</a></code> gave fleets with one version other
-values, are not carried over, and a message says so. No bias adjustment is then taken
-from the fit; a message (<code>opal_init_from_bias_kept</code>) says where those of
-the fit are others.</p>
+values, are not carried over, and a message says so. From a fit of the
+new engine (<code>opal_setup(engine = "event_walk")</code>) the deviations take the
+bias adjustment that the fit used too, so that an adjusted model stays
+adjusted; a message (<code>opal_init_from_bias_taken</code>) gives the values before
+and after. <code>cfg</code> keeps its own, with the message <code>opal_init_from_bias_kept</code>, when
+the deviations are random effects in the fit, and, with <code>fixed = "keep"</code>, when its
+own adjustment has any value other than 0 and 1, such as a ramp: that stays as a
+whole, for recruitment and for the initial state each. So it does after an earlier
+<code>init_from()</code>; <code>fixed = "replace"</code> takes that of the newer fit. From
+a fit of 0.2.0's engine none is taken, and the same message
+says where those of the fit are others.</p>
 <p><strong>Units.</strong> A fit that was made from a configuration with another unit of
 length, mass or numbers is an error (<code>opal_init_from_units</code>): its values
 are not converted. Give the values of <code>cfg</code> in the units of the fit and
@@ -143,7 +165,7 @@ configuration, are placed by their position. So are those of a fit of
 gives the same row. The paragraphs on
 the bias adjustment and on sizes are about these.</p>
 <p><strong>Bias adjustment.</strong> A fixed deviation and its adjustment belong together.
-From a fitted object, every fixed deviation that is not 0 after the call,
+With <code>fixed = "replace"</code> and a fitted object, every fixed deviation that is not 0 after the call,
 or changed in it, takes the fit's adjustment (<code>bias_adj_y</code> or
 <code>init_bias_adj_a</code>; without them, 1 for recruitment and 0 for initial
 ages), whatever <code>cfg</code> had; one that was 0 and stays 0 keeps its own, so a
@@ -196,10 +218,29 @@ before it is placed, not placed into the wrong rows.</p>
 <span class="r-in"><span>                        <span class="va">inputs</span><span class="op">$</span><span class="va">parameters</span>, <span class="va">inputs</span><span class="op">$</span><span class="va">map</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">start</span> <span class="op">&lt;-</span> <span class="va">inputs</span><span class="op">$</span><span class="va">parameters</span></span></span>
 <span class="r-in"><span><span class="va">start</span><span class="op">$</span><span class="va">log_B0</span> <span class="op">&lt;-</span> <span class="fl">9.5</span></span></span>
-<span class="r-in"><span><span class="va">cfg</span> <span class="op">&lt;-</span> <span class="fu">init_from</span><span class="op">(</span><span class="va">cfg</span>, <span class="va">start</span><span class="op">)</span></span></span>
-<span class="r-in"><span><span class="va">cfg</span><span class="op">$</span><span class="va">parameters</span><span class="op">[</span><span class="va">cfg</span><span class="op">$</span><span class="va">parameters</span><span class="op">$</span><span class="va">parameter</span> <span class="op">==</span> <span class="st">"B0"</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"parameter"</span>, <span class="st">"init"</span><span class="op">)</span><span class="op">]</span></span></span>
+<span class="r-in"><span><span class="fu">init_from</span><span class="op">(</span><span class="va">cfg</span>, <span class="va">start</span><span class="op">)</span><span class="op">$</span><span class="va">parameters</span><span class="op">[</span><span class="fl">1</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"parameter"</span>, <span class="st">"init"</span><span class="op">)</span><span class="op">]</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   parameter     init</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1        B0 13359.73</span>
+<span class="r-in"><span><span class="co"># \donttest{</span></span></span>
+<span class="r-in"><span><span class="co"># A base model with steepness fixed at 0.8, and a sensitivity with 0.7.</span></span></span>
+<span class="r-in"><span><span class="va">steepness</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">cfg</span><span class="op">)</span> <span class="va">cfg</span><span class="op">$</span><span class="va">parameters</span><span class="op">$</span><span class="va">init</span><span class="op">[</span><span class="va">cfg</span><span class="op">$</span><span class="va">parameters</span><span class="op">$</span><span class="va">parameter</span> <span class="op">==</span> <span class="st">"steepness"</span><span class="op">]</span></span></span>
+<span class="r-in"><span><span class="va">base</span> <span class="op">&lt;-</span> <span class="fu"><a href="parameter_values.html">parameter_values</a></span><span class="op">(</span><span class="va">cfg</span>, <span class="st">"steepness"</span>, init <span class="op">=</span> <span class="fl">0.8</span>, estimate <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="opal_fit.html">opal_fit</a></span><span class="op">(</span><span class="fu"><a href="opal_obj.html">opal_obj</a></span><span class="op">(</span><span class="fu"><a href="opal_setup.html">opal_setup</a></span><span class="op">(</span><span class="va">base</span><span class="op">)</span><span class="op">)</span>, newton_steps <span class="op">=</span> <span class="fl">5</span><span class="op">)</span></span></span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> Parameters changed since import: their engine inputs are recomputed from the tables.</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> The first age class is shown as age 0 years (min_age) and has a mean length of 19.2 cm, which growth gives to age 1 year: this model was imported from opal 0.2.0, which counts the ages of growth, and with them the reference ages A1 and A2, from one step. If the fish are too long for the age shown, A1 and A2 were meant as ages that count from min_age: cfg &lt;- parameter_values(cfg, "growth_ref_age_1", init = 1); cfg &lt;- parameter_values(cfg, "growth_ref_age_2", init = 44). If the length is right, the same calls with init = 0 and init = 43 end this message.</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> All parameters are estimable</span>
+<span class="r-in"><span><span class="va">low</span> <span class="op">&lt;-</span> <span class="fu"><a href="parameter_values.html">parameter_values</a></span><span class="op">(</span><span class="va">base</span>, <span class="st">"steepness"</span>, init <span class="op">=</span> <span class="fl">0.7</span><span class="op">)</span></span></span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="co"># Start the sensitivity from the base fit: it keeps its own steepness.</span></span></span>
+<span class="r-in"><span><span class="fu">steepness</span><span class="op">(</span><span class="fu">init_from</span><span class="op">(</span><span class="va">low</span>, <span class="va">fit</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> init_from(): `cfg` keeps its fixed values where the fit has others: steepness (0.7 in `cfg`, 0.8 in the fit). To take those of the fit: init_from(cfg, fit, fixed = "replace").</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0.7</span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="co"># Land on the fitted model instead: its steepness replaces that of `low`.</span></span></span>
+<span class="r-in"><span><span class="fu">steepness</span><span class="op">(</span><span class="fu">init_from</span><span class="op">(</span><span class="va">low</span>, <span class="va">fit</span>, fixed <span class="op">=</span> <span class="st">"replace"</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> init_from(): the values of the fit replace fixed values of `cfg`: steepness (0.7 in `cfg`, 0.8 in the fit). To keep those of `cfg`: init_from(cfg, fit, fixed = "keep").</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0.8</span>
+<span class="r-in"><span><span class="co"># }</span></span></span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

@@ -117,7 +117,10 @@ derived results are dropped, as they belong to the old model.
 used by the last refit (<code>bias_adj_y</code>, <code>init_bias_adj_a</code>) with the <code>se_y</code>,
 <code>se_a</code>, <code>ramp</code>, <code>rmse</code> and <code>at_bound</code> they came from, the vectors of <code>fit</code>
 (<code>previous</code>), the first fit (<code>first</code>: <code>par</code>, <code>objective</code>, <code>B0</code>),
-<code>n_refits</code>, <code>max_change</code> and <code>tolerance_met</code>.</p>
+<code>n_refits</code>, <code>max_change</code> and <code>tolerance_met</code>. For a fit of the new engine it has
+the tables <code>recruitment</code> and <code>initial</code> of <code><a href="methot_taylor_ramp.html">methot_taylor_ramp()</a></code> in place of the
+vectors, with the adjustment of the last refit as <code>bias_adjustment</code> and that of
+<code>fit</code> as <code>previous</code>.</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
@@ -134,7 +137,8 @@ give it (or the engine's default when the vector is absent).</p></li>
 </ul><p>A fit that <code><a href="methot_taylor_ramp.html">methot_taylor_ramp()</a></code> refuses is refused here too: random
 effects, a recruitment lambda other than 1 or a prior on the deviations,
 several steps or initial ages sharing one deviation, or a fit that has not
-converged.</p>
+converged. On the new engine weights and shared deviations are accepted (see
+there).</p>
 <p>Fix <code>sigma_R</code> where you can: a penalised fit underestimates it when it is
 estimated (see <code><a href="methot_taylor_ramp.html">methot_taylor_ramp()</a></code>). <code><a href="opal_tune_sigma_r.html">opal_tune_sigma_r()</a></code> finds a value
 and this adjustment together.</p>
@@ -179,7 +183,13 @@ opakapaka and -0.17% on one of the yellowfin models. These fits used
 <p>The fit check (<code><a href="opal_check.html">opal_check()</a></code>) runs once, on the last refit, unless
 <code>check = FALSE</code>. So a problem in an earlier refit that the next one resolves
 is not reported.</p>
-<p><strong>Keeping the adjustment in a configuration.</strong> The adjusted values are in the
+<p><strong>Keeping the adjustment in a configuration.</strong> On the new engine
+(<code>opal_setup(engine = "event_walk")</code>) the result has a configuration of its own,
+<code>adjusted$config</code>, with the adjusted values in the <code>recruitment_bias_adjustment</code>
+and <code>initial_bias_adjustment</code> rows of its parameters, so
+<code>opal_setup(adjusted$config, engine = "event_walk")</code> builds the adjusted model.
+<code><a href="init_from.html">init_from()</a></code> takes them into another configuration.</p>
+<p>With the engine of opal 0.2.0 the adjusted values are in the
 model data of the result, not in a configuration. To build the adjusted model
 from the configuration <code>cfg</code> of <code>fit</code>:</p>
 <p></p><div class="sourceCode"><pre><code><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a>cfg <span class="ot">&lt;-</span> <span class="fu">init_from</span>(cfg, adjusted)</span>

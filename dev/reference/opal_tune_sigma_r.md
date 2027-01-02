@@ -65,7 +65,11 @@ opal_tune_sigma_r(
 A new fitted `opal_obj` with `sigma_r` fixed; `fit` is not modified.
 Posterior draws and derived results are dropped, as they belong to the
 old model. As in every `opal_obj`, `x$parameters` holds the values from
-which the last refit started, and `x$fit$parameters` the estimates.
+which the last refit started, and `x$fit$parameters` the estimates. A
+phase that only freed `sigma_r` is gone. On the new engine the
+configuration of the result has the phases too, but not those that
+[`opal_update()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_update.md)
+gave the object: the object keeps these.
 `x$fit$diagnostics$sigma_r_tuning` records `method`; `outcome`
 (`"settled"`); `sigma_r`; `approximate_se`, the standard error of
 `log(sigma_r)` from the refits beside the answer; `se_log_sigma_r`, for
@@ -73,13 +77,16 @@ which the last refit started, and `x$fit$parameters` the estimates.
 none, and for `"update"`), and `se_note`, why `"ss3"` has none;
 `n_deviations`, how many estimated ones count; `sum_b`, the sum of the
 adjustments that count; `bias_adj_y` and `init_bias_adj_a`, those of the
-last refit; `path`, a table with one row per refit of the search
-(`sigma_r`; the `implied` value; the `distance` to the answer in
-`log(sigma_r)`; and `b_change`, the largest change of the bias
-adjustment); `probe`, the same for the two values about 5% below and
-above the answer; `several`, whether there may be another answer;
-`n_refits`, with those of the probe; `tolerance`; `limits`; and `first`,
-the `par`, `objective`, `B0` and `sigma_r` of `fit`.
+last refit (on the new engine the tables `recruitment` and `initial`, as
+in
+[`methot_taylor_ramp()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/methot_taylor_ramp.md));
+`path`, a table with one row per refit of the search (`sigma_r`; the
+`implied` value; the `distance` to the answer in `log(sigma_r)`; and
+`b_change`, the largest change of the bias adjustment); `probe`, the
+same for the two values about 5% below and above the answer; `several`,
+whether there may be another answer; `n_refits`, with those of the
+probe; `tolerance`; `limits`; and `first`, the `par`, `objective`, `B0`
+and `sigma_r` of `fit`.
 
 ## Details
 
@@ -167,6 +174,12 @@ than 1, a prior on the deviations, or several steps or ages sharing one
 deviation. A fit that has not converged is accepted, because one that
 estimates `sigma_r` often has not; every refit has to converge.
 
+**On the new engine** (`opal_setup(engine = "event_walk")`) a deviation
+that several steps or ages share counts once, in the sums and in the
+number of deviations. With a weight on the deviations the squares and
+`b` are multiplied by it. Only a prior on the deviations, and a weight
+under the legacy preset, are refused.
+
 **When there is no estimate** the function stops with an error that says
 why, and returns nothing. All these errors have the class
 `opal_tune_sigma_r_no_estimate`, and the refits so far in the element
@@ -219,10 +232,12 @@ truth).
 `"update"` does not use it, and says so. The bounds of `sigma_r` in the
 model are not used; `limits` are.
 
-**Keeping the result in a configuration.** To build the tuned model from
-the configuration `cfg` of `fit`:
+**Keeping the result in a configuration.** On the new engine the result
+has a configuration of its own, `tuned$config`, with `sigma_r` fixed at
+the answer and the adjustment in its rows. With the engine of opal
+0.2.0, to build the tuned model from the configuration `cfg` of `fit`:
 
-    cfg <- init_from(cfg, tuned)
+    cfg <- init_from(cfg, tuned, fixed = "replace")
     cfg <- parameter_values(cfg, "sigma_r", estimate = FALSE)
     cfg <- parameter_values(cfg, "recruitment_bias_adjustment",
                             init = tuned$data$bias_adj_y)

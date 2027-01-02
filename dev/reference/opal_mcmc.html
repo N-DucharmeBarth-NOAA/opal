@@ -143,7 +143,14 @@ arguments are reserved.</p></dd>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
-    <p>Defaults are four chains, four cores, 1,000 warm-up iterations, and 500
+    <p>Sampled recruitment and initial-age deviations need the full bias adjustment, not
+that of a penalised fit (see <code><a href="methot_taylor_ramp.html">methot_taylor_ramp()</a></code>). An object set up with
+<code>engine = "event_walk"</code> is sampled with it, whatever its configuration has; a
+message (<code>opal_mcmc_bias_adjustment</code>) says when the fit had another one. Its draws
+keep the adjustment that they were sampled with. Deviations with a weight (lambda)
+of 0 have no density and are refused (<code>opal_mcmc_deviation_weight</code>), unless they
+have a normal prior of their own, whose standard deviation the adjustment follows.</p>
+<p>Defaults are four chains, four cores, 1,000 warm-up iterations, and 500
 retained iterations per chain. Set <code>seed</code> and choose effort appropriate to
 the assessment. After sampling, inspect <code>x$validation$mcmc</code> and
 <code>x$mcmc_history</code>. A failed or unchecked attempt does not replace a posterior

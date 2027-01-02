@@ -72,6 +72,17 @@ An updated `opal_obj`, including portable samples and attempt history.
 
 ## Details
 
+Sampled recruitment and initial-age deviations need the full bias
+adjustment, not that of a penalised fit (see
+[`methot_taylor_ramp()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/methot_taylor_ramp.md)).
+An object set up with `engine = "event_walk"` is sampled with it,
+whatever its configuration has; a message (`opal_mcmc_bias_adjustment`)
+says when the fit had another one. Its draws keep the adjustment that
+they were sampled with. Deviations with a weight (lambda) of 0 have no
+density and are refused (`opal_mcmc_deviation_weight`), unless they have
+a normal prior of their own, whose standard deviation the adjustment
+follows.
+
 Defaults are four chains, four cores, 1,000 warm-up iterations, and 500
 retained iterations per chain. Set `seed` and choose effort appropriate
 to the assessment. After sampling, inspect `x$validation$mcmc` and

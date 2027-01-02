@@ -143,7 +143,8 @@ implies an SD of <code>sigma_r / sqrt(lambda)</code> for <code>rdev_y</code>, bu
 their likelihoods without the <code>cpue</code>, <code>lf</code> and <code>wf</code> lambdas. Penalties
 (<code>lp_penalty</code>) do not affect the draws either.</p></li>
 <li><p>A prior in <code>data$priors</code> on a random deviation block makes <code><a href="https://rdrr.io/r/stats/simulate.html" class="external-link">simulate()</a></code>
-fail.</p></li>
+fail. The new engine draws from both densities together where the prior is
+normal, and other random effects from their normal or lognormal prior.</p></li>
 <li><p>Random deviations that share a map level are drawn separately, not as one
 value.</p></li>
 <li><p>A model built directly with <code>RTMB::MakeADFun()</code> does not know which

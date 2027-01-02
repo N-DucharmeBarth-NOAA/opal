@@ -32,6 +32,15 @@ and `b_y` where `se_y` is not `NA`; `at_bound`, the positions of the
 deviations at a bound (`rdev_y`, `init_rdev_a`); and `note` (`NULL` when
 there is none).
 
+For a fit of the new engine two data frames take the place of the
+vectors: `recruitment` (`NULL` without deviations) and `initial`, with a
+row for each deviation: `label` (its name in
+[`opal_estimates()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_estimates.md)),
+`year` and `step_in_year`, or `age`; its `estimate`; whether it is
+`estimated`; `se`; `at_bound`; `bias_adjustment`; and, for recruitment,
+`ramp`. The `bias_years` are then model years, with a step as a part of
+one (2001.25 is the second of four).
+
 ## Details
 
 The standard errors are the square roots of the diagonal of the inverse
@@ -100,6 +109,32 @@ It is fitted by least squares to `b_y` over the deviations with a
 standard error; the breakpoints are model steps and may lie outside the
 model period. The ramp is an approximation to `b_y`: see `rmse`.
 
+**On the new engine** (`opal_setup(engine = "event_walk")`) more fits
+are accepted. The adjustment is the variance that the density gives a
+deviation less the variance that is left after the fit,
+`v - SE^2 / sigma_R^2`, limited to 0-`v`:
+
+- a deviation of its own, or one that several steps or ages share, has
+  `v = 1`, because the density counts a shared one once;
+
+- with a weight (lambda) on the deviations `v = 1 / lambda`, as such a
+  weight is the same as a standard deviation of
+  `sigma_R / sqrt(lambda)`; with a weight of 0 the adjustment is 0;
+
+- under the legacy preset, which counts a deviation that `m` steps share
+  `m` times, `v = 1/m`, and a message says so. Weights are refused
+  there.
+
+A deviation at a bound has the standard error, and so the adjustment,
+that it would have without the bound: with 0 the refits of
+[`opal_bias_adjust()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_bias_adjust.md)
+can go to and fro for ever. The formula takes the true deviations to be
+shared as in the fit. In simulations with four quarters sharing one
+deviation that were independent in truth, `B0` came out 9% too high;
+with the last three steps of a series shared it made no difference. With
+a short series and an unknown `B0` estimated recruits can be further off
+the curve (12% with an index of five years alone).
+
 The adjustment is for penalised fits only. Deviations that are
 integrated out (random effects) or sampled (MCMC) need 1, or 1/m for one
 that `m` steps or initial ages share, because the recruitment prior
@@ -111,7 +146,8 @@ at `sigma_R` 0.52.
 and
 [`opal_mcmc()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_mcmc.md)
 warn about an adjustment below these values, and above 1/m for a shared
-deviation.
+deviation. On the new engine such deviations always have the adjustment
+that they need, whatever the configuration has.
 
 ## References
 

@@ -125,7 +125,8 @@ matched row. <code>par1 = "init"</code> centres each row's prior on its <code>in
 <dd><p>Elements (column <code>index</code>); <code>NULL</code> matches any. For a
 step-indexed parameter (a quantity's deviations and
 <code>recruitment_bias_adjustment</code>) <code>index</code> is the <strong>model step</strong>
-(<code>cfg$calendar$step</code>), not a year.</p></dd>
+(<code>cfg$calendar$step</code>), not a year; with
+<code><a href="recruitment.html">recruitment()</a></code><code>(deviations = "per_year")</code> it is the number of the model year.</p></dd>
 
 
 <dt id="arg-quantity">quantity<a class="anchor" aria-label="anchor" href="#arg-quantity"></a></dt>
@@ -154,10 +155,11 @@ probability); see <code>dev/CONFIG-SPEC.md</code> section 5.12a.</p></dd>
 <dd><p>For step-indexed parameters, instead of
 <code>index</code>: the model years (<code>cfg$calendar$year</code>) of the rows and, with
 <code>dt &lt; 1</code>, the step within the year (<code>cfg$calendar$step_in_year</code>, <code>1</code> to
-<code>1 / dt</code>); <code>years</code> alone matches every step of the year. A year or step
-outside the model, a parameter that is not step-indexed, a deviation
-map other than <code>"per_step"</code> (see <code><a href="recruitment.html">recruitment()</a></code>), and <code>index</code> given
-with either are errors. Values given for the matched rows (<code>init</code>,
+<code>1 / dt</code>); <code>years</code> alone matches every step of the year. <code>step_in_year</code>
+does not apply to the recruitment deviations of whole years. A year or step
+outside the model, a parameter that is not step-indexed, deviations of
+several settlements in a step (<code>"per_event"</code>, see <code><a href="recruitment.html">recruitment()</a></code>), and
+<code>index</code> given with either are errors. Values given for the matched rows (<code>init</code>,
 <code>lower</code>, ...) are in table order, as with <code>index</code>, not paired with
 <code>years</code>.</p></dd>
 
@@ -173,6 +175,11 @@ with either are errors. Values given for the matched rows (<code>init</code>,
 precision). A log-transformed parameter (e.g. <code>catchability</code>, <code>B0</code>,
 growth rates) takes only a lognormal prior (a normal prior on its
 estimation scale); <code><a href="opal_setup.html">opal_setup()</a></code> (#243) rejects other combinations.</p>
+<p>A normal prior on recruitment deviations that are random effects or sampled is a
+second density beside that of <code>sigma_r</code>, and on the new engine their bias adjustment
+follows both. <code>sigma_r</code> has to be fixed then. The adjustment does not follow a prior
+of another form. A mean other than 0 moves mean recruitment off the
+curve.</p>
 <p><strong>Rows written:</strong> <code>parameters</code>: <code>prior</code>, <code>prior_par1</code>, <code>prior_par2</code>,
 <code>prior_lambda</code> and <code>origin = "user"</code> of the matched rows. <code>prior = "none"</code>
 sets <code>prior_par1</code> and <code>prior_par2</code> to <code>NA</code>.</p>

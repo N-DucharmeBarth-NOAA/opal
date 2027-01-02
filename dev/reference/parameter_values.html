@@ -129,7 +129,8 @@ default, the weight of the fish (see <code><a href="biology.html">biology()</a><
 <dd><p>Elements (column <code>index</code>); <code>NULL</code> matches any. For a
 step-indexed parameter (a quantity's deviations and
 <code>recruitment_bias_adjustment</code>) <code>index</code> is the <strong>model step</strong>
-(<code>cfg$calendar$step</code>), not a year.</p></dd>
+(<code>cfg$calendar$step</code>), not a year; with
+<code><a href="recruitment.html">recruitment()</a></code><code>(deviations = "per_year")</code> it is the number of the model year.</p></dd>
 
 
 <dt id="arg-quantity">quantity<a class="anchor" aria-label="anchor" href="#arg-quantity"></a></dt>
@@ -158,10 +159,11 @@ probability); see <code>dev/CONFIG-SPEC.md</code> section 5.12a.</p></dd>
 <dd><p>For step-indexed parameters, instead of
 <code>index</code>: the model years (<code>cfg$calendar$year</code>) of the rows and, with
 <code>dt &lt; 1</code>, the step within the year (<code>cfg$calendar$step_in_year</code>, <code>1</code> to
-<code>1 / dt</code>); <code>years</code> alone matches every step of the year. A year or step
-outside the model, a parameter that is not step-indexed, a deviation
-map other than <code>"per_step"</code> (see <code><a href="recruitment.html">recruitment()</a></code>), and <code>index</code> given
-with either are errors. Values given for the matched rows (<code>init</code>,
+<code>1 / dt</code>); <code>years</code> alone matches every step of the year. <code>step_in_year</code>
+does not apply to the recruitment deviations of whole years. A year or step
+outside the model, a parameter that is not step-indexed, deviations of
+several settlements in a step (<code>"per_event"</code>, see <code><a href="recruitment.html">recruitment()</a></code>), and
+<code>index</code> given with either are errors. Values given for the matched rows (<code>init</code>,
 <code>lower</code>, ...) are in table order, as with <code>index</code>, not paired with
 <code>years</code>.</p></dd>
 
