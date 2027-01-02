@@ -77,7 +77,14 @@ opal_attach_mcmc <- function(x, mcmc, settings = list(), check = TRUE,
   x$validation$mcmc <- NULL
   # What was made from the fit stays: outputs, profiles. What was made from other draws goes.
   x$derived <- Filter(function(record) identical(record$scope, "fit"), x$derived)
-  if (check) x <- .opal_run_check(x, "mcmc", check_args)
+  # With stop_on_failure the error waits until the choice between the two is made.
+  stopped <- NULL
+  if (check) {
+    x <- tryCatch(.opal_run_check(x, "mcmc", check_args), opal_check_failed = function(e) {
+      stopped <<- e
+      e$object
+    })
+  }
   # A failed or unchecked run does not replace draws that passed, if they pass its limits too.
   failed <- !isTRUE(x$validation$mcmc$passes)
   judged <- if (failed) .opal_draws_judged(old, x$validation$mcmc$settings)
@@ -93,7 +100,10 @@ opal_attach_mcmc <- function(x, mcmc, settings = list(), check = TRUE,
       mcmc = archived$mcmc, validation = archived$validation$mcmc)))
     if (failed) .opal_warn_draws_chosen(judged, before, checked = check)
   }
-  .opal_obj_seal(selected)
+  selected <- .opal_obj_seal(selected)
+  if (is.null(stopped)) return(selected)
+  stopped$object <- selected
+  rlang::cnd_signal(stopped)
 }
 
 #' Run MCMC for an Opal object
@@ -104,7 +114,12 @@ opal_attach_mcmc <- function(x, mcmc, settings = list(), check = TRUE,
 #' warned about, preserving any existing posterior. The default sampler skips
 #' internal optimisation; an MLE is optional. The default stan metric supports
 #' bounds. Random effects are sampled jointly by default, over their full
-#' domain, while fixed effects retain the object's bounds. Change bounds
+#' domain, while fixed effects retain the object's bounds. So does catchability in a
+#' model that averages over it in the fit (the setting `average_catchability` of
+#' [opal_config()]): joint sampling does not average, and its posterior is the same
+#' whatever the setting. If the fitted catchability is on or outside its bounds, the
+#' chains start just inside, with a message. With `laplace = TRUE` such a model averages
+#' over catchability as the fit does, without bounds. Change bounds
 #' with [opal_update()], or on an object set up with `engine = "event_walk"` in
 #' its configuration, with [parameter_values()]. Use `laplace = TRUE` and
 #' `metric = "unit"` for marginal sampling. Its draws have the fixed effects
@@ -212,6 +227,7 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
   # Everything that can be refused comes before the runtime, whose Hessian can need much memory.
   if (snuts) {
     args <- .opal_snuts_counts(args)
+    .opal_check_snuts_limits(args$control)
     # One chain, say, needs no process of its own.
     if (!"cores" %in% names(supplied)) args$cores <- min(args$cores, args$chains)
     if (.opal_is_v7(x)) .opal_check_installed(args$cores)
@@ -247,13 +263,17 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
   if (random && !laplace) {
     # Sampling the joint density requires a full parameter vector and bounds.
     parameters <- object$env$parList(par = object$env$last.par.best)
+    # Chains with another `init` do not start here.
+    at_fit <- identical(init, "auto") || identical(init, "last.par.best")
+    if (at_fit) parameters <- .opal_start_in_bounds(x, parameters)
+    own <- .opal_joint_bounds(x)
     object <- .opal_make_tape(target$x, parameters, x$map, random = NULL, silent = TRUE)
     bounds <- list(lower = stats::setNames(rep(-Inf, length(object$par)), names(object$par)),
                    upper = stats::setNames(rep(Inf, length(object$par)), names(object$par)))
-    fixed <- match(.opal_expand_parameter_names(names(x$bounds$lower)),
+    fixed <- match(.opal_expand_parameter_names(names(own$lower)),
                    .opal_expand_parameter_names(names(object$par)))
-    bounds$lower[fixed] <- x$bounds$lower
-    bounds$upper[fixed] <- x$bounds$upper
+    bounds$lower[fixed] <- own$lower
+    bounds$upper[fixed] <- own$upper
   }
   if (.opal_is_v7(x)) object$env$opal_report_outputs(FALSE)
   if (any(is.finite(c(bounds$lower, bounds$upper)))) {
@@ -545,6 +565,21 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
   # As in SparseNUTS.
   args$cores <- args$cores %||% args$chains %||% 4L
   args
+}
+
+# Stops for a setting that Stan would refuse. In parallel chains its reason can be lost: when the
+# processes of all chains end at the same moment, StanEstimators does not read what they wrote.
+.opal_check_snuts_limits <- function(control) {
+  check <- function(name, valid, what) {
+    value <- control[[name]]
+    if (is.null(value) ||
+        (is.numeric(value) && length(value) == 1L && is.finite(value) && valid(value))) {
+      return(invisible())
+    }
+    .opal_abort("mcmc_argument", sprintf("opal_mcmc(): `%s` must be %s.", name, what))
+  }
+  check("adapt_delta", function(v) v > 0 && v < 1, "one number between 0 and 1")
+  check("max_treedepth", function(v) v >= 1 && v == round(v), "one whole number from 1")
 }
 
 # Stops before sampling when SparseNUTS would refuse the metric.

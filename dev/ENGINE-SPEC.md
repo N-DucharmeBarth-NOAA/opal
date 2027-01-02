@@ -78,7 +78,8 @@ part:
 The one-sample limit on compositions (#347: one sample per fleet, type and
 step) goes with #300. So does the rule that `distribution`, `n_cap`,
 `add_to_comp` and `tails` take one value per component (`setup_likelihood`)
-*(proposed, #300)*. *(proposed, #300)* The import places several samples of
+*(proposed, #300)*: each fleet has its own, and its theta follows its
+distribution. 0.2.0's engine keeps the rule. *(proposed, #300)* The import places several samples of
 one fleet, type and step in successive months of the step, because
 `data$compositions` is keyed by month; `legacy_sample_collision` stays for
 more samples than the step has months. All other stage messages are unchanged.
@@ -328,6 +329,9 @@ choice of fleets or years or because they are of the other kind, split a call.
   integral over this catchability given its first value is the same constant
   whatever the other random effects are. *(proposed)* opal's own default prior
   counts as none here; one of the user gives the value a residual.
+  Catchability as a fixed effect gives other residuals, which agree: in an index that is normal given
+  the stock the n residuals have the sum of squares of the n - 1 others, and those of
+  the compositions hardly change.
 * **Several deviations** (#312). Against integration on a grid, with two or
   three recruitment deviations of SD 0.6 to 1.5, samples of 30 to 100 fish from
   overlapping cohorts, outliers and weak cohorts: the largest error of about
@@ -1374,7 +1378,9 @@ expectation of the guard in R32.
   random deviations are drawn once, from the product of their density, with its
   weight, and their normal priors, which is normal too: precision `lambda *
   count / sigma_r^2 + 1 / s^2`. Other random effects, whose only density is
-  their prior, are drawn from it where it is normal or lognormal. A prior of an
+  their prior, are drawn from it where it is normal or lognormal, before the
+  deviations, which follow a `sigma_r` that is random itself. Catchability
+  that opal only averages over keeps its value (section 8, #444). A prior of an
   element that the map fixes does not count. With a prior of another form, or
   without any, simulation stops with an error that says so *(decided 2027-01-01,
   #361)*. Under the default preset setup refuses a prior beside the density of
@@ -1717,6 +1723,39 @@ under both settings and for both engines (with omega other than 1, the q of a 0.
 `"uncentred"`. `setup_catchability_centred` is issued only under
 `"centred"` and says how to switch.
 
+**R38a. Averaging over q** (#444; that it is the default under `"uncentred"` was decided on 2026-12-31, the
+rest is *(proposed)*). With random effects `u` the fit maximises `L(theta) = integral p(data, u | theta) du`.
+With q in `theta` the two units are different models (R41). With log q in the integral too, under a flat
+measure, they are one: `log q (uncentred) = log q (centred) - centre(theta, u)` shifts log q by a number that does
+not depend on it, with Jacobian 1. So the setting `average_catchability` puts `log_cpue_q` in the random
+set of the inputs:
+
+| `average_catchability` | `"uncentred"` | `"centred"` |
+|---|---|---|
+| `"auto"`, both presets | averaged | not |
+| `"yes"` | averaged | averaged, the same fit without a prior on q |
+| `"no"`, and a configuration without the setting | not | not |
+
+* Only where another estimated parameter is random, and only for q that the table does not make random
+  itself. No other fit changes, and the walk knows nothing of it: the inputs have `averaged`, the names of
+  the parameters that the setting put in the random set.
+* In simulations of a small model (25 years) q held outside the integral gave larger errors of B0 with a known
+  `sigma_r`, most with an index of the last 15 years, and hardly other ones with `sigma_r` estimated too, where however more fits
+  had no estimate. Averaged over, they are those of the centred unit.
+* Given `theta` and `u`, log q is normal with a flat or a lognormal prior, so its part of the Laplace
+  approximation is exact.
+* A q without information has an infinite integral: setup holds it at its start. A weight of 0 on an index
+  counts as no information. The phases are made without it.
+* The integral has no bounds, so the fit and `opal_mcmc(laplace = TRUE)` have none on q. Joint sampling does not
+  average: it has those of q (`averaged_bounds` in the inputs), and its posterior does not depend on the setting.
+* The phases before the last have q as a fixed effect, without bounds, and the random effects held at
+  their start, as in any phased fit. The inner optimisation of the last phase starts from their q.
+  A phased refit from a start that is given holds the random effects at the values of the object, not at those of
+  the earlier fit, as a refit without phases does.
+* `simulate()` does not draw it: that it is averaged over says that its value is unknown, not that it
+  varies. A q that the table makes random is drawn like any random effect (#361).
+* Where nothing is left outside the integral `opal_fit()` stops (`fit_nothing_estimated`) and names `"no"`.
+
 ## 9. Settings, migration, seasons and `min_age`
 
 ### 9.1 New settings
@@ -1724,6 +1763,7 @@ under both settings and for both engines (with omega other than 1, the q of a 0.
 | Setting | Values | Default preset | Legacy preset | Issue |
 |---|---|---|---|---|
 | `catchability_unit` | `"centred"`, `"uncentred"` (section 8) | `"uncentred"`, once the new engine is the default one; `"centred"` until then | `"centred"` | #302 |
+| `average_catchability` | `"auto"`, `"yes"`, `"no"` (R38a) | `"auto"` | `"auto"` | #444 |
 | `length_grid_tails` | `"renormalise"`: each age's length distribution is truncated to the grid and rescaled; `"accumulate"`: fish beyond the grid go in the end bins, as SS3 | `"accumulate"`, once the new engine is the default one (#301, part D); `"renormalise"` until then | `"renormalise"` | #304 |
 
 Setup reports a value that is not the preset's: `setup_catchability_unit` and `setup_length_grid_tails` in
@@ -1793,8 +1833,8 @@ effects `u`, and the marginal likelihood integrates over `u` with one of the two
 of stock, `u` and log q they are one (a shift of log q, Jacobian 1), so MCMC
 with a flat prior on log q gives one posterior, and so does a fit that integrates q too. In simulations
 of a small model the centred unit had the smaller errors of B0, nearly those of q
-integrated. Decided on 2026-12-31, to come in an issue of its own after #302: with random effects opal
-integrates an uncentred q by default, with a setting to switch it off. With a prior the
+integrated. So opal averages over an uncentred q by default in a model with random effects
+(R38a, #444). With a prior the
 objective differs by the movement of the centre, so a conversion of the default
 preset, which has one, would move its results: the user makes it, with `setting()`.
 
@@ -2355,7 +2395,7 @@ Decided, with the row of DESIGN.md section 9 or the invariant (section 6):
 | 2026-12-31 (#361) | The bias adjustment follows a weight (lambda) on the recruitment and initial-age deviations, without an extra option; values given in the configuration are used as they are in penalised fits; lambda 0 is refused for random and sampled deviations; the legacy preset stays as it is | R35 |
 | 2026-12-31 (#360) | Default preset: the CV of length outside the reference ages is that of the nearest one, as in Stock Synthesis; the legacy preset keeps the straight line, with a warning where the SD is not above 0 | 9.5 |
 | 2026-12-31 (#302) | Under `"uncentred"` hyperstability is relative to the unfished stock, on the condition that the estimated results do not change | section 8 |
-| 2026-12-31 (#302, to come after it) | With random effects an uncentred q is integrated by default, with a setting to switch it off | R41 |
+| 2026-12-31 (#302, done in #444) | With random effects an uncentred q is integrated by default, with a setting to switch it off; centred and uncentred both stay options | R38a |
 | 2026-12-31 (#302) | The SD of 5 of the default prior on the uncentred q is final, after the trial on real models | section 8 |
 | 2027-01-01 (#301) | `opal_fit()` takes the last Newton steps automatically on the new engine when the gradient is above the limit of the check, and records that it took them | R63 |
 

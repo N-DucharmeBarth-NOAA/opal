@@ -120,7 +120,7 @@ opal_setup <- function(cfg, engine = c("0.2.0", "event_walk")) {
   # would otherwise also count as missing from its version.
   phase("counts", list(.opal_setup_check_row_counts,
                        .opal_setup_check_likelihood_rows,
-                       .opal_setup_check_required_parameters,
+                       function(cfg, issue) .opal_setup_check_required_parameters(cfg, issue, new),
                        .opal_setup_check_observation_timing,
                        function(cfg, issue) {
                          .opal_setup_check_composition_samples(cfg, issue, samples(cfg))
@@ -142,7 +142,7 @@ opal_setup <- function(cfg, engine = c("0.2.0", "event_walk")) {
                              .opal_setup_check_likelihood_values(cfg, function(id, text) {
                                sound_likelihood <<- FALSE
                                issue(id, text)
-                             })
+                             }, new)
                            },
                            function(cfg, issue) {
                              .opal_setup_check_composition_bins(cfg, issue, new, sound_likelihood)
@@ -1056,7 +1056,8 @@ print.opal_setup <- function(x, ...) {
 # Every version in use of a form this engine runs has the rows of its
 # required parameters (C3; form registry). Forms that set a number of
 # elements are counted by the row-count check.
-.opal_setup_check_required_parameters <- function(cfg, issue) {
+# `new`: whether the new engine is set up.
+.opal_setup_check_required_parameters <- function(cfg, issue, new = FALSE) {
   pt <- cfg$parameters
   v <- cfg$versions
   used <- unique(paste(cfg$version_map$quantity, cfg$version_map$version, sep = "\r"))
@@ -1089,13 +1090,13 @@ print.opal_setup <- function(x, ...) {
     }
   }
   .opal_setup_check_index_terms(cfg, issue)
-  .opal_setup_check_dispersion_rows(cfg, issue)
+  .opal_setup_check_dispersion_rows(cfg, issue, new)
 }
 
 # A fleet whose compositions the model uses with a Dirichlet or Dirichlet-multinomial needs
 # its theta row: without one the engines hold theta at 1 and estimate nothing (#427). At
 # every weight: data of weight 0 are still simulated, which needs theta (ENGINE-SPEC R52).
-.opal_setup_check_dispersion_rows <- function(cfg, issue) {
+.opal_setup_check_dispersion_rows <- function(cfg, issue, new = FALSE) {
   lik <- cfg$likelihood
   pt <- cfg$parameters
   for (type in c("length", "weight")) {
@@ -1113,14 +1114,23 @@ print.opal_setup <- function(x, ...) {
     lines <- function(calls) paste0("\n    ", calls, collapse = "")
     free <- .opal_setup_theta_free(cfg, fleets, unweighted)
     issue("setup_dispersion_missing", sprintf(
-      "Likelihood for %s of %s is %s, but `parameters` has no '%s' row for %s, so theta would be held at 1.%s%s Add the %s%s with:%s\nor use the multinomial for every fleet, which removes the theta rows of these compositions:%s",
+      "Likelihood for %s of %s is %s, but `parameters` has no '%s' row for %s, so theta would be held at 1.%s%s Add the %s%s with:%s\nor use the multinomial for %s, which removes the theta rows of these compositions:%s",
       component, .opal_enumerate(fleets, quote = TRUE),
       paste(.opal_quote(unique(r$distribution[r$target %in% fleets])), collapse = " or "),
       parameter, if (one) "it" else "them", .opal_setup_source_lacks(cfg, parameter),
       .opal_setup_unweighted(unweighted), if (one) "row" else "rows", free,
       lines(.opal_setup_theta_calls(cfg, component, fleets, unweighted)),
-      lines(sprintf("cfg <- weights(cfg, \"%s\", distribution = \"multinomial\")", component))))
+      if (!new) "every fleet" else if (one) "it" else "them",
+      lines(.opal_multinomial_call(component, if (new) fleets))))
   }
+}
+
+# The call that gives the multinomial to the `fleets`, or without them to all of a `component`.
+.opal_multinomial_call <- function(component, fleets = NULL) {
+  target <- paste(.opal_quote(fleets), collapse = ", ")
+  if (length(fleets) > 1L) target <- sprintf("c(%s)", target)
+  sprintf("cfg <- weights(cfg, \"%s\"%s, distribution = \"multinomial\")", component,
+          if (length(fleets)) paste0(", target = ", target) else "")
 }
 
 # Under the legacy preset the printed calls estimate theta without a prior.
@@ -1993,6 +2003,7 @@ print.opal_setup <- function(x, ...) {
         "Parameter '%s' elements sharing '%s' differ in %s.", r$parameter[1], r$share[1],
         .opal_enumerate(what)))
     }
+    .opal_setup_check_shared_theta(cfg, r, issue)
     # Selectivity rows hold natural values: rows of different slot kinds (a
     # location and a width, a width and a probability) map to different
     # engine values, so one shared estimate would not be the value written
@@ -2023,6 +2034,28 @@ print.opal_setup <- function(x, ...) {
         r$share[1], .opal_enumerate(unique(r$quantity), quote = TRUE)))
     }
   }
+}
+
+# The estimated rows `r` of `parameters` share a value. A theta of the Dirichlet-multinomial is the
+# concentration itself, that of the Dirichlet the concentration for each fish of the sample, so
+# fleets with the one and with the other have no theta in common.
+.opal_setup_check_shared_theta <- function(cfg, r, issue) {
+  parameter <- r$parameter[1L]
+  component <- c(length_comp_theta = "length_composition",
+                 weight_comp_theta = "weight_composition")[parameter]
+  if (is.na(component)) return(invisible(NULL))
+  lik <- cfg$likelihood[cfg$likelihood$component == component & cfg$likelihood$use %in% TRUE &
+                          cfg$likelihood$distribution %in% .opal_dirichlet_distributions, ]
+  lik <- lik[lik$target %in% r$target[r$estimate %in% TRUE], , drop = FALSE]
+  of <- split(lik$target, factor(lik$distribution, unique(lik$distribution)))
+  if (length(of) < 2L) return(invisible(NULL))
+  issue("setup_share_conflict", sprintf(paste(
+    "Parameter '%s' elements sharing '%s' belong to fleets with different distributions: %s. Theta",
+    "is the concentration of a sample in the Dirichlet-multinomial and the concentration for each",
+    "fish of it in the Dirichlet, so one value cannot be both. Give these fleets one distribution,",
+    "or each distribution its own label in cfg$parameters$share."),
+    parameter, r$share[1L], paste(sprintf("%s (%s)", names(of), vapply(
+      of, .opal_enumerate, "", quote = TRUE)), collapse = " and ")))
 }
 
 # Whether the rows `pt` are deviations, which have a density of their own as random effects.
@@ -2127,7 +2160,7 @@ print.opal_setup <- function(x, ...) {
 
 # Phase "likelihood and bins" ---------------------------------------------------------
 
-.opal_setup_check_likelihood_values <- function(cfg, issue) {
+.opal_setup_check_likelihood_values <- function(cfg, issue, new = FALSE) {
   lik <- cfg$likelihood
   grid <- tryCatch(.opal_grid_edges(cfg), opal_condition = function(e) NULL)
   width <- .opal_setting(cfg, "length_bin_width")
@@ -2216,7 +2249,8 @@ print.opal_setup <- function(x, ...) {
                          format(lik$max_size[i])))
     }
   }
-  # One value per composition component on this engine.
+  # The new engine takes these of each fleet, that of 0.2.0 one value for a component.
+  if (new) return(invisible(NULL))
   for (comp in c("length_composition", "weight_composition")) {
     r <- lik[lik$component == comp & lik$use %in% TRUE, , drop = FALSE]
     if (nrow(r) < 2L) next
@@ -2233,10 +2267,18 @@ print.opal_setup <- function(x, ...) {
     }, logical(1))]
     if (length(what)) {
       issue("setup_likelihood", sprintf(
-        "Likelihood for %s of %s: %s take one value per composition component on this engine (they differ between fleets).",
-        comp, .opal_enumerate(r$target, quote = TRUE), .opal_enumerate(what)))
+        "Likelihood for %s of %s: %s", comp, .opal_enumerate(r$target, quote = TRUE),
+        .opal_one_value_text(what)))
     }
   }
+}
+
+# What the engine of 0.2.0 says of the columns `what` of `likelihood` that differ between fleets.
+.opal_one_value_text <- function(what) {
+  sprintf(paste(
+    "the engine of opal 0.2.0 takes one value of %s for all fitted fleets of a component, and they",
+    "differ. Give them one value, or use the new engine, which takes one for each fleet:",
+    "opal_setup(cfg, engine = \"event_walk\")."), .opal_enumerate(what))
 }
 
 # The rows of `pt` (default `cfg$parameters`) that are estimated parameters of

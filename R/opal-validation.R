@@ -468,14 +468,15 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
 # sample size of spawning biomass and depletion, whose values the same evaluation gives.
 .opal_check_draws <- function(x, penalty_tolerance, catch_tolerance) {
   context <- .opal_posterior_context(x)
-  fixed <- match(.opal_expand_parameter_names(names(x$bounds$lower)), colnames(context$values))
+  bounds <- .opal_joint_bounds(x)
+  bounded <- match(.opal_expand_parameter_names(names(bounds$lower)), colnames(context$values))
   failures <- vector("list", nrow(context$values))
   reader <- .opal_quantity_reader(x, context$inputs)
   keys <- values <- NULL
   for (i in seq_len(nrow(context$values))) {
     p <- context$values[i, ]
     reasons <- character()
-    if (any(p[fixed] < x$bounds$lower | p[fixed] > x$bounds$upper)) reasons <- "bounds"
+    if (any(p[bounded] < bounds$lower | p[bounded] > bounds$upper)) reasons <- "bounds"
     biological <- tryCatch(context$diagnose(p, penalty_tolerance, catch_tolerance),
                            error = identity)
     if (inherits(biological, "error")) {

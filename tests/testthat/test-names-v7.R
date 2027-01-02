@@ -162,7 +162,8 @@ test_that("random effects have the same names, values and errors on both engines
     old[[column]] <- sub("^rdev_y", "rdev_est", old[[column]])
   }
   expect_equal(new, old, tolerance = 1e-5)
-  expect_error(opal_data_weights(fits[[1]]), class = "opal_weights_fit")
+  w <- lapply(fits, opal_data_weights)
+  expect_equal(w[[1]]$nll, w[[2]]$nll, tolerance = 1e-6)
   # The terms at the modes, which opal_compare() shows.
   expect_equal(.opal_term_values(fits[[1]]), .opal_term_values(fits[[2]]), tolerance = 1e-6)
 })

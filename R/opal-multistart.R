@@ -268,7 +268,7 @@ opal_jitter <- function(x, n, scale = 0.1, parameters = NULL,
 #'   named numeric vector of quantities to tabulate (e.g. B0 and terminal
 #'   depletion). It is not called for fits that error. Its names must be
 #'   unique and must not be a column name of `table` or `minima` (`start`,
-#'   `objective`, `convergence`, `max_gradient`, `positive_hessian`,
+#'   `objective`, `convergence`, `max_gradient`, `at_bounds`, `positive_hessian`,
 #'   `check_passed`, `elapsed`, `minimum`, `error`, `warning`, `attach_retried`, `n_starts`,
 #'   `delta`); a clash is an error.
 #' @param tolerance Absolute objective difference within which converged
@@ -282,7 +282,8 @@ opal_jitter <- function(x, n, scale = 0.1, parameters = NULL,
 #'   `getOption("opal.verbose", 0L)`.
 #' @return An `opal_multistart` list:
 #'   * `table`: one row per start: `start` (label), `objective`,
-#'     `convergence`, `max_gradient`, `positive_hessian` and `check_passed`
+#'     `convergence`, `max_gradient` (of the parameters that no bound holds), `at_bounds` (how many
+#'     a bound holds), `positive_hessian` and `check_passed`
 #'     (from [opal_check()]; `NA` without a check), `elapsed` (seconds),
 #'     `minimum`, `error`, `warning`, `attach_retried` and the `summarise` columns.
 #'   * `minima`: one row per minimum: `minimum`, `objective`, `n_starts`,
@@ -436,7 +437,7 @@ opal_multistart <- function(x, starts, ..., summarise = NULL, tolerance = 1e-4,
 }
 
 .opal_multistart_core_columns <- c("start", "objective", "convergence",
-  "max_gradient", "positive_hessian", "check_passed", "elapsed", "minimum",
+  "max_gradient", "at_bounds", "positive_hessian", "check_passed", "elapsed", "minimum",
   "error", "warning", "attach_retried")
 
 # Every column name of `table` and `minima`; summarise() may not use them,

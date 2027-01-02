@@ -1466,7 +1466,7 @@ test_that("one wrong value in a row is one problem", {
   }
   # Two accepted values that differ are still reported.
   cfg$likelihood$tails[i] <- "truncate"
-  expect_match(setup_problems(cfg)$text, "tails take one value", fixed = TRUE)
+  expect_match(setup_problems(cfg)$text, "one value of tails", fixed = TRUE)
   cfg <- opaka()
   cfg$parameters$index[which(cfg$parameters$parameter == "recruitment_deviation")[1]] <- NA
   p <- setup_problems(cfg)

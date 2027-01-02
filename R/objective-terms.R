@@ -280,6 +280,21 @@
   }, "")
 }
 
+# The fleets or series in which two tables of .opal_term_data() differ in `columns` (NULL: in any), or
+# none where all of them do, or where the tables do not name them.
+.opal_differing <- function(a, b, columns = NULL) {
+  if (is.null(a$of) || is.null(b$of) || is.null(a$lambda)) return(character())
+  a <- .opal_counted(a)
+  b <- .opal_counted(b)
+  if (anyNA(c(a$of, b$of))) return(character())
+  of <- union(a$of, b$of)
+  columns <- columns %||% setdiff(names(a), c("rounding", "truncated"))
+  differ <- !vapply(of, function(x) {
+    .opal_same_data(a[a$of == x, , drop = FALSE], b[b$of == x, , drop = FALSE], columns)
+  }, NA)
+  if (all(differ)) character() else of[differ]
+}
+
 # Whether two tables have the same rows in `columns`, in any order. Numbers may differ by one
 # in 1e6, each of them, and proportions with `whole_fish` also by the rounding to these; what one
 # of the fits does not say (a column of NA) is not compared.

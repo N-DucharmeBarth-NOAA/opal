@@ -271,7 +271,7 @@ validate_opal_obj <- function(x, results = FALSE) {
     .opal_validate_named_list(x[[name]], name)
   }
   .opal_obj_parameters(x$parameters, x$map, x$random)
-  .opal_obj_phases(x$phases, x$parameters, x$map, x$random)
+  .opal_obj_phases(x$phases, x$parameters, x$map, .opal_phase_random(x))
   # opal_setup() has checked the growth of a v7 object.
   if (!.opal_is_v7(x)) .opal_obj_validate_growth(.opal_data_of(x), x$parameters)
   if (!is.null(x$control)) .opal_validate_named_list(x$control, "control")
@@ -1273,7 +1273,7 @@ opal_build <- function(x, silent = TRUE) .opal_build(x, silent)
   }
   bundled_baseline <- baseline_model && .opal_is_baseline_map(x$map, x$parameters)
   .opal_obj_parameters(x$parameters, x$map, x$random)
-  .opal_obj_phases(x$phases, x$parameters, x$map, x$random)
+  .opal_obj_phases(x$phases, x$parameters, x$map, .opal_phase_random(x))
   object <- .opal_obj_make_runtime(x, silent)
   if (is.null(x$bounds)) {
     x$bounds <- if (bundled_baseline) {
@@ -1375,6 +1375,9 @@ opal_build <- function(x, silent = TRUE) .opal_build(x, silent)
 #' distribution with mean 0 and SD `sigma_r`, and the observations use the
 #' drawn values; deviations fixed by the map keep their values. Fixed-effect
 #' deviations are not drawn. The same holds for [rebuild_opal_object()].
+#' Catchability that the model averages over because of the setting
+#' `average_catchability` (see [opal_config()]) keeps its value, with or without a
+#' prior.
 #'
 #' The bias adjustment is the model's: with `bias_adj_y` or `init_bias_adj_a`
 #' at `b` below 1 (an absent `init_bias_adj_a` is 0), mean recruitment in the
@@ -1553,7 +1556,7 @@ opal_report <- function(x) {
 #' @param ... Unused arguments.
 #' @return `summary()` returns a compact list (stage, scientific version,
 #'   number of parameters, objective, `checks`, `mcmc`, `at_bounds`,
-#'   `at_bounds_labelled`, `failed_on`, `max_gradient`, `newton`, `attempts`,
+#'   `at_bounds_labelled`, `off_grid`, `failed_on`, `max_gradient`, `newton`, `attempts`,
 #'   `metadata` and `phases`; for the new engine also `forms`, a table of the form of
 #'   each curve). `newton` has the Newton steps of a fit of the new
 #'   engine, who asked for them (`by`, `"opal"` or `"user"`) and the largest gradient
@@ -1572,6 +1575,9 @@ opal_report <- function(x) {
 #'   `at_bounds_labelled` names each parameter at its bound by its label (as in
 #'   [opal_estimates()]) with its value in table units (`fleet_3:peak 195.3 cm
 #'   (par_sel[3])`, `B0 8444 t (log_B0)`); `at_bounds` keeps the engine names.
+#'   `off_grid` has the estimated locations of selectivity curves (such as `l50` or `peak`) that lie
+#'   outside the bins or ages of the model: there the curve is flat, rising or falling over all fish, and the
+#'   data say little about the location.
 #'   Of a sampled model with a current check of its draws, `mcmc$diagnostics` has
 #'   the smallest effective sample size and the largest R-hat, each with its
 #'   parameter or quantity, the divergences, the iterations at the largest tree
@@ -1604,6 +1610,7 @@ summary.opal_obj <- function(object, ...) {
       predates_fit = !identical(object$mcmc$fit_id, object$identity$fit),
       diagnostics = .opal_mcmc_summary(object)),
     at_bounds = at_bounds, at_bounds_labelled = .opal_sel_label_bounds(object, at_bounds),
+    off_grid = .opal_sel_off_grid(object),
     # What the current fit check stored (#388); nothing is computed here.
     failed_on = .opal_check_failed_on(object), max_gradient = .opal_summary_gradient(object),
     newton = .opal_summary_newton(object),
@@ -1647,6 +1654,9 @@ print.summary.opal_obj <- function(x, ...) {
       parameter = x$at_bounds_labelled %||% x$at_bounds)), ")")
   }
   cat("Fit check:", fit, " | MCMC check:", x$checks$mcmc, "\n")
+  if (length(x$off_grid)) {
+    cat("Selectivity off the grid:", .opal_enumerate(x$off_grid), "\n")
+  }
   if (length(x$failed_on)) cat("Failed on:", paste(x$failed_on, collapse = "; "), "\n")
   .opal_phases_print(x$phases)
   if (!is.null(x$mcmc)) {

@@ -1302,6 +1302,8 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     },
     if (.opal_catchability_unit(cfg) != "centred") {
       sprintf("the setting catchability_unit = \"%s\"", .opal_catchability_unit(cfg))
+    } else if (.opal_average_acts(cfg)) {
+      "the setting average_catchability = \"yes\""
     },
     if (!identical(.opal_setting(cfg, "preset"), "legacy") &&
           any(cfg$data$compositions$type == "weight") && !all(grid %in% cfg$settings$setting)) {
@@ -2141,8 +2143,8 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     dist <- unique(r$distribution[r$use])
     if (length(dist) > 1L) {
       .opal_abort("setup_likelihood", sprintf(
-        "Likelihood for %s of %s: one distribution per composition component on this engine (the fitted fleets differ).",
-        component, .opal_enumerate(r$target[r$use], quote = TRUE)))
+        "Likelihood for %s of %s: %s", component, .opal_enumerate(r$target[r$use], quote = TRUE),
+        .opal_one_value_text("distribution")))
     }
     # The distribution's name: the prep functions take names, not codes (#245).
     switch_value <- if (length(dist)) dist[1] else 0L
@@ -2177,9 +2179,8 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     if (length(add) > 1L || length(tails) > 1L || length(cap) > 1L) {
       what <- c(n_cap = length(cap), add_to_comp = length(add), tails = length(tails))
       .opal_abort("setup_likelihood", sprintf(
-        "Likelihood for %s of %s: %s take one value per composition component on this engine (they differ between fleets).",
-        component, .opal_enumerate(fitted$target, quote = TRUE),
-        .opal_enumerate(names(what)[what > 1L])))
+        "Likelihood for %s of %s: %s", component, .opal_enumerate(fitted$target, quote = TRUE),
+        .opal_one_value_text(names(what)[what > 1L])))
     }
     args <- list(data, long,
                  switch_value, bin_of(r$min_size, 1L), bin_of(r$max_size, n_bin),
@@ -2301,7 +2302,9 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 #'   `catchability_unit` of the fit is another than that of `cfg`: at the estimates of
 #'   the fit, with a message (`opal_init_from_catchability`). That of a bare list, of a
 #'   fit without a configuration and of a fit of opal 0.2.0 with hyperstability is
-#'   converted in `cfg`, when it has the other values. Bounds and priors of `cfg` stay.
+#'   converted in `cfg`, when it has the other values. Versions that share one
+#'   value in `cfg` get the mean over their observations, on the log scale.
+#'   Bounds and priors of `cfg` stay.
 #'
 #'   **By position.** The values of a bare list, and of a fit without a
 #'   configuration, are placed by their position. So are those of a fit of

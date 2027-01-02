@@ -368,7 +368,7 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   # Everything before the first pass: control update, opal_build(), the tape.
   build <- proc.time()[["elapsed"]] - started
   # Phases before the last (#186); with one phase, nothing changes.
-  sets <- .opal_phase_sets(x$phases, x$parameters, x$map, x$random)
+  sets <- .opal_phase_sets(x$phases, x$parameters, x$map, .opal_phase_random(x))
   # Warnings about the model that is fitted (#359, #368): after the build, so
   # they see the resolved parameters and map, and after the argument checks.
   if (check) .opal_validate_check_args(check_args)
@@ -376,9 +376,13 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   phased <- NULL
   last_par <- start$par
   if (length(sets) > 1L) {
-    phased <- .opal_optimise_phases(x, object, sets, start$par, effective_control,
+    # From a start that is given, what it does not name (the random effects) starts at the values of
+    # the object, as without phases, not at those of an earlier fit. The 0.2.0 engine keeps those.
+    from <- if (start$supplied && .opal_is_v7(x)) .opal_obj_unfitted(x) else x
+    early <- .opal_phase_model(from, object, start$par)
+    phased <- .opal_optimise_phases(early$x, early$object, sets, early$par, effective_control,
                                     n_passes, verbose)
-    last_par <- phased$par
+    last_par <- .opal_phase_last_start(x, object, phased$par)
     if (verbose >= 1L) {
       .opal_progress("phase ", length(sets), "/", length(sets), ": all ",
                      length(last_par), " parameters free",
@@ -426,7 +430,9 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
     ". opal_report(x) and opal_diagnose(x) give the model at its starting values. ",
     "To estimate a parameter, set it in the configuration, for example with ",
     "cfg <- parameter_values(cfg, \"B0\", estimate = TRUE), and run opal_setup() and opal_obj() ",
-    "again.", .opal_point_advice(x)))
+    "again.", if (length(.opal_averaged(x))) paste0(
+      " Or do not average over catchability, so that it is a fixed effect: ", .opal_average_off),
+    .opal_point_advice(x)))
 }
 
 # Validates opal_fit()'s object-path arguments; returns the verbosity level.
@@ -853,10 +859,11 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   out
 }
 
-# What to do about a theta of the Dirichlet-multinomial at its default upper bound or a higher one: it
-# has no finite optimum, because the samples scatter no more than random samples of fish. Below
-# that a wider bound can help. A text for each component with one, and `n`, how many there are;
-# NULL without.
+# What to do about a theta of the Dirichlet-multinomial at its default upper bound or a higher one.
+# The variance there is at most 1 + 1 / theta times that of the multinomial. The likelihoods can still
+# differ, by fish in bins with an expected share near or below 1 / (n theta), and a value at the
+# bound does not exclude an optimum further up. Below that a wider bound can help. A text for each
+# component with one, and `n`, how many there are; NULL without.
 .opal_theta_at_upper <- function(x, at_bounds) {
   rows <- .opal_named_rows(x)$rows
   high <- .opal_parameter_spec_get("length_comp_theta")$engine_upper - 1e-6
@@ -869,18 +876,25 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   # Rounded down, so that it is inside the bounds.
   value <- format(floor(min(bound) * 10^(3 - floor(log10(min(bound))))) /
                     10^(3 - floor(log10(min(bound)))), digits = 15)
+  higher <- format(10 * signif(max(bound), 2), digits = 15, scientific = FALSE)
   text <- vapply(unique(rows$parameter), function(parameter) {
     fleets <- rows$target[rows$parameter == parameter]
     component <- sub("_comp_theta", "_composition", parameter, fixed = TRUE)
+    multinomial <- .opal_multinomial_call(component, if (.opal_is_v7(x)) fleets)
+    targets <- if (length(fleets) == 1L) sprintf("\"%s\"", fleets) else
+      sprintf("c(%s)", paste(sprintf("\"%s\"", fleets), collapse = ", "))
     sprintf(paste(
-      "The %s samples of %s scatter no more than random samples of fish, so theta has no finite",
-      "optimum and wider bounds do not help. Fix it there, with",
+      "At theta = %s, its upper bound, the Dirichlet-multinomial for the %s samples of %s has the",
+      "variance of a multinomial, to within 0.1%%, and the data ask for no smaller theta. Fix it there, with",
       "parameter_values(cfg, \"%s\", target = %s, init = %s, estimate = FALSE), or use the",
-      "multinomial, for all fleets, since the engine takes one distribution:",
-      "weights(cfg, \"%s\", distribution = \"multinomial\")."),
-      sub("_comp_theta", "", parameter, fixed = TRUE), .opal_enumerate(fleets, quote = TRUE),
-      parameter, if (length(fleets) == 1L) sprintf("\"%s\"", fleets) else
-        sprintf("c(%s)", paste(sprintf("\"%s\"", fleets), collapse = ", ")), value, component)
+      "multinomial%s: %s. There may still be an optimum further up: to look for it, raise",
+      "the bound, with parameter_values(cfg, \"%s\", target = %s, upper = %s), fit again",
+      "and look at its profile (opal_profile())."),
+      value, sub("_comp_theta", "", parameter, fixed = TRUE), .opal_enumerate(fleets, quote = TRUE),
+      parameter, targets, value,
+      if (!.opal_is_v7(x)) ", for all fleets, since this engine takes one distribution" else
+        if (length(fleets) == 1L) " for this fleet" else " for these fleets",
+      sub("cfg <- ", "", multinomial, fixed = TRUE), parameter, targets, higher)
   }, "")
   list(n = nrow(rows), text = unname(text))
 }
@@ -927,7 +941,7 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
            "posterior of ", if (one) "this parameter" else "these parameters",
            " is truncated by the bounds and unreliable.")
   }
-  # Wider bounds do not help a theta at its upper one (.opal_theta_at_upper()).
+  # A theta at its upper bound has advice of its own (.opal_theta_at_upper()).
   others <- n - theta$n %||% 0L
   one <- others == 1L
   advice <- if (others > 0L) paste0("\nAs in SS3, fix ",

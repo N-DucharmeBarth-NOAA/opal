@@ -285,3 +285,36 @@ test_that("with stop_on_failure the error has the object with the new draws", {
   expect_no_match(conditionMessage(error), "draws")
   expect_identical(summary(error$object)$checks$fit, "failed")
 })
+
+test_that("the object in the error of stop_on_failure has the earlier draws too", {
+  start <- s301_object(mcmc_config(), engine = "0.2.0")
+  first <- mcmc_quiet(start, sampler = mock_opal_sampler, seed = 13, chains = 2, num_samples = 120L,
+                      check_args = list(min_ess = 50, max_rhat = 1.05))
+  # The same with and without it, when the new draws are taken and when the earlier ones stay.
+  for (limits in list(list(), list(min_ess = 60, max_rhat = 1.05))) {
+    run <- function(...) {
+      s301_conditions(y <<- opal_mcmc(first, sampler = mock_opal_sampler, seed = 5, chains = 2,
+                                      num_samples = 20L, check_args = c(limits, list(...))))
+    }
+    chosen <- function(said) said$text[said$class == "opal_mcmc_draws_chosen"]
+    y <- NULL
+    expected <- chosen(run())
+    kept <- y
+    expect_length(expected, 1L)
+    expect_identical(kept$mcmc$iter, if (length(limits)) 120L else 20L)
+    y <- NULL
+    error <- NULL
+    said <- s301_conditions(tryCatch(opal_mcmc(
+      first, sampler = mock_opal_sampler, seed = 5, chains = 2, num_samples = 20L,
+      check_args = c(limits, list(stop_on_failure = TRUE))),
+      opal_check_failed = function(e) error <<- e))
+    expect_identical(chosen(said), expected)
+    object <- error$object
+    expect_silent(validate_opal_obj(object, results = TRUE))
+    expect_identical(object$mcmc, kept$mcmc)
+    expect_length(object$mcmc_history, 1L)
+    expect_identical(object$mcmc_history[[1]][c("status", "mcmc")],
+                     kept$mcmc_history[[1]][c("status", "mcmc")])
+    expect_match(conditionMessage(error), "rlang::last_error()$object", fixed = TRUE)
+  }
+})
