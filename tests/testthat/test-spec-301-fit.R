@@ -131,7 +131,7 @@ test_that("deviations that no data touch integrate to 1 (Laplace, closed form)",
                 by_hand$total + 5 * (0.125 * log(v) - 0.5 * log(v / 0.25)), tolerance = 1e-8)
 })
 
-test_that("a fixed deviation that is not 0 is in the density of recruitment (R33 until #361)", {
+test_that("a fixed deviation that is not 0 acts on the stock, not in the density (R33)", {
   # Nothing but q is estimated. The deviation of step 2 is 0.4. Corrected: the test took a bias
   # adjustment of 0, but parameter_values() sets it to 1 for a fixed deviation that is not 0
   # (its help, #359). So the recruits that enter step 3 are exp(0.4 - 0.6^2 / 2) = exp(0.22)
@@ -145,15 +145,14 @@ test_that("a fixed deviation that is not 0 is in the density of recruitment (R33
   expect_identical(cfg$parameters$init[row], 1)
   zero <- cfg
   zero$parameters$init[row] <- 0
-  # Five densities with SD 0.6: 5 * (log(0.6) + log(2 pi) / 2) + 0.4^2 / (2 * 0.36) = 2.262787.
-  density <- 5 * (log(0.6) + 0.5 * log(2 * pi)) + 0.16 / 0.72
-  expect_equal(density, 2.262787, tolerance = 1e-5)
+  # All five are fixed, and the density of the default preset leaves these out since #361.
+  density <- 0
   for (case in list(list(cfg = cfg, b = 1), list(cfg = zero, b = 0))) {
     fit <- s301_fit(case$cfg)
     b <- c(0, case$b, 0, 0, 0)
     by_hand <- s301_q_by_hand(s301_walk(rdev = c(0, 0.4, 0, 0, 0), b = b)$V, value, sd)
     terms <- opal_report(fit)$objective_terms
-    expect_lt(abs(terms[["recruitment"]] - density), 1e-9)
+    expect_identical(terms[["recruitment"]], density)
     expect_lt(abs(s301_par(fit, "log_cpue_q") - by_hand$log_q), 1e-7)
     expect_lt(abs(fit$fit$opt$objective - (by_hand$index + density)), 1e-8)
     # The deviation acts on the stock, so a wrong step is seen, and so is the other adjustment.

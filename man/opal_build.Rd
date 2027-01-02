@@ -83,7 +83,8 @@ implies an SD of \code{sigma_r / sqrt(lambda)} for \code{rdev_y}, but the draws 
 their likelihoods without the \code{cpue}, \code{lf} and \code{wf} lambdas. Penalties
 (\code{lp_penalty}) do not affect the draws either.
 \item A prior in \code{data$priors} on a random deviation block makes \code{simulate()}
-fail.
+fail. The new engine draws from both densities together where the prior is
+normal, and other random effects from their normal or lognormal prior.
 \item Random deviations that share a map level are drawn separately, not as one
 value.
 \item A model built directly with \code{RTMB::MakeADFun()} does not know which

@@ -41,5 +41,5 @@ legacy fits) plot as before, with the engine's steps as years.
 
 The dotted line is the recruitment of the unfished stock, for \code{source = "fit"}. A model of
 the new engine has the 95\% interval as a band, as in \code{\link[=plot_biomass_spawning]{plot_biomass_spawning()}}, when
-the quantity \code{"recruitment"} is reported in its table \code{outputs}.
+the quantity \code{"recruitment"} is reported (\code{adreport}) in its table \code{outputs}, which it is not by default.
 }

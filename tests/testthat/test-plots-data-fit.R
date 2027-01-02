@@ -394,33 +394,44 @@ test_that("two samples of one bin with the same middle are two sets of bins", {
   }
 })
 
-# An index seen in March and September of each of four annual steps, without the rows `drop`.
-twice_a_year <- function(drop = integer(), engine = "event_walk") {
+# An index seen twice in each of four annual steps, in March and September or in seasons 1 and 3, without
+# the rows `drop`.
+twice_a_year <- function(drop = integer(), engine = "event_walk", by = "month") {
   d <- engine_data()
   index <- data.frame(index = "cpue", fleet = d$indices$fleet[1], year = rep(2001:2004, each = 2),
-                      month = c(3L, 9L), value = seq(1, 1.7, by = 0.1), sd_log = 0.2,
-                      units = d$indices$units[1])
-  data <- engine_quiet(opal_data(fleets = d$fleets, catch = d$catch,
-                                 indices = index[setdiff(1:8, drop), ]))
+                      value = seq(1, 1.7, by = 0.1), sd_log = 0.2, units = d$indices$units[1])
+  index[[by]] <- if (by == "month") c(3L, 9L) else c(1L, 3L)
+  data <- engine_quiet(opal_data(fleets = d$fleets, catch = d$catch, indices = index[setdiff(1:8, drop), ],
+                                 seasons = data.frame(season = rep(1:4, each = 3), month = 1:12)))
   engine_quiet(opal_obj(opal_setup(engine_config(data = data), engine = engine)))
 }
 
 test_that("plot_cpue() draws every observation of several in one step, once", {
   engines <- c("event_walk", "0.2.0")
   # The first model lacks September, or March, of the last year.
-  for (drop in 8:7) for (first in engines) for (second in engines) {
-    p <- plot_cpue(list(twice_a_year(drop, first), twice_a_year(engine = second)), labels = c("a", "b"),
-                   relative = FALSE)
+  # By month, by season, and one model with each.
+  times <- list(c("month", "month"), c("season", "season"), c("month", "season"))
+  for (by in times) for (drop in 8:7) for (first in engines) for (second in engines) {
+    p <- plot_cpue(list(twice_a_year(drop, first, by[1]), twice_a_year(engine = second, by = by[2])),
+                   labels = c("a", "b"), relative = FALSE)
     expect_equal(sort(p$data$value[p$data$is_obs]), seq(1, 1.7, by = 0.1))
     expect_identical(as.character(p$data$Model[p$data$is_obs & abs(p$data$value - 0.9 - drop / 10) < 1e-9]), "b")
   }
-  # Where a model does not know the month, by their order.
-  frames <- list(data.frame(cell = c("x", "x")), data.frame(cell = c("x", "x", "x", "y")))
-  seen <- .opal_plot_first_seen(frames)
-  expect_identical(lapply(seen, `[[`, "is_obs"), list(c(TRUE, TRUE), c(FALSE, FALSE, TRUE, TRUE)))
-  # One observation in a step is the same one, whatever its month.
-  frames <- list(data.frame(cell = "x", data_month = 3), data.frame(cell = "x", data_month = 4))
-  expect_false(.opal_plot_first_seen(frames)[[2]]$is_obs)
+  # Of no common time: by value, and where the units differ by order.
+  of <- function(value, when = NA_character_) data.frame(cell = "x", value = value, when = when)
+  drawn <- function(...) lapply(.opal_plot_first_seen(list(...)), `[[`, "is_obs")
+  expect_identical(drawn(of(2), of(1:2))[[2]], c(TRUE, FALSE))
+  expect_identical(drawn(of(c(10, 20)), of(1:3))[[2]], c(FALSE, FALSE, TRUE))
+  expect_identical(drawn(of(5, "month 3"), of(1:2, c("month 3", "month 9")))[[2]], c(FALSE, TRUE))
+  expect_identical(drawn(of(5, "month 9"), of(1, "month 3"), of(2:3, c("month 3", "month 9")))[[3]],
+                   c(TRUE, FALSE))
+  # One observation in a step is the same one, whatever its month or value.
+  expect_false(drawn(of(5, "month 3"), of(6, "month 4"))[[2]])
+  # The expected value of an index with one time has a mark, also of two observations.
+  one <- plot_cpue(twice_a_year(3:8))
+  expect_length(ggplot2::ggplot_build(one)$data, 4L)
+  withr::local_pdf(NULL)
+  expect_no_message(ggplot2::ggplotGrob(one))
 })
 
 test_that("plot_mean_size() draws a sample at its time within the step", {

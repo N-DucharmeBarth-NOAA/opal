@@ -100,10 +100,18 @@
   names
 }
 
+# The rows of `e` (.opal_fit_elements()) with the label `name`. Where one estimate has several names
+# (`also`), as the deviation of a year has those of its steps, each of them means it.
+.opal_rows_labelled <- function(name, e) {
+  k <- which(e$label %in% name)
+  if (length(k)) return(k)
+  which(vapply(strsplit(as.character(e$also), "; ", fixed = TRUE), function(x) any(x %in% name), NA))
+}
+
 # The rows of `e` (.opal_fit_elements()) that `name` means: one label, else a parameter or a
 # quantity, or for "internal" a vector. A shared estimate comes with all its rows.
 .opal_rows_named <- function(name, e, names) {
-  k <- if (names == "internal") which(e$block %in% name) else which(e$label %in% name)
+  k <- if (names == "internal") which(e$block %in% name) else .opal_rows_labelled(name, e)
   if (!length(k) && names == "readable") k <- which(e$parameter %in% name | e$quantity %in% name)
   same <- !is.na(e$position) & paste(e$block, e$position) %in% paste(e$block, e$position)[k]
   sort(union(k, which(same)))
