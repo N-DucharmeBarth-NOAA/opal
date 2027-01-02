@@ -136,6 +136,7 @@ reference:
       - plot_catch
       - plot_cpue
       - plot_hrate
+      - plot_natural_mortality
       - plot_initial_numbers
       - plot_recruitment
   - title: Observation data
@@ -193,9 +194,8 @@ reference:
       - get_par_table
       - extract_fixed
   - title: Model components
-    desc: Lower-level functions used by the assessment model and advanced workflows. The natural-mortality plot takes a data list and an RTMB runtime.
+    desc: Lower-level functions used by the assessment model and advanced workflows.
     contents:
-      - plot_natural_mortality
       - cmb
       - convert_rtmb_selex_to_ss3
       - convert_ss3_selex_to_rtmb

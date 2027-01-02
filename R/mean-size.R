@@ -29,14 +29,26 @@
 #'
 #' In a model imported from opal 0.2.0 (the legacy preset) a sample in a step without catch of its
 #' fleet is compared with equal proportions in all bins, which is no prediction of the model. It is
-#' drawn as a cross without a bar, and its `expected`, `sd` and `residual` are `NA`.
+#' drawn as a cross, without an interval of its mean, and its `expected`, `sd`, `residual` and the quantiles of
+#' the expected composition are `NA`.
 #' [opal_setup()] names these samples in a warning.
+#'
+#' **Weights for the sample sizes.** `get_mean_size_fit(x, by = "fleet")` has for each fleet the variance
+#' of the `residual` of its samples. It is near 1 when the sample sizes are right, and its inverse is the
+#' `multiplier` of the sample size of Francis (2011), method TA1.8: 0.5 says that the samples should
+#' count half as much as now. In opal divide the `var_adjust` of the fleet ([weights()]) by it, fit
+#' again, and repeat until it stays near 1. With few samples it is imprecise: the
+#' 95% interval of the variance of 10 samples that follow the model goes from 0.3 to 2.1. The two Dirichlet likelihoods have no
+#' multiplier, because their variance depends on `theta` too, which the fit can estimate itself.
+#' Samples of weight 0 and those without a `residual` do not count.
 #'
 #' The quantiles are read from the composition with the fish spread evenly within each bin.
 #'
 #' @param x An [opal_obj()]: for `get_mean_size_fit()` of the new engine, made with
 #'   `opal_obj(opal_setup(cfg, engine = "event_walk"))`, for `plot_mean_size()` of either.
 #' @param type,fishery,years As in [plot_composition()].
+#' @param by `"sample"` for a row for each sample, or `"fleet"` for the variance of the residuals and the
+#'   multiplier of the sample sizes of each fleet.
 #' @param show `"mean"` for the mean of each sample with an interval of 95%, or `"quantiles"`
 #'   for the spread of the sizes: the 10, 50 and 90% quantiles of the observed and the expected
 #'   composition. A misfit in the width of a composition shows in these and not in the mean.
@@ -44,7 +56,9 @@
 #'   `year` to `morph`, `type`, `fleet`, `sample` and `units` of [get_composition_fit()]; the
 #'   `observed` and `expected` mean; `sd`; `residual`, which is `(observed - expected) / sd`;
 #'   `n`, `theta`, `distribution`, `lambda` and `flat`; and the quantiles `observed_q10`, `observed_q50`,
-#'   `observed_q90`, `expected_q10`, `expected_q50` and `expected_q90`.
+#'   `observed_q90`, `expected_q10`, `expected_q50` and `expected_q90`. With `by = "fleet"` it has one row
+#'   for each `type` and `fleet`: `distribution`, the number of `samples` that count, the `variance` of
+#'   their residuals and the `multiplier`. Both are `NA` with fewer than two samples.
 #'
 #'   `plot_mean_size()` gives a ggplot with a panel for each fleet and sex or, in a model with
 #'   several steps a year, a row of panels for each fleet with a column for each season. Samples
@@ -67,9 +81,10 @@ plot_mean_size <- function(x, type = c("length", "weight", "lf", "wf"), fishery 
   named <- .opal_diagnostic_names(x)
   bins <- .opal_plot_samples_of(x, type, named, fishery, years, "plot_mean_size")
   first <- bins[!duplicated(bins$row), , drop = FALSE]
-  keep <- c("fishery", "fleet", "sex", "year", "season", "step", "row", "n", "lambda", "flat")
+  keep <- c("fishery", "fleet", "sex", "year", "season", "step", "t", "row", "n", "lambda", "flat")
   df <- cbind(first[intersect(keep, names(first))], .opal_mean_sizes(bins)[as.character(first$row), ])
-  df$time <- if (is.null(named)) df$year else .opal_step_time(named, df$step)$time
+  # When the sample was taken, where the engine has times within a step.
+  df$time <- if (!is.null(df$t)) df$t else if (is.null(named)) df$year else .opal_step_time(named, df$step)$time
   df <- df[order(df$fishery, df$time), , drop = FALSE]
   # In the order of the year.
   if (!is.null(df$season) && !all(is.na(df$season))) df$season <- factor(df$season, named$slots)
@@ -80,13 +95,14 @@ plot_mean_size <- function(x, type = c("length", "weight", "lf", "wf"), fishery 
 
 #' @rdname plot_mean_size
 #' @export
-get_mean_size_fit <- function(x) {
+get_mean_size_fit <- function(x, by = c("sample", "fleet")) {
+  by <- match.arg(by)
   .opal_check_new_object(x, "get_mean_size_fit")
   opal_rtmb(x)
   fit <- .opal_composition_fit(x)
   names(fit)[names(fit) == "expected"] <- "predicted"
   fit$row <- fit$sample
-  fit$middle <- .opal_bin_middles(x)
+  fit$middle <- .opal_own_bins(x)$middle
   first <- !duplicated(fit$sample)
   of <- function(columns) fit[first, columns, drop = FALSE]
   size <- .opal_mean_sizes(fit)
@@ -97,14 +113,30 @@ get_mean_size_fit <- function(x) {
     residual = (size$observed - size$expected) / ifelse(size$sd > 0, size$sd, NA),
     of(c("n", "theta", "distribution", "lambda", "flat")), size[quantiles])
   row.names(out) <- NULL
+  if (by == "fleet") .opal_mean_size_by_fleet(out) else out
+}
+
+# The variance of the standardised differences of the means, and its inverse: the weight of
+# Francis (2011, method TA1.8), a multiplier of the sample size in use.
+.opal_mean_size_by_fleet <- function(size) {
+  key <- .opal_key(size$type, size$fleet)
+  out <- size[!duplicated(key), c("type", "fleet", "distribution")]
+  used <- split(size[c("residual", "lambda")], factor(key, unique(key)))
+  used <- lapply(used, function(z) z$residual[z$lambda > 0 & !is.na(z$residual)])
+  out$samples <- unname(lengths(used))
+  out$variance <- unname(vapply(used, function(z) stats::var(z), 1))
+  out$multiplier <- ifelse(out$distribution == "multinomial", 1 / out$variance, NA_real_)
+  row.names(out) <- NULL
   out
 }
 
-# The middles of the bins of all samples, in the order of .opal_composition_fit().
-.opal_bin_middles <- function(x) {
+# The `middle` and `width` of the bins of all samples, in the order of .opal_composition_fit(): those
+# of the bins themselves, also where the end bins are drawn wider.
+.opal_own_bins <- function(x) {
   inputs <- x[["engine_inputs"]]
-  edges <- .opal_sample_edges(x[["config"]], inputs, inputs$composition_records, widen = FALSE)
-  as.numeric(unlist(lapply(edges, function(e) (e$lower + e$upper) / 2)))
+  edges <- lapply(inputs$schemes, `[[`, "edges")[inputs$composition_records$scheme]
+  data.frame(middle = as.numeric(unlist(lapply(edges, function(e) (e[-1L] + e[-length(e)]) / 2))),
+             width = as.numeric(unlist(lapply(edges, diff))))
 }
 
 # For each sample `row` of `bins` the mean size and its SD, and the quantiles.
@@ -178,7 +210,8 @@ get_mean_size_fit <- function(x) {
   }
   p <- p + geom_linerange(aes(ymin = .data$low, ymax = .data$high), data = bars,
                           colour = .opal_colours[["truth"]], alpha = 0.5) +
-    geom_point(aes(y = .data$shown, shape = .data$kind), colour = .opal_colours[["truth"]])
+    geom_point(aes(y = .data$shown, shape = .data$kind), colour = .opal_colours[["truth"]],
+               fill = "white")
   if (nrow(lines)) {
     p <- p + geom_line(aes(y = .data$line, group = .data$run), data = lines, colour = blue,
                        linewidth = 0.8)
@@ -190,7 +223,7 @@ get_mean_size_fit <- function(x) {
     }
     p <- p + geom_point(aes(y = .data$line), data = lone, colour = blue, shape = 95, size = 6)
   }
-  p <- p + scale_shape_manual(values = c(fitted = 16, "left out" = 1, flat = 4), guide = "none") +
+  p <- p + scale_shape_manual(values = c(fitted = 16, "left out" = 21, flat = 4), guide = "none") +
     scale_x_continuous(breaks = pretty_breaks(), guide = guide_axis(check.overlap = TRUE))
   # The seasons of a fleet share a scale, each fleet has its own.
   p <- p + if (length(columns)) {

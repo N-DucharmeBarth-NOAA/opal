@@ -1821,12 +1821,14 @@ fraction removed by each removal, and `"fishing_mortality"`: for each removal,
 section 5), divided among fleets in proportion to their rates (0 where H is
 0); summed over the removals of a step, divided by `dt`, and averaged over the
 steps of a year, those without a removal counting as 0. The harvest rate has no annual form, and
-with several removals in a step a row for each. `get_catch()` adds those of a step; with
+with several removals in a step a row for each, at its own time. `get_catch()` adds those of a step, and
+every other flow by step has the time at which the step begins *(2027-01-02)*; with
 `by_age = TRUE` it also has the numbers at age by partition. `get_selectivity()` gives a curve once,
 at the first step for which it holds. `get_recruitment()`
 gives recruits at the time they enter the population (deviation s at step s +
-1), with the spawning step in the column `spawning_step`; age class 1 of the
-initial state is the first row, with `spawning_step` NA. Average and apical F
+1), with the spawning step, from `settlement`, in the column `spawning_step`; age class 1 of the
+initial state is the first row, with `spawning_step` NA, as where no recruits or those of several
+spawnings enter. Fleets are in the order of the data, those without any catch left out. Average and apical F
 are stage 3.
 
 *(proposed, #311)* For annual tables, class a (from 1) belongs to the year of
@@ -1843,6 +1845,13 @@ the same values but for rounding, and about 15 times as fast as in plain numbers
 IO yellowfin. A draw that fails a check on the tape is judged in plain numbers.
 `opal_posterior()` summarises rows of the table `outputs`, with the columns of R44.
 
+*(proposed)* From the same walks the check takes spawning biomass and both depletions at
+every time of R44, whatever the table `outputs` asks for, and judges their R-hat and
+effective sample size by the limits for the parameters, on both engines
+(`metrics$quantities`, without their values). A series that is the same in every draw
+(range within 1e-10 of its size) or that the model does not have is left out; one that is
+not finite in some draw fails the check.
+
 **R63. The fit to the data.** *(decided 2027-01-01, #311)*
 `get_composition_fit(x)` has a row for each bin of each composition record, and
 `get_index_fit(x)` one for each index record. They begin with `year`, `step`, `t` (the time of
@@ -1856,7 +1865,10 @@ constant of R32 and R54 and the pooled tails included. Every property of a sampl
   `(n + theta) / (n (1 + theta))` (Dirichlet-multinomial) or `1 / (n theta + 1)` (Dirichlet). The
   covariance of the proportions has the same factor k, so the variance of a sample's mean size is k
   times the variance of size in the expected composition. `get_mean_size_fit(x)` has the
-  observed and expected mean with this SD, one row for each sample (Francis 2011, TA1.8).
+  observed and expected mean with this SD, one row for each sample (Francis 2011, TA1.8). With
+  `by = "fleet"` it has the variance of the standardised differences for each type and fleet, and for the
+  multinomial its inverse, the multiplier of the sample size (project lead, 2026-12-24, #312; the
+  argument proposed). Samples of weight 0 and flat ones do not count.
 * Weights are in the SDs as in simulated data (section 6): an index has `sd / sqrt(lambda)`, and a
   `lambda` of 0 counts as 1. The Dirichlet kinds have no distribution with another weight, so no SD
   (NA). One function (`.opal_sampling_factor()`) gives k here and for the residuals of #312. Records

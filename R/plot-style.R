@@ -62,6 +62,12 @@
 # character vector, label to colour, for plots of a subset of the models;
 # `extra` are fixed colours of non-model entries, e.g. c(Observed = "grey20").
 .opal_scale_colour_labels <- function(labels, extra = NULL, colours = NULL, ...) {
+  all <- c(extra, .opal_chosen_colours(labels, colours))
+  scale_colour_manual(values = all, breaks = names(all), ...)
+}
+
+# The colour of each label: the user's `colours`, which are checked, or the default.
+.opal_chosen_colours <- function(labels, colours = NULL) {
   values <- .opal_label_colours(labels)
   if (!is.null(colours)) {
     if (!is.character(colours) || is.null(names(colours)) || anyNA(names(colours)) ||
@@ -78,8 +84,7 @@
     }
     values <- colours[names(values)]
   }
-  all <- c(extra, values)
-  scale_colour_manual(values = all, breaks = names(all), ...)
+  values
 }
 
 # Line widths by label, so that lines that overlap stay distinguishable: the

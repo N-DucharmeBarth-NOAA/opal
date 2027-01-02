@@ -13,7 +13,7 @@ plot_mean_size(
   show = c("mean", "quantiles")
 )
 
-get_mean_size_fit(x)
+get_mean_size_fit(x, by = c("sample", "fleet"))
 }
 \arguments{
 \item{x}{An \code{\link[=opal_obj]{opal_obj()}}: for \code{get_mean_size_fit()} of the new engine, made with
@@ -24,13 +24,18 @@ get_mean_size_fit(x)
 \item{show}{\code{"mean"} for the mean of each sample with an interval of 95\%, or \code{"quantiles"}
 for the spread of the sizes: the 10, 50 and 90\% quantiles of the observed and the expected
 composition. A misfit in the width of a composition shows in these and not in the mean.}
+
+\item{by}{\code{"sample"} for a row for each sample, or \code{"fleet"} for the variance of the residuals and the
+multiplier of the sample sizes of each fleet.}
 }
 \value{
 \code{get_mean_size_fit()} gives a data frame with one row for each sample: the columns
 \code{year} to \code{morph}, \code{type}, \code{fleet}, \code{sample} and \code{units} of \code{\link[=get_composition_fit]{get_composition_fit()}}; the
 \code{observed} and \code{expected} mean; \code{sd}; \code{residual}, which is \code{(observed - expected) / sd};
 \code{n}, \code{theta}, \code{distribution}, \code{lambda} and \code{flat}; and the quantiles \code{observed_q10}, \code{observed_q50},
-\code{observed_q90}, \code{expected_q10}, \code{expected_q50} and \code{expected_q90}.
+\code{observed_q90}, \code{expected_q10}, \code{expected_q50} and \code{expected_q90}. With \code{by = "fleet"} it has one row
+for each \code{type} and \code{fleet}: \code{distribution}, the number of \code{samples} that count, the \code{variance} of
+their residuals and the \code{multiplier}. Both are \code{NA} with fewer than two samples.
 
 \code{plot_mean_size()} gives a ggplot with a panel for each fleet and sex or, in a model with
 several steps a year, a row of panels for each fleet with a column for each season. Samples
@@ -62,8 +67,18 @@ than 95\%. The uncertainty of the estimates is not in the bar.
 
 In a model imported from opal 0.2.0 (the legacy preset) a sample in a step without catch of its
 fleet is compared with equal proportions in all bins, which is no prediction of the model. It is
-drawn as a cross without a bar, and its \code{expected}, \code{sd} and \code{residual} are \code{NA}.
+drawn as a cross, without an interval of its mean, and its \code{expected}, \code{sd}, \code{residual} and the quantiles of
+the expected composition are \code{NA}.
 \code{\link[=opal_setup]{opal_setup()}} names these samples in a warning.
+
+\strong{Weights for the sample sizes.} \code{get_mean_size_fit(x, by = "fleet")} has for each fleet the variance
+of the \code{residual} of its samples. It is near 1 when the sample sizes are right, and its inverse is the
+\code{multiplier} of the sample size of Francis (2011), method TA1.8: 0.5 says that the samples should
+count half as much as now. In opal divide the \code{var_adjust} of the fleet (\code{\link[=weights]{weights()}}) by it, fit
+again, and repeat until it stays near 1. With few samples it is imprecise: the
+95\% interval of the variance of 10 samples that follow the model goes from 0.3 to 2.1. The two Dirichlet likelihoods have no
+multiplier, because their variance depends on \code{theta} too, which the fit can estimate itself.
+Samples of weight 0 and those without a \code{residual} do not count.
 
 The quantiles are read from the composition with the fish spread evenly within each bin.
 }
