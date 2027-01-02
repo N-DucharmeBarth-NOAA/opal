@@ -44,6 +44,20 @@ only.}
 \value{
 An updated object containing a table, component contributions,
 conditional fits, and failed-point messages, accessible with \code{\link[=opal_derived]{opal_derived()}}.
+Of that result
+\itemize{
+\item \code{table} has a row for each value: the objective, its change from that of \code{x}
+(\code{delta}), the gradients, whether the point \code{passes}, and its \code{error};
+\item \code{components} has the objective of each value by component (\code{value}, \code{component},
+\code{objective});
+\item \code{fleets}, on the new engine, has the parts of the components (\code{target}): indices,
+the fleets of the compositions, and the parameters of the priors. They add up to
+their component;
+\item \code{fits} has the conditional fits.
+}
+
+Terms include their weights (lambdas). \code{xtabs()} puts them side by side (see the
+examples of \code{\link[=opal_derived]{opal_derived()}}), and \code{\link[=plot_opal_profile]{plot_opal_profile()}} draws them.
 }
 \description{
 Fixes a scalar parameter or a mapped parameter group at each supplied value,
@@ -52,7 +66,9 @@ then re-optimises the remaining parameters using the usual two-pass fit.
 \details{
 This profiles the complete penalised objective, including priors
 and process penalties; it is a likelihood profile only when those terms
-are absent. Fixed effects can be profiled in a Laplace model, but random
+are absent. A parameter that the fit does not estimate has no profile: compare
+fits at values that you give with \code{\link[=opal_grid]{opal_grid()}}. Fixed effects can be profiled in a
+Laplace model, but random
 effect blocks cannot. Shared map elements are fixed together. The
 original fit is the reference; a negative objective difference indicates
 that a conditional fit improved on it. Failed points are never interpolated.
@@ -92,7 +108,8 @@ absolute gradient of the parameters not held at a bound
 (\code{max_gradient_kkt}, as in \code{\link[=opal_check]{opal_check()}}) is at most \code{1e-3}, and
 \code{\link[=opal_diagnose]{opal_diagnose()}} passes. The table also reports \code{max_gradient}, the
 maximum over all parameters. The optimiser often stops with a larger
-gradient in a model with many parameters; \code{fit_args = list(newton_steps = 5)} then brings it down, except with random effects.
+gradient in a model with many parameters. On the new engine \code{\link[=opal_fit]{opal_fit()}} then
+takes Newton steps by itself; for the engine of opal 0.2.0 \code{fit_args = list(newton_steps = 5)} brings it down. With random effects there are none.
 }
 \examples{
 \dontrun{

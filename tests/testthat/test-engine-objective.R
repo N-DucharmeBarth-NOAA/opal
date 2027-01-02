@@ -147,16 +147,13 @@ test_that("Opakapaka simulates with random recruitment and initial deviations", 
 test_that("simulate() stops where the draws would be wrong, and says why", {
   e <- objective_random(objective_inputs())
   prior <- e$priors[1, ]
-  prior[c("parameter", "distribution")] <- c("rdev_est", "normal")
+  prior[c("parameter", "distribution")] <- c("rdev_est", "student")
   prior[c("position", "par1", "par2", "lambda", "use")] <- list(1L, 0, 1, 1, TRUE)
   with_prior <- e
   with_prior$priors <- prior
   obj <- objective_object(with_prior)
   expect_true(is.finite(obj$fn()))
-  expect_error(obj$simulate(), "cannot draw 'rdev_est', random effects that have a prior")
-  shared <- e
-  shared$map$rdev_est <- factor(c(1, 1, 2, 3, 4))
-  expect_error(objective_object(shared)$simulate(), "'rdev_est': some share one value")
+  expect_error(obj$simulate(), "cannot draw 'rdev_est': a prior of these random effects is not normal")
 })
 
 test_that("a weight of 0 on deviations: drawn without it, with a warning", {

@@ -290,7 +290,11 @@ test_that("a point with nothing left to estimate is evaluated", {
 })
 
 test_that("a profile of a fit with random deviations, and one of a point", {
-  fits <- profile_fits(profile_config(random = TRUE), newton_steps = 0L, n_passes = 3L)
+  # Steps 2 and 4 share a deviation, which the legacy preset counts twice: the new engine gives a
+  # random one 1/2 by itself, and none to step 1, fixed at 0 (#361); 0.2.0's takes the table's.
+  random <- s301_quiet(parameter_values(profile_config(random = TRUE), "recruitment_bias_adjustment",
+                                        index = c(1, 2, 4), init = c(0, 0.5, 0.5)))
+  fits <- profile_fits(random, newton_steps = 0L, n_passes = 3L)
   at <- as.numeric(fits$old$fit$parameters$log_B0) + c(0, 0.2)
   r <- list(new = profile_of(fits$new, "B0", exp(at)), old = profile_of(fits$old, "log_B0", at))
   expect_equal(r$new$table$objective, r$old$table$objective, tolerance = 1e-6)
@@ -317,7 +321,8 @@ test_that("a profile of a fit with random deviations, and one of a point", {
 })
 
 test_that("a point below the fit, and a profile without a point, are said", {
-  loose <- s301_quiet(opal_fit(s301_object(profile_config()), control = list(iter.max = 2)))
+  loose <- s301_quiet(opal_fit(s301_object(profile_config()), control = list(iter.max = 2),
+                                newton_steps = 0L))
   at <- exp(as.numeric(s301_fit(profile_config())$fit$parameters$log_B0))
   said <- s301_conditions(x <- opal_profile(loose, "B0", at))
   table <- opal_derived(x, "profile")$table

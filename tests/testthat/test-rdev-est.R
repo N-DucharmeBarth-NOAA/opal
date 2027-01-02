@@ -239,22 +239,25 @@ test_that("messages that read the deviations are the same on both engines", {
     expect_length(said(cfg, "event_walk"), 1L)
     expect_identical(said(cfg, "event_walk"), said(cfg, "0.2.0"))
   }
-  # Silent for deviations that share a value or have a prior of their own.
+  # Silent for deviations that have a prior of their own, and with 0.2.0's engine, whose
+  # opal_bias_adjust() refuses them, for those that share a value (#361).
   k <- which(penalised$parameters$parameter == "recruitment_deviation")
   shared <- prior <- penalised
   shared$parameters$share[k[1:2]] <- "both"
   prior$parameters$prior[k[1]] <- "normal"
   prior$parameters[k[1], c("prior_par1", "prior_par2")] <- list(0, 1)
-  for (cfg in list(shared, prior)) {
-    for (engine in c("event_walk", "0.2.0")) expect_length(said(cfg, engine), 0L)
-  }
-  # The warning at the start of a fit of integrated deviations with another adjustment.
+  for (engine in c("event_walk", "0.2.0")) expect_length(said(prior, engine), 0L)
+  expect_length(said(shared, "0.2.0"), 0L)
+  expect_length(said(shared, "event_walk"), 1L)
+  # Integrated deviations with another adjustment: not used, and setup says so (#361). So the
+  # start of a fit has nothing to warn about.
   low <- s301_random(penalised)
   low$parameters$init[low$parameters$parameter == "recruitment_bias_adjustment"] <- 0.5
+  expect_length(s301_said(opal_setup(low, engine = "event_walk"),
+                          "setup_bias_adjustment_unused"), 1L)
   low <- s301_object(low)
-  found <- .opal_bias_below_one(low, FALSE)
-  expect_true(found$warned[["recruitment"]])
-  expect_match(found$text, "5 of 5 recruitment deviations", fixed = TRUE)
+  expect_identical(low$engine_inputs$settlement$bias_adjustment, rep(1, 5))
+  expect_no_warning(.opal_warn_bias_below_one(low))
   # Default bounds of a runtime.
   x <- s301_quiet(opal_build(s301_object(penalised)))
   b <- get_bounds(opal_rtmb(x), x$parameters)

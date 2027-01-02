@@ -20,7 +20,8 @@ test_that("the object stores the tables and the inputs, each once (section 4, R5
 })
 
 test_that("each number of the model is in the identity (section 4)", {
-  cfg <- s301_config(estimate = c("B0", "catchability"))
+  # Random deviations need a weight on their density (#361).
+  cfg <- s301_config(estimate = c("B0", "catchability"), rec_lambda = 1)
   target <- s301_target(cfg)
   at <- function(p) which(cfg$parameters$parameter == p)[1]
   edit <- function(f) { x <- cfg; f(x) }

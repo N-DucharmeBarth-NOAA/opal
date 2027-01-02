@@ -226,19 +226,31 @@ plot_catch <- function(data, obj = NULL, plot_resid = FALSE, weight_units = NULL
 }
 
 # The models' `frames` with `is_obs`: whether an observation is to be drawn, which no earlier model has in
-# its `cell` (series and step). Several in one cell are told apart by the month of the data or, where a
-# model does not know it, by their order.
+# its `cell` (series and step). The one observation of a cell is the same in all models. Several are told
+# apart by `when`, the month or the season of the data; where the models do not say the same of them, by
+# their values, and if none is equal by their order.
 .opal_plot_first_seen <- function(frames) {
-  several <- unlist(lapply(frames, function(f) f$cell[duplicated(f$cell)]))
-  dated <- all(vapply(frames, function(f) !is.null(f[["data_month"]]), TRUE))
-  seen <- character()
-  lapply(frames, function(f) {
-    within <- if (dated) f$data_month else stats::ave(seq_len(nrow(f)), f$cell, FUN = seq_along)
-    cell <- ifelse(f$cell %in% several, paste(f$cell, within), f$cell)
-    f$is_obs <- !(cell %in% seen)
-    seen <<- union(seen, cell)
-    f
-  })
+  kind <- function(when) unique(sub(" .*", "", when))
+  # Which of the observations `new` of a cell are among those that earlier models have, `old`.
+  known <- function(new, old) {
+    if (nrow(new) == 1L && nrow(old) == 1L) return(TRUE)
+    kinds <- kind(c(new$when, old$when))
+    if (length(kinds) == 1L && !is.na(kinds)) return(new$when %in% old$when)
+    same <- vapply(new$value, function(v) any(abs(v - old$value) <= 1e-9 * abs(v)), NA)
+    if (any(same)) same else seq_len(nrow(new)) <= nrow(old)
+  }
+  drawn <- NULL
+  for (j in seq_along(frames)) {
+    f <- frames[[j]]
+    of <- data.frame(cell = f$cell, when = f[["when"]] %||% NA_character_, value = f$value)
+    f$is_obs <- !(of$cell %in% drawn$cell)
+    for (i in split(which(!f$is_obs), of$cell[!f$is_obs])) {
+      f$is_obs[i] <- !known(of[i, ], drawn[drawn$cell == of$cell[i[1L]], ])
+    }
+    drawn <- rbind(drawn, of[f$is_obs, ])
+    frames[[j]] <- f
+  }
+  frames
 }
 
 # Panels of the models of a configured list: one for each index and month of
@@ -483,8 +495,8 @@ plot_cpue <- function(data, object = NULL, labels = NULL, relative = NULL, colou
   obs <- obs[order(obs$panel, obs$time), , drop = FALSE]
   observed <- "Observed"
 
-  # A line needs two points.
-  alone <- stats::ave(seq_len(nrow(df)), df$Model, df$panel, FUN = length) == 1L
+  # A line needs two times.
+  alone <- stats::ave(df$time, df$Model, df$panel, FUN = function(t) length(unique(t))) == 1
   # The bar of the data alone, where an extra SD makes another one.
   extra <- obs[obs$sigma > obs$given * (1 + 1e-9), , drop = FALSE]
   reach <- stats::qnorm(0.975)
@@ -558,7 +570,8 @@ plot_cpue <- function(data, object = NULL, labels = NULL, relative = NULL, colou
     frame <- if (nrow(fit)) data.frame(
       index = match(fit$index, unique(fit$index)), ts = fit$step, year = fit$year,
       value = fit$observed, se = fit$sd_log, time = fit$t, pred = fit$expected,
-      month = cfg$data$indices[["month"]][fit$row], sigma = fit$sd_log_total, given = .opal_index_sd(fit$sd_log, fit$lambda),
+      month = cfg$data$indices[["month"]][fit$row],
+      season = cfg$data$indices[["season"]][fit$row], sigma = fit$sd_log_total, given = .opal_index_sd(fit$sd_log, fit$lambda),
       lambda = fit$lambda)
     return(list(meta = meta, frame = .opal_plot_cpue_slots(frame, fit$index, meta)))
   }
@@ -598,8 +611,12 @@ plot_cpue <- function(data, object = NULL, labels = NULL, relative = NULL, colou
   frame$series <- series
   frame$slot <- if (meta$per_year > 1L) meta$slots[meta$calendar$step_in_year[frame$ts]] else
     NA_character_
-  # Before the month of the step takes its place.
-  frame$data_month <- frame[["month"]]
+  # When in the step the data say that it was, before the month of the step takes its place.
+  month <- frame[["month"]] %||% NA
+  season <- frame[["season"]] %||% NA
+  frame$when <- ifelse(!is.na(month), paste("month", month),
+                       ifelse(!is.na(season), paste("season", season), NA_character_))
+  frame$season <- NULL
   frame$month <- as.integer(round(meta$calendar$t_start[frame$ts] * 12))
   frame
 }

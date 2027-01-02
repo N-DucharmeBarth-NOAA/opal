@@ -207,9 +207,9 @@ test_that("opal_compare() shows it for two fits of the 0.2.0 engine, and nothing
 })
 
 test_that("init_from() says when the rules differ and matter", {
-  said <- function(cfg, fit) {
+  said <- function(cfg, fit, ...) {
     m <- character()
-    withCallingHandlers(init_from(cfg, fit),
+    withCallingHandlers(init_from(cfg, fit, ...),
                         opal_init_from_cv_rule = function(c) m <<- c(m, conditionMessage(c)),
                         message = function(c) invokeRestart("muffleMessage"))
     trimws(m)
@@ -229,6 +229,14 @@ test_that("init_from() says when the rules differ and matter", {
     expect_length(said(cvo_config(growth_variability = "sd"), line), 0)
     equal <- engine_quiet(parameter_values(cvo_config("legacy"), "growth_cv_2", init = 0.2))
     expect_length(said(cvo_config(), cvo_fit(equal, engine)), 0)
+    # Nor where `cfg` keeps CVs of its own, fixed: it has none of the fit then (#361).
+    own <- engine_quiet(parameter_values(parameter_values(
+      cvo_config(), "growth_cv_1", init = 0.3, estimate = FALSE),
+      "growth_cv_2", init = 0.1, estimate = FALSE))
+    expect_length(said(own, line), 0)
+    expect_length(said(own, line, fixed = "replace"), 1)
+    estimated <- engine_quiet(parameter_values(own, "growth_cv_2", estimate = TRUE))
+    expect_length(said(estimated, line), 1)
   }
 })
 

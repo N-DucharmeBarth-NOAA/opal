@@ -37,7 +37,10 @@ measured against.}
 }
 \value{
 A data frame of class \code{opal_comparison} with a \code{fit} column.
-It prints compactly; it is otherwise an ordinary data frame.
+It is otherwise an ordinary data frame. With the default \code{what} the printed
+table has the columns \code{fit}, \code{objective}, \code{delta}, \code{n_par}, \code{check_passed}
+and \code{max_gradient}, those of \code{parameters = TRUE}, and \code{differs} where it
+names something; the data frame has all.
 }
 \description{
 Tabulates fits of the same model, e.g. from different starts, phase plans
@@ -54,7 +57,8 @@ These are the columns of \code{\link[=opal_multistart]{opal_multistart()}}'s tab
 \code{max_gradient} is \code{NA} for unchecked fits.
 
 \code{"diagnostics"} reads \code{fit$diagnostics$optimisation} (see \code{\link[=opal_fit]{opal_fit()}}):
-\code{n_passes}; \code{n_phases}; \code{newton_steps} (steps taken) and
+\code{n_passes}; \code{n_phases}; \code{newton_steps} (steps taken, also those that opal took
+by itself) and
 \code{newton_stopped}; \code{max_gradient_opt}, \code{max_gradient_kkt} and
 \code{n_kkt_masked}, the maximum gradient, the KKT-masked maximum and the
 number of masked parameters at the final point; \code{elapsed_build} and
@@ -109,7 +113,8 @@ have another distribution, if one of the two models has such fish and
 leaves them out;
 \item given with a note where the observations are the same, but the weights
 (\code{lambda}, input sample sizes and their caps and variance adjustments, SDs
-of an index), the priors, the number of deviations, the rule of the penalty
+of an index), the priors, the number of deviations that their density
+counts (under the default preset not the fixed ones), the rule of the penalty
 on catch that is not there, the catches, a fixed \code{sigma_r} or the bias
 adjustments are others. It is then not only a difference in fit;
 \item given without a note where none of these differ. A difference in the model

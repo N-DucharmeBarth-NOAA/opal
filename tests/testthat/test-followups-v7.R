@@ -59,6 +59,11 @@ test_that("reading a fit with the former name keeps what the user calls the same
   former$mcmc <- mcmc_stored(m)
   former$derived <- former$derived["posterior"]
   former$derived$posterior$identity <- .opal_check_identity(former, "mcmc")
+  # The versions with these names stored the values of the engine only.
+  result <- former$derived$posterior$result
+  result$parameters <- result$internal
+  result$internal <- NULL
+  former$derived$posterior$result <- result
   former$derived$posterior <- rename(former$derived$posterior)
   file <- withr::local_tempfile(fileext = ".rds")
   saveRDS(list(format = "opal_obj", version = 1L, object = former,

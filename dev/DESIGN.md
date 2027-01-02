@@ -337,11 +337,13 @@ Mappings are data, built in R before the model is taped.
   step, per year or per event. A deviation is indexed by its spawning step.
   The bias adjustment of each event is computed from the map, and is 0 for a
   deviation fixed at 0 (section 5.6). *(Proposed, #361)* The deviations are a
-  linear map (`rdev = r0 + M z`) of a shorter or equal vector of estimated
-  deviations, with M built in R and a density on z. Per step, M is the
-  identity; per year and per event it is an indicator matrix. A fixed deviation
-  is a zero row with its value in r0, and tied deviations share a column. The full bias adjustment is then
-  `b = diag(M M')`, in recruits `exp(rdev - 0.5 b sigma_R^2)`: 1 for every
+  linear map (`rdev = M z`) of a shorter or equal vector of deviations, with M
+  built in R and a density on z. Per step, M is the identity; per year and per
+  event it is an indicator matrix. Tied deviations share a column. *(Proposed,
+  #361)* A fixed deviation keeps its column, so that its value stands in one
+  place, the parameter list; under the default preset it is not in the density.
+  The full bias adjustment is then `b = diag(M M')`, in recruits `exp(rdev -
+  0.5 b sigma_R^2)`: 1 for every
   estimated row of the choices above. A fixed deviation follows section 5.6.
   Smooth bases would be further choices of M, for which b need not be 1. In a
   state-space model whose random effects are the numbers at age (section 11)

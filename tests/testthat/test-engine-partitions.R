@@ -1014,8 +1014,8 @@ test_that("the builder names what a configuration asks for and the tables do not
   later <- "recruits that settle later than at the end of the step of their spawning"
   expect_identical(not_run(edit("recruitment", "delay", 1L)), later)
   expect_identical(not_run(edit("recruitment", "fraction", 0.5)), later)
-  expect_identical(not_run(edit("recruitment", "deviations", "per_year")),
-                   "recruitment deviations other than one per step")
+  # One deviation per year runs (#361).
+  expect_length(not_run(edit("recruitment", "deviations", "per_year")), 0L)
   x <- cfg
   x$data$fleets$area <- c("n", "s")
   expect_identical(not_run(x), "fleets in areas")
