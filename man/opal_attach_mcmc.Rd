@@ -29,8 +29,10 @@ draws in rows and named variables in columns; arrays use iteration, chain,
 and variable dimensions. Use \code{\link[=opal_mcmc]{opal_mcmc()}} to run a new sampler.
 }
 \details{
-A failed or unchecked import does not replace a previously checked, passing
-posterior; inspect \code{x$mcmc_history} for unselected attempts. Parameter-only
+A failed or unchecked import does not replace a posterior that passed its
+check, if that one also passes the limits that the import was checked with.
+A warning says which draws the object has; the others are in
+\code{x$mcmc_history}. Parameter-only
 imports lack sampler diagnostics, so a passing MCMC check requires richer
 sampler output. Full joint draws are required for random-effect projections.
 
@@ -62,6 +64,7 @@ Other assessment workflow:
 \code{\link[=opal_multistart]{opal_multistart()}},
 \code{\link[=opal_obj]{opal_obj()}},
 \code{\link[=opal_par_index]{opal_par_index()}},
+\code{\link[=opal_parameter_names]{opal_parameter_names()}},
 \code{\link[=opal_phase_records]{opal_phase_records()}},
 \code{\link[=opal_phases]{opal_phases()}},
 \code{\link[=opal_posterior]{opal_posterior()}},

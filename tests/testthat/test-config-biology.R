@@ -84,7 +84,9 @@ test_that("opal_config(biology = ) writes the biology rows, versions and n_age",
   expect_identical(rows_of(cfg, "growth_k")$init, 0.3)
   expect_identical(rows_of(cfg, "growth_cv_2")$init, 0.08)
   mids <- .opal_grid_mids(cfg)
-  expect_equal(rows_of(cfg, "fecundity")$init, 2e-5 * mids^3)
+  # The default fecundity has no value in the table: opal_setup() calculates it (#435).
+  expect_identical(rows_of(cfg, "fecundity")$init, rep(NA_real_, length(mids)))
+  expect_equal(rows_of(.opal_fill_default_fecundity(cfg), "fecundity")$init, 2e-5 * mids^3)
   expect_identical(rows_of(cfg, "fecundity")$origin, rep("default", length(mids)))
   mat <- rows_of(cfg, "maturity")$init
   expect_equal(mat[which.min(abs(mids - 100))], 0.5, tolerance = 0.2)
@@ -686,7 +688,7 @@ test_that("default fecundity comes from the weight vector when length-weight is 
   w <- seq(1, 60, length.out = 12)
   bio <- bio_inputs(length_weight = NULL, weight = w)
   cfg <- config_quiet(biology = bio)
-  expect_identical(rows_of(cfg, "fecundity")$init, w)
+  expect_identical(rows_of(.opal_fill_default_fecundity(cfg), "fecundity")$init, w)
   expect_identical(cfg$versions$basis[cfg$versions$quantity == "fecundity"], "age")
   expect_identical(rows_of(cfg, "B0")$origin, "data")
   expect_gt(rows_of(cfg, "B0")$init, 1)
@@ -785,7 +787,7 @@ test_that("defaults stay unambiguous when every vector is at age (fix check S1)"
   cfg <- config_quiet(biology = bio_inputs(n_age = 33, maturity = c(age_50 = 4, age_95 = 6)))
   v <- cfg$versions
   expect_identical(v$basis[v$quantity == "fecundity"], "age")
-  fec <- rows_of(cfg, "fecundity")
+  fec <- rows_of(.opal_fill_default_fecundity(cfg), "fecundity")
   expect_identical(nrow(fec), 33L)
   expect_identical(unique(fec$origin), "default")
   # It is the weight at length over the length distribution at age.

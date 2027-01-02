@@ -95,7 +95,8 @@ as always.
 When a fit was set up with \code{engine = "event_walk"} (see \code{\link[=opal_setup]{opal_setup()}}), the
 table has the \code{engine} of each fit, and the printed table names the engine,
 the rules and the forms of the curves in which the fits differ (attribute
-\code{rules}; \code{"(unknown)"} for the selectivities of a fit that does not name
+\code{rules}; for two fits of the 0.2.0 engine only the rule for the CV of length
+outside the reference ages, in which they can differ; \code{"(unknown)"} for the selectivities of a fit that does not name
 them).
 
 \code{delta} is then:
@@ -165,6 +166,7 @@ Other assessment workflow:
 \code{\link[=opal_multistart]{opal_multistart()}},
 \code{\link[=opal_obj]{opal_obj()}},
 \code{\link[=opal_par_index]{opal_par_index()}},
+\code{\link[=opal_parameter_names]{opal_parameter_names()}},
 \code{\link[=opal_phase_records]{opal_phase_records()}},
 \code{\link[=opal_phases]{opal_phases()}},
 \code{\link[=opal_posterior]{opal_posterior()}},

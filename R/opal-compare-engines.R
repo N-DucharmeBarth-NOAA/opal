@@ -88,10 +88,27 @@
   rules <- c(names(.opal_rules_v6), "growth_plus_group")
   # Rules on the length bins say nothing of a model without them.
   if (is.null(inputs$length_bins)) rules <- setdiff(rules, c("length_grid_tails", "length_within_age"))
-  v <- inputs$versions
-  form <- v[v$quantity %in% c("growth", "growth_variability", "selectivity_length",
-                              "selectivity_age") & v$form != "none", ]
-  c(unlist(inputs$options[rules]), stats::setNames(form$form, .opal_form_label(form)))
+  forms <- .opal_curve_forms(fit)
+  c(unlist(inputs$options[rules]), .opal_named_cv_rule(fit),
+    stats::setNames(forms$form, .opal_form_label(forms)))
+}
+
+# The growth and selectivity curves: `quantity`, the `name` of the version and its `form`.
+.opal_curve_forms <- function(x) {
+  v <- x[["engine_inputs"]]$versions
+  v <- v[v$quantity %in% c("growth", "growth_variability", "selectivity_length",
+                           "selectivity_age") & v$form != "none", c("quantity", "name", "form")]
+  row.names(v) <- NULL
+  v
+}
+
+# These as one line: "growth von_bertalanffy; selectivity length logistic ('a' and 'b')".
+.opal_forms_text <- function(forms) {
+  what <- paste(gsub("_", " ", forms$quantity), forms$form)
+  who <- vapply(split(forms$name, factor(what, unique(what))), .opal_enumerate, "", quote = TRUE)
+  named <- forms$quantity[match(names(who), what)] %in%
+    c(forms$quantity[duplicated(forms$quantity)], "selectivity_length", "selectivity_age")
+  paste0(names(who), ifelse(named, paste0(" (", who, ")"), ""), collapse = "; ")
 }
 
 # "growth" for the only version of a quantity, else "growth of 'female'"; that of a fleet or
@@ -101,6 +118,54 @@
     !grepl("^selectivity", versions$quantity)
   quantity <- gsub("_", " ", versions$quantity)
   ifelse(one, quantity, sprintf("%s of '%s'", quantity, versions$name))
+}
+
+# The rule for the CV outside the reference ages as text, NULL where there is nothing for it.
+.opal_cv_rule_v7 <- function(inputs) {
+  o <- inputs$options
+  rows <- function(version, name) {
+    v <- inputs$version_values
+    v[v$version == version & v$parameter == name, , drop = FALSE]
+  }
+  # Each growth curve with the variability that goes with it. An unfinished configuration given to
+  # init_from() can lack one of them.
+  used <- unique(inputs$biology[c("growth", "growth_variability")])
+  used <- used[!is.na(used$growth) &
+                 inputs$versions$form[used$growth_variability] %in% "cv", , drop = FALSE]
+  outside <- vapply(used$growth, function(growth) {
+    place <- function(name) {
+      inputs$constants[[name]][rows(growth, name)$position] - o$first_growth_age + 1
+    }
+    .opal_growth_has_outside(place("A1"), place("A2"), o$n_age, o$growth_plus_group,
+                             nrow(rows(growth, "log_k_mult")))
+  }, NA)
+  if (any(outside)) o$growth_cv_outside
+}
+.opal_cv_rule_v6 <- function(data) {
+  plus_group <- if (isTRUE(data$growth_plus_group_adjust)) "ss3_approximation" else "none"
+  if (!identical(data$growth_sd_model %||% "cv", "cv") || is.null(data$A1) || is.null(data$A2) ||
+        !.opal_growth_has_outside(data$A1, data$A2, data$n_age, plus_group,
+                                  length(data$k_mult_ages))) return(NULL)
+  if (isTRUE(data$growth_cv_hold)) "held" else "line"
+}
+.opal_cv_rule <- function(fit) {
+  if (.opal_is_v7(fit)) .opal_cv_rule_v7(fit[["engine_inputs"]]) else
+    .opal_cv_rule_v6(.opal_data_of(fit))
+}
+.opal_cv_rule_name <- "CV of length outside the reference ages"
+.opal_named_cv_rule <- function(fit) {
+  rule <- .opal_cv_rule(fit)
+  if (!is.null(rule)) stats::setNames(rule, .opal_cv_rule_name)
+}
+
+# The only rule in which fits of 0.2.0's engine can differ, as .opal_compare_rules() gives those
+# of others; NULL when they do not.
+.opal_compare_cv_rule <- function(fits) {
+  rule <- lapply(fits, function(fit) .opal_cv_rule(fit) %||% NA_character_)
+  if (!all(c("held", "line") %in% unlist(rule))) return(NULL)
+  out <- data.frame(rule = .opal_cv_rule_name, rule, stringsAsFactors = FALSE, check.names = FALSE)
+  names(out) <- c("rule", names(fits))
+  out
 }
 
 .opal_rules_of_v6 <- function(fit) {
@@ -115,7 +180,8 @@
   growth <- growth[match(d$growth_model %||% "vonB", growth)]
   c(.opal_rules_v6,
     growth_plus_group = if (isTRUE(d$growth_plus_group_adjust)) "ss3_approximation" else "none",
-    growth = names(growth), `growth variability` = d$growth_sd_model %||% "cv", forms)
+    .opal_named_cv_rule(fit), growth = names(growth),
+    `growth variability` = d$growth_sd_model %||% "cv", forms)
 }
 
 # The rules in which the fits differ: a data frame with a row for each, `rule`, and a column for

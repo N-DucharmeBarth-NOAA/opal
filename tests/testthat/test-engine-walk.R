@@ -534,8 +534,9 @@ test_that("a first age that is a whole number of steps but for rounding is one",
     dt <- months / 12
     label <- paste("first age", first, "by", months, "months")
     expect_false((first * months / 12) / dt == first)
-    bio <- engine_biology(growth = c(L1 = 30, L2 = 60, k = 0.3, A1 = dt, A2 = 12 * dt),
-                          maturity = 1, n_age = 12)
+    # The lengths are those of the first and of the last class.
+    bio <- engine_biology(growth = c(L1 = 30, L2 = 60, k = 0.3, A1 = first * dt,
+                                     A2 = (first + 11) * dt), maturity = 1, n_age = 12)
     cfg <- engine_multipliers(engine_config(bio, engine_data(years = 2001:2002), dt = dt), 2:4)
     cfg <- engine_quiet(form(cfg, "selectivity_age", form = "logistic"))
     cfg$settings$value[[which(cfg$settings$setting == "min_age")]] <- first * months / 12
@@ -548,8 +549,8 @@ test_that("a first age that is a whole number of steps but for rounding is one",
     expect_identical(w, .opal_engine(e$parameters, whole, keep_history = TRUE), label = label)
 
     # The K multipliers act from the second to the fourth age class of the model.
-    growth <- get_growth(12, 1, 12, 30, 60, log(0.3 * dt), log_k_mult = log(c(0.9, 1.1, 1.2)),
-                         k_mult_ages = first + 1:3)
+    growth <- get_growth(12, first, first + 11, 30, 60, log(0.3 * dt), min_age = first,
+                         log_k_mult = log(c(0.9, 1.1, 1.2)), k_mult_ages = first + 1:3)
     expect_equal(c(w$biology[[1]]$length), growth, tolerance = 1e-12, label = label)
     number <- .opal_engine_selectivity_at(e, "a", 1L)
     version <- engine_selectivity_version(e, number)
@@ -608,8 +609,7 @@ test_that("setup can say how much spawning output of the youngest class is left 
   expect_no_message(.opal_engine_spawning_message(engine_youngest(c(0.0009, 1, 1))))
   expect_message(.opal_engine_spawning_message(engine_youngest(c(0.0015, 0.5, 0.5))), "0.3%")
   expect_no_message(.opal_engine_spawning_message(engine_youngest(c(1, 1, 2), "legacy")))
-  # opal_setup() says nothing yet: the message comes when the new engine is the default (#301,
-  # part D).
+  # opal_setup() says it for the new engine only (test-messages-v7.R).
   setup <- setup_quiet(engine_config(engine_biology(maturity = 1)))
   expect_false(any(grepl("^setup_spawning_youngest", setup$messages$id)))
 

@@ -27,7 +27,11 @@ setup_catalogue_tested <- c(
   # added by #303
   "setup_outputs",
   # added by #304
-  "setup_length_grid_tails", "setup_fecundity_length_grid_tails",
+  "setup_length_grid_tails",
+  # added by #360
+  "setup_legacy_import", "setup_growth_ages", "setup_growth_length", "setup_growth_sd", "setup_bins_grid_start",
+  # added by #435
+  "setup_default_fecundity", "setup_fecundity_part_default", "setup_fecundity_not_weight",
   # added by #302
   "setup_catchability_unit", "setup_catchability_start", "setup_config_migrated",
   "setup_catchability_mixed",
@@ -66,10 +70,19 @@ setup_catalogue_elsewhere <- c(
   setup_dirichlet_empty = "test-engine-objective.R",
   setup_dirichlet_zero = "test-engine-objective.R",
   setup_outputs = "test-outputs-v7-fits.R",
+  setup_weight_of_selected = "test-messages-v7.R",
+  setup_prior_random = "test-messages-v7.R",
   setup_spawning_youngest = "test-engine-walk.R",
   setup_spawning_youngest_only = "test-engine-walk.R",
   setup_length_grid_tails = "test-length-grid-tails.R",
-  setup_fecundity_length_grid_tails = "test-length-grid-tails.R",
+  setup_legacy_import = "test-min-age-imports.R",
+  setup_growth_ages = "test-min-age-imports.R",
+  setup_growth_length = "test-min-age-imports.R",
+  setup_growth_sd = "test-min-age-imports.R",
+  setup_bins_grid_start = "test-min-age-imports.R",
+  setup_default_fecundity = "test-default-fecundity.R",
+  setup_fecundity_not_weight = "test-default-fecundity.R",
+  setup_fecundity_part_default = "test-default-fecundity.R",
   setup_catchability_unit = "test-catchability-unit.R",
   setup_catchability_start = "test-catchability-unit.R",
   setup_config_migrated = "test-catchability-unit.R",

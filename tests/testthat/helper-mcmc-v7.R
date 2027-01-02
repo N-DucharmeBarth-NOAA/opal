@@ -16,6 +16,29 @@ mcmc_draws <- function(x, n = 20L, sd = 0.01, seed = 1L) {
 mcmc_attach <- function(x, draws = mcmc_draws(x), ...) {
   s301_quiet(opal_attach_mcmc(x, draws, ..., check = FALSE))
 }
+# Changed draws `m` with the checksum that they have when opal stores them.
+mcmc_stored <- function(m) {
+  m$payload_id <- .opal_obj_hash(unclass(m)[setdiff(names(m), "payload_id")])
+  m
+}
+# `x` with the check of its draws as an earlier version stored it, without the quantities.
+mcmc_checked_before <- function(x) {
+  record <- x$validation$mcmc
+  record$metrics$quantities <- NULL
+  record$payload_id <- .opal_obj_hash(record[setdiff(names(record), "payload_id")])
+  x$validation$mcmc <- record
+  .opal_obj_seal(x)
+}
+# `f` in place of SparseNUTS::sample_snuts(), with its arguments, against which opal_mcmc() checks.
+mcmc_as_snuts <- function(f, real = SparseNUTS::sample_snuts) {
+  out <- function() {
+    call <- match.call(expand.dots = TRUE)
+    call[[1L]] <- f
+    eval(call, parent.frame())
+  }
+  formals(out) <- formals(real)
+  out
+}
 # What opal_mcmc() gives to a sampler.
 mcmc_given <- function(x, ...) {
   given <- NULL

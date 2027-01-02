@@ -10,13 +10,18 @@
 #' Retrieve a stored assessment analysis
 #' @param x An `opal_obj`.
 #' @param name Name of the analysis under `x$derived`.
+#' @param names For a profile on the new engine: `"readable"` names with values in
+#'   the unit of [opal_estimates()], or `"internal"` ones with values on the scale
+#'   of the engine. By default those that [opal_profile()] was called with; a
+#'   profile has both.
 #' @return The stored result after checking source identity and integrity. The
 #'   fits of a profile are whole objects; those under `x$derived` are stored
 #'   without the configuration on the new engine (see [opal_profile()]).
 #' @family assessment workflow
 #' @export
-opal_derived <- function(x, name) {
+opal_derived <- function(x, name, names = NULL) {
   validate_opal_obj(x, results = TRUE)
+  if (!is.null(names)) names <- .opal_names_choice("opal_derived", x, names)
   record <- x$derived[[name]]
   if (is.null(record) && identical(name, "outputs") && .opal_is_v7(x)) .opal_outputs_missing(x)
   if (is.null(record)) stop("No stored analysis named '", name, "'.", call. = FALSE)
@@ -26,7 +31,26 @@ opal_derived <- function(x, name) {
       !.opal_obj_hash_matches(record$payload_id, record[setdiff(names(record), "payload_id")])) {
     stop("Stored analysis is stale or has been modified; recompute it.", call. = FALSE)
   }
-  .opal_points(record$result, .opal_point_whole, x = x)
+  .opal_check_posterior_outputs(x, name, record)
+  result <- record$result
+  if (!is.null(names) && !(is.list(result) && "reference_objective" %in% names(result))) {
+    .opal_abort("names_argument", sprintf(
+      "opal_derived(): `names` is for a profile, which '%s' is not. Leave it out.", name))
+  }
+  .opal_points(.opal_profile_shown(result, names), .opal_point_whole, x = x)
+}
+
+# Stops when `record`, a summary of draws on the new engine, was made with another table of outputs
+# than `x` has now, or does not say with which: a version of opal did not store that.
+.opal_check_posterior_outputs <- function(x, name, record) {
+  # Only opal_posterior() stores `quantities`.
+  if (!.opal_is_v7(x) || !"quantities" %in% names(record$settings)) return(invisible())
+  if (identical(record$settings$outputs_id, .opal_outputs_id(x[["config"]]))) return(invisible())
+  .opal_abort("posterior_outputs", sprintf(paste(
+    "opal_derived(): '%s' summarises the draws for another table of outputs than the model has now,",
+    "or does not say for which. Make it again: x <- opal_posterior(x%s), with the other arguments",
+    "that you gave."), name,
+    if (name == "posterior") "" else sprintf(", name = \"%s\"", name)))
 }
 
 #' Summarise posterior parameters and derived model quantities
@@ -129,7 +153,8 @@ opal_posterior <- function(x,
                  reports = cbind(outputs$keys, .opal_posterior_summary(outputs$values, probs)),
                  draws = context$ids, probs = probs, validation = summary(x)$checks$mcmc)
   .opal_store_derived(x, name, result, "mcmc",
-                      list(quantities = quantities, probs = probs, draws = draws))
+                      list(quantities = quantities, probs = probs, draws = draws,
+                           outputs_id = .opal_outputs_id(x[["config"]])))
 }
 
 # The values of `rows`, of a table `outputs`, for the draws of `context`: `keys` says what each value

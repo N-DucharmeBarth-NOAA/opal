@@ -29,16 +29,29 @@
 #'   [opal_build()] (on a copy: `x` is not returned).
 #' @param n Number of jittered starts.
 #' @param scale Jitter scale: a positive number, or a vector named by
-#'   parameter (e.g. `c(log_B0 = 0.5, par_sel = 0.2)`). With a named vector,
-#'   parameters not named are not jittered.
-#' @param parameters Optional names of the parameters to jitter (names of
-#'   `opal_rtmb(x)$par`); the others keep their values.
+#'   parameter (e.g. `c(log_B0 = 0.5, par_sel = 0.2)`, or on the new engine
+#'   `c(B0 = 0.5, selectivity = 0.2)`). With a named vector, parameters not named
+#'   are not jittered. The numbers are on the scale of the engine whatever the
+#'   form of the names: 0.1 for `B0` is about 10%, because its logarithm is
+#'   estimated ([opal_parameter_names()] has the scales).
+#' @param parameters Optional names of the parameters to jitter; the others
+#'   keep their values. On the new engine a readable name: a parameter for all its
+#'   estimates (`"recruitment_deviation"`), a quantity (`"selectivity_length"`)
+#'   or the label of one estimate in [opal_estimates()]
+#'   (`"recruitment_deviation[2003]"`). With internal names, those of
+#'   `opal_rtmb(x)$par`.
 #' @param method `"uniform"` or `"normal"`.
 #' @param seed Optional integer seed for the draws. The two engines have the
 #'   parameters in another order, so one seed gives them other starts.
 #' @param include_start Include the unjittered centre as the first start.
 #' @param around Centre on the object's starting values (`"start"`, from
 #'   `x$parameters`) or on its fitted optimum (`"fit"`).
+#' @param names For an object of the new engine
+#'   (`opal_setup(engine = "event_walk")`): `"readable"`, the default, or
+#'   `"internal"` names in `scale` and `parameters`. The starts have internal
+#'   names in both cases, with their values on the engine's scale, as
+#'   [opal_fit()] takes them. An object of the engine of opal 0.2.0 has internal
+#'   names only.
 #' @return A named list of named numeric vectors: `start` (the centre, if
 #'   `include_start`), then `jitter_1` to `jitter_<n>`. Pass one with
 #'   `opal_fit(x, start = starts["jitter_1"])` to record its label.
@@ -58,8 +71,10 @@
 #' @export
 opal_jitter <- function(x, n, scale = 0.1, parameters = NULL,
                         method = c("uniform", "normal"), seed = NULL,
-                        include_start = TRUE, around = c("start", "fit")) {
+                        include_start = TRUE, around = c("start", "fit"),
+                        names = c("readable", "internal")) {
   validate_opal_obj(x)
+  names <- .opal_names_choice("opal_jitter", x, names)
   method <- match.arg(method)
   around <- match.arg(around)
   .opal_obj_flag(include_start, "include_start")
@@ -93,18 +108,21 @@ opal_jitter <- function(x, n, scale = 0.1, parameters = NULL,
   x <- opal_build(x)
   centre <- .opal_jitter_centre(x, around)
   par_names <- names(centre)
-  sd <- .opal_jitter_scale(scale, par_names, .opal_is_v7(x))
+  # The starting values that a name means, on the new engine.
+  find <- if (.opal_is_v7(x)) .opal_jitter_finder(x, par_names, names)
+  sd <- .opal_jitter_scale(scale, par_names, find)
   if (!is.null(parameters)) {
     if (!is.character(parameters) || !length(parameters) || anyNA(parameters)) {
       stop("`parameters` must be a character vector of parameter names.", call. = FALSE)
     }
-    unknown <- setdiff(parameters, par_names)
+    unknown <- if (is.null(find)) setdiff(parameters, par_names)
     if (length(unknown)) {
       stop("Unknown or fixed parameters in `parameters`: ",
-           paste(unknown, collapse = ", "), ".",
-           if (.opal_is_v7(x)) .opal_former_name_text(unknown, par_names), call. = FALSE)
+           paste(unknown, collapse = ", "), ".", call. = FALSE)
     }
-    sd[!par_names %in% parameters] <- 0
+    moved <- if (is.null(find)) par_names %in% parameters else
+      !is.na(find(stats::setNames(rep(1, length(parameters)), parameters)))
+    sd[!moved] <- 0
   }
   lower <- x$bounds$lower
   upper <- x$bounds$upper
@@ -145,7 +163,17 @@ opal_jitter <- function(x, n, scale = 0.1, parameters = NULL,
   .opal_obj_make_runtime(.opal_obj_unfitted(x), check = FALSE)$par
 }
 
-.opal_jitter_scale <- function(scale, par_names, v7 = FALSE) {
+# A function that gives for numbers by name, in the form `names`, the number of each starting value
+# in `par_names`: NA for one that no name means.
+.opal_jitter_finder <- function(x, par_names, names) {
+  e <- .opal_fit_elements(x, .opal_names_context_v7(x))
+  row <- match(.opal_expand_parameter_names(par_names), ifelse(e$random, NA, e$engine_name))
+  function(values) {
+    .opal_values_by_estimate("opal_jitter", values, e, names, x[["pinned"]]$at, random = FALSE)[row]
+  }
+}
+
+.opal_jitter_scale <- function(scale, par_names, find = NULL) {
   if (!is.numeric(scale) || !length(scale) || any(!is.finite(scale)) ||
       any(scale < 0)) {
     stop("`scale` must be non-negative and finite.", call. = FALSE)
@@ -159,11 +187,14 @@ opal_jitter <- function(x, n, scale = 0.1, parameters = NULL,
   if (any(!nzchar(names(scale))) || anyDuplicated(names(scale))) {
     stop("A named `scale` needs unique, non-empty names.", call. = FALSE)
   }
+  if (!is.null(find)) {
+    out <- find(scale)
+    return(ifelse(is.na(out), 0, out))
+  }
   unknown <- setdiff(names(scale), par_names)
   if (length(unknown)) {
     stop("Unknown or fixed parameters in `scale`: ",
-         paste(unknown, collapse = ", "), ".",
-         if (v7) .opal_former_name_text(unknown, par_names), call. = FALSE)
+         paste(unknown, collapse = ", "), ".", call. = FALSE)
   }
   out <- unname(scale[par_names])
   out[is.na(out)] <- 0

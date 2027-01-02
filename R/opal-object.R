@@ -171,9 +171,12 @@
 }
 
 # The key of a runtime in the cache of the session. That of the new engine also depends on the
-# table of outputs, which its RTMB::sdreport() reports.
+# table of outputs, which its RTMB::sdreport() reports, and with random effects on the option
+# opal.save_memory: a runtime made under the other value would hide a change of it.
 .opal_obj_runtime_id <- function(x) {
-  .opal_obj_hash(c(x$identity, if (.opal_is_v7(x)) list(outputs = .opal_outputs_id(x[["config"]]))))
+  v7 <- .opal_is_v7(x)
+  .opal_obj_hash(c(x$identity, if (v7) list(outputs = .opal_outputs_id(x[["config"]])),
+                   if (v7 && .opal_obj_has_random(x)) list(save_memory = .opal_save_memory())))
 }
 
 .opal_obj_stage <- function(x) {
@@ -588,7 +591,8 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
   }
   do.call(RTMB::MakeADFun, c(list(
     func = cmb(opal_model, data), parameters = parameters, map = map,
-    random = random, silent = silent), x$makeadfun_args))
+    # Without random effects NULL: for character() RTMB makes a second tape that nothing uses.
+    random = if (length(random)) random, silent = silent), x$makeadfun_args))
 }
 
 # Builds an object's RTMB runtime, in one of three modes:
@@ -621,6 +625,8 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
       stop("Rebuilt active parameter layout differs.", call. = FALSE)
     }
     object$env$value.best <- Inf
+    # Else a Hessian that cannot be taped gives NaN, an objective that "differs" (#411).
+    .opal_runtime_tape_hessian_checked(object)
     value <- .opal_stored_objective(object, x)
     if (!isTRUE(all.equal(as.numeric(value), as.numeric(x$fit$opt$objective),
                          tolerance = 1e-6))) {
@@ -748,7 +754,7 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
   }
   same <- identical(first[c("stage", "error")], retry[c("stage", "error")])
   if (same && identical(retry$stage, "hessian")) {
-    .opal_stop_hessian(effects, retry$error, " at the start")
+    .opal_stop_hessian(object, effects, retry$error, " at the start")
   }
   reason <- if (same) {
     if (!identical(retry$stage, "inner") || nzchar(retry$error)) {
@@ -1058,11 +1064,29 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
 }
 
 # The error for a random-effect Hessian that could not be taped (#267).
-.opal_stop_hessian <- function(effects, error, where = "") {
-  stop("Taping the Hessian of the random effects (", effects, ") failed", where,
-       ", even when retried: ", error, "\nThis is usually a lack of ",
-       "memory: free memory (e.g. start a new R session), use a machine with ",
-       "more memory, or estimate fewer random effects.", call. = FALSE)
+.opal_stop_hessian <- function(object, effects, error, where = "") {
+  .opal_abort("hessian_taping", paste0(
+    "Taping the Hessian of the random effects (", effects, ") failed", where,
+    ", even when retried: ", error, "\nThis is usually a lack of ",
+    "memory: free memory (e.g. start a new R session), use a machine with ",
+    "more memory, or estimate fewer random effects.", .opal_save_memory_advice(object)))
+}
+
+# How to save most of the memory of the Hessian where that is off (#411), else "". The engine of
+# 0.2.0 takes TMB's own setting, which opal does not change for it.
+.opal_save_memory_advice <- function(object) {
+  if (.opal_is_new_runtime(object)) {
+    if (.opal_save_memory()) return("")
+    return(paste("\nThe option opal.save_memory is FALSE. Set options(opal.save_memory = TRUE), which",
+                 "saves most of the memory, and try again."))
+  }
+  if (TMB::config(DLL = "RTMB")$tmbad.sparse_hessian_compress != 0) return("")
+  paste0(
+    "\nMost of the memory can be saved. Run this before the build, and again in each new R session:\n",
+    "  TMB::config(tmbad.sparse_hessian_compress = 1, DLL = \"RTMB\")\n",
+    "Or use the new engine, which saves it by default: opal_setup(cfg, engine = \"event_walk\"), with ",
+    "`cfg` the configuration of the model (opal_from_legacy() makes it from a data list).",
+    if (isFALSE(getOption("opal.save_memory"))) " Set options(opal.save_memory = TRUE) for it.")
 }
 
 # Tapes a random-effect runtime's Hessian without evaluating anything (a
@@ -1085,7 +1109,7 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
             "once (", first, ") and succeeded when retried.")
     return(invisible(object))
   }
-  .opal_stop_hessian(effects, retry)
+  .opal_stop_hessian(object, effects, retry)
 }
 
 # The error TMB's try() last caught, or "" if none since `marker` was set.
@@ -1372,10 +1396,11 @@ opal_rtmb <- function(x, fresh = FALSE) {
 # Whether `x` has random effects that are estimated: a random block whose map
 # fixes every element gives a fixed-effect runtime (TMB drops it from
 # `random`), which keeps the fixed-effect start check.
-.opal_obj_has_random <- function(x) {
-  any(vapply(x$random, function(name) {
-    is.null(x$map[[name]]) || any(!is.na(x$map[[name]]))
-  }, logical(1)))
+.opal_obj_has_random <- function(x) .opal_any_random(x$random, x$map)
+
+# Whether `map` leaves an element of the blocks `random` to be estimated.
+.opal_any_random <- function(random, map) {
+  any(vapply(random, function(name) is.null(map[[name]]) || any(!is.na(map[[name]])), logical(1)))
 }
 
 #' Report a configured or fitted Opal model
@@ -1446,7 +1471,8 @@ opal_report <- function(x) {
 #' @param ... Unused arguments.
 #' @return `summary()` returns a compact list (stage, scientific version,
 #'   number of parameters, objective, `checks`, `mcmc`, `at_bounds`,
-#'   `at_bounds_labelled`, `failed_on`, `attempts`, `metadata` and `phases`).
+#'   `at_bounds_labelled`, `failed_on`, `attempts`, `metadata` and `phases`;
+#'   for the new engine also `forms`, a table of the form of each curve).
 #'   `failed_on` names every reason a failed, current fit check has stored (an
 #'   error, the optimiser, the gradient, the Hessian, bounds, the population,
 #'   biology and catch; empty otherwise), which `print()` shows on a line of its
@@ -1458,6 +1484,11 @@ opal_report <- function(x) {
 #'   `at_bounds_labelled` names each parameter at its bound by its label (as in
 #'   [opal_estimates()]) with its value in table units (`fleet_3:peak 195.3 cm
 #'   (par_sel[3])`, `B0 8444 t (log_B0)`); `at_bounds` keeps the engine names.
+#'   Of a sampled model with a current check of its draws, `mcmc$diagnostics` has
+#'   the smallest effective sample size and the largest R-hat, each with its
+#'   parameter or quantity, the divergences, the iterations at the largest tree
+#'   depth and the limits of the check, and `print()` shows them (see
+#'   [opal_check()]).
 #'   Of a point of a profile (see [opal_profile()]) `held` says what it holds.
 #'   Print methods return invisibly.
 #' @export
@@ -1482,12 +1513,14 @@ summary.opal_obj <- function(object, ...) {
     objective = object$fit$opt$objective, checks = stats::setNames(checks, c("fit", "mcmc")),
     mcmc = if (is.null(object$mcmc)) NULL else list(chains = object$mcmc$chains,
       retained = object$mcmc$iter,
-      predates_fit = !identical(object$mcmc$fit_id, object$identity$fit)),
+      predates_fit = !identical(object$mcmc$fit_id, object$identity$fit),
+      diagnostics = .opal_mcmc_summary(object)),
     at_bounds = at_bounds, at_bounds_labelled = .opal_sel_label_bounds(object, at_bounds),
     # What the current fit check stored (#388); nothing is computed here.
     failed_on = .opal_check_failed_on(object),
     attempts = length(object$mcmc_history), metadata = object$provenance$metadata,
     phases = .opal_phases_summary(object)),
+    if (.opal_is_v7(object)) list(forms = .opal_curve_forms(object)),
     # Of a point of a profile only.
     if (!is.null(object[["pinned"]])) list(held = .opal_held_text(object))),
     class = c("summary.opal_obj", "list"))
@@ -1501,6 +1534,7 @@ print.summary.opal_obj <- function(x, ...) {
   if (!is.null(x$engine)) {
     cat("Engine: ", x$engine, " (", x$scientific_version, ")\n", sep = "")
   }
+  if (NROW(x$forms)) cat("Forms:", .opal_forms_text(x$forms), "\n")
   cat("Active parameters:", x$parameters, "\n")
   if (!is.null(x$objective)) cat("Objective:", format(x$objective), "\n")
   if (!is.null(x$held)) cat("Held by a profile:", x$held, "\n")
@@ -1513,7 +1547,9 @@ print.summary.opal_obj <- function(x, ...) {
   if (length(x$failed_on)) cat("Failed on:", paste(x$failed_on, collapse = "; "), "\n")
   .opal_phases_print(x$phases)
   if (!is.null(x$mcmc)) {
-    cat("MCMC:", x$mcmc$chains, "chains;", x$mcmc$retained, "retained iterations\n")
+    cat("MCMC: ", .opal_number_of(x$mcmc$chains, "chain"), "; ",
+        .opal_number_of(x$mcmc$retained, "retained iteration"), "\n", sep = "")
+    .opal_mcmc_summary_print(x$mcmc$diagnostics)
     if (x$mcmc$predates_fit) cat("MCMC predates the current optimisation.\n")
   }
   invisible(x)

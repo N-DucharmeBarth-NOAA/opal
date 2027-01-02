@@ -31,7 +31,8 @@ parameter_values(
 \item{target, version}{Keys of the rows (per-target or versioned
 parameters); \code{NULL} matches any.}
 
-\item{init}{Starting (or fixed) value.}
+\item{init}{Starting (or fixed) value. For \code{"fecundity"}, \code{NA} restores the
+default, the weight of the fish (see \code{\link[=biology]{biology()}}), at the elements that have it.}
 
 \item{lower, upper}{Bounds (\code{-Inf}, \code{Inf} for none).}
 
@@ -124,6 +125,8 @@ cfg <- parameter_values(cfg, "recruitment_deviation", years = 2002, estimate = T
 cfg$parameters[1:2, c("parameter", "version", "index", "init", "lower", "upper", "estimate")]
 }
 \seealso{
+\code{\link[=opal_parameter_names]{opal_parameter_names()}} for all names of parameters.
+
 Other configuration verbs:
 \code{\link[=form]{form()}},
 \code{\link[=initial_state]{initial_state()}},

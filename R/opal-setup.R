@@ -127,7 +127,7 @@ opal_setup <- function(cfg, engine = c("0.2.0", "event_walk")) {
                        .opal_setup_check_split_steps,
                        .opal_setup_check_catch_shares,
                        .opal_setup_check_catch_interval,
-                       .opal_setup_check_biology))
+                       function(cfg, issue) .opal_setup_check_biology(cfg, issue, new)))
   phase("values", list(.opal_setup_check_parameter_values,
                        .opal_setup_check_selectivity,
                        .opal_setup_check_growth_values,
@@ -179,19 +179,39 @@ opal_setup <- function(cfg, engine = c("0.2.0", "event_walk")) {
       engine_inputs <<- .opal_engine_inputs_beside(cfg, inputs)
     }
   }))
+  # Without a sound mortality there are no unfished numbers to say anything of.
+  sound_mortality <- TRUE
   phase("diagnostics", c(
     list(function(cfg, issue) .opal_setup_check_terminal_mortality(
-           engine_inputs, issue, identical(.opal_setting(cfg, "preset"), "legacy")),
+           engine_inputs, function(id, text) {
+             sound_mortality <<- FALSE
+             issue(id, text)
+           }, identical(.opal_setting(cfg, "preset"), "legacy")),
+         function(cfg, issue) .opal_setup_check_length_at_age(cfg, engine_inputs, issue),
+         function(cfg, issue) .opal_setup_message_growth_ages(cfg, engine_inputs),
          function(cfg, issue) .opal_setup_message_grid_short(cfg, engine_inputs),
+         function(cfg, issue) .opal_setup_message_grid_start(cfg, engine_inputs),
          function(cfg, issue) .opal_setup_message_grid_tails(cfg, engine_inputs),
-         .opal_setup_message_old_fecundity,
          function(cfg, issue) .opal_setup_message_catchability_start(cfg, engine_inputs),
          function(cfg, issue) .opal_setup_message_bias_adjustment(engine_inputs),
          .opal_setup_message_bias_fixed),
+    list(function(cfg, issue) {
+      if (!sound_mortality || is.null(engine_inputs)) return(invisible(NULL))
+      if (new) return(.opal_engine_spawning_message(engine_inputs))
+      # On the engine of 0.2.0 the youngest class counts: only a stock without any is an error.
+      engine_inputs$options$spawning_classes <- "all"
+      .opal_engine_youngest_spawning(engine_inputs)
+    }),
+    if (new) list(function(cfg, issue) .opal_setup_message_weight_of_selected(cfg, engine_inputs),
+                  function(cfg, issue) .opal_setup_check_prior_random(cfg, issue)),
+    # Creep can be given after the import, which then had nothing to say.
+    list(function(cfg, issue) if (.opal_indices_as_imported(cfg)) .opal_legacy_message_creep(cfg)),
     # The new engine's inputs say it, or setup_composition_snapshot under the default preset.
     if (!new) list(function(cfg, issue) .opal_warn_compositions_without_catch(
       inputs$data, as.character(cfg$data$fleets$fleet), cfg$calendar)),
-    list(.opal_setup_message_parameter_unused, .opal_setup_message_defaults)))
+    list(.opal_setup_message_parameter_unused, .opal_setup_message_part_default_fecundity,
+         .opal_setup_message_old_default_fecundity,
+         .opal_setup_message_defaults)))
 
   if (new) {
     return(structure(list(config = cfg, engine_inputs = engine_inputs,
@@ -227,6 +247,86 @@ opal_setup <- function(cfg, engine = c("0.2.0", "event_walk")) {
         "Bounds of '%s' are not used: it is a random effect, and the engine bounds fixed effects only.",
         spec$parameter))
     }
+  }
+}
+
+# A fleet with selectivity at length and values in weight takes the selected fish of each age,
+# but with a weight at age only nothing says how much more a longer one weighs (R58).
+.opal_setup_message_weight_of_selected <- function(cfg, inputs) {
+  if (inputs$options$length_within_age != "selected") return(invisible(NULL))
+  pairs <- .opal_selects_by_length(inputs)
+  if (!length(pairs)) return(invisible(NULL))
+  # The fleets of the catches and indices in weight that use one of them.
+  named <- function(table, fleet) {
+    biology <- inputs$events$biology[match(table$event, inputs$events$event)]
+    fleet[table$in_weight & .opal_key(biology, table$selectivity) %in% pairs]
+  }
+  index <- inputs$index_records
+  fleets <- unique(c(named(inputs$removals, inputs$removals$fleet),
+                     named(index, cfg$data$indices$fleet[index$row])))
+  .opal_inform("setup_weight_of_selected", sprintf(paste(
+    "Weight is given at age only. %s %s by length within an age class, but the catch or index",
+    "is weighed with the mean weight of the class, so too many or too few fish are removed for a",
+    "catch in weight. Give biology() `length_weight` as well as `weight`."),
+    .opal_enumerate(fleets, quote = TRUE), if (length(fleets) == 1L) "selects" else "select"))
+}
+
+# The uses of a number of `biology` with one of `selectivity` (.opal_key()) in a value in weight,
+# with a weight at age only and a curve at length, under which the selected fish of an age class
+# differ from all fish of it, in partitions that both have. Left out where their mean lengths
+# differ by less than 1% in every class, as for a curve that takes them all. Classes of which the
+# fleet takes under 1% of what it takes of the fullest do not count.
+.opal_selects_by_length <- function(inputs) {
+  biology <- inputs$biology
+  curves <- inputs$selectivity
+  sets <- inputs$partition_sets
+  at_age <- !is.na(biology$weight) & is.na(biology$length_weight) &
+    !(inputs$versions$basis[biology$weight] %in% "length")
+  mid <- inputs$length_bins$mid
+  once <- .opal_once()
+  selects <- function(b, s) {
+    if (!length(intersect(sets[[biology$partition_set[b]]], sets[[curves$partition_set[s]]]))) {
+      return(FALSE)
+    }
+    key <- once(paste("key", b), .opal_engine_key(
+      .opal_engine_growth_at_age(biology[b, ], inputs$parameters, inputs), inputs))
+    curve <- .opal_engine_selectivity_curve(curves$at_length[s], inputs$parameters, inputs)
+    taken <- colSums(key * curve)
+    # A curve that takes nothing, all of it off the bins, selects nothing either.
+    k <- which(taken > 0 & taken >= 0.01 * max(taken))
+    all <- colSums(key * mid) / colSums(key)
+    any(abs(colSums(key * curve * mid) / taken / all - 1)[k] >= 0.01)
+  }
+  uses <- unique(.opal_engine_selectivity_uses(inputs))
+  uses <- uses[uses$in_weight, , drop = FALSE]
+  found <- vapply(seq_len(nrow(uses)), function(i) {
+    rows <- expand.grid(b = which(biology$biology == uses$biology[i] & at_age),
+                        s = which(curves$selectivity == uses$selectivity[i] & !is.na(curves$at_length)))
+    any(as.logical(mapply(selects, rows$b, rows$s)))
+  }, NA)
+  .opal_key(uses$biology, uses$selectivity)[found]
+}
+
+# A prior on a recruitment or initial deviation that is a random effect is a second density
+# for it: the fit would read their product, with a smaller SD than `sigma_r` says, and
+# simulate() could draw from neither. With a weight of 0 for the density of the deviations the
+# prior is the only one, as it is for any other random effect. Under the legacy preset the fit
+# is that of 0.2.0, and only simulate() stops.
+.opal_setup_check_prior_random <- function(cfg, issue) {
+  if (.opal_setting(cfg, "preset") == "legacy") return(invisible(NULL))
+  weight <- function(component) .opal_scalar_lambda(cfg$likelihood, component)
+  if (weight("prior") == 0) return(invisible(NULL))
+  p <- cfg$parameters
+  own <- c(recruitment_deviation = weight("recruitment"),
+           initial_deviation = weight("initial_recruitment"))
+  counts <- p$parameter %in% names(own)[own != 0] & p$random %in% TRUE & p$estimate %in% TRUE &
+    !(p$prior %in% "none") & p$prior_lambda != 0
+  for (parameter in unique(p$parameter[counts])) {
+    n <- sum(counts & p$parameter == parameter)
+    issue("setup_prior_random", sprintf(paste(
+      "'%s' has %d %s with a prior: as random effects they have their density already, with",
+      "`sigma_r`. Remove the prior: cfg <- priors(cfg, \"%s\", prior = \"none\")."),
+      parameter, n, if (n == 1L) "element" else "elements", parameter))
   }
 }
 
@@ -1272,12 +1372,15 @@ print.opal_setup <- function(x, ...) {
 .opal_setup_biology_quantities <- c("growth", "growth_variability", "natural_mortality",
                                     "maturity", "fecundity", "length_weight")
 
-.opal_setup_check_biology <- function(cfg, issue) {
+.opal_setup_check_biology <- function(cfg, issue, new = FALSE) {
   have <- unique(cfg$version_map$quantity[is.na(cfg$version_map$target)])
   missing <- setdiff(.opal_setup_biology_quantities, have)
   # A weight version replaces the length-weight relationship (R12), unless
-  # weight compositions need it to map their bins to the length grid.
-  if ("weight" %in% have && !any(cfg$data$compositions$type == "weight")) {
+  # weight compositions need it to map their bins to the length grid. The engine of 0.2.0
+  # prepares also those that are not used.
+  fleets <- if (new) .opal_setup_composition_fleets(cfg, "weight") else
+    cfg$data$compositions$fleet[cfg$data$compositions$type == "weight"]
+  if ("weight" %in% have && !length(fleets)) {
     missing <- setdiff(missing, "length_weight")
   }
   if (length(missing)) {
@@ -1454,6 +1557,7 @@ print.opal_setup <- function(x, ...) {
   i <- 0L
   # Dispersion rows setup maps off are bounds-checked as fixed rows.
   est <- .opal_setup_effective_estimate(cfg)
+  calculated <- .opal_is_default_fecundity(cfg)
   for (i in seq_len(nrow(pt))) {
     spec <- .opal_setup_parameter_spec(pt$parameter[i])
     kind <- if (is_sel[i]) sel_ctx$kind[sel_row[i]] else NA_character_
@@ -1488,6 +1592,7 @@ print.opal_setup <- function(x, ...) {
     x <- pt$init[i]
     lo <- pt$lower[i]
     hi <- pt$upper[i]
+    if (calculated[i]) next
     if (is.na(x) || !is.finite(x)) {
       problem(sprintf("%s; give a finite init", if (is.na(x)) "missing (init NA)" else "not finite"))
       next
@@ -1566,6 +1671,11 @@ print.opal_setup <- function(x, ...) {
         "Growth version '%s' has the same reference age twice (growth_ref_age_1 = growth_ref_age_2 = %s); %s divides by their difference, so give two different ages.",
         version, format(a1),
         if (v$form[k] == "cessation") "the spread of length at age" else "the curve"))
+    } else if (!is.na(a1) && !is.na(a2) && steps(a1) > steps(a2) &&
+                 !.opal_ages_in_any_order(cfg)) {
+      issue("setup_parameter_value", sprintf(
+        "Growth version '%s' has growth_ref_age_1 = %s years after growth_ref_age_2 = %s years; the first reference age has to be the younger one.",
+        version, format(a1), format(a2)))
     }
     if (identical(v$form[k], "richards")) {
       b <- value(version, "growth_richards_b")
@@ -1576,6 +1686,8 @@ print.opal_setup <- function(x, ...) {
       }
     }
   }
+  .opal_setup_check_first_ages(cfg, issue)
+  .opal_setup_check_old_import(cfg, issue)
   .opal_setup_check_growth_ages(cfg, issue, value)
 }
 
@@ -1594,6 +1706,10 @@ print.opal_setup <- function(x, ...) {
   } else {
     paste(.opal_enumerate(years(classes)), if (options$n_age == 1L && dt == 1) "year" else "years")
   }
+  # In an import they can be others than those of the classes.
+  own <- options$first_growth_age == options$first_age
+  class_age <- if (own) "the age of an age class" else "an age of growth"
+  advice <- if (own) "Give the age of a class." else "Give one of these ages."
   between <- function(age) !is.na(age) && !(.opal_whole_steps(age / dt) %in% classes)
   for (k in seq_len(nrow(v))) {
     version <- v$version[k]
@@ -1607,29 +1723,127 @@ print.opal_setup <- function(x, ...) {
     multipliers <- pt$parameter == "growth_k_multiplier" & pt$version %in% version
     if (v$form[k] == "von_bertalanffy" && any(multipliers) && between(first)) {
       issue("setup_parameter_value", sprintf(
-        "Growth version '%s' has K multipliers and growth_ref_age_1 = %s years, which is not the age of an age class (%s); the curve is built class by class from that age. Give the age of a class.",
-        version, format(first), ages))
-    }
-    index <- sort(pt$index[multipliers])
-    at <- .opal_k_multiplier_ages(index, options$first_age)
-    outside <- !(at %in% classes)
-    if (v$form[k] == "von_bertalanffy" && any(outside)) {
-      issue("setup_parameter_value", sprintf(
-        "Growth version '%s' has growth_k_multiplier rows at index %s (age %s years), but the growth curve has the ages %s only. Remove these rows.",
-        version, .opal_enumerate(index[outside]),
-        .opal_enumerate(years(at[outside])), ages))
+        "Growth version '%s' has K multipliers and growth_ref_age_1 = %s years, which is not %s (%s); the curve is built class by class from that age. %s",
+        version, format(first), class_age, ages, advice))
     }
     if (v$form[k] == "cessation") {
       for (parameter in c("growth_ref_age_1", "growth_ref_age_2")) {
         age <- value(version, parameter)
         if (between(age)) {
           issue("setup_parameter_value", sprintf(
-            "Growth version '%s' (form \"cessation\") has %s = %s years, which is not the age of an age class (%s). Give the age of a class.",
-            version, parameter, format(age), ages))
+            "Growth version '%s' (form \"cessation\") has %s = %s years, which is not %s (%s). %s",
+            version, parameter, format(age), class_age, ages, advice))
         }
       }
     }
   }
+}
+
+# An import runs with its first reference age after the second, as in opal 0.2.0: the curve through
+# the two lengths is the same. Not with the SD on a line, which is held outside these ages and so
+# needs their order.
+.opal_ages_in_any_order <- function(cfg) {
+  v <- cfg$versions
+  used <- .opal_versions_in_use(cfg, "growth_variability")
+  form <- v$form[v$quantity == "growth_variability" & v$version %in% used]
+  !is.null(cfg$legacy) && all(form == "cv")
+}
+
+# An import saved before #360, when the `index` of a K multiplier counted from the source's
+# `min_age`. It has no `growth_first_age`, which an import with another `min_age` than 1 has now.
+.opal_setup_check_old_import <- function(cfg, issue) {
+  source <- cfg$legacy$values$data$min_age %||% 1
+  if (source == 1 || !is.null(.opal_setting(cfg, "growth_first_age")) ||
+        !length(.opal_rows_in_use(cfg, "growth_k_multiplier"))) return(invisible(NULL))
+  issue("setup_legacy_import", sprintf(
+    "This configuration was imported by an earlier version of opal, which gave the K multipliers of a model with min_age = %s the numbers of other age classes. Import the model again with opal_from_legacy().",
+    format(source)))
+}
+
+# The first age class is 0 or one step old (R43), and growth has another first age only in an
+# import: one step. A direct edit of `cfg$settings` can say anything.
+.opal_setup_check_first_ages <- function(cfg, issue) {
+  dt <- .opal_setting(cfg, "dt")
+  growth <- .opal_setting(cfg, "growth_first_age")
+  if (!is.null(growth) && .opal_whole_steps(growth / dt) != 1) {
+    issue("setup_setting", sprintf(
+      "Setting 'growth_first_age' is %s; opal_from_legacy() writes one step (%s), and other models have no such row: delete it.",
+      format(growth), format(dt)))
+  }
+  own <- is.null(growth) && is.null(cfg$legacy)
+  if (own && !(.opal_first_age(cfg) %in% 0:1)) {
+    issue("setup_setting", sprintf(
+      "Setting 'min_age' is %s; the first age class is 0 or one step (%s) old. Rebuild the configuration with opal_config(min_age = ).",
+      format(.opal_setting(cfg, "min_age")), format(dt)))
+  }
+}
+
+# Mean length at age and its SD are above 0 at the starting values. The mean comes first, because
+# one below 0 can be the cause of an SD below 0. NaN counts too. Models of the legacy preset run
+# with both, as in opal 0.2.0.
+.opal_setup_check_length_at_age <- function(cfg, engine, issue) {
+  tell <- if (identical(.opal_setting(cfg, "preset"), "legacy")) .opal_warn else issue
+  ages <- (engine$options$first_age + seq_len(engine$options$n_age) - 1) * .opal_setting(cfg, "dt")
+  classes <- function(k, name, x) {
+    .opal_enumerate(sprintf("age %s years (%s %s)", vapply(ages[k], format, "", digits = 6), name,
+                            vapply(x[k], format, "", digits = 3)))
+  }
+  above_0 <- function(x) (x > 0) %in% TRUE
+  said <- character()
+  for (row in seq_len(nrow(engine$biology))) {
+    g <- .opal_engine_growth_at_start(engine, row)
+    short <- which(!above_0(g$mean))
+    wrong <- which(!above_0(g$sd))
+    if (length(short)) {
+      id <- "setup_growth_length"
+      text <- sprintf("Mean length at age is not above 0 at the starting values for %s. Give growth values whose curve is above 0 at every age class, for example a larger growth_L1.",
+                      classes(short, "mean length", g$mean))
+    } else if (length(wrong)) {
+      id <- "setup_growth_sd"
+      text <- sprintf("The SD of length at age is not above 0 at the starting values for %s. %s",
+                      classes(wrong, "SD", g$sd),
+                      .opal_growth_sd_advice(engine, row, g$sd, wrong))
+    } else {
+      next
+    }
+    if (!(text %in% said)) tell(id, text)
+    said <- c(said, text)
+  }
+}
+
+# What helps against the SDs `sd` of a row of `biology` that are not above 0, those of the
+# classes `wrong`.
+.opal_growth_sd_advice <- function(engine, row, sd, wrong) {
+  if (anyNA(sd[wrong])) {
+    return("Check the growth values: the lengths at the two reference ages have to differ.")
+  }
+  o <- engine$options
+  curve <- .opal_engine_growth_curve(engine$biology[row, ], engine$parameters, engine, .opal_once())
+  A <- unlist(curve$reference_age) - o$first_growth_age + 1
+  if (o$growth_cv_outside == "line" && any(wrong < A[1] | wrong >= A[2])) {
+    return("Under the legacy preset the CV of length follows a straight line in mean length also outside the reference ages: form(cfg, \"growth_variability\", form = \"sd\") holds the SD there.")
+  }
+  "Between the reference ages the CV or SD follows a straight line in mean length, and K multipliers make fish there longer than L2 or shorter than L1: change growth_k_multiplier, or bring the two values of the CV or SD closer together."
+}
+
+# The labels and growth of a model start at different ages: an import from opal 0.2.0, which
+# counts the ages of growth from one step whatever `min_age` is. Not once the user has set both
+# reference ages, as the message says to (origin "user").
+.opal_setup_message_growth_ages <- function(cfg, engine) {
+  options <- engine$options
+  steps <- options$first_growth_age - options$first_age
+  at <- c(.opal_rows_in_use(cfg, "growth_ref_age_1"), .opal_rows_in_use(cfg, "growth_ref_age_2"))
+  if (steps == 0 || all(cfg$parameters$origin[at] %in% "user")) return(invisible(NULL))
+  dt <- .opal_setting(cfg, "dt")
+  years <- function(x) sprintf("%s %s", format(signif(x, 6)), if (x == 1) "year" else "years")
+  now <- cfg$parameters$init[at]
+  value <- function(x) format(x, digits = 15)
+  .opal_inform("setup_growth_ages", sprintf(
+    "The first age class is shown as age %s (min_age) and has a mean length of %s %s, which growth gives to age %s: this model was imported from opal 0.2.0, which counts the ages of growth, and with them the reference ages A1 and A2, from one step. If the fish are too %s for the age shown, A1 and A2 were meant as ages that count from min_age: cfg <- parameter_values(cfg, \"growth_ref_age_1\", init = %s); cfg <- parameter_values(cfg, \"growth_ref_age_2\", init = %s). If the length is right, the same calls with init = %s and init = %s end this message.",
+    years(options$first_age * dt), format(.opal_engine_growth_at_start(engine)$mean[1], digits = 3),
+    .opal_setting(cfg, "length_units"), years(options$first_growth_age * dt),
+    if (steps > 0) "long" else "short", value(now[1] + steps * dt), value(now[2] + steps * dt),
+    value(now[1]), value(now[2])))
 }
 
 # The plus group divides by 1 - exp(-M) at the terminal age (R7), so natural mortality there
@@ -1662,6 +1876,17 @@ print.opal_setup <- function(x, ...) {
   for (problem in unique(text)) issue("setup_parameter_value", problem)
 }
 
+# Each `x` as text with 3 digits, or as many as show that it is not the `other` value.
+.opal_format_apart <- function(x, other) {
+  mapply(function(x, other) {
+    digits <- 3L
+    while (digits < 15L && x != other && format(x, digits = digits) == format(other, digits = digits)) {
+      digits <- digits + 1L
+    }
+    format(x, digits = digits)
+  }, x, other)
+}
+
 # The text for a biology row whose M is by length and that has an age class with almost no fish
 # on the length bins, else NULL. M at age is a mean over the bins, and get_pla() adds 1e-12 to
 # the share on them before it divides by it, so such a class gets an M near 0 instead of the M
@@ -1678,12 +1903,10 @@ print.opal_setup <- function(x, ...) {
   k <- which(on_bins$share < 1e-9)
   if (!length(k)) return(NULL)
   accumulate <- engine$options$length_grid_tails == "accumulate"
-  if (accumulate) {
-    # With the same M in every bin it does not matter in which one a fish is counted.
-    at_length <- .opal_engine_quantity_curve(row$natural_mortality, row, on_bins,
-                                             engine$parameters, engine, .opal_once())
-    if (length(unique(at_length)) == 1L) return(NULL)
-  }
+  at_length <- .opal_engine_quantity_curve(row$natural_mortality, row, on_bins,
+                                           engine$parameters, engine, .opal_once())
+  # With the same M in every bin it does not matter in which one a fish is counted.
+  if (accumulate && length(unique(at_length)) == 1L) return(NULL)
   if (!legacy && !accumulate) k <- k[1L]
   bins <- range(engine$length_bins$lower, engine$length_bins$upper)
   classes <- sprintf("age class %d (mean length %s)", k,
@@ -1696,7 +1919,8 @@ print.opal_setup <- function(x, ...) {
   } else if (legacy) {
     sprintf("Natural mortality is given by length, but an age class with almost no fish on the length bins (%s to %s) does not get it: %s. opal 0.2.0 does the same.",
             format(bins[1]), format(bins[2]), .opal_enumerate(paste(
-              classes, "gets", vapply(m[k], format, "", digits = 3))))
+              classes, "gets", .opal_format_apart(m[k], at_length[ifelse(
+                below, 1L, length(at_length))]))))
   } else {
     sprintf("Natural mortality is given by length, but %s has almost no fish on the length bins (%s to %s), so its mortality would come out too low.",
             classes, format(bins[1]), format(bins[2]))
@@ -2423,6 +2647,32 @@ print.opal_setup <- function(x, ...) {
   invisible(NULL)
 }
 
+# Age classes with almost no fish on the length bins because they are shorter: under "renormalise"
+# the key divides by their share plus 1e-12, so what they get from values at length is too low, and
+# 0 from about 8 SDs below the bins on. A class of age 0 often is one.
+.opal_setup_message_grid_start <- function(cfg, engine) {
+  if (is.null(engine$length_bins) || engine$options$length_grid_tails == "accumulate") {
+    return(invisible(NULL))
+  }
+  # Nothing at length: the start of the bins does not matter.
+  v <- engine$versions
+  b <- engine$biology
+  if (!any(v$basis %in% "length" | (v$quantity == "selectivity_length" & v$form != "none")) &&
+        !anyNA(b$weight)) return(invisible(NULL))
+  start <- min(engine$length_bins$lower)
+  units <- .opal_setting(cfg, "length_units", "cm")
+  for (row in which(!duplicated(b[c("growth", "growth_variability")]))) {
+    on_bins <- .opal_engine_share_on_bins(b[row, ], engine)
+    k <- which(on_bins$share < 1e-9 & on_bins$length < start)
+    if (!length(k)) next
+    ages <- (engine$options$first_age + k - 1) * .opal_setting(cfg, "dt")
+    .opal_inform("setup_bins_grid_start", sprintf(
+      "The model length grid starts at %s %s, above all fish of age %s years (mean length %s %s): what they get from values at length, such as weight and selectivity, is too low, down to 0. Start the grid lower with opal_config(length_bins = ).",
+      format(start), units, .opal_enumerate(vapply(ages, format, "", digits = 6)),
+      .opal_enumerate(vapply(on_bins$length[k], format, "", digits = 3)), units))
+  }
+}
+
 # A `length_grid_tails` that is not the preset's (ENGINE-SPEC 9.1, #304).
 .opal_setup_message_grid_tails <- function(cfg, engine) {
   bins <- engine$length_bins
@@ -2444,13 +2694,31 @@ print.opal_setup <- function(x, ...) {
     "%s (length_grid_tails = \"%s\"; the %s preset has \"%s\").", what, tails, preset, of_preset))
 }
 
-# A default fecundity at age by the other rule of `length_grid_tails` than the configuration
-# has, as after an edit of cfg$settings. setting() itself keeps the two together.
-.opal_setup_message_old_fecundity <- function(cfg, issue) {
-  if (is.null(.opal_fecundity_of_other_tails(cfg))) return(invisible(NULL))
-  .opal_inform("setup_fecundity_length_grid_tails", sprintf(
-    "The default fecundity at age was calculated for another value of length_grid_tails, so spawning output is not mature biomass. Correct it with cfg <- setting(cfg, \"length_grid_tails\", \"%s\").",
-    .opal_length_grid_tails(cfg)))
+# Where only some elements of fecundity have a value, the others are the default, the weight
+# (.opal_fill_default_fecundity()).
+.opal_setup_message_part_default_fecundity <- function(cfg, issue) {
+  cfg <- .opal_setup_in_use(cfg)
+  default <- .opal_is_default_fecundity(cfg)
+  for (version in unique(cfg$parameters$version[default])) {
+    rows <- cfg$parameters$parameter == "fecundity" & cfg$parameters$version %in% version
+    if (all(default[rows])) next
+    .opal_inform("setup_fecundity_part_default", sprintf(
+      "Fecundity version '%s' has no value (init NA) at %s %s: the weight of the fish is used there.",
+      version, .opal_fecundity_element(cfg, version),
+      .opal_enumerate(sort(cfg$parameters$index[rows & default]))))
+  }
+}
+
+# Fecundity of origin "default" with values, as opal_config() wrote it before #435, that are not
+# the weight of the configuration: growth, say, was changed since. Or they were edited in the
+# table, which leaves the origin.
+.opal_setup_message_old_default_fecundity <- function(cfg, issue) {
+  if (.opal_fecundity_state(cfg) != "no longer the weight") return(invisible(NULL))
+  origin <- cfg$parameters$origin[.opal_rows_in_use(cfg, "fecundity")[1]]
+  at <- "[cfg$parameters$parameter == \"fecundity\"]"
+  .opal_inform("setup_fecundity_not_weight", sprintf(
+    "Fecundity has values of origin \"%s\" that are not the weight of the fish, so spawning output is not mature biomass: growth or length-weight was changed after opal_config() wrote them, or they were edited in the table. For the weight: cfg <- parameter_values(cfg, \"fecundity\", init = NA). To keep the values without this message: cfg$parameters$origin%s <- \"user\".",
+    origin, at))
 }
 
 # A model that the 0.2.0 engine cannot run, set up for it.
@@ -2539,9 +2807,13 @@ print.opal_setup <- function(x, ...) {
   # Dispersion rows setup maps off (setup_dispersion_unused) are not estimated.
   est <- .opal_setup_effective_estimate(cfg)
   d <- pt[pt$origin %in% c("default", "data") & est, , drop = FALSE]
-  if (!nrow(d)) return(invisible(NULL))
   counts <- table(factor(d$quantity, levels = unique(d$quantity)))
-  .opal_inform("setup_defaults", sprintf(
-    "Estimated parameters starting from opal's defaults (origin \"default\" or \"data\"): %s. Change them with parameter_values() and priors(), or by editing cfg$parameters.",
-    paste(sprintf("%s %d", names(counts), as.integer(counts)), collapse = ", ")))
+  text <- c(
+    if (nrow(d)) sprintf(
+      "Estimated parameters starting from opal's defaults (origin \"default\" or \"data\"): %s. Change them with parameter_values() and priors(), or by editing cfg$parameters.",
+      paste(sprintf("%s %d", names(counts), as.integer(counts)), collapse = ", ")),
+    if (.opal_fecundity_state(cfg) == "default") sprintf(
+      "Fecundity is %s; its rows in cfg$parameters have no value (init NA).",
+      .opal_fecundity_text(cfg)))
+  if (length(text)) .opal_inform("setup_defaults", paste(text, collapse = " "))
 }

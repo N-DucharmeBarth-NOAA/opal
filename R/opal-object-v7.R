@@ -304,8 +304,10 @@
 # object holds: the engine would read them wrongly, or run on numbers that opal has corrected
 # since. The configuration is the source; the inputs follow from it. The signature covers the
 # code that makes them, so only an object whose signature differs can be concerned, and for one
-# with the same inputs the warning about that is enough.
+# with the same inputs the warning about that is enough. An object of another contract, which
+# opal_read(strict = FALSE) gives for inspection, belongs to another engine.
 .opal_check_engine_inputs <- function(x) {
+  .opal_obj_same_contract(x)
   if (.opal_signature_matches(x$model$signature, .opal_engine_signature())) return(invisible())
   # A later version of opal can have given the tables another meaning: these inputs would be
   # wrong. The other checks of opal_setup() are left out, since only the inputs are compared.
@@ -365,26 +367,75 @@
   inputs <- .opal_engine_inputs_at(x, parameters, map, random)
   # The reported quantities are not on this tape, but on that of RTMB::sdreport().
   model <- .opal_objective_for_reports()
+  # A model without random effects has no such Hessian, whatever the option says.
+  save_memory <- !.opal_any_random(random, map) || .opal_save_memory()
   .opal_with_tape_settings({
     object <- .opal_mark_new_runtime(do.call(.opal_engine_object, c(
       list(inputs = inputs, objective = model$objective, silent = silent),
       x$makeadfun_args)))
+    if (!save_memory) .opal_message_memory(object)
     .opal_runtime_tape_hessian_checked(object)
     model$report()
     object$env$opal_report_outputs <- model$report
     object
-  })
+  }, save_memory)
 }
 
-# Evaluates `code` with TMB's compression of the Hessian of random effects (#411), and puts all
-# settings of TMB back, also after an error or an interruption (R8): RTMB::MakeADFun(silent = TRUE)
-# changes some of them too. Compressed, the tape of a model with many random deviations takes a
-# sixth of the memory, and an eighth of the time to make.
-.opal_with_tape_settings <- function(code) {
+# Evaluates `code` with or without TMB's compression of the Hessian of random effects (#411), and
+# puts all settings of TMB back, also after an error or an interruption (R8):
+# RTMB::MakeADFun(silent = TRUE) changes some of them too. Compressed, the memory of that tape does
+# not grow with the number of random effects, and it is made in less time; a gradient takes 1.5
+# to 3 times as long.
+.opal_with_tape_settings <- function(code, save_memory = .opal_save_memory()) {
+  force(save_memory)
   old <- TMB::config(DLL = "RTMB")
   on.exit(do.call(TMB::config, c(old, list(DLL = "RTMB"))))
-  TMB::config(tmbad.sparse_hessian_compress = 1L, DLL = "RTMB")
+  TMB::config(tmbad.sparse_hessian_compress = as.integer(save_memory), DLL = "RTMB")
   code
+}
+
+# The option `opal.save_memory`: a choice of computing that no object stores.
+.opal_save_memory <- function() {
+  save <- getOption("opal.save_memory", TRUE)
+  if (!is.logical(save) || length(save) != 1L || is.na(save)) {
+    .opal_abort("memory_option", "The option `opal.save_memory` must be TRUE or FALSE.")
+  }
+  save
+}
+
+# Evaluates `code` with the saving of memory on, whatever the option says: for a runtime whose
+# Hessian is not used, or hardly.
+.opal_saving_memory <- function(code) {
+  old <- options(opal.save_memory = TRUE)
+  on.exit(options(old))
+  code
+}
+
+# The bytes that the Hessian of `n` random effects takes without the compression, for a tape of
+# `operations`: 239 and 282 bytes for each pair of the two were measured on two models (#411).
+.opal_hessian_bytes <- function(operations, n) 250 * operations * n
+
+# Said before the Hessian of a model is taped without the compression, when a fit will take more
+# than 4 GB: once in a session, and again only when a model needs over a tenth more than was said,
+# so that a grid or a profile does not repeat it for each member. A fit, which makes the tapes again, held three times the
+# estimate for the Hessian on Opakapaka (4.4 against 1.4 GB).
+.opal_message_memory <- function(object, limit = 4) {
+  n <- length(object$env$random)
+  if (!n) return(invisible(NULL))
+  operations <- nrow(RTMB::GetTape(object)$data.frame())
+  gb <- 3 * .opal_hessian_bytes(operations, n) / 1e9
+  if (gb <= limit || gb <= 1.1 * .opal_cache_state$memory_said) return(invisible(NULL))
+  kept <- .opal_cache_limit()
+  .opal_cache_state$memory_said <- gb
+  .opal_inform("memory_estimate", sprintf(paste(
+    "The option opal.save_memory is FALSE: with its %d random effects a fit of this model will need",
+    "about %s GB of memory, and several starts, profiles and grids more%s. Each R process needs its",
+    "own. options(opal.save_memory = TRUE) saves most of it."), n, format(signif(gb, 2)),
+    if (kept == 0) "" else paste(", since the session keeps", if (is.infinite(kept)) {
+      "every built model"
+    } else {
+      paste("up to", kept, if (kept == 1) "built model" else "built models")
+    })))
 }
 
 # opal_update() -------------------------------------------------------------------------

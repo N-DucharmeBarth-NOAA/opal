@@ -25,7 +25,10 @@ opal_mcmc(
 \item{check_args}{Arguments passed to \code{\link[=opal_check]{opal_check()}}.}
 
 \item{...}{Named sampler settings, including seed, chains, cores,
-num_samples, and num_warmup. The obj, globals, lower, and upper arguments are reserved.}
+num_samples, num_warmup, adapt_delta and max_treedepth. The last two can also
+be given in \code{control}, as \code{\link[SparseNUTS:sample_snuts]{SparseNUTS::sample_snuts()}} takes them. A setting
+that it does not have is an error. The obj, globals, lower, and upper
+arguments are reserved.}
 }
 \value{
 An updated \code{opal_obj}, including portable samples and attempt history.
@@ -50,8 +53,9 @@ passes, and the others stop.
 Defaults are four chains, four cores, 1,000 warm-up iterations, and 500
 retained iterations per chain. Set \code{seed} and choose effort appropriate to
 the assessment. After sampling, inspect \code{x$validation$mcmc} and
-\code{x$mcmc_history}; a failed or unchecked attempt cannot replace a previously
-checked, passing posterior. \code{\link[=opal_as_tmbfit]{opal_as_tmbfit()}} exposes the selected samples
+\code{x$mcmc_history}. A failed or unchecked attempt does not replace a posterior
+that passed its check, if that one also passes the limits of the new check; a
+warning says which draws the object has. \code{\link[=opal_as_tmbfit]{opal_as_tmbfit()}} exposes the selected samples
 to SparseNUTS plotting and diagnostic tools. Non-unit likelihood or prior
 lambdas temper the posterior and are reported with a warning.
 
@@ -72,8 +76,10 @@ warning of class \code{opal_mcmc_chains_failed}. After an interrupt the processe
 can run on for a while. On an object set up with \code{engine = "event_walk"} the
 error \code{opal_mcmc_installed_opal} says when the opal that is loaded is not the
 installed one, as after \code{devtools::load_all()}; \code{cores = 1} works always.
-There \code{laplace = TRUE} also uses TMB's compression of the Hessian of the
-random effects in these processes, which saves most of their memory.
+There \code{laplace = TRUE} also saves memory in these processes, as described in
+\code{\link[=opal_fit]{opal_fit()}} ("Memory with random effects"): with
+\code{options(opal.save_memory = FALSE)} the session and each of them need the
+full memory. Sampling with \code{laplace = FALSE} does not use that option.
 
 With a bound on one side only a chain can fail to start, above all for a
 parameter whose value on the engine's scale is not near 0, such as \code{log_B0}.
@@ -116,6 +122,7 @@ Other assessment workflow:
 \code{\link[=opal_multistart]{opal_multistart()}},
 \code{\link[=opal_obj]{opal_obj()}},
 \code{\link[=opal_par_index]{opal_par_index()}},
+\code{\link[=opal_parameter_names]{opal_parameter_names()}},
 \code{\link[=opal_phase_records]{opal_phase_records()}},
 \code{\link[=opal_phases]{opal_phases()}},
 \code{\link[=opal_posterior]{opal_posterior()}},

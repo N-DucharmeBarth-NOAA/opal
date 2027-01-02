@@ -53,7 +53,9 @@
 }
 
 # `x`, what a stored object of the new engine holds, with the present names of the engine's
-# vectors, also of their elements ("rdev_est[2]"). Not in the objects and configurations in it.
+# vectors, also of their elements ("rdev_est[2]"). Not in the objects and configurations in it, and
+# in a table only in the columns that have names of parameters: a target or a partition is the
+# user's.
 .opal_with_present_names <- function(x) {
   if (inherits(x, c("opal_obj", "opal_point", "opal_config"))) return(x)
   present <- function(name) {
@@ -67,7 +69,8 @@
     dimnames(x) <- lapply(dimnames(x), function(d) if (is.null(d)) d else present(d))
   }
   if (is.character(x)) x[] <- present(as.vector(x))
-  if (is.list(x)) x[] <- lapply(x, .opal_with_present_names)
+  k <- if (is.data.frame(x)) names(x) %in% c("parameter", "variable") else rep(TRUE, length(x))
+  if (is.list(x)) x[k] <- lapply(unclass(x)[k], .opal_with_present_names)
   x
 }
 
@@ -98,7 +101,7 @@
   out$step_in_year[k] <- as.integer(step$step_in_year)
   k <- which(rows$parameter %in% c("initial_deviation", "growth_k_multiplier"))
   dt <- .opal_setting(cfg, "dt")
-  out$age[k] <- (.opal_whole_steps(.opal_setting(cfg, "min_age") / dt) + rows$index[k] - 1) * dt
+  out$age[k] <- (.opal_first_age(cfg) + rows$index[k] - 1) * dt
   out$unit <- .opal_row_units(out, cfg)
   out$label <- .opal_row_labels(out, per_year = max(cfg$calendar$step_in_year))
   out

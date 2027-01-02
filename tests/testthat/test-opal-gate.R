@@ -299,7 +299,7 @@ test_that("the functions that work are not stopped, and every row names an expor
     validate_opal_obj = function() validate_opal_obj(x, results = TRUE),
     opal_fit = function() s301_quiet(opal_fit(x)),
     opal_attach_fit = function() s301_quiet(opal_attach_fit(x, fit$fit$opt)),
-    opal_phases = function() opal_phases(x, log_cpue_q = 1),
+    opal_phases = function() opal_phases(x, catchability = 1),
     opal_phase_records = function() opal_phase_records(fit),
     opal_check = function() s301_quiet(opal_check(fit)), opal_diagnose = function() opal_diagnose(x),
     opal_report = function() opal_report(fit),
@@ -307,6 +307,7 @@ test_that("the functions that work are not stopped, and every row names an expor
     opal_derived = function() expect_error(opal_derived(fit, "B0"), "B0"),
     get_bounds = function() get_bounds(opal_rtmb(x), x$parameters),
     check_estimability = function() s301_quiet(check_estimability(opal_rtmb(fit))),
+    opal_parameter_names = function() opal_parameter_names(x),
     opal_estimates = function() opal_estimates(fit, sdreport = FALSE),
     opal_catchability = function() opal_catchability(fit),
     opal_data_weights = function() opal_data_weights(fit),
@@ -378,6 +379,7 @@ test_that("no function reads the data of an object directly, but those that may 
     # import's record, a configuration, a ggplot.
     validate_opal_fit = "x", rebuild_opal_object = "x", opal_profile = "update",
     .opal_adapter = "v, record$derived, record$layout, pars",
+    .opal_setup_check_old_import = "cfg$legacy$values",
     .opal_setup_check_composition_bins = "local", print.opal_config = "x",
     plot_osa_residuals = "p")
   expect_identical(setdiff(names(reads), names(allowed)), character())

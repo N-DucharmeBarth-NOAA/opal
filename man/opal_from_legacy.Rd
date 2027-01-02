@@ -81,10 +81,20 @@ do not hold, such as the storage modes of the 0.2.0 lists, so the lists
 are reproduced bit for bit. When the tables are edited, the inputs that
 depend on the edited rows are recomputed from the tables, with a message.
 
-The import is silent apart from the message \code{legacy_month_outside_step}
-(an index row whose month is outside its step) and any warnings: the
+The import is silent apart from any warnings and three messages:
+\code{legacy_month_outside_step} (an index row whose month is outside its step),
+\code{legacy_catch_negative} (catches below 0, which are left out) and
+\code{legacy_creep_order} (creep of an index whose rows are not in order of
+time, on which the two engines differ). The
 messages \code{\link[=opal_data]{opal_data()}} and \code{\link[=opal_config]{opal_config()}} give while it runs describe
 choices the import makes, not the user's, and are not shown.
+
+\strong{First age class.} opal 0.2.0 counts the ages of growth from 1,
+whatever \code{data$min_age} is, while selectivity at age and the ages that are
+shown start at \code{min_age}. An import keeps this, on both engines: when
+\code{min_age} is not 1 the setting \code{growth_first_age} holds the age of growth,
+and \code{\link[=opal_setup]{opal_setup()}} says that the two differ. In a configuration made with
+\code{\link[=opal_config]{opal_config()}} all ages follow its \code{min_age}.
 }
 \examples{
 inputs <- opaka_quickstart_inputs()

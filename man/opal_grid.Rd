@@ -14,7 +14,9 @@ is no scenario itself.}
 \item{scenarios}{Named list of argument lists passed to \code{\link[=opal_update]{opal_update()}}. For
 an \code{x} of the new engine a named list of configurations; see Details.}
 
-\item{directory}{Optional directory for per-scenario portable checkpoints.}
+\item{directory}{Optional directory for per-scenario portable checkpoints. With
+\code{resume}, one in which nothing can be written is enough if it has the
+checkpoints of all scenarios.}
 
 \item{resume}{Reuse checkpoints only when target and fitting settings match.}
 

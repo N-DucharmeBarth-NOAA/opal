@@ -96,7 +96,7 @@ is agreed), and are corrected by the pull requests that implement the rules:
 | 5.10 | `distribution`, `n_cap`, `add_to_comp` and `tails` take one value per component | section 1 *(proposed, #300)* |
 | 5.12 | `recruitment_deviation` is `rdev_y` in the engine | R33 (`rdev_est`, decided 2026-12-30; the map *(proposed, #361)*) |
 | 5.12 | stage 1b "removes centring from the engine" | R37 |
-| 5.2, 6.1, 9.3 | `min_age` follows `dt`; `opal_config()` has no argument for it | R43 *(proposed, #360)* |
+| 5.2, 6.1, 9.3 | `min_age` followed `dt`; `opal_config()` had no argument for it | R43 (#360) |
 | 6.1 | `init_from()` writes `parameters.init` only | R35 *(proposed, #373)* |
 | 8.2 | `n_season > 1` and `sel_fa_external` are not imported | R42 |
 | 8.2, 9.6 | two samples of one fleet and type in one step are an error (`legacy_sample_collision`) | only when the step has too few months: section 1 *(proposed, #300)* |
@@ -343,9 +343,11 @@ bare `nlminb()`; the object of #301 makes its tapes with the same builder.
 **R8.** *(proposed, #296)* Tape settings belong to one build and are restored
 afterwards, also after an error or an interruption; none is left as global
 state. *(proposed, #301)* The function that makes the tape of an object with
-random effects also tapes their Hessian, always compressed (#411): RTMB would tape
+random effects also tapes their Hessian, compressed (#411): RTMB would tape
 it at the first value, under the setting of that moment. TMB's option cannot switch
-it off. The processes of chains that sample the marginal density tape it again, so
+it off; the option `opal.save_memory = FALSE` does (decided 2026-12-31 that there is
+a setting; its name and place are *proposed, #411*). It is a choice of computing: no object, identity or checkpoint
+has it, only the key of a runtime kept in the session. A runtime whose Hessian is not used (`opal_mcmc()`, but for the one that `laplace = TRUE` samples) is always compressed. The processes of chains that sample the marginal density tape it again, so
 there each evaluation is made under the setting, which is put back after it. The settings of RTMB's `TapeConfig()` are set and put back by each
 operation that needs one.
 
@@ -385,7 +387,7 @@ biomass in their product, rates per step, ages in steps.
 | `partitions`, `partition_sets` | partition, sorted by name; and the row numbers of the partitions of each group, a list by name: `"all"`, the other groups sorted by name, then the sets that only `biology`, `selectivity` or the samples of a sex need (section 3.3) |
 | `length_bins` | length bin: `lower`, `upper`, `mid`; NULL without a length grid |
 | `versions`, `version_index` | version of a quantity that a target uses, with the `"none"` versions of selectivity; and the version of each target, step and partition (section 3.3) |
-| `version_values` | value of a version: its `index` (slot, age class or bin), and the `parameter` and `position` that hold it, in `parameters` or `constants`. The `index` of a K multiplier counts from the model's first age: its age in steps is `index + first_age - 1` (`options`), while the ages of growth start at `first_growth_age` |
+| `version_values` | value of a version: its `index` (slot, age class or bin), and the `parameter` and `position` that hold it, in `parameters` or `constants`. The `index` of a K multiplier is the number of the age class: its age of growth in steps is `index + first_growth_age - 1` (`options`) |
 | `biology` | distinct biology and set of partitions that has it (section 3.3) |
 | `selectivity` | distinct selectivity of a fleet and set of partitions that has it (section 3.3) |
 | `not_run` | (a vector of texts) what the configuration asks for that these tables do not carry; the engine stops on it (section 3.3) |
@@ -405,6 +407,7 @@ without rows has the same columns with the same types.
 
 `options` is a list: `n_age` (integer); `first_age` and `first_growth_age`, in
 steps; `growth_plus_group` (`"none"` or `"ss3_approximation"`);
+`growth_cv_outside` (section 9.5: `"held"`; `"line"` under the legacy preset);
 `length_grid_tails` (section 9.1: `"renormalise"` or `"accumulate"`);
 `initial_state`; `initial_f_pulses` (integer); `catch_method`;
 `penalty_reads` (R29: `"largest_rate"`; `"sum_of_rates"` under the legacy
@@ -723,8 +726,8 @@ length, the engine uses three values at age or length:
   fish on the length bins (a part near or below 1e-12), where it falls to 0 as `sel[a]` does.
   When it has `W` only,
   nothing says how weight changes with length: `sel_w[a] = sel[a] * W[a]`, the lengths
-  still follow the curve, and setup says so when the new engine is the default (#301,
-  part D).
+  still follow the curve, and setup says so (`setup_weight_of_selected`, *(proposed,
+  #301)*).
 * All of this is by partition: `key`, `s`, `w` and `W` are those of the partition (R59).
 * For selectivity at age, `sel_w[a] = sel[a] * W[a]` and the composition is unchanged,
   under both values.
@@ -747,7 +750,7 @@ in `index_obs`, log scale), `sd_log`, `lambda`, `selectivity`
 `creep`, `hyperstability` and `extra_sd` in their parameter vectors. Creep
 follows time under both presets (2026-12-23). 0.2.0 counts rows, so an imported
 index with creep whose rows are out of time order changes, and the import says
-so (#301).
+so (`legacy_creep_order`, #301).
 
 `accumulators`:
 
@@ -930,8 +933,7 @@ stock with spawning output there settles below B0. On the bundled models the
 change would move numbers at age by up to 1.2e-7. When class 1 has more than
 0.1% of the unfished spawning output at the starting values, setup says so
 (`setup_spawning_youngest`), and it stops when no other class has any
-(`setup_spawning_youngest_only`), both when the new engine is the default (#301,
-part D); until then the tape builder gives the second. Under every preset it stops when
+(`setup_spawning_youngest_only`), both with `engine = "event_walk"` *(proposed, #301)*. Under every preset it stops when
 spawning output is 0 at every age, for example with maturity and fecundity that have no
 age in common.
 
@@ -1369,7 +1371,9 @@ expectation of the guard in R32.
   section 4.2 it would run, but the draws would ignore the prior: with SDs 0.6
   and 1 they had SD 0.60, where the two densities together imply 0.51. The
   deviations have their distribution already, so under the default preset
-  setup refuses a prior on deviations that are random. Under the legacy
+  setup refuses a prior on deviations that are random, unless their own density has
+  the weight 0: then the prior is the only one, as for another random effect
+  *(proposed, #301)*. Until #361 `simulate()` still stops for such a model. Under the legacy
   preset the fit stays as it is, and simulation stops with an error that says
   why.
 * *Weights (lambda).* In 0.2.4 the draws ignore them. By decision
@@ -1413,7 +1417,8 @@ named `rdev_est` (**new**, decided 2026-12-30) in the parameter list under both
 presets, replaces `rdev_y` as the estimated vector (0.2.0's `random = "rdev_y"`
 is translated on import; a fit of the new engine that was stored with `rdev_y`
 gets the new name from `opal_read()`, and `rdev_y` in `phases` on the new
-engine is an error that names `rdev_est`); `r0` is 0 except for a deviation fixed at another value. The density
+engine is an error that names `rdev_est`; `opal_phases()` also takes
+`recruitment_deviation`); `r0` is 0 except for a deviation fixed at another value. The density
 is on z: independent normal, mean 0, SD `sigma_r`. Fixed means `estimate =
 FALSE`; a deviation held only by its phase, or by a profile, keeps its column,
 density term and b. By decision (2026-12-22) a fixed deviation is therefore
@@ -1477,7 +1482,8 @@ The rules one by one:
   estimate is that of the fit *(proposed, #373)*.
 * On this engine `opal_profile()` takes the name of one estimate in
   `opal_estimates()` and values in its unit, and its results show both (decided
-  2026-12-31). A name of the engine is an error that gives the readable one.
+  2026-12-31). A name of the engine is an error that gives the readable one, unless
+  the user asks for internal names (`names = "internal"`, decided 2026-12-31).
 * `init_from()` given a fitted object also writes the b that the fit used into
   the `recruitment_bias_adjustment` and `initial_bias_adjustment` rows (1
   after a Laplace fit), and says when this replaces a ramp;
@@ -1672,7 +1678,7 @@ edges of the `n` length bins.
   the selected weight, weight, maturity, fecundity and M at length, both kinds of
   composition, the start of B0. No quantity has a rule of its own.
 * Under `"accumulate"` the shares of an age sum to 1 without a division, with a smooth
-  gradient however far the age is beyond the grid. A negative SD at age (13.2) counts
+  gradient however far the age is beyond the grid. A negative SD at age (9.5) counts
   without its sign, as in `"renormalise"`, where it cancels.
 * A fish counted in an end bin has the weight, maturity, selectivity and M of the middle
   of that bin, as in SS3. This matters when an end bin holds much of an age: its weight is
@@ -1688,13 +1694,9 @@ edges of the `n` length bins.
   SS3's data bins may be fewer than its population bins and then pool the rest at both
   ends; opal's samples have bins of their own (`tails`, CONFIG-SPEC section 5.10).
 * The 0.2.0 engine has `"renormalise"` only: `setup_new_engine_only`.
-* A default fecundity at age (`opal_config()` writes one, from the weight at length, when a
-  model has as many length bins as ages) is fixed input made with the key. `setting()`
-  calculates it again when the setting changes, unless growth or the length-weight
-  relationship was changed since (also by `growth_plus_group` or `growth_k_multiplier`), and
-  leaves an imported one; after an edit of `cfg$settings` setup says
-  that it is by the other rule (`setup_fecundity_length_grid_tails`). The starting value of
-  B0 that `opal_config()` has written stays.
+* The default fecundity at age (a model with as many length bins as ages) is fixed input made
+  with the key, at setup, from the configuration as it then is (CONFIG-SPEC section 5.9, #435),
+  so it follows the setting. The starting value of B0 that `opal_config()` has written stays.
 * At the lower end the two values hardly differ in what was fitted: with `io_yft` cut at
   35 cm the last year's spawning biomass is about 6% too low with both. Setup has no message
   on a grid that starts too high.
@@ -1761,13 +1763,48 @@ one version per fleet, or per fleet and step for a three-dimensional array.
 
 ### 9.4 `min_age`
 
-**R43.** *(proposed, #360)* `min_age` is the age in years of the first age
+**R43.** (#360, decided 2026-12-30) `min_age` is the age in years of the first age
 class when recruits enter it. It is `dt` (default: a fish is one step old at
-settlement) or 0, set once in `opal_config(min_age = )` (**new** argument). It
+settlement) or 0, set once in `opal_config(min_age = )`. It
 moves the age labels of tables and outputs, the interpolation of vectors at
 age, age-based selectivity, and the ages of growth (reference ages,
 `growth_t50`, `growth_age_offset`, the K multipliers), all by the same shift.
 The walk does not read it.
+
+* A model with `min_age = 0` equals one with `min_age = dt` and every age one step higher.
+  Under cessation growth, whose curve starts at age 0, the shift by hand is a
+  `growth_age_offset` one step lower. `growth_plus_group = "ss3_approximation"` is not a
+  function of age differences: it reads the age of the oldest class, as Stock Synthesis does
+  with its accumulator age, so the length of the plus group differs *(proposed, #360)*. So does, a little, age-based
+  double normal selectivity: Stock Synthesis's formula takes 0.99 of the oldest age for the end
+  of its plateau.
+* The first age of growth stands in one function, `.opal_first_growth_age()`, which
+  `options$first_growth_age` and what setup calculates with a growth curve read
+  *(proposed, #360)*.
+* The 0.2.0 engine counts the ages of growth from one step, whatever `min_age` is. It does not
+  run a configuration with another first age (`setup_new_engine_only`), except an import, which
+  keeps the growth it had on both engines, and setup says so (`setup_growth_ages`). The setting
+  `growth_first_age` holds it, so that the tables alone give the model *(proposed, #360)*.
+
+### 9.5 The CV of length outside the reference ages
+
+Decided on 2026-12-31 (#360). With growth variability `"cv"` the CV is linear in mean length
+between the reference ages `A1` and `A2`. Outside them:
+
+* **Default preset:** the CV at `A1` for every class younger than `A1`, and that at `A2` for every
+  class of `A2` and older: by age, as Stock Synthesis with `CV_Growth_Pattern` 0 (`SS_ALK.tpl`,
+  SS_Label_Info_16.5.3). `options$growth_cv_outside` is `"held"`. All forms of growth have it,
+  fixed or estimated CVs, and what setup calculates with the SD (the default fecundity, the start
+  of B0).
+* **Legacy preset:** the straight line goes on (`"line"`), as in opal 0.2.0. The SD can fall to 0
+  or below; setup warns (`setup_growth_sd`).
+* **The 0.2.0 engine** has the rule of the preset too: the adapter gives it `growth_cv_hold = TRUE`
+  under the default preset, when a class lies outside the reference ages, or the plus group's
+  adjustment or K multipliers make the length at `A2` another than L2. Data with that field are not imported
+  (`legacy_not_imported`) *(proposed)*.
+* Under the default preset the SD can still fall to 0 or below between the reference ages, when K
+  multipliers make a mean length there greater than L2 or smaller than L1.
+* The form `"sd"` holds the SD outside the reference ages under both presets, as before.
 
 ## 10. Outputs
 
@@ -1835,6 +1872,13 @@ walk of every draw, with its history, on one tape that is made at the first draw
 the same values but for rounding, and about 15 times as fast as in plain numbers on
 IO yellowfin. A draw that fails a check on the tape is judged in plain numbers.
 `opal_posterior()` summarises rows of the table `outputs`, with the columns of R44.
+
+*(proposed)* From the same walks the check takes spawning biomass and both depletions at
+every time of R44, whatever the table `outputs` asks for, and judges their R-hat and
+effective sample size by the limits for the parameters, on both engines
+(`metrics$quantities`, without their values). A series that is the same in every draw
+(range within 1e-10 of its size) or that the model does not have is left out; one that is
+not finite in some draw fails the check.
 
 ### 10.2 ADREPORT
 
@@ -2006,6 +2050,7 @@ one NEWS section. Each follows the protocol of `.github/CONTRIBUTING.md`.
 | Selectivity at length | keeps its curve within an age: lengths and weight of the catch, indices in weight (R58) | mean over the age: no change | #417 |
 | Catchability | uncentred, from the change of the default engine on (9.1) | centred: no change | #302 |
 | Length-grid tails (2026-12-30) | accumulated, from the change of the default engine on (9.1) | renormalised: no change | #304 |
+| CV of length outside the reference ages (2026-12-31) | held at that of the nearest one (9.5) | on the straight line through both: no change, with a warning where the SD is not above 0 (`setup_growth_sd`) | #360 |
 | Compositions in a step without catch | snapshot (R18) | uniform expectation: no change, with a warning (`composition_no_catch`) | #298 (records and accumulators), #300 (likelihood) |
 | Simulated data and residuals | R7, R54, R56 | the same: **changes** simulated data and residuals, no fit | #312, #363 |
 | Cap | R26 | R26: to rounding, changes only points where `hmax` exceeds about 0.96 (at `eps` = 0.001) | #351 |
@@ -2145,6 +2190,7 @@ Decided, with the row of DESIGN.md section 9 or the invariant (section 6):
 | 2026-12-29 (#377) | When the b of a deviation goes to and fro between refits, `opal_tune_sigma_r()` goes half of the way to the b asked for; `opal_bias_adjust()` stays without such a step, because the effect is small | R35 |
 | 2026-12-30 (#377) | `opal_tune_sigma_r()`: no reliable value is an error, also when the approximate standard error of `log(sigma_r)` is above 0.5; `"ss3"` returns its value also where Stock Synthesis, which keeps b during a run, would have no estimate, without a warning; it counts deviations fixed at a value other than 0; the search covers 0.05 to 3 and starts at the value of the fit, or at 0.6; a message gives the answer with its interval, and `opal_fit()` says when `sigma_r` is estimated with penalised deviations | R35 |
 | 2026-12-30 (#304) | The default preset accumulates the tails of length at age (`length_grid_tails`), from the change of the default engine on; the legacy preset renormalises | 9.1, R49 |
+| 2026-12-31 (#360) | Default preset: the CV of length outside the reference ages is that of the nearest one, as in Stock Synthesis; the legacy preset keeps the straight line, with a warning where the SD is not above 0 | 9.5 |
 | 2026-12-31 (#302) | Under `"uncentred"` hyperstability is relative to the unfished stock, on the condition that the estimated results do not change | section 8 |
 | 2026-12-31 (#302, to come after it) | With random effects an uncentred q is integrated by default, with a setting to switch it off | R41 |
 | 2026-12-31 (#302) | The SD of 5 of the default prior on the uncentred q is final, after the trial on real models | section 8 |
@@ -2195,7 +2241,6 @@ Proposed, by the issue that settles each:
 | A catch on the tape has to be above 0: the lost-catch term of R29 tests for 0 only outside it. An estimated initial catch, or a catch with observation error, needs a lower bound above 0 or a term that is 0 there | stage 9 |
 | `.opal_form_entry()` has a `transform` but no `scale`, so a rate or an age that only a user's form has is not converted by `dt`: a form with its own yearly rate gives the same curve per step at `dt = 1/4` as at 1. A field `scale` (rate, age), or a conversion by the form's function? Until then the function has to know the step | #305, with #384 |
 | A form of natural mortality that reads mean length at age (`options$length`) fails in a model without length bins, although the model has growth rows: growth is calculated only with length bins, and `par$m_ref / options$length` then has length 0. A field of the form that says it needs growth, or mean length wherever the model has growth? | #384, with #305 |
-| With `growth_variability = "cv"` the SD at age is negative for a class whose mean length is far enough below L1 when CV2 is much above CV1: the CV is a line through both, not held at CV1 below A1. The age-length key divides by its own sum, so the class gets the key of the SD without its sign, and at an SD of exactly 0 the gradient is not finite; `get_*()` would show the negative value. Setup does not say so. As in 0.2.0. A message of setup, or the CV held below A1 as in SS3 (which changes results)? | #384 |
 | Selectivity functions get a vector by slot, those of every other quantity a named list and `options` (R15). One signature for all? To decide before users write forms | #305, with #384 |
 | The initial state and the walk have one stock-recruit curve; `settlement$pool` is there and unused. Several spawning pools need a curve per pool | stage 7 |
 | Splitting an owned interval at events inside it; the order of a pulse and an owning removal at the same fraction | stage 10 |

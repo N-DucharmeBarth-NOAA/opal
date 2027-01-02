@@ -26,13 +26,25 @@
 # says that a file could not be written.
 .opal_osa_store <- function(x, directory, chosen) {
   if (is.null(directory)) return(NULL)
-  .opal_check_directory(directory, "opal_osa", "osa_argument")
+  .opal_osa_check_directory(directory)
   store <- new.env(parent = emptyenv())
   store$directory <- normalizePath(directory)
   store$fit <- .opal_osa_fit_key(x)
   store$choice <- .opal_obj_hash(chosen[c("types", "fleets", "years")])
   store$warned <- FALSE
   store
+}
+
+# Before the first calculation: a directory that takes no file would be noticed after it.
+.opal_osa_check_directory <- function(directory) {
+  if (!is.character(directory) || length(directory) != 1L || is.na(directory) || !nzchar(directory)) {
+    .opal_abort("osa_argument", "opal_osa(): `directory` must be NULL or the path of one directory.")
+  }
+  dir.create(directory, recursive = TRUE, showWarnings = FALSE)
+  if (!dir.exists(directory) || !.opal_can_write(directory)) {
+    .opal_abort("osa_argument", sprintf(
+      "opal_osa(): no file can be written in `directory`, '%s'. Give another one.", directory))
+  }
 }
 
 # The value of `make()`, from the file of `piece` if there is one. `seconds`: how long the piece was
