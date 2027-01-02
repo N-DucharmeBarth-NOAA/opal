@@ -18,7 +18,7 @@ test_that("get_selectivity returns correct dimensions", {
   par_sel[2, ] <- c(0, 0, 0, 0, -9, -9)          # double-normal
   par_sel[3, ] <- c(-0.5, 0.5, 0, 0, 0, 0)       # logistic
   pla <- get_pla(len_lower, len_upper, mu_a, sd_a)
-  sel <- get_selectivity(data, par_sel, pla, len_mid)
+  sel <- .opal_v6_selectivity(data, par_sel, pla, len_mid)
   expect_equal(dim(sel), c(3, 10, 40))
 })
 
@@ -36,7 +36,7 @@ test_that("get_selectivity values are in [0, 1]", {
   par_sel[1, ] <- c(0, 0, 0, 0, 0, 0)
   par_sel[2, ] <- c(0, 0, 1, 1, -9, -9)
   pla <- get_pla(len_lower, len_upper, mu_a, sd_a)
-  sel <- get_selectivity(data, par_sel, pla, len_mid)
+  sel <- .opal_v6_selectivity(data, par_sel, pla, len_mid)
   expect_true(all(sel >= 0 & sel <= 1))
 })
 
@@ -55,7 +55,7 @@ test_that("get_selectivity produces valid selectivity values", {
   par_sel[2, ] <- c(0, 0, 1, 1, -9, -9)
   par_sel[3, ] <- c(0.5, -2, 0.5, 0.5, -5, -5)
   pla <- get_pla(len_lower, len_upper, mu_a, sd_a)
-  sel <- get_selectivity(data, par_sel, pla, len_mid)
+  sel <- .opal_v6_selectivity(data, par_sel, pla, len_mid)
   # Values should be in [0, 1]
   expect_true(all(sel >= 0 & sel <= 1))
 })
@@ -74,7 +74,7 @@ test_that("get_selectivity is time-invariant", {
   par_sel[1, ] <- c(0, 0, 0, 0, 0, 0)
   par_sel[2, ] <- c(0, 0, 1, 1, -9, -9)
   pla <- get_pla(len_lower, len_upper, mu_a, sd_a)
-  sel <- get_selectivity(data, par_sel, pla, len_mid)
+  sel <- .opal_v6_selectivity(data, par_sel, pla, len_mid)
   for (f in 1:2) {
     expect_equal(sel[f, 1, ], sel[f, 5, ])
     expect_equal(sel[f, 1, ], sel[f, 10, ])
@@ -93,7 +93,7 @@ test_that("logistic selectivity-at-age is monotonically increasing", {
   )
   par_sel <- matrix(c(0, 0, 0, 0, 0, 0), nrow = 1)
   pla <- get_pla(len_lower, len_upper, mu_a, sd_a)
-  sel <- get_selectivity(data, par_sel, pla, len_mid)
+  sel <- .opal_v6_selectivity(data, par_sel, pla, len_mid)
   sel_a <- sel[1, 1, ]
   expect_true(all(diff(sel_a) >= -1e-10))
 })
@@ -162,7 +162,7 @@ test_that("Converted SS3 parameters produce valid selectivity curves", {
     sel_type_f = sel_type_f
   )
   pla <- get_pla(len_lower, len_upper, mu_a, sd_a)
-  sel <- get_selectivity(data, rtmb_pars, pla, sel_lengths)
+  sel <- .opal_v6_selectivity(data, rtmb_pars, pla, sel_lengths)
   # Values should be in [0, 1] (no longer normalized to max=1 for AD compatibility)
   expect_true(all(sel >= 0 & sel <= 1))
 })
@@ -192,12 +192,12 @@ test_that("selectivity dispatches all supported curve types", {
   par_sel <- rbind(c(0, 0, 0, 0, 0, 0),
                    c(0, 0, 0, 0, -9, -9),
                    c(0, 0, 0, 0, 0, 0))
-  sel <- get_selectivity(data, par_sel, diag(length(len)), len)
+  sel <- .opal_v6_selectivity(data, par_sel, diag(length(len)), len)
   expect_equal(sel[1, 1, ], sel_logistic(len, par_sel[1, ]))
   expect_equal(sel[2, 1, ], sel_double_normal(len, par_sel[2, ]))
   expect_equal(sel[3, 1, ], sel_double_richards(len, par_sel[3, ]))
   data$sel_type_f[3] <- 4L
-  expect_error(get_selectivity(data, par_sel, diag(length(len)), len), "Unknown sel_type")
+  expect_error(.opal_v6_selectivity(data, par_sel, diag(length(len)), len), "Unknown sel_type")
 })
 
 test_that("SS3 converters explicitly handle double Richards", {

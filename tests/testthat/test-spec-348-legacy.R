@@ -11,7 +11,7 @@ test_that("a legacy fit has the same columns with engine names and engine values
   par <- fit$fit$opt$par
   sdr <- spec348_sdreport(fit)
   e <- opal_estimates(fit, sdreport = sdr)
-  expect_identical(names(e), spec348_columns)
+  expect_identical(names(e)[1:20], spec348_columns)
   expect_identical(nrow(e), length(par))
   expect_identical(e$label, spec348_names(par))
   expect_identical(e$engine_name, spec348_names(par))

@@ -490,7 +490,10 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 # `supplied` FALSE for the default start (which is not recorded).
 .opal_optimise_start <- function(x, object, start = NULL) {
   supplied <- .opal_fit_start(start, object, x$bounds)
-  if (is.null(supplied)) return(list(label = NULL, par = object$par, supplied = FALSE))
+  # A fitted object goes on from its optimum, which the new fit replaces.
+  if (is.null(supplied)) {
+    return(list(label = NULL, par = object$par, supplied = FALSE, refit = !is.null(x$fit$opt)))
+  }
   c(supplied, list(supplied = TRUE))
 }
 
@@ -694,6 +697,7 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   x$control <- control
   optimisation <- list(n_passes = n_passes, passes = passes)
   if (isTRUE(start$supplied)) optimisation$start <- start[c("label", "par")]
+  if (isTRUE(start$refit)) optimisation$continued_from <- unname(start$par)
   if (!is.null(newton)) optimisation$newton <- newton
   if (!is.null(phases)) optimisation$phases <- phases
   # The gradient at the final point (after any Newton steps), one gr() call.

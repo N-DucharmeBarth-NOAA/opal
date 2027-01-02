@@ -543,8 +543,31 @@ test_that("the time of a residual is measured for both kinds of data", {
   # Every bin that has a residual, and no other.
   table <- osa_table(osa_quiet(x))
   expect_identical(sum(e$each$comp_obs > 0), sum(table$include & table$type == "length"))
+  # The trial calls are real, but the clock is not, so that a busy machine changes nothing: 2 s for the
+  # tape and 0.1 s for each observation that RTMB gives a value.
+  real <- .opal_predict
+  calls <- list()
+  testthat::local_mocked_bindings(
+    .opal_predict = function(object, name, subset, ...) {
+      q <- real(object, name, subset, ...)
+      calls[[length(calls) + 1L]] <<- list(name = name, subset = subset, done = sum(q$reason == ""))
+      q
+    },
+    .opal_seconds = function(code) {
+      before <- length(calls)
+      force(code)
+      expect_length(calls, before + 1L)
+      2 + 0.1 * calls[[length(calls)]]$done
+    }, .package = "opal")
   timed <- s301_quiet(.opal_time_residuals(inputs, x$fit$parameters, chosen, e$each, 1e-6, walk))
-  expect_true(all(unlist(timed$seconds) > 1e-6))
+  # For each kind one observation twice and then three, each with a value.
+  of <- vapply(calls, `[[`, "", "name")
+  expect_identical(of, rep(c("index_obs", "comp_obs"), each = 3))
+  expect_equal(vapply(calls, `[[`, 1, "done"), rep(c(1, 1, 3), 2))
+  for (name in names(e$each)) {
+    three <- calls[[max(which(of == name))]]$subset
+    expect_equal(timed$seconds[[name]], 0.2 / sum(e$each[[name]][three[-2L]]), tolerance = 1e-10)
+  }
 })
 
 test_that("the trial calls are those of the calculation", {

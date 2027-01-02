@@ -112,7 +112,7 @@ test_that("prep_lf_data() and prep_wf_data() take distribution names", {
 
 test_that("the engine never reaches the deprecation path", {
   skip_on_cran()
-  # The data list keeps integer codes (engine contract); get_selectivity()
+  # The data list keeps integer codes (engine contract); .opal_v6_selectivity()
   # resolves them silently, once, outside the objective.
   d <- synth_full_data()
   expect_true(is.numeric(d$sel_type_f))
@@ -235,6 +235,6 @@ test_that("unknown option names are a classed error", {
 test_that("get_selectivity() checks one form per fishery (review F4)", {
   len <- seq(20, 180, by = 4)
   data <- list(n_fishery = 2L, n_year = 1L, n_age = length(len), sel_type_f = c(1L, 2L, 1L))
-  expect_error(get_selectivity(data, matrix(0, 2, 6), diag(length(len)), len),
+  expect_error(.opal_v6_selectivity(data, matrix(0, 2, 6), diag(length(len)), len),
                class = "opal_fn_option_length")
 })

@@ -425,6 +425,14 @@ test_that("plot_cpue() draws every observation of several in one step, once", {
   expect_identical(drawn(of(5, "month 3"), of(1:2, c("month 3", "month 9")))[[2]], c(FALSE, TRUE))
   expect_identical(drawn(of(5, "month 9"), of(1, "month 3"), of(2:3, c("month 3", "month 9")))[[3]],
                    c(TRUE, FALSE))
+  # Months in one model and seasons in the other: a revised value is not drawn beside the old one, ...
+  months <- c("month 3", "month 9")
+  seasons <- c("season 1", "season 3")
+  expect_identical(drawn(of(5:6, months), of(c(5, 7), seasons))[[2]], c(FALSE, FALSE))
+  expect_identical(drawn(of(5:6, months), of(c(7, 6), seasons))[[2]], c(FALSE, FALSE))
+  # ... and of two equal values the one that the first model does not have is drawn.
+  expect_identical(drawn(of(5, "month 3"), of(c(5, 5), seasons))[[2]], c(FALSE, TRUE))
+  expect_identical(drawn(of(6, "month 9"), of(5:6, seasons))[[2]], c(TRUE, FALSE))
   # One observation in a step is the same one, whatever its month or value.
   expect_false(drawn(of(5, "month 3"), of(6, "month 4"))[[2]])
   # The expected value of an index with one time has a mark, also of two observations.
