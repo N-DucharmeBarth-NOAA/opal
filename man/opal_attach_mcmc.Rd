@@ -42,8 +42,19 @@ with \code{opal_setup(engine = "event_walk")}, draws that opal has stored,
 \code{y$mcmc}, are refused when \code{y} is another model. A matrix or an array has
 only names, so opal cannot see that its draws are of a model with other data
 or priors, and draws that went through \code{\link[=opal_as_tmbfit]{opal_as_tmbfit()}} no longer know
-their model. The bias adjustments of the model are stored with the draws,
-which are always evaluated with them.
+their model.
+
+\strong{Bias adjustment} (objects set up with \code{engine = "event_walk"}). Draws are
+stored and always evaluated with the bias adjustments of the deviations that
+they were sampled with. Draws that opal has stored know theirs. Others are
+taken to have the full adjustment that \code{\link[=opal_mcmc]{opal_mcmc()}} samples with, which can
+differ from that of a penalised fit, as after \code{\link[=opal_bias_adjust]{opal_bias_adjust()}}; a message
+(\code{opal_mcmc_attached_bias}) says when it does. If they were sampled with
+another one, give it in the list: \code{list(samples = , warmup = , bias_adjustment = list(recruitment = , initial = ))}, with a number from 0 to 1
+for each settlement of recruits and each initial age, as in
+\code{y$mcmc$bias_adjustment} of a sampled object. The objective that \code{\link[=opal_rtmb]{opal_rtmb()}}
+gives of a penalised fit has the adjustment of the fit:
+\code{list(recruitment = x$engine_inputs$settlement$bias_adjustment, initial = x$engine_inputs$initial_ages$bias_adjustment)}.
 }
 \seealso{
 Other assessment workflow:

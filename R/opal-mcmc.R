@@ -26,8 +26,21 @@
 #' `y$mcmc`, are refused when `y` is another model. A matrix or an array has
 #' only names, so opal cannot see that its draws are of a model with other data
 #' or priors, and draws that went through [opal_as_tmbfit()] no longer know
-#' their model. The bias adjustments of the model are stored with the draws,
-#' which are always evaluated with them.
+#' their model.
+#'
+#' **Bias adjustment** (objects set up with `engine = "event_walk"`). Draws are
+#' stored and always evaluated with the bias adjustments of the deviations that
+#' they were sampled with. Draws that opal has stored know theirs. Others are
+#' taken to have the full adjustment that [opal_mcmc()] samples with, which can
+#' differ from that of a penalised fit, as after [opal_bias_adjust()]; a message
+#' (`opal_mcmc_attached_bias`) says when it does. If they were sampled with
+#' another one, give it in the list: `list(samples = , warmup = ,
+#' bias_adjustment = list(recruitment = , initial = ))`, with a number from 0 to 1
+#' for each settlement of recruits and each initial age, as in
+#' `y$mcmc$bias_adjustment` of a sampled object. The objective that [opal_rtmb()]
+#' gives of a penalised fit has the adjustment of the fit:
+#' `list(recruitment = x$engine_inputs$settlement$bias_adjustment,
+#' initial = x$engine_inputs$initial_ages$bias_adjustment)`.
 #' @family assessment workflow
 #' @export
 opal_attach_mcmc <- function(x, mcmc, settings = list(), check = TRUE,
@@ -35,8 +48,8 @@ opal_attach_mcmc <- function(x, mcmc, settings = list(), check = TRUE,
   .opal_attach_draws(x, mcmc, settings, check, check_args)
 }
 
-# `bias`: the bias adjustments that the draws were sampled with, where that is known; else those of
-# the draws themselves or of the model.
+# `bias`: the bias adjustments that the draws were sampled with, from opal_mcmc(); else those of the
+# draws themselves (.opal_attached_bias()).
 .opal_attach_draws <- function(x, mcmc, settings, check, check_args, bias = NULL) {
   validate_opal_obj(x, results = TRUE)
   # Of the runtimes made for sampling only the one that laplace = TRUE samples follows the option
@@ -47,14 +60,13 @@ opal_attach_mcmc <- function(x, mcmc, settings = list(), check = TRUE,
   .opal_obj_portable(settings, "settings")
   v7 <- .opal_is_v7(x)
   .opal_check_draws_owner(x, mcmc)
+  given <- if (is.list(mcmc)) mcmc[["bias_adjustment"]]
+  if (v7) bias <- bias %||% .opal_attached_bias(x, given, stored = inherits(mcmc, "opal_mcmc")) else
+    if (!is.null(given)) .opal_abort_given_bias(x)
   candidate <- .opal_attach_mcmc(
     mcmc, if (v7) .opal_draw_layout(x) else opal_rtmb(x, fresh = TRUE), settings)
   if (is.null(candidate)) stop("Supply posterior draws.", call. = FALSE)
-  if (v7) {
-    candidate$bias_adjustment <- bias %||%
-      (if (inherits(mcmc, "opal_mcmc")) mcmc$bias_adjustment) %||%
-      .opal_bias_in_inputs(x[["engine_inputs"]])
-  }
+  if (v7) candidate$bias_adjustment <- bias
   candidate$target_id <- x$identity$target
   candidate$fit_id <- x$identity$fit
   candidate$payload_id <- .opal_obj_hash(unclass(candidate))
@@ -390,13 +402,80 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
   .opal_inform("mcmc_bias_adjustment", sprintf(paste0(
     "opal_mcmc(): the %s deviations are sampled with the bias adjustment that this needs, not with ",
     if (fitted) "that of the penalised fit (%s). So the fit is where the chains start, not the mode of the posterior." else
-      "that of the configuration, which is for a penalised fit (%s)."), paste(c(recruitment = "recruitment", initial = "initial-age")[other],
-                         collapse = " and "),
-    paste(vapply(other, function(name) {
-      now <- .opal_bias_in_inputs(x[["engine_inputs"]])[[name]]
-      then <- .opal_bias_in_inputs(.opal_inputs_for(x, sampled = TRUE))[[name]]
-      sprintf("mean %s, now %s", format(signif(mean(now), 2)), format(signif(mean(then), 2)))
-    }, ""), collapse = "; ")))
+      "that of the configuration, which is for a penalised fit (%s)."),
+    .opal_bias_block_text(other), .opal_bias_means_text(x, other)))
+}
+
+.opal_bias_block_text <- function(blocks) {
+  paste(c(recruitment = "recruitment", initial = "initial-age")[blocks], collapse = " and ")
+}
+
+# The mean adjustment of the object `x` and that of sampled deviations.
+.opal_bias_means_text <- function(x, blocks) {
+  paste(vapply(blocks, function(name) {
+    now <- .opal_bias_in_inputs(x[["engine_inputs"]])[[name]]
+    then <- .opal_bias_in_inputs(.opal_inputs_for(x, sampled = TRUE))[[name]]
+    sprintf("mean %s, now %s", format(signif(mean(now), 2)), format(signif(mean(then), 2)))
+  }, ""), collapse = "; ")
+}
+
+# The bias adjustments of draws that are attached to `x`, of the new engine: those `given` with them,
+# which opal has written itself when they are `stored`; else those with which opal_mcmc() samples `x`,
+# since draws are of sampled deviations whatever the mode of the fit (R35). Where opal_mcmc() refuses
+# the model, its deviations have no known variance, and those of `x` stay.
+.opal_attached_bias <- function(x, given, stored) {
+  if (stored) return(given)
+  if (!is.null(given)) return(.opal_given_bias(x, given))
+  how <- paste("If they had another one, give it in the list: list(samples = , warmup = ,",
+               "bias_adjustment = list(recruitment = , initial = )); see ?opal_attach_mcmc.")
+  refused <- tryCatch({
+    .opal_check_sampled_weight(x)
+    FALSE
+  }, opal_condition = function(e) TRUE)
+  if (refused) {
+    .opal_inform("mcmc_attached_bias", paste(
+      "opal_attach_mcmc(): the draws do not say with which bias adjustment they were sampled, and",
+      "opal_mcmc() does not sample this model, so they have that of the model.", how))
+    return(.opal_bias_in_inputs(x[["engine_inputs"]]))
+  }
+  target <- .opal_sampled_model(x)
+  if (!is.null(target$other)) {
+    .opal_inform("mcmc_attached_bias", sprintf(paste(
+      "opal_attach_mcmc(): the draws do not say with which bias adjustment they were sampled, so the",
+      "%s deviations have the one of opal_mcmc(), not that of the %s (%s). %s"),
+      .opal_bias_block_text(target$other),
+      if (is.null(x$fit$opt)) "configuration, which is for a penalised fit" else "penalised fit",
+      .opal_bias_means_text(x, target$other), how))
+  }
+  .opal_bias_in_inputs(target$x[["engine_inputs"]])
+}
+
+# `given`, as the engine takes it: a number from 0 to 1 for each settlement and each initial age.
+.opal_given_bias <- function(x, given) {
+  needed <- lengths(.opal_bias_in_inputs(x[["engine_inputs"]]))
+  valid <- is.list(given) && !is.null(names(given)) && !anyDuplicated(names(given)) &&
+    all(names(given) %in% names(needed)) &&
+    all(vapply(names(needed), function(name) {
+      b <- given[[name]]
+      length(b) == needed[[name]] &&
+        (!length(b) || (is.numeric(b) && all(is.finite(b)) && all(b >= 0 & b <= 1)))
+    }, NA))
+  if (!valid) .opal_abort_given_bias(x)
+  lapply(stats::setNames(nm = names(needed)), function(name) as.numeric(given[[name]]))
+}
+
+.opal_abort_given_bias <- function(x) {
+  if (!.opal_is_v7(x)) {
+    .opal_abort("mcmc_given_bias", paste(
+      "opal_attach_mcmc(): `bias_adjustment` in the list is for the new engine. On that of opal",
+      "0.2.0 draws are evaluated with the adjustments in the data of `x`. Leave it out."))
+  }
+  needed <- lengths(.opal_bias_in_inputs(x[["engine_inputs"]]))
+  .opal_abort("mcmc_given_bias", sprintf(paste(
+    "opal_attach_mcmc(): `bias_adjustment` must be list(recruitment = , initial = ) with numbers",
+    "from 0 to 1: %d for recruitment, one for each settlement, and %d for the initial ages. Leave it",
+    "out for the adjustment with which opal_mcmc() samples."),
+    needed[["recruitment"]], needed[["initial"]]))
 }
 
 # What `control` can have: SparseNUTS reads these and drops all others, without a message.
@@ -639,11 +718,11 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
   if (.opal_obj_hash_matches(mcmc$payload_id, mcmc[setdiff(names(mcmc), "payload_id")])) {
     return(invisible())
   }
-  .opal_abort("mcmc_changed", paste(
+  .opal_abort("mcmc_changed", sprintf(paste(
     "opal_attach_mcmc(): these draws, or what is stored with them, were changed after opal stored",
     "them. Give them as they were, or give draws of your own as a list:",
-    "opal_attach_mcmc(x, list(samples = mcmc$samples, warmup = mcmc$warmup)), with `mcmc` the",
-    "changed ones."))
+    "opal_attach_mcmc(x, list(samples = mcmc$samples, warmup = mcmc$warmup%s)), with `mcmc` the",
+    "changed ones."), if (of_new_engine) ", bias_adjustment = mcmc$bias_adjustment" else ""))
 }
 
 # What the names of draws are compared with, as in a runtime of `x`: the names of the estimated

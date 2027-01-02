@@ -9,7 +9,8 @@ test_that("each draw is judged as by the numeric pass (#301)", {
     place <- .opal_draw_parameters(x)
     draws <- mcmc_draws(x, n = 3L)
     runtime <- s301_quiet(opal_rtmb(x, fresh = TRUE))
-    y <- mcmc_attach(x, draws)
+    # With the bias adjustment of the object, which the numeric pass has.
+    y <- mcmc_attach(x, mcmc_with_bias(draws, .opal_bias_in_inputs(x[["engine_inputs"]])))
     expect_identical(y$mcmc$par_names, mcmc_names(x))
     context <- .opal_posterior_context(y)
     for (i in 1:3) {
@@ -94,7 +95,7 @@ test_that("draws keep the bias adjustment they were sampled with (#301)", {
   cfg <- s301_quiet(parameter_values(mcmc_config(), "recruitment_bias_adjustment",
                                      init = c(1, 0.5, 1, 1, 1)))
   x <- s301_object(cfg)
-  # opal_mcmc() samples with 1 (#361); draws from elsewhere are those of the model as it is.
+  # opal_mcmc() samples with 1 (#361).
   utils::capture.output(said <- s301_said(
     y <- opal_mcmc(x, sampler = mock_opal_sampler, check = FALSE), "mcmc_bias_adjustment"))
   expect_match(said, "not with that of the configuration, which is for a penalised fit (mean 0.9, now 1)",
@@ -103,9 +104,10 @@ test_that("draws keep the bias adjustment they were sampled with (#301)", {
   expect_length(s301_said(opal_mcmc(s301_object(mcmc_config()), sampler = mock_opal_sampler,
                                     check = FALSE), "mcmc_bias_adjustment"), 0L)
   draws <- mcmc_draws(x, n = 2L, sd = 0.1)
-  y <- mcmc_attach(x, draws)
-  expect_identical(y$mcmc$bias_adjustment, list(recruitment = c(1, 0.5, 1, 1, 1),
-                                                initial = numeric()))
+  # Draws from elsewhere, with that of the model.
+  own <- list(recruitment = c(1, 0.5, 1, 1, 1), initial = numeric())
+  y <- mcmc_attach(x, mcmc_with_bias(draws, own))
+  expect_identical(y$mcmc$bias_adjustment, own)
   mean_output <- function(y) {
     r <- opal_derived(s301_quiet(opal_posterior(y, "spawning_biomass")), "posterior")$reports
     r$mean

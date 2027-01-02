@@ -1541,8 +1541,11 @@ The rules one by one:
   deviations *(proposed, #361)*.
 * `opal_mcmc()` samples the deviations, so its build uses the first row
   whatever mode the fit had, and says so when the fit had another b
-  (`mcmc_bias_adjustment`) *(proposed, #361)*. Draws that another program made from
-  the runtime of the object keep the b of the object, with which they were sampled.
+  (`mcmc_bias_adjustment`) *(proposed, #361)*. Draws that are attached as a list, a
+  matrix or an array have the same b, whatever the fit has, unless the list gives
+  theirs in `bias_adjustment`; `opal_attach_mcmc()` says so when the two differ
+  (`mcmc_attached_bias`) *(proposed)*. Another program that sampled the runtime of a
+  penalised fit sampled with the b of that fit, and has to give it.
 * Initial-age deviations follow the same rules with `initial_bias_adjustment`.
   The mode is decided per parameter vector: recruitment deviations can be
   random while the initial-age deviations are penalised *(proposed, #361)*.
