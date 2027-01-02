@@ -341,6 +341,24 @@ test_that("draws give an MSY each, with the probability to be below it", {
                        list(fleet = "a"), 1, 41L)
   expect_equal(r$draws[2, names(one$row)], one$row, tolerance = 1e-8, ignore_attr = TRUE)
   expect_equal(r$probability_below_bmsy, mean(r$draws$terminal_b_bmsy < 1))
+  # A draw without an MSY does not take away the harvest rates of the others.
+  calls <- 0L
+  real <- .opal_msy_one
+  testthat::local_mocked_bindings(.opal_msy_one = function(...) {
+    out <- real(...)
+    calls <<- calls + 1L
+    if (calls == 2L) {
+      out$row[c("msy", "u_msy", "f_multiplier")] <- list(0, NA_real_, NA_real_)
+      out$row$resolved <- FALSE
+      out$fleets[c("harvest_rate_msy", "f_multiplier")] <- NA_real_
+    }
+    out
+  }, .package = "opal")
+  some <- msy_of(x, uncertainty = "mcmc", draws = c(2, 5, 7))
+  expect_equal(some$fleets$f_multiplier, stats::median(r$draws$f_multiplier[c(1, 3)]), tolerance = 1e-12)
+  expect_equal(some$fleets$harvest_rate_msy, stats::median(r$draws$u_msy[c(1, 3)]), tolerance = 1e-12)
+  expect_identical(some$probability_below_bmsy, NA_real_)
+  expect_output(print(some), "times those of the period.*In 1 of 3 draws no harvest rate")
 })
 
 test_that("two sexes: a long run of the engine at the MSY rates settles at MSY", {
