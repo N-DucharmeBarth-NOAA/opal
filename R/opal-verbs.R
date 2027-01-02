@@ -250,6 +250,9 @@
   for (k in seq_len(nrow(versions))) {
     tab <- .opal_form_slots(versions$quantity[k], versions$form[k])
     age <- versions$quantity[k] == "selectivity_age"
+    # The engine's places that the form does not use have names, but mean nothing: no slots. An
+    # import writes the rows itself and keeps their values (#390).
+    tab <- tab[tab$kind != "unused", , drop = FALSE]
     have <- tab$slot
     miss <- setdiff(slot, c(have, if (age) tab$age))
     if (length(miss) && !length(have)) {
@@ -261,8 +264,7 @@
       .opal_abort("verb_value", sprintf(
         "%s(): '%s' is not a slot of form \"%s\" (version '%s'); slots: %s.%s", verb, miss[1],
         versions$form[k], versions$version[k],
-        # The engine's places that the form does not use have names, but mean nothing.
-        paste((if (age) tab$age else have)[tab$kind != "unused"], collapse = ", "),
+        paste(if (age) tab$age else have, collapse = ", "),
         .opal_versions_with_slot(versions, miss[1])))
     }
   }

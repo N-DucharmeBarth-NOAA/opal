@@ -1485,7 +1485,7 @@ opal_report <- function(x) {
 #'   [opal_estimates()]) with its value in table units (`fleet_3:peak 195.3 cm
 #'   (par_sel[3])`, `B0 8444 t (log_B0)`); `at_bounds` keeps the engine names.
 #'   `off_grid` has the estimated locations of selectivity curves (such as `l50` or `peak`) that lie
-#'   outside the bins of the model: there the curve is flat, rising or falling over all fish, and the
+#'   outside the bins or ages of the model: there the curve is flat, rising or falling over all fish, and the
 #'   data say little about the location.
 #'   Of a point of a profile (see [opal_profile()]) `held` says what it holds.
 #'   Print methods return invisibly.
