@@ -153,7 +153,8 @@ coefficient k is unchanged between parameterizations.
 \note{
 These are raw inputs: \code{\link[=opal_obj]{opal_obj()}} does not build them as they are.
 \code{\link[=opaka_quickstart_inputs]{opaka_quickstart_inputs()}} makes the model's data list from them: it sets the
-ages to 0-43 (\code{age_a}, \code{min_age}, and \code{A1} and \code{A2} with them), adds the sex
+ages to 0-43 (\code{age_a} and \code{min_age}; \code{A1} and \code{A2} stay 1 and 44, because
+\code{\link[=opal_model]{opal_model()}} counts the ages of growth from 1 in any case), adds the sex
 ratio, the length compositions of \link{opaka_lf} and the recruitment bias
 adjustment, and replaces \code{priors}, whose indices do not match the
 parameter list.

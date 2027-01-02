@@ -582,7 +582,8 @@
 #'
 #' @note These are raw inputs: [opal_obj()] does not build them as they are.
 #' [opaka_quickstart_inputs()] makes the model's data list from them: it sets the
-#' ages to 0-43 (`age_a`, `min_age`, and `A1` and `A2` with them), adds the sex
+#' ages to 0-43 (`age_a` and `min_age`; `A1` and `A2` stay 1 and 44, because
+#' [opal_model()] counts the ages of growth from 1 in any case), adds the sex
 #' ratio, the length compositions of [opaka_lf] and the recruitment bias
 #' adjustment, and replaces `priors`, whose indices do not match the
 #' parameter list.
