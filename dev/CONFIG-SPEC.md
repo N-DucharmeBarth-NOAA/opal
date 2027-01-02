@@ -1837,7 +1837,7 @@ changing the fit object's identity or its engine side (#337, #342, #348).
   reported as deviations (not as recruitment, and before bias adjustment);
   catchability is in the unit of `catchability_unit` (section 5.12). `at_bound` follows the one rule of
   `metrics$at_bounds` (from the current fit check, else the gradient of the
-  `sdreport`; `NA` with neither); nothing is evaluated for it. Elements
+  `sdreport`, else, since #398, the one that `opal_fit()` stored; `NA` with none of them); nothing is evaluated for it. Elements
   sharing an estimate can differ in table value; the row is the first's. `B0` has
   the unit mass units times count units only while spawning output is mature
   biomass (every element of fecundity has opal's default, under either preset, or, in a
@@ -1976,7 +1976,9 @@ changing the fit object's identity or its engine side (#337, #342, #348).
   `opal_data_weights()` without the shares, or the terms with random effects; `parameters` is
   `opal_estimates()` without deviations and selectivity unless asked for; `notes` has the messages on
   standard errors; `stock`, last, has B0 and the spawning output at the end, absolute, over B0 and over that
-  without fishing. What needs attention is named also when it is not in the table. It optimises
+  without fishing. Without standard errors the page says that uncertain estimates cannot be named
+  and, when an estimate at its bound is the reason, how to get them; "None found" stands only where bounds and gradients
+  were looked at. What needs attention is named also when it is not in the table. It optimises
   nothing.
 * **Fits of the engine "event_walk"** *(proposed, #301)*. The names come from the stored
   configuration, never from the engine's parameter names, which stay in one

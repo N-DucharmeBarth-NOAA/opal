@@ -127,6 +127,9 @@ test_that("at_bound follows the check, else the sdreport's gradient", {
   # Without a check or an sdreport the flag is unknown; an sdreport's gradient gives it.
   bare <- x
   bare$validation$fit <- NULL
+  # The gradient that opal_fit() stored says it without a check (#398); without that nothing does.
+  expect_identical(opal_estimates(bare, sdreport = FALSE)$at_bound, e$at_bound)
+  bare$fit$diagnostics <- list()
   expect_true(all(is.na(opal_estimates(bare, sdreport = FALSE)$at_bound)))
   expect_identical(opal_estimates(bare)$at_bound, e$at_bound)
 })

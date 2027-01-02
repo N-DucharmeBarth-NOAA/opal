@@ -108,7 +108,10 @@ test_that("the page is printed with the stock last, for both engines and with ra
   s <- s301_quiet(opal_fit_summary(old, se = FALSE))
   expect_output(print(s), "log_B0")
   # An unchecked fit without standard errors: no gradient, and the page does not say all is well.
-  expect_output(print(s), "None found; see Convergence\nGradients and estimates at a bound are not known")
+  page <- paste(utils::capture.output(print(s)), collapse = "\n")
+  expect_match(page, "attention\nGradients and estimates at a bound are not known")
+  expect_match(page, "Uncertain estimates cannot be named without standard errors")
+  expect_no_match(page, "None")
   expect_false(any(grepl("not known", text)))
   cfg <- s301_random(s301_config(estimate = c("B0", "recruitment_deviation"), rec_lambda = 1))
   random <- s301_attach(cfg)
@@ -167,6 +170,7 @@ test_that("the fit to the data: one line for each data set, the same on both eng
   expect_equal(d[[2]], d[[1]], tolerance = 1e-6)
   text <- .opal_summary_data_lines(d[[1]])
   expect_match(text[1], "index +observations +SD of residuals +extra SD$")
+  expect_match(text[2], "^cpue +5 +[0-9.]+ +0.20$")
   expect_match(text[4], "length +a +3 +[0-9.]+ +9.00$")
   # Weight 0 is said, and a model without compositions has no such lines.
   off <- s301_attach(s301_quiet(weights(cfg, "length_composition", lambda = 0)))
@@ -282,4 +286,32 @@ test_that("models without a fixed effect have a table and a page", {
     expect_match(text, "^0 parameters estimated", all = FALSE)
     expect_false(any(grepl("not known", text)))
   }
+})
+
+test_that("an estimate on its bound is named without a check, and the page says what it takes away", {
+  cfg <- s301_config(estimate = c("B0", "catchability"))
+  cfg$parameters$lower[cfg$parameters$parameter == "B0"] <- 650
+  x <- s301_quiet(opal_fit(s301_object(cfg), check = FALSE))
+  e <- opal_estimates(x, sdreport = FALSE)
+  expect_identical(e$at_bound[match(c("B0", "cpue:catchability"), e$label)], c(TRUE, FALSE))
+  expect_output(print(e), "AT A BOUND")
+  cure <- "takes away all standard errors. Fix it at the bound"
+  for (se in c(TRUE, FALSE)) {
+    s <- s301_quiet(opal_fit_summary(x, se = se))
+    expect_identical(s$attention$label, "B0")
+    expect_identical(s$attention$why, "at a bound")
+    text <- paste(trimws(utils::capture.output(print(s))), collapse = " ")
+    expect_match(text, cure, fixed = TRUE)
+  }
+  # As it says: fixed at the bound and fitted again, there are standard errors.
+  p <- cfg$parameters$parameter == "B0"
+  cfg$parameters$init[p] <- 650
+  cfg$parameters$estimate[p] <- FALSE
+  s <- opal_fit_summary(s301_fit(cfg))
+  expect_true(s$convergence$se_known)
+  text <- paste(trimws(utils::capture.output(print(s))), collapse = " ")
+  expect_no_match(text, "takes away|cannot be named")
+  # Nothing at a bound, looked at without a check.
+  free <- s301_quiet(opal_fit(s301_object(s301_config(estimate = "B0")), check = FALSE))
+  expect_output(print(opal_fit_summary(free, se = FALSE)), "None found; see Convergence")
 })

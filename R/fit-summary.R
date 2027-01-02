@@ -21,7 +21,9 @@
 #'   quarter of the range of lengths or ages for a place on it, such as `l50`;
 #' * of a selectivity curve that leaves the range of lengths or ages, with the text of [opal_setup()].
 #'
-#' Deviations and selectivity are looked at too when they are not in the table.
+#' Deviations and selectivity are looked at too when they are not in the table. Without standard errors, as
+#' with `se = FALSE` or with an estimate at its bound, uncertain estimates cannot be named, and the page
+#' says so.
 #'
 #' **Fit to the data.** One line for each data set:
 #'
@@ -150,11 +152,14 @@ opal_fit_summary <- function(x, se = TRUE, fixed = FALSE, deviations = FALSE, ra
 .opal_summary_convergence <- function(x, table) {
   s <- summary(x)
   m <- .opal_estimates_record(x)$metrics
+  estimated <- table$status == "estimated"
   list(check = s$checks$fit, failed_on = s$failed_on,
        max_gradient = m$max_gradient_kkt %||% NA_real_,
        positive_hessian = m$positive_hessian %||% NA, n_at_bound = length(s$at_bounds),
        # Without a check or standard errors nothing may be known of the gradient.
-       gradient_known = any(!is.na(table$gradient)) || !any(table$status == "estimated"),
+       gradient_known = any(!is.na(table$gradient)) || !any(estimated),
+       se_known = !any(table$status != "fixed") || any(!is.na(table$se)),
+       held = any(table$at_bound %in% TRUE),
        mcmc = s$checks$mcmc)
 }
 
@@ -370,12 +375,18 @@ print.opal_fit_summary <- function(x, ...) {
     shown <- utils::head(a, 10L)
     for (i in seq_len(nrow(shown))) line("  ", shown$label[i], ": ", shown$why[i])
     if (nrow(a) > 10L) line("  and ", nrow(a) - 10L, " more, in the part `attention`")
-  } else {
+  } else if (cv$gradient_known) {
     # Nothing found is no good news where the fit has not passed its check.
     cat(if (identical(cv$check, "passed")) "None\n" else "None found; see Convergence\n")
   }
   if (!cv$gradient_known) {
     line("Gradients and estimates at a bound are not known here: run opal_check() on the fit.")
+  }
+  if (!cv$se_known) {
+    line(if (cv$held) paste(
+      "An estimate at its bound takes away all standard errors. Fix it at the bound and fit again:",
+      "then uncertain estimates can be named too.") else
+        "Uncertain estimates cannot be named without standard errors.")
   }
 
   head("Fit to the data")

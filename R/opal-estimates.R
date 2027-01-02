@@ -158,8 +158,8 @@
 #' * `at_bound`: `TRUE` when a fixed effect is held at a bound by the rule of
 #'   [opal_check()]'s `metrics$at_bounds` (within tolerance of the bound with
 #'   the gradient pointing out of it). The gradient is the current fit check's,
-#'   else the `sdreport`'s (computed or given); with neither (an unchecked fit
-#'   and `sdreport = FALSE`), and for random effects, `at_bound` is `NA`. With a
+#'   else the `sdreport`'s (computed or given), else the one that [opal_fit()] stored; with none of them (an
+#'   unchecked fit that was attached, and `sdreport = FALSE`), and for random effects, `at_bound` is `NA`. With a
 #'   parameter at a bound no standard error is given (see above).
 #' * `origin`: `"default"`, `"data"`, `"preset"` or `"user"`, the row's
 #'   `origin` in the table when the model was built.

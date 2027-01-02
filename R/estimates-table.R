@@ -57,6 +57,9 @@
         formals(opal_check)$gradient_tolerance
       held <- .opal_kkt_held(par, gradient, fit$bounds$lower, fit$bounds$upper)[k]
       table$gradient_ok <- abs(table$gradient) <= tolerance | held
+      # Without a check or an sdreport this gradient says it too, by the same rule.
+      unknown <- is.na(table$at_bound) & !is.na(k)
+      table$at_bound[unknown] <- held[unknown]
     }
   }
   table <- table[c(setdiff(names(table), .opal_estimates_added), .opal_estimates_added)]
