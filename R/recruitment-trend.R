@@ -11,7 +11,8 @@
 #'
 #' **The upper panel** has the estimated deviations with 95% intervals and a straight line fitted to them by
 #' least squares. Points are pale where the data say little about a deviation: its standard error is
-#' above 0.8 times the one that it would have without data, from the density of the deviations alone. These are left out of
+#' above 0.8 times the one that it would have without data, from the density of the deviations and a prior of
+#' its own. These are left out of
 #' the line and its test. Without valid standard errors (see [opal_estimates()]) no deviation is left
 #' out, also not those at the end that no data reach, and the caption says so.
 #'
@@ -219,15 +220,21 @@ get_recruitment_trend <- function(x, source = "fit") {
 }
 
 # The SD that an estimate shared by the elements `of` (a list) of `rdev_est` has without data, from the
-# weighted density in the objective: asked of its own function, which alone knows how often a shared one
-# counts and with which weight. Inf without a density.
+# density of the deviations and a prior of their own in the objective: asked of its own functions, which
+# alone know how often a shared one counts and with which weight. Inf without a density.
 .opal_trend_prior_sd <- function(x, of, sigma_r) {
   inputs <- x[["engine_inputs"]]
-  term <- function(z) as.numeric(.opal_deviation_term(z, "rdev_est", sigma_r, inputs,
-                                                      inputs$options$lambda_recruitment))
+  o <- inputs$options
+  priors <- inputs$priors[inputs$priors$parameter == "rdev_est", , drop = FALSE]
+  term <- function(z) as.numeric(
+    .opal_deviation_term(z, "rdev_est", sigma_r, inputs, o$lambda_recruitment) +
+      .opal_prior_term(list(rdev_est = z), priors, o$lambda_prior))
   zero <- numeric(length(x$parameters$rdev_est))
-  # A density of SD s adds 1 / (2 s^2) to the objective at 1.
-  vapply(of, function(k) 1 / sqrt(2 * (term(replace(zero, k, 1)) - term(zero))), 1)
+  # The second derivative at 0 is 1 / SD^2; the steps are exact for normal densities.
+  vapply(of, function(k) {
+    second <- term(replace(zero, k, 0.1)) + term(replace(zero, k, -0.1)) - 2 * term(zero)
+    if (second > 1e-12) 0.1 / sqrt(second) else Inf
+  }, 1)
 }
 
 # The estimated deviations, one row for each estimate, and sigma_r.
