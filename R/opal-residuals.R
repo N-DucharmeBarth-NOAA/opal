@@ -129,8 +129,9 @@
           .opal_composition_native_edges(data, type, last))[c(bins, last + 1L)]
         pooled <- TRUE
       }
-      # The middle of each bin before the end bins are widened.
+      # The middle and width of each bin before the end bins are widened.
       middle <- (head(edges, -1L) + tail(edges, -1L)) / 2
+      width <- diff(edges)
       # Observed native counts below minbin and above maxbin are pooled into
       # the end bins, so those bins extend to the ends of the native grid.
       if (pooled && length(full)) {
@@ -153,7 +154,7 @@
       out[[row_id]] <- list(type = type, family = family, row = input_row, fishery = f,
         year = year, step = as.integer(year_index), bin = bins, bin_lower = head(edges, -1L), bin_upper = tail(edges, -1L),
         observed = obs, predicted = prediction, n = if (family == 3L) n_int else n,
-        bin_middle = middle,
+        bin_middle = middle, bin_width = width,
         concentration = concentration, lambda = lambdas[[type]][f], include = include,
         reason = if (lambda_zero) "lambda = 0" else
           if (include) "" else "excluded by likelihood",

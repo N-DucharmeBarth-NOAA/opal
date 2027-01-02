@@ -166,13 +166,16 @@ test_that("a fecundity that is given, edited or imported never changes", {
     expect_false(.opal_spawning_is_biomass(cfg))
   }
   expect_identical(fec_new(change(same)), fec_weight())
+  expect_false(.opal_spawning_is_biomass(same))
   # An import, also of the weight itself.
   source <- setup_quiet(fec_config(9, preset = "legacy"))$inputs
   import <- engine_quiet(opal_from_legacy(source$data, list(first_year = 2001, dt = 1),
                                           source$parameters, source$map))
   heavy <- engine_quiet(parameter_values(import, "length_weight_a", init = 2e-5))
   expect_identical(fec_old(heavy), source$data$fecundity)
-  expect_false(.opal_spawning_is_biomass(import))
+  # Its numbers are the weight, so it is a biomass, until either changes.
+  expect_true(.opal_spawning_is_biomass(import))
+  expect_false(.opal_spawning_is_biomass(heavy))
   import$parameters$init[which(import$parameters$parameter == "fecundity")[2]] <- NA
   expect_s3_class(setup_error(import), "opal_setup_parameter_value")
 })

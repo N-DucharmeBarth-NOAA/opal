@@ -66,8 +66,26 @@ test_that("the band is the 95% interval of the stored standard errors", {
   }
   expect_equal(plot_biomass_spawning(fit, relative = FALSE, scale = 10)$data$high,
                draw$spawning_biomass$data$high / 10)
-  two <- plot_recruitment(list(fit, fit), labels = c("A", "B"))
-  expect_length(ggplot2::ggplot_build(two)$data, 4L)
+  # Each of two models has its own band, in its own colour.
+  other <- fit
+  other$derived$outputs$result$se <- 2 * other$derived$outputs$result$se
+  stored <- list(A = fit, B = other)
+  two <- local({
+    local_mocked_bindings(.opal_plot_stored_se = function(x, quantity) {
+      d <- x$derived$outputs$result
+      d <- d[d$quantity == quantity, ]
+      stats::setNames(d$se, d$step)
+    })
+    plot_recruitment(stored, labels = c("A", "B"))
+  })
+  drawn <- ggplot2::ggplot_build(two)$data
+  expect_length(drawn, 4L)
+  width <- function(d) log(d$ymax / d$ymin)
+  expect_equal(width(drawn[[3]]), 2 * width(drawn[[2]]), tolerance = 1e-9)
+  expect_identical(c(unique(drawn[[2]]$fill), unique(drawn[[3]]$fill)),
+                   unname(.opal_label_colours(c("A", "B"))))
+  # Colours are checked before the band takes one.
+  expect_error(plot_biomass_spawning(fit, colours = "red"), "unique name for every colour")
 })
 
 test_that("source = \"mcmc\" draws the median and the central 95% of the draws", {
@@ -119,4 +137,75 @@ test_that("natural mortality is a rate for a year, and years choose harvest rate
   two <- data.frame(partition = c("female", "male"))
   expect_s3_class(.opal_plot_by_partition(two), "FacetWrap")
   expect_null(.opal_plot_by_partition(two[1, , drop = FALSE]))
+  # The strip says how high the highest ridge is.
+  strips <- function(p) as.character(ggplot2::ggplot_build(p)$layout$layout$panel)
+  expect_identical(strips(h), paste("Largest harvest rate", formatC(max(h$data$value), digits = 2L, format = "g")))
+  expect_identical(strips(engine_quiet(plot_hrate(old, years = 2003))), strips(h))
+  df <- .opal_plot_largest_rate(data.frame(value = c(0.1, 0.25, 0.9), by = c("s", "s", "r")), "by")
+  expect_identical(levels(df$panel), c("s\nLargest harvest rate 0.25", "r\nLargest harvest rate 0.9"))
+})
+
+test_that("a time without an interval is a gap in the band, and a draw without a value one in both (#311)", {
+  df <- data.frame(year = 1:5, value = 1, low = c(0.5, 0.5, NA, 0.5, 0.5), high = c(2, 2, NA, 2, 2),
+                   Model = factor("A"))
+  p <- ggplot2::ggplot(df) + .opal_plot_band(df, "A", NULL)
+  drawn <- ggplot2::ggplot_build(p)$data[[1]]
+  expect_identical(drawn$x, 1:5 + 0)
+  expect_true(is.na(drawn$ymin[3]))
+  withr::local_pdf(NULL)
+  expect_no_warning(ggplot2::ggplotGrob(p))
+  draws <- data.frame(t = rep(1:2, 3), step = rep(1:2, 3), quantity = "q", value = c(1, 2, NaN, 3, 5, 4))
+  s <- .opal_plot_series(NULL, function(x, source) draws, "q", "mcmc")
+  expect_true(all(is.na(s[1, c("low", "value", "high")])))
+  expect_equal(s$value[2], 3)
+})
+
+test_that("a fit without valid standard errors says why it has no band (#311)", {
+  cfg <- mcmc_config()
+  bad <- s301_attach(cfg, shift = 0.2)
+  bad <- s301_quiet(opal_update(bad, outputs = bad$config$outputs))
+  expect_true(all(is.na(opal_derived(bad, "outputs")$se)))
+  p <- plot_biomass_spawning(bad)
+  expect_match(p$labels$caption, "no valid\nstandard errors")
+  expect_null(plot_biomass_spawning(s301_attach(cfg))$labels$caption)
+  two <- plot_biomass_spawning(list(bad, s301_attach(cfg)), labels = c("X", "Y"))
+  expect_match(two$labels$caption, "No 95% interval for X:")
+})
+
+test_that("spawning output that is no biomass has no unit of it (#311)", {
+  # A fecundity in the configuration, and that of the default.
+  eggs <- s301_config(units = "t")
+  unit <- get_ssb(engine_quiet(opal_obj(opal_setup(engine_config(), engine = "event_walk"))))$units[1]
+  for (engine in c("event_walk", "0.2.0")) {
+    p <- plot_biomass_spawning(s301_object(eggs, engine = engine), relative = FALSE)
+    expect_identical(p$labels$y, "Spawning output (model units)")
+    x <- engine_quiet(opal_obj(opal_setup(engine_config(), engine = engine)))
+    expect_identical(plot_biomass_spawning(x, relative = FALSE)$labels$y,
+                     sprintf("Spawning output (%s)", if (is.na(unit)) "model units" else unit))
+    expect_identical(plot_biomass_spawning(x)$labels$y, "Spawning output / B0")
+  }
+})
+
+test_that("a default fecundity is a biomass, and a record that says nothing is taken for one (#311)", {
+  # Without `fecundity`: opal's default, the weight.
+  bio <- biology(natural_mortality = 0.4, growth = c(Linf = 100, k = 0.4, t0 = 0), growth_cv = 0.1,
+                 maturity = c(length_50 = 55, length_95 = 75), length_weight = c(a = 1e-5, b = 3),
+                 steepness = 0.8)
+  cfg <- engine_quiet(opal_config(engine_data(), dt = 1, catch_method = "harvest_rate", biology = bio))
+  for (engine in c("event_walk", "0.2.0")) {
+    x <- engine_quiet(opal_obj(opal_setup(cfg, engine = engine)))
+    expect_identical(plot_biomass_spawning(x, relative = FALSE)$labels$y, "Spawning output (t)")
+  }
+  x$configuration$setup["b0_unit"] <- NULL
+  expect_identical(.opal_plot_spawning_unit(x), "t")
+})
+
+test_that("an import whose fecundity is the weight has the unit of a biomass, in plot and table (#311)", {
+  skip_on_cran()
+  for (x in stock_models()) {
+    expect_identical(plot_biomass_spawning(x, relative = FALSE)$labels$y, "Spawning output (t)")
+  }
+  expect_identical(unique(get_ssb(stock_models()$new)$units), c("t", NA))
+  # With a spawning potential, as the yellowfin model has one, it is none.
+  expect_false(.opal_spawning_is_biomass(setup_legacy_config("io_yft")))
 })

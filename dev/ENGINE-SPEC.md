@@ -1821,12 +1821,14 @@ fraction removed by each removal, and `"fishing_mortality"`: for each removal,
 section 5), divided among fleets in proportion to their rates (0 where H is
 0); summed over the removals of a step, divided by `dt`, and averaged over the
 steps of a year, those without a removal counting as 0. The harvest rate has no annual form, and
-with several removals in a step a row for each. `get_catch()` adds those of a step; with
+with several removals in a step a row for each, at its own time. `get_catch()` adds those of a step, and
+every other flow by step has the time at which the step begins *(2027-01-02)*; with
 `by_age = TRUE` it also has the numbers at age by partition. `get_selectivity()` gives a curve once,
 at the first step for which it holds. `get_recruitment()`
 gives recruits at the time they enter the population (deviation s at step s +
-1), with the spawning step in the column `spawning_step`; age class 1 of the
-initial state is the first row, with `spawning_step` NA. Average and apical F
+1), with the spawning step, from `settlement`, in the column `spawning_step`; age class 1 of the
+initial state is the first row, with `spawning_step` NA, as where no recruits or those of several
+spawnings enter. Fleets are in the order of the data, those without any catch left out. Average and apical F
 are stage 3.
 
 *(proposed, #311)* For annual tables, class a (from 1) belongs to the year of
@@ -1842,6 +1844,13 @@ walk of every draw, with its history, on one tape that is made at the first draw
 the same values but for rounding, and about 15 times as fast as in plain numbers on
 IO yellowfin. A draw that fails a check on the tape is judged in plain numbers.
 `opal_posterior()` summarises rows of the table `outputs`, with the columns of R44.
+
+*(proposed)* From the same walks the check takes spawning biomass and both depletions at
+every time of R44, whatever the table `outputs` asks for, and judges their R-hat and
+effective sample size by the limits for the parameters, on both engines
+(`metrics$quantities`, without their values). A series that is the same in every draw
+(range within 1e-10 of its size) or that the model does not have is left out; one that is
+not finite in some draw fails the check.
 
 **R63. The fit to the data.** *(decided 2027-01-01, #311)*
 `get_composition_fit(x)` has a row for each bin of each composition record, and
@@ -1879,10 +1888,10 @@ constant of R32 and R54 and the pooled tails included. Every property of a sampl
 proposed, #311)* After Merino et al. (2022). `get_recruitment_trend(x)` fits a straight line by least
 squares to the estimated deviations over the time of their spawning and gives the t-test of its slope.
 Each estimate counts once: fixed deviations not at all, those that share one at the mean of their
-times. Deviations with a standard error above 0.8 times the SD of their density, `sigma_r /
-sqrt(lambda)`, are left out. No autocorrelation in the test: in simulations the plain test gave p below
+times. Deviations with a standard error above 0.8 times the one that they would have without data are left
+out; that SD comes from the objective's own density, so that a shared one counts as often as there. No autocorrelation in the test: in simulations the plain test gave p below
 0.1 in 12.5% of data sets without a trend, and one with autocorrelation in 15%; the
-autocorrelation is reported. The unfished spawning output over B0 is that of the same fit. Beside it stands
+autocorrelation of the residuals from the line is reported, over consecutive spawnings *(2027-01-02)*. The unfished spawning output over B0 is that of the same fit. Beside it stands
 that of the same model with every deviation 0, initial and fixed ones too (project lead, 2027-01-01): it
 is below B0 by the bias adjustment, and the area between the two is what the deviations do. For draws it is the
 median over the draws. The trend is no part of `opal_check()`.

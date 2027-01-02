@@ -456,8 +456,10 @@
 # and of `selectivity`, both [age, partition]: `selectivity`, and `selected_weight`,
 # selectivity times weight, where a catch or an index in weight uses it. By number of
 # `selectivity`, `selectivity_at_length` (R58). Rows with the same growth share one key, and a
-# curve that several rows use is made once (R15). `with_maturity` adds maturity to `biology`.
-.opal_engine_curves <- function(parameters, inputs, with_maturity = FALSE) {
+# curve that several rows use is made once (R15). `with_maturity` adds maturity to `biology`. `uses`:
+# the numbers that go together, for a table of curves that the walk has no use for.
+.opal_engine_curves <- function(parameters, inputs, with_maturity = FALSE,
+                                uses = .opal_engine_selectivity_uses(inputs)) {
   once <- .opal_once()
   n_partition <- nrow(inputs$partitions)
   rows <- inputs$biology
@@ -483,7 +485,6 @@
                                                            growth_of, growth)
   }
 
-  uses <- .opal_engine_selectivity_uses(inputs)
   at_length <- vector("list", max(0L, uses$selectivity))
   for (number in unique(uses$selectivity)) {
     at_length[number] <- list(.opal_engine_curves_at_length(number, parameters, inputs, once))
