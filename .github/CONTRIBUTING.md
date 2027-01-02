@@ -183,7 +183,7 @@ the new engine (below). BET timing, tape
 construction, reports, repeated fits, trajectories and Hessians
 remain in the full weekly suite and the memory suite (43 cases, 292 baseline rows). In hosted validation the PR
 timing measurement step took 13–22 minutes (the range is runner speed; the three cases of the new engine are 3–7 of them), within its
-30-minute PR timeout (raised from 20 minutes in #319, since slow runners reached 16 minutes); setup and uncached dependency restoration add to the job time.
+60-minute PR timeout (raised from 30 minutes for the second step of peak RSS, below); setup and uncached dependency restoration add to the job time.
 
 **The new engine** (`opal_setup(cfg, engine = "event_walk")`, #301) is measured beside
 that of opal 0.2.0: `<model>_walk_<operation>` is the case `<model>_<operation>` on the
@@ -330,6 +330,39 @@ measured runs (building inputs, warm-up), and native memory in them that does
 not move the R heap is checked only by the `memory` job's RSS against the
 committed baseline. The other cases build tapes or fit, where native memory
 shows only in RSS, and are gated on RSS alone.
+
+Each round of the A/B holds another small amount of memory from before the case
+is built (0, 0.25, 0.5, 1 and 2 MB, then again from 0; the same for BASE and
+HEAD; column `held_mb` of `rounds.csv`). When R collects, or lets its heap grow,
+depends on the last quarter of a megabyte in use before, so the same code has
+levels of peak RSS about 10% apart. Without the held amounts each revision
+stays on one level in every round, and a change that allocates nothing more can
+fail: #442 measured 228 against 208 MiB on `io_yft_fn` and `io_yft_gr`, whose
+peak is that of building the object, with 0.1 MB more in use after the build.
+The median of the rounds is now one over several levels. Limit, medians and
+metrics are as before, and the `memory` job holds nothing. To see whether a
+failure is such a step, compare the rounds: a real rise shows in all of them.
+
+Five amounts are still few. So a case gated on RSS alone (not the R-side cases)
+whose median of these rounds is over the limit has a second step: both revisions
+are measured at ten more amounts (0.15, 0.35, ..., 1.95 MB), and the median of all
+its rounds decides, with the same limit. It is decided once; there is no third
+step. The log and the summary give both medians, and `rounds.csv` has every round
+(column `step`). Only peak RSS uses the second step: times, allocation and the
+other metrics are those of the first. It adds 4 to 5 minutes for each such case
+of IO YFT.
+
+The gate stays a coarse one. In percent of comparisons that fail, resampled from
+192 hosted measurements of `io_yft_fn` and `io_yft_gr` (186 to 238 MiB, three
+revisions with the same memory), on average over the levels that BASE can have:
+
+| rise of the peak | none | 15 MiB | 25 MiB | 35 MiB |
+| --- | --- | --- | --- | --- |
+| nothing held (before) | 11 | 36 | 59 | 78 |
+| five rounds, and ten more over the limit | <0.1 | 7 | 57 | 93 |
+
+So a rise below about 15% can pass. Allocation and the tape sizes of the same run
+are exact, and tell more about a small one.
 
 The default regression tolerance is `0.10` (10%). The exception is peak RSS
 against the committed baseline in the `memory` job, which fails above +20%, or
@@ -536,7 +569,7 @@ to set-up since ca85ff29 had raised its allocation by 9.5%.
   exceeds 1.10. Five rounds reliably catch about 15% on the Opakapaka cases,
   but on the noisier IO YFT cases only slowdowns of roughly 20–25% or more.
   Doubling the rounds would narrow intervals by about 30%: still short of
-  reliable 15% detection for IO YFT, and over the 30-minute PR step limit.
+  reliable 15% detection for IO YFT, and 5 to 10 more minutes for each pull request.
   Smaller slowdowns of the `fn` and `gr` cases are caught by the instruction
   counts, which run daily (below). The instruction counts cover only the
   `fn` and `gr` cases of Opakapaka and IO YFT on either engine, not the setup cases: creep in `opal_setup()` shows only at a
@@ -575,7 +608,7 @@ to set-up since ca85ff29 had raised its allocation by 9.5%.
   doubling its ~6 minutes of measurement and repeating `timing-ab`'s BASE
   selection) or add an RSS-only pass over the non-smoke cases to the smoke
   profile of `timing-ab` (reusing its libraries and waiver, but within the
-  30-minute PR step limit; the step now takes 11–16 minutes). Before choosing
+  60-minute PR step limit; the step now takes 13–22 minutes). Before choosing
   its limit, measure each case's single-run HEAD/BASE spread in BASE=HEAD
   hosted runs: one run per side may be too noisy for 10% on the smaller cases
   (Opakapaka medians of five rounds reached 1.07). Revisit it if an RSS
