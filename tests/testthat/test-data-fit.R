@@ -253,7 +253,8 @@ test_that("the time of an observation follows the calendar of the model", {
   event <- match(e$index_records$event, e$events$event)
   i <- get_index_fit(x)
   expect_identical(i$step, e$events$step[event])
-  expect_equal(i$t, cfg$calendar$t_start[i$step] + e$events$fraction[event], tolerance = 1e-9)
+  expect_equal(i$t, cfg$calendar$t_start[i$step] + e$events$fraction[event] * cfg$calendar$dt[i$step],
+               tolerance = 1e-9)
   # An observation within a step (stage 6), in a quarterly calendar.
   cfg$timing <- data.frame(process = "index", target = "cpue", step = 6L, year = 2002L, month = 5L,
                            season = NA_integer_, fraction = 0.5)
@@ -341,7 +342,7 @@ test_that("samples that the legacy preset compares with equal proportions are ma
 
 test_that("only objects of the new engine are taken", {
   old <- s301_object(s301_config(), engine = "0.2.0")
-  for (f in list(get_index_fit, get_composition_fit)) {
+  for (f in list(get_index_fit, get_composition_fit, get_mean_size_fit)) {
     for (x in list(1, NULL, s301_config(), list(s301_object(s301_config())))) {
       expect_error(f(x), "event_walk", class = "opal_new_engine_only")
     }

@@ -167,7 +167,16 @@ biology <- function(natural_mortality, growth, growth_cv, maturity, length_weigh
   growth_variability <- .opal_biology_option(
     growth_variability, "growth_variability",
     .opal_form_names("growth_variability", reserved = FALSE))
-  growth <- .opal_biology_growth(growth, growth_form, problem)
+  # `x` named otherwise than `known`, one set of names or a list of them, is told which name is wrong.
+  other_names <- function(x, known) {
+    wrong <- setdiff(names(unlist(x)), c(unlist(known), ""))
+    if (!length(wrong)) return("")
+    sprintf("; %s %s (upper and lower case count)", .opal_enumerate(sprintf("`%s`", wrong)),
+            if (length(wrong) == 1L) "is not one of these names" else "are not among these names")
+  }
+  growth <- .opal_biology_growth(growth, growth_form, function(argument, rule) {
+    problem(argument, paste0(rule, other_names(growth, list(.opal_growth_inputs, "b"))))
+  })
   if (!is.numeric(growth_cv) || !length(growth_cv) %in% 1:2 || any(!is.finite(growth_cv)) ||
       any(growth_cv <= 0)) {
     problem("growth_cv", "one or two CVs > 0")
@@ -181,7 +190,8 @@ biology <- function(natural_mortality, growth, growth_cv, maturity, length_weigh
       (!is.numeric(length_weight) || length(length_weight) != 2L ||
        !setequal(names(length_weight), c("a", "b")) || any(!is.finite(length_weight)) ||
        any(length_weight <= 0))) {
-    problem("length_weight", "c(a = , b = ) with a > 0 and b > 0")
+    problem("length_weight", paste0("c(a = , b = ) with a > 0 and b > 0",
+                                    other_names(length_weight, c("a", "b"))))
   }
   if (!is.null(length_weight)) length_weight <- length_weight[c("a", "b")]
   steepness <- number(steepness, "steepness", 0.2, 1, "one number in 0.2-1")
@@ -192,7 +202,12 @@ biology <- function(natural_mortality, growth, growth_cv, maturity, length_weigh
     natural_mortality = .opal_biology_vector(natural_mortality, "natural_mortality",
                                              lower = 0, problem = problem),
     maturity = if (!missing(maturity) && !is.null(maturity))
-      .opal_biology_vector(maturity, "maturity", 0, 1, logistic = TRUE, problem = problem),
+      .opal_biology_vector(maturity, "maturity", 0, 1, logistic = TRUE, function(argument, rule) {
+        points <- c("length_50", "length_95", "age_50", "age_95")
+        problem(argument, paste0(rule, if (!is.list(maturity) && length(maturity) == 2L) {
+          other_names(maturity, points)
+        }))
+      }),
     fecundity = .opal_biology_vector(fecundity, "fecundity", lower = 0, problem = problem),
     weight = .opal_biology_vector(weight, "weight", lower = 0, problem = problem),
     spawning_potential = .opal_biology_vector(spawning_potential, "spawning_potential",
@@ -588,10 +603,20 @@ print.opal_biology <- function(x, ...) {
         length(.opal_rows_in_use(cfg, "spawning_potential")) ||
         !all(p$origin[rows] %in% c("default", "preset"))) return("other")
   if (all(is.na(p$init[rows]) & !is.nan(p$init[rows]))) return("default")
-  weight <- if (!anyNA(p$init[rows])) .opal_weight_as_fecundity(cfg, version)
-  if (is.null(weight)) return("other")
-  if (isTRUE(all.equal(p$init[rows], weight, tolerance = 1e-8))) "still the weight" else
-    "no longer the weight"
+  if (anyNA(p$init[rows]) || is.null(.opal_weight_as_fecundity(cfg, version))) return("other")
+  if (.opal_fecundity_is_weight(cfg)) "still the weight" else "no longer the weight"
+}
+
+# Whether the numbers of the fecundity in use are those of the weight, of any origin. Not where a
+# spawning potential is read in its place.
+.opal_fecundity_is_weight <- function(cfg) {
+  rows <- .opal_rows_in_use(cfg, "fecundity")
+  version <- unique(cfg$parameters$version[rows])
+  if (length(version) != 1L || length(.opal_rows_in_use(cfg, "spawning_potential"))) return(FALSE)
+  value <- cfg$parameters$init[rows]
+  if (anyNA(value)) return(FALSE)
+  weight <- .opal_weight_as_fecundity(cfg, version)
+  !is.null(weight) && isTRUE(all.equal(value, weight, tolerance = 1e-8))
 }
 
 # What the default fecundity is made from, in words; NULL when the model has another one.

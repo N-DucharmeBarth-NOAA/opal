@@ -51,6 +51,53 @@ test_that("the SD is that of the mean of simulated samples", {
   }
 })
 
+test_that("the variance by fleet and its multiplier are those of Francis (2011)", {
+  years <- c(2001, 2002, 2004, 2005)
+  set <- function(...) s301_object(fit_config(
+    fit_samples(years, counts[, c(1, 2, 1, 2)]), var_adjust = 2, ...))
+  x <- set(distribution = "multinomial")
+  m <- get_mean_size_fit(x)
+  # (observed - expected) / sqrt(v / n), with the sample size in use, 50 of 100 fish.
+  p <- vapply(c(1, 2, 4, 5), fit_expected, numeric(6))
+  E <- colSums(p * middle)
+  v <- colSums(p * middle^2) - E^2
+  z <- (colSums(counts[, c(1, 2, 1, 2)] * middle) / 100 - E) / sqrt(v / 50)
+  f <- get_mean_size_fit(x, by = "fleet")
+  expect_identical(names(f), c("type", "fleet", "distribution", "samples", "variance", "multiplier"))
+  expect_identical(f$samples, 4L)
+  expect_equal(f$variance, stats::var(z), tolerance = 1e-5)
+  expect_equal(f$multiplier, 1 / stats::var(z), tolerance = 1e-5)
+  # The division that the help advises gives a variance of 1, here where nothing is fitted again.
+  again <- s301_object(fit_config(fit_samples(years, counts[, c(1, 2, 1, 2)]),
+                                  distribution = "multinomial", var_adjust = 2 / f$multiplier))
+  expect_equal(get_mean_size_fit(again, by = "fleet")$variance, 1, tolerance = 1e-5)
+  dm <- get_mean_size_fit(set(distribution = "dirichlet_multinomial", theta = 9), by = "fleet")
+  expect_false(is.na(dm$variance))
+  expect_true(is.na(dm$multiplier))
+  # Weight 0 and samples without a prediction do not count, and two fleets are apart.
+  m$lambda[1] <- 0
+  m$residual[2] <- NA
+  two <- .opal_mean_size_by_fleet(rbind(m, transform(m, fleet = "b", residual = 1:4, lambda = 1)))
+  expect_identical(two$samples, c(2L, 4L))
+  expect_equal(two$variance, c(stats::var(m$residual[3:4]), stats::var(1:4)))
+  one <- .opal_mean_size_by_fleet(m[3, ])
+  expect_true(is.na(one$variance) && is.na(one$multiplier))
+  expect_identical(nrow(.opal_mean_size_by_fleet(m[0, ])), 0L)
+})
+
+test_that("the variance by fleet is near 1 when the model is true", {
+  skip_on_cran()
+  withr::local_seed(8)
+  p <- vapply(1:5, fit_expected, numeric(6))
+  variance <- vapply(1:40, function(i) {
+    drawn <- vapply(1:5, function(j) stats::rmultinom(1, 60, p[, j])[, 1], numeric(6))
+    get_mean_size_fit(s301_object(fit_config(fit_samples(2001:2005, drawn),
+                                             distribution = "multinomial")), by = "fleet")$variance
+  }, 1)
+  # The mean of 40 variances of five values has a standard error of 0.11.
+  expect_within(mean(variance), 1, 0.25)
+})
+
 test_that("each sample is judged by its own likelihood", {
   # A likelihood for each fleet: the tables read the sample's, not that of the type.
   x <- s301_object(fit_config(fit_samples(c(2002, 2004), counts), theta = 9,
@@ -112,7 +159,7 @@ test_that("plot_mean_size() draws the table, with weight 0 as open points", {
                                                distribution = "multinomial")))
   expect_equal(off$data$shown, m$observed)
   expect_identical(unique(off$data$kind), "left out")
-  expect_identical(unique(ggplot2::ggplot_build(off)$data[[2]]$shape), 1)
+  expect_identical(unique(ggplot2::ggplot_build(off)$data[[2]]$shape), 21)
   expect_match(off$labels$caption, "Open points")
   # One sample: a mark for the expected mean, since a line needs two.
   one <- ggplot2::ggplot_build(plot_mean_size(x, years = 2002))$data
@@ -137,6 +184,14 @@ test_that("a sample without a prediction or an interval is a point alone", {
     expect_identical(nrow(drawn[[1]]), 9L)
     expect_identical(nrow(drawn[[3]]), 9L)
     expect_identical(length(unique(drawn[[3]]$group)), 2L)
+  }
+  # Also where the fleet has a weight of 0, on both engines.
+  d <- flat_models()$new$config
+  off <- engine_quiet(weights(d, "length_composition", "a", lambda = 0))
+  for (engine in c("event_walk", "0.2.0")) {
+    p <- plot_mean_size(engine_quiet(opal_obj(opal_setup(off, engine = engine))))
+    a <- p$data[p$data$fleet == "a", ]
+    expect_identical(a$kind, ifelse(a$year == 2003, "flat", "left out"), info = engine)
   }
   m <- get_mean_size_fit(flat_models()$new)
   expect_true(all(is.na(m[m$flat, c("expected", "sd", "residual", "expected_q50")])))

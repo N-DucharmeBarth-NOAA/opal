@@ -99,7 +99,8 @@ test_that("samples that do not inform the fit are left out of the sum, and named
                  fixed = TRUE)
     one <- plot_composition(x, by = "sample", fishery = "a")
     expect_identical(length(unique(one$data$row)), 5L)
-    expect_no_match(one$labels$caption, "no catch")
+    expect_match(one$labels$caption, "No prediction, no catch in the step")
+    expect_no_match(one$labels$caption, "Left out")
     expect_error(plot_composition(x, fishery = "a", years = 2003), "no catch in the step",
                  class = "opal_plot_no_composition")
   }
@@ -147,7 +148,7 @@ test_that("a sum by sex has a panel for each sex", {
                    sex = rep(c("female", "male"), each = 4), bin = 1:2, bin_lower = c(0, 10),
                    bin_upper = c(10, 20), observed = c(1, 0, 0, 1, 0.5, 0.5, 0.2, 0.8),
                    predicted = 0.5, n = rep(c(1, 3, 2, 2), each = 2), theta = NA,
-                   distribution = "multinomial", middle = c(5, 15))
+                   distribution = "multinomial", middle = c(5, 15), width = 10)
   sum <- .opal_plot_sum_samples(df)
   expect_identical(sum$sex, rep(c("female", "male"), each = 2))
   expect_equal(sum$observed, c(0.25, 0.75, 0.35, 0.65))
@@ -206,7 +207,7 @@ test_that("each likelihood gives the same samples on both engines", {
     new <- engine_quiet(.opal_plot_samples_new(x$new, "lf", .opal_diagnostic_names(x$new)))
     old <- engine_quiet(.opal_plot_samples_old(x$old, "lf"))
     old <- old[order(old$step, old$fishery, old$bin_lower), ]
-    columns <- c("fishery", "step", "middle", "observed", "predicted", "n", "theta", "distribution",
+    columns <- c("fishery", "step", "middle", "width", "observed", "predicted", "n", "theta", "distribution",
                  "lambda", "flat")
     expect_equal(new[columns], old[columns], tolerance = 1e-9, ignore_attr = "row.names",
                  info = paste(case, collapse = " "))
@@ -222,15 +223,15 @@ test_that("the points and bars of plot_cpue()", {
   for (engine in c("event_walk", "0.2.0")) {
     x <- s301_object(cfg, engine = engine)
     d <- drawn(x)
-    expect_equal(d[[2]]$ymin, value * exp(-1.959964 * sd), tolerance = 1e-6)
-    expect_equal(d[[2]]$ymax, value * exp(1.959964 * sd), tolerance = 1e-6)
-    expect_identical(unique(d[[1]]$shape), 16)
+    expect_equal(d[[1]]$ymin, value * exp(-1.959964 * sd), tolerance = 1e-6)
+    expect_equal(d[[1]]$ymax, value * exp(1.959964 * sd), tolerance = 1e-6)
+    expect_identical(unique(d[[3]]$shape), 16)
     expect_match(plot_cpue(x)$labels$caption, "95% interval")
     off <- s301_object(s301_quiet(weights(cfg, "index", lambda = 0)), engine = engine)
-    expect_identical(unique(drawn(off)[[1]]$shape), 1)
+    expect_identical(unique(drawn(off)[[3]]$shape), 21)
     expect_match(plot_cpue(off)$labels$caption, "Open points: not fitted (weight 0)", fixed = TRUE)
     part <- s301_object(s301_quiet(weights(cfg, "index", lambda = 0.25)), engine = engine)
-    expect_equal(log(drawn(part)[[2]]$ymax / value), 1.959964 * 2 * sd, tolerance = 1e-6)
+    expect_equal(log(drawn(part)[[1]]$ymax / value), 1.959964 * 2 * sd, tolerance = 1e-6)
   }
   # With an extra SD a thick bar shows that of the data alone, in the weight too.
   plain <- s301_config()
@@ -240,16 +241,16 @@ test_that("the points and bars of plot_cpue()", {
                                           engine = engine)
     d <- drawn(weighted(cfg))
     expect_length(d, 4L)
-    expect_equal(log(d[[3]]$ymax / value), 1.959964 * given / sqrt(lambda), tolerance = 1e-6)
-    expect_equal(log(d[[3]]$ymin / value), -1.959964 * given / sqrt(lambda), tolerance = 1e-6)
-    expect_gt(min(d[[3]]$linewidth), max(d[[2]]$linewidth))
+    expect_equal(log(d[[2]]$ymax / value), 1.959964 * given / sqrt(lambda), tolerance = 1e-6)
+    expect_equal(log(d[[2]]$ymin / value), -1.959964 * given / sqrt(lambda), tolerance = 1e-6)
+    expect_gt(min(d[[2]]$linewidth), max(d[[1]]$linewidth))
     expect_match(plot_cpue(weighted(cfg))$labels$caption, "Thick bar: the standard deviation given")
     # Without one there is one bar, and no word of two.
     expect_length(drawn(weighted(plain)), 3L)
     expect_no_match(plot_cpue(weighted(plain))$labels$caption, "Thick bar")
   }
   # The shared scale of an index has room for its expected line too.
-  df <- data.frame(time = 1:2, value = c(1, 1), sigma = 0.1, pred = c(1, 5), series = "a",
+  df <- data.frame(time = 1:2, value = c(1, 1), sigma = 0.1, pred = c(1, 5), series = "a", is_obs = TRUE,
                    panel = c("a | 1", "a | 2"))
   expect_equal(.opal_plot_index_limits(df)$data$top, c(5, 5))
 })
@@ -317,6 +318,11 @@ test_that("the seasons of an index keep one scale beside another index", {
   expect_identical(names(own), c(rep("small", 4), "large"))
   expect_identical(length(unique(own[1:4])), 1L)
   expect_true(own[1] >= 4 * exp(0.1) && own[1] < 20 && own[5] > 1000)
+  # Beside a model that gives the index little weight, whose wide bars are not drawn.
+  low <- engine_quiet(opal_obj(opal_setup(engine_quiet(weights(x$config, "index", "small", lambda = 0.01)),
+                                          engine = "event_walk")))
+  both <- plot_cpue(list(x, low), labels = c("base", "low"), relative = FALSE)
+  expect_equal(top(both)[1:4], own[1:4], tolerance = 1e-9)
   # Asked for, each panel has its own.
   expect_identical(length(unique(top(plot_cpue(x, scales = "free_y")))), 5L)
 })
@@ -329,5 +335,155 @@ test_that("a runtime of the new engine is refused in place of its object", {
   expect_error(plot_cpue(r), class = "opal_plot_runtime")
   expect_error(plot_cpue(list(m$new, r)), class = "opal_plot_runtime")
   expect_error(plot_composition(r), class = "opal_plot_runtime")
+  expect_error(plot_mean_size(r), class = "opal_plot_runtime")
   expect_error(plot_cpue(m$new, engine_quiet(opal_rtmb(m$old))), "separate objective")
+})
+
+test_that("a fleet out of use is not drawn, whatever its weight", {
+  cfg <- engine_config(preset = "legacy")
+  k <- cfg$likelihood$component == "length_composition" & cfg$likelihood$target == "b"
+  cfg$likelihood$use[k] <- FALSE
+  cfg$likelihood$lambda[k] <- 0
+  for (engine in c("event_walk", "0.2.0")) {
+    x <- engine_quiet(opal_obj(opal_setup(cfg, engine = engine)))
+    expect_identical(as.character(unique(plot_mean_size(x)$data$fleet)), "a")
+    expect_no_match(plot_composition(x)$labels$caption, "Left out")
+  }
+})
+
+test_that("a sample without catch is no prediction on either engine, also with a weight of 0", {
+  for (x in flat_models()) {
+    cfg <- engine_quiet(weights(flat_models()$new[["config"]], "length_composition", "a", lambda = 0))
+    engine <- if (.opal_is_v7(x)) "event_walk" else "0.2.0"
+    d <- plot_mean_size(engine_quiet(opal_obj(opal_setup(cfg, engine = engine))), fishery = "a")$data
+    expect_identical(d$flat, d$year == 2003)
+    expect_identical(is.na(d$line), d$flat)
+    expect_identical(is.na(d$low), d$flat)
+  }
+})
+
+test_that("samples of one year with other bins are densities, also in two seasons", {
+  years <- rep(2001:2002, each = 4)
+  quarter <- rep(1:4, 2)
+  bins <- function(season, lower, upper) data.frame(
+    fleet = "a", type = "length", year = 2001, season = season, bin_lower = lower, bin_upper = upper,
+    count = 10)
+  d <- engine_quiet(opal_data(
+    fleets = data.frame(fleet = "a", type = "fishery", units = "t"),
+    catch = data.frame(fleet = "a", year = years, season = quarter, value = 100, units = "t"),
+    compositions = rbind(bins(1, seq(20, 100, 20), seq(40, 120, 20)), bins(2, c(20, 50, 80), c(50, 80, 110))),
+    seasons = data.frame(season = rep(1:4, each = 3), month = 1:12)))
+  cfg <- engine_config(engine_biology(n_age = 12, growth = c(L1 = 45, L2 = 100, k = 0.3, A1 = 1, A2 = 5)),
+                       d, dt = 0.25)
+  x <- engine_quiet(opal_obj(opal_setup(cfg, engine = "event_walk")))
+  expect_identical(plot_composition(x, by = "sample")$labels$y, "Density")
+  # A season alone has bins of one width.
+  expect_identical(plot_composition(x, by = "sample", scale = "proportion")$labels$y, "Proportion")
+})
+
+test_that("two samples of one bin with the same middle are two sets of bins", {
+  one <- function(year, lower, upper) data.frame(fleet = "a", type = "length", year = year,
+                                                 bin_lower = lower, bin_upper = upper, count = 50)
+  cfg <- fit_config(rbind(one(2001, 20, 40), one(2002, 0, 60)), distribution = "multinomial",
+                    tails = "truncate")
+  for (engine in c("event_walk", "0.2.0")) {
+    d <- plot_composition(s301_object(cfg, engine = engine))$data
+    expect_identical(d$samples, c("1 sample, 1 bin (set 1)", "1 sample, 1 bin (set 2)"))
+    expect_equal(d$bin_lower, c(20, 0))
+    expect_equal(d$bin_upper, c(40, 60))
+  }
+})
+
+# An index seen twice in each of four annual steps, in March and September or in seasons 1 and 3, without
+# the rows `drop`.
+twice_a_year <- function(drop = integer(), engine = "event_walk", by = "month") {
+  d <- engine_data()
+  index <- data.frame(index = "cpue", fleet = d$indices$fleet[1], year = rep(2001:2004, each = 2),
+                      value = seq(1, 1.7, by = 0.1), sd_log = 0.2, units = d$indices$units[1])
+  index[[by]] <- if (by == "month") c(3L, 9L) else c(1L, 3L)
+  data <- engine_quiet(opal_data(fleets = d$fleets, catch = d$catch, indices = index[setdiff(1:8, drop), ],
+                                 seasons = data.frame(season = rep(1:4, each = 3), month = 1:12)))
+  engine_quiet(opal_obj(opal_setup(engine_config(data = data), engine = engine)))
+}
+
+test_that("plot_cpue() draws every observation of several in one step, once", {
+  engines <- c("event_walk", "0.2.0")
+  # The first model lacks September, or March, of the last year.
+  # By month, by season, and one model with each.
+  times <- list(c("month", "month"), c("season", "season"), c("month", "season"))
+  for (by in times) for (drop in 8:7) for (first in engines) for (second in engines) {
+    p <- plot_cpue(list(twice_a_year(drop, first, by[1]), twice_a_year(engine = second, by = by[2])),
+                   labels = c("a", "b"), relative = FALSE)
+    expect_equal(sort(p$data$value[p$data$is_obs]), seq(1, 1.7, by = 0.1))
+    expect_identical(as.character(p$data$Model[p$data$is_obs & abs(p$data$value - 0.9 - drop / 10) < 1e-9]), "b")
+  }
+  # Of no common time: by value, and where the units differ by order.
+  of <- function(value, when = NA_character_) data.frame(cell = "x", value = value, when = when)
+  drawn <- function(...) lapply(.opal_plot_first_seen(list(...)), `[[`, "is_obs")
+  expect_identical(drawn(of(2), of(1:2))[[2]], c(TRUE, FALSE))
+  expect_identical(drawn(of(c(10, 20)), of(1:3))[[2]], c(FALSE, FALSE, TRUE))
+  expect_identical(drawn(of(5, "month 3"), of(1:2, c("month 3", "month 9")))[[2]], c(FALSE, TRUE))
+  expect_identical(drawn(of(5, "month 9"), of(1, "month 3"), of(2:3, c("month 3", "month 9")))[[3]],
+                   c(TRUE, FALSE))
+  # Months in one model and seasons in the other: a revised value is not drawn beside the old one, ...
+  months <- c("month 3", "month 9")
+  seasons <- c("season 1", "season 3")
+  expect_identical(drawn(of(5:6, months), of(c(5, 7), seasons))[[2]], c(FALSE, FALSE))
+  expect_identical(drawn(of(5:6, months), of(c(7, 6), seasons))[[2]], c(FALSE, FALSE))
+  # ... and of two equal values the one that the first model does not have is drawn.
+  expect_identical(drawn(of(5, "month 3"), of(c(5, 5), seasons))[[2]], c(FALSE, TRUE))
+  expect_identical(drawn(of(6, "month 9"), of(5:6, seasons))[[2]], c(TRUE, FALSE))
+  # One observation in a step is the same one, whatever its month or value.
+  expect_false(drawn(of(5, "month 3"), of(6, "month 4"))[[2]])
+  # The expected value of an index with one time has a mark, also of two observations.
+  one <- plot_cpue(twice_a_year(3:8))
+  expect_length(ggplot2::ggplot_build(one)$data, 4L)
+  withr::local_pdf(NULL)
+  expect_no_message(ggplot2::ggplotGrob(one))
+})
+
+test_that("plot_mean_size() draws a sample at its time within the step", {
+  x <- fit_plot_model()
+  expect_equal(plot_mean_size(x)$data$time, c(2001, 2002, 2004))
+  fit <- .opal_composition_fit(x)
+  fit$t <- fit$t + 0.5
+  local_mocked_bindings(.opal_composition_fit = function(...) fit)
+  expect_equal(plot_mean_size(x)$data$time, c(2001.5, 2002.5, 2004.5))
+})
+
+test_that("samples of both sexes have a name beside those of one", {
+  x <- fit_plot_model(years = 2001:2003)
+  fit <- .opal_composition_fit(x)
+  fit$sex <- c("female", "male", NA)[fit$sample]
+  local_mocked_bindings(.opal_composition_fit = function(...) fit)
+  strips <- function(p) as.character(ggplot2::ggplot_build(p)$layout$layout$sex)
+  for (p in list(plot_mean_size(x), plot_composition(x), plot_composition(x, by = "sample"))) {
+    expect_setequal(strips(p), c("female", "male", "sexes combined"))
+  }
+  # Alone they need none.
+  expect_true(all(is.na(plot_composition(x, years = 2003)$data$sex)))
+  expect_null(ggplot2::ggplot_build(plot_mean_size(x, years = 2003))$layout$layout$sex)
+})
+
+test_that("a data list without the SD of its index has the SD of the model alone", {
+  d <- list(first_yr = 2001L, n_year = 4L, n_season = 2L,
+            cpue_data = data.frame(ts = 1:4, fishery = 1L, value = c(1, 1.2, 0.9, 1.1)))
+  r <- list(report = function() list(cpue_pred = rep(1, 4), cpue_sigma = rep(0.1, 4)))
+  p <- plot_cpue(d, r)
+  expect_equal(p$data$given, rep(0.1, 4))
+  expect_no_match(p$labels$caption, "Thick bar")
+  d$cpue_data$season <- c("S1", "S2")
+  expect_equal(plot_cpue(d, r)$data$given, rep(0.1, 4))
+})
+
+test_that("one observation draws without a message, and the key of an index of weight 0 is open", {
+  one <- plot_cpue(s301_object(s301_config(value = 1, sd = 0.2, index_years = 4)))
+  withr::local_pdf(NULL)
+  expect_no_message(ggplot2::ggplotGrob(one))
+  key <- function(lambda) {
+    cfg <- s301_quiet(weights(s301_config(), "index", lambda = lambda))
+    plot_cpue(s301_object(cfg))$guides$guides$colour$params$override.aes$shape
+  }
+  expect_identical(key(0), 21)
+  expect_null(key(1))
 })

@@ -19,7 +19,8 @@ parameter_values(
   group = NULL,
   slot = NULL,
   years = NULL,
-  step_in_year = NULL
+  step_in_year = NULL,
+  random = NULL
 )
 }
 \arguments{
@@ -43,7 +44,8 @@ default, the weight of the fish (see \code{\link[=biology]{biology()}}), at the 
 \item{index}{Elements (column \code{index}); \code{NULL} matches any. For a
 step-indexed parameter (a quantity's deviations and
 \code{recruitment_bias_adjustment}) \code{index} is the \strong{model step}
-(\code{cfg$calendar$step}), not a year.}
+(\code{cfg$calendar$step}), not a year; with
+\code{\link[=recruitment]{recruitment()}}\code{(deviations = "per_year")} it is the number of the model year.}
 
 \item{quantity}{Quantity (e.g. \code{"selectivity_length"} or
 \code{"selectivity_age"}, which share the parameter name \code{"selectivity"});
@@ -64,19 +66,29 @@ probability); see \code{dev/CONFIG-SPEC.md} section 5.12a.}
 \item{years, step_in_year}{For step-indexed parameters, instead of
 \code{index}: the model years (\code{cfg$calendar$year}) of the rows and, with
 \code{dt < 1}, the step within the year (\code{cfg$calendar$step_in_year}, \code{1} to
-\code{1 / dt}); \code{years} alone matches every step of the year. A year or step
-outside the model, a parameter that is not step-indexed, a deviation
-map other than \code{"per_step"} (see \code{\link[=recruitment]{recruitment()}}), and \code{index} given
-with either are errors. Values given for the matched rows (\code{init},
+\code{1 / dt}); \code{years} alone matches every step of the year. \code{step_in_year}
+does not apply to the recruitment deviations of whole years. A year or step
+outside the model, a parameter that is not step-indexed, deviations of
+several settlements in a step (\code{"per_event"}, see \code{\link[=recruitment]{recruitment()}}), and
+\code{index} given with either are errors. Values given for the matched rows (\code{init},
 \code{lower}, ...) are in table order, as with \code{index}, not paired with
 \code{years}.}
+
+\item{random}{\code{TRUE} to make the estimated elements random effects, which are
+integrated out, \code{FALSE} for fixed effects. All estimated elements of a
+parameter must be the same. It is meant for recruitment and initial deviations;
+with random recruitment deviations (\code{"recruitment_deviation"}) \code{sigma_r} can be
+estimated. \code{"catchability"} can be integrated out beside them, with a flat prior on
+its logarithm where it has no prior. Any other parameter has its prior as its
+density: a message says so, and \code{\link[=opal_setup]{opal_setup()}} stops when there is none
+(\code{opal_setup_random_density}). An element that is not estimated stays fixed.}
 }
 \value{
 The configuration.
 }
 \description{
-\code{parameter_values()} writes \code{init}, \code{lower}, \code{upper}, \code{estimate} and
-\code{phase} of matched rows of \code{cfg$parameters} (CONFIG-SPEC section 5.9), in
+\code{parameter_values()} writes \code{init}, \code{lower}, \code{upper}, \code{estimate}, \code{phase}
+and \code{random} of matched rows of \code{cfg$parameters} (CONFIG-SPEC section 5.9), in
 table units (fishery terms, see \link{opal_config_parameters}). Rows are
 matched as in \code{\link[=priors]{priors()}}: by \code{parameter} and, when given, \code{quantity},
 \code{version}, \code{target}, \code{group} and \code{index}; vectors apply to the matched
@@ -122,6 +134,8 @@ cfg <- parameter_values(cfg, "catchability", init = 0.5, lower = 0.01, upper = 5
 cfg <- parameter_values(cfg, "recruitment_deviation", estimate = FALSE)
 # Step-indexed rows by model year (`index` is the model step):
 cfg <- parameter_values(cfg, "recruitment_deviation", years = 2002, estimate = TRUE)
+# Recruitment deviations as random effects:
+cfg <- parameter_values(cfg, "recruitment_deviation", random = TRUE)
 cfg$parameters[1:2, c("parameter", "version", "index", "init", "lower", "upper", "estimate")]
 }
 \seealso{

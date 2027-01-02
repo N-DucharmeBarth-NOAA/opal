@@ -48,6 +48,10 @@ test_that("a small model by hand: biomass, numbers, catch, recruitment (R44)", {
   for (f in list(get_ssb, get_numbers, get_catch, get_recruitment)) {
     expect_equal(f(x, by = "year"), f(x))
   }
+  # A catch has the unit of its data: numbers here, and weight.
+  expect_identical(unique(get_catch(x)$units), "1000s")
+  heavy <- s301_object(s301_config(units = "t"))
+  expect_identical(unique(get_catch(heavy)$units), "t")
   # All ages are fully selected.
   s <- get_selectivity(x)
   expect_identical(unique(s$step), 1L)
@@ -95,7 +99,7 @@ test_that("fishing mortality of two fleets and two pulses in a quarter, where th
     expect_equal(fm$value[is.na(fm$fleet)], 4 * rowSums(F), tolerance = 1e-7)
     for (j in 1:2) expect_equal(fm$value[fm$fleet %in% c("a", "b")[j]], 4 * F[, j], tolerance = 1e-7)
   }
-  # The two pulses of a quarter are one catch, at the time of the first.
+  # The two pulses of a quarter are one catch, at the start of the step.
   catch <- .opal_table_catch(pass, NULL, e, cfg, "step")
   expect_identical(anyDuplicated(catch[c("step", "fleet")]), 0L)
   expect_equal(catch$value[1], sum(pass$catch[times$step == 1]))
@@ -169,6 +173,10 @@ test_that("a model with partitions has rows for each, and sums over all", {
   s <- .opal_table_selectivity(pass, e$parameters, e, cfg, "step")
   expect_equal(s$value[s$partition == name[3] & s$fleet == "b" & !is.na(s$age) & s$step == 1],
                pass$selectivity[[1]][[2]][, 3])
+  # Recruits of all partitions together.
+  r <- .opal_table_recruitment(pass, e$parameters, e, cfg, "step")
+  expect_equal(r$value[2:3], colSums(pass$numbers[1, , 2:3]))
+  expect_true(all(r$value > pass$numbers[1, 1, seq_len(nrow(r))]))
   expect_identical(unique(.opal_table_ssb(pass, e$parameters, e, cfg, "step")$partition), "all")
 })
 
@@ -224,6 +232,14 @@ test_that("the tables of draws are those of each draw", {
   d <- get_catch(x, by = "year", source = "mcmc", draws = 3, by_age = TRUE)
   expect_equal(d$value[!is.na(d$age)], unlist(pass$catch_at_age), tolerance = 1e-10)
   expect_identical(length(unique(get_ssb(x, source = "mcmc")$draw)), 20L)
+  # Steps and classes of a year are added in a quarterly model, draw by draw.
+  q <- mcmc_attach(quarterly_model(years = 2001:2002))
+  step <- get_catch(q, source = "mcmc", draws = c(2, 5), by_age = TRUE)
+  year <- get_catch(q, by = "year", source = "mcmc", draws = c(2, 5), by_age = TRUE)
+  key <- function(d, age) paste(d$draw, d$year, d$fleet, age)
+  sums <- tapply(step$value, key(step, ceiling(step$age)), sum)
+  expect_equal(year$value, as.vector(sums[key(year, year$age)]))
+  expect_lt(nrow(year), nrow(step))
 })
 
 test_that("arguments that make no table", {
@@ -259,4 +275,112 @@ test_that("the tables equal the report of 0.2.0's engine", {
   same(f$value, t(r$hrate_ysa[unique(f$step), 1, ]))
   curve <- get_selectivity(x)
   same(curve$value[!is.na(curve$age)], t(r$sel_fya[match(unique(curve$fleet), fleets), 1, ]))
+})
+
+test_that("selectivity of fleets and biology that the walk has no use for (#311)", {
+  # A survey out of use, and a model without any catch.
+  cfg <- s301_config()
+  off <- s301_quiet(weights(cfg, "index", "cpue", use = FALSE))
+  expect_equal(get_selectivity(s301_object(off)), get_selectivity(s301_object(cfg)))
+  none <- s301_quiet(setting(cfg, "first_catch_step", 6L))
+  expect_equal(get_selectivity(s301_object(none)), get_selectivity(s301_object(cfg)))
+  # Another growth from step 4, in whose steps fleet "b" takes nothing.
+  cfg <- engine_late("growth", c(40, 90, 0.3, 1, 5), from = 4L)
+  x <- engine_quiet(opal_obj(opal_setup(engine_config(), engine = "event_walk")))
+  e <- .opal_engine_inputs(cfg)
+  e$removals <- e$removals[!(e$removals$fleet == "b" & e$events$step[match(e$removals$event, e$events$event)] > 3), ]
+  pass <- .opal_engine(e$parameters, e, keep_history = TRUE)
+  for (b in seq_along(pass$selectivity)) pass$selectivity[[b]][2] <- list(NULL)
+  s <- .opal_table_selectivity(pass, e$parameters, e, cfg, "step")
+  full <- .opal_table_selectivity(.opal_engine(.opal_engine_inputs(cfg)$parameters, .opal_engine_inputs(cfg),
+                                               keep_history = TRUE), e$parameters, e, cfg, "step")
+  expect_equal(s, full)
+  expect_identical(unique(s$step[s$fleet == "b" & !is.na(s$age)]), c(1L, 4L))
+})
+
+test_that("a partition that a fleet does not fish has a selectivity of 0, also at length (#311)", {
+  parts_register()
+  by <- utils::modifyList(parts_by, list(a = c("female", "male")))
+  cfg <- parts_config(by = by)
+  e <- parts_inputs(cfg, parts_values(by = by))
+  pass <- .opal_engine(e$parameters, e, keep_history = TRUE)
+  number <- .opal_engine_selectivity_at(e, "a", 1L)
+  rows <- which(e$selectivity$selectivity == number)
+  gone <- e$partition_sets[[e$selectivity$partition_set[rows[1]]]]
+  before <- .opal_table_selectivity(pass, e$parameters, e, cfg, "step")
+  # Fleets and steps keep their number, and one of its rows is not there.
+  e$selectivity <- e$selectivity[-rows[1], ]
+  local_mocked_bindings(.opal_engine_selectivity_at = function(inputs, fleet, step) {
+    rep(match(fleet, unique(before$fleet)), length(step))
+  })
+  s <- .opal_table_selectivity(pass, e$parameters, e, cfg, "step")
+  k <- s$fleet == "a" & !is.na(s$length)
+  out <- s$partition %in% e$partitions$name[gone]
+  expect_true(all(s$value[k & out] == 0))
+  expect_equal(s$value[k & !out], before$value[before$fleet == "a" & !is.na(before$length) &
+                                                 !before$partition %in% e$partitions$name[gone]])
+})
+
+test_that("a model without any catch has tables with the same columns, without rows (#311)", {
+  cfg <- s301_config()
+  x <- s301_object(s301_quiet(setting(cfg, "first_catch_step", 6L)))
+  types <- function(d) vapply(d, function(v) class(v)[1], "")
+  for (by in c("step", "year")) for (by_age in c(FALSE, TRUE)) {
+    d <- get_catch(x, by = by, by_age = by_age)
+    expect_identical(nrow(d), 0L)
+    expect_identical(types(d), types(get_catch(s301_object(cfg), by = by, by_age = by_age)))
+  }
+  f <- get_f(x)
+  expect_identical(types(f), types(get_f(s301_object(cfg))))
+  expect_true(all(is.na(f$fleet)) && all(f$value == 0))
+  expect_error(plot_catch(x), class = "opal_plot_no_catch")
+  expect_error(plot_hrate(x), class = "opal_plot_no_catch")
+})
+
+test_that("the spawning step of recruits is that of their parents (#311)", {
+  x <- quarterly_model(years = 2001:2002)
+  e <- .opal_object_inputs(x)
+  pass <- .opal_object_pass(x)
+  table <- function(e, by = "step") .opal_table_recruitment(pass, x$parameters, e, x$config, by)
+  expect_identical(table(e)$spawning_step, c(NA, 1:8))
+  # As with a delay of a step: the fish that settle at the end of step s + 1 are those of step s.
+  late <- e
+  late$settlement$step <- e$settlement$step - 1L
+  late$settlement <- late$settlement[-1, ]
+  expect_identical(table(late)$spawning_step, c(NA, NA, 1:7))
+  # Spawning in the first quarter only.
+  one <- e
+  one$settlement <- e$settlement[e$settlement$step %in% c(1, 5), ]
+  expect_identical(table(one)$spawning_step, c(NA, 1L, NA, NA, NA, 5L, NA, NA, NA))
+  # A year has one where its recruits are of one spawning.
+  expect_identical(table(one, "year")$spawning_step, c(1L, 5L))
+  expect_identical(table(e, "year")$spawning_step, c(NA_integer_, NA_integer_))
+  expect_equal(table(e, "year")$value, c(sum(table(e)$value[1:4]), sum(table(e)$value[5:8])))
+})
+
+test_that("a flow by step has the time at which the step begins, whoever takes it first (#311)", {
+  x <- quarterly_model(years = 2001:2002)
+  e <- walk_two_pulses(.opal_object_inputs(x), parts = c(0.7, 0.3))
+  # Fleet "b" takes its catch in the second pulse only, fleet "a" nothing in step 4.
+  times <- .opal_removal_times(e)
+  late <- abs(times$t - x$config$calendar$t_start[times$step]) > 1e-9
+  e$removals <- e$removals[!(e$removals$fleet == "b" & !late) & !(e$removals$fleet == "a" & times$step == 4), ]
+  pass <- list(catch = e$removals$catch, catch_at_age = lapply(seq_len(nrow(e$removals)), function(i) numeric(12)))
+  for (table in list(.opal_table_catch, .opal_table_catch_at_age)) {
+    d <- table(pass, NULL, e, x$config, "step")
+    expect_equal(d$t, x$config$calendar$t_start[d$step])
+  }
+  expect_true(4 %in% d$step)
+})
+
+test_that("get_f() has the fleets in the order of the data (#311)", {
+  d <- engine_data()
+  d$catch <- rbind(data.frame(fleet = "a", year = 2002:2005, value = 10), data.frame(
+    fleet = "b", year = 2001:2005, value = 10))[c("fleet", "year", "value")]
+  d$catch$units <- "t"
+  d <- engine_quiet(opal_data(fleets = d$fleets, catch = d$catch, indices = d$indices))
+  x <- engine_quiet(opal_obj(opal_setup(engine_config(data = d), engine = "event_walk")))
+  expect_identical(x$engine_inputs$removals$fleet[1], "b")
+  f <- get_f(x)
+  expect_identical(unique(f$fleet[f$quantity == "fishing_mortality"]), c(NA, "a", "b"))
 })

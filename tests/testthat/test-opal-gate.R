@@ -289,7 +289,14 @@ test_that("the functions that work are not stopped, and every row names an expor
   sampled <- function(x) s301_quiet(opal_mcmc(x, sampler = mock_opal_sampler, seed = 1))
   sampled_grid <- function() s301_quiet(opal_grid_mcmc(
     opal_grid(x, list(a = x$config)), sampler = mock_opal_sampler, seed = 1))
+  adjustable <- s301_fit(s301_config(estimate = c("catchability", "recruitment_deviation"),
+                                     rec_lambda = 1))
   calls <- list(
+    opal_bias_adjust = function() s301_quiet(opal_bias_adjust(adjustable)),
+    methot_taylor_ramp = function() methot_taylor_ramp(adjustable),
+    # So few data give no answer, which is no gate.
+    opal_tune_sigma_r = function() tryCatch(s301_quiet(opal_tune_sigma_r(adjustable)),
+                                            opal_tune_sigma_r_no_estimate = function(e) e),
     opal_build = function() opal_build(x), opal_rtmb = function() opal_rtmb(x),
     opal_update = function() opal_update(x, metadata = list(label = "a")),
     opal_save = function() opal_save(x, file), opal_read = function() opal_read(file),
@@ -343,7 +350,13 @@ test_that("the functions that work are not stopped, and every row names an expor
     opal_posterior = function() opal_posterior(sampled(fit)),
     opal_grid_mcmc = function() sampled_grid(),
     opal_grid_draws = function() opal_grid_draws(sampled_grid(), 4),
-    opal_msy = function() s301_quiet(opal_msy(fit)))
+    opal_msy = function() s301_quiet(opal_msy(fit)),
+    plot_prior_posterior = function() {
+      plot_prior_posterior(mcmc_attach(s301_object(mcmc_config())))
+    },
+    opal_osa = function() s301_quiet(opal_osa(fit)),
+    plot_osa_residuals = function() plot_osa_residuals(s301_quiet(opal_osa(fit))),
+    plot_osa_sdnr = function() plot_osa_sdnr(s301_quiet(opal_osa(fit))))
   expect_setequal(names(calls), setdiff(names(.opal_engine_functions), gate_refused()))
   for (fn in names(calls)) expect_no_error(calls[[fn]]())
 })

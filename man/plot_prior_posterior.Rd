@@ -4,26 +4,42 @@
 \alias{plot_prior_posterior}
 \title{Compare parameter priors and posterior distributions}
 \usage{
-plot_prior_posterior(x, parameters = NULL)
+plot_prior_posterior(x, parameters = NULL, scale = c("natural", "estimated"))
 }
 \arguments{
-\item{x}{An \code{opal_obj} with joint posterior samples and \code{data$priors}.}
+\item{x}{An \code{opal_obj} with posterior draws (\code{\link[=opal_mcmc]{opal_mcmc()}}) and priors.}
 
-\item{parameters}{Optional expanded active parameter names to plot.}
+\item{parameters}{Optional names of the parameters to plot. For a model set up with
+\code{engine = "event_walk"} they are labels of \code{\link[=opal_estimates]{opal_estimates()}}, such as \code{"B0"}, or the names of the
+draws; otherwise expanded names of the active parameters, such as \code{"par_sel[3]"}.}
+
+\item{scale}{Only for \code{engine = "event_walk"}: \code{"natural"} for the units of \code{\link[=opal_estimates]{opal_estimates()}}, or
+\code{"estimated"} for the scale on which the parameter is estimated and its prior is evaluated,
+often the log. For the engine of opal 0.2.0 the scale is always that of the estimate.}
 }
 \value{
-A ggplot with marginal posterior histograms and prior densities on
-each parameter's stored scale. Fixed and shared mapped elements are
-omitted when there is no unambiguous scalar prior correspondence.
+A ggplot with a panel for each parameter: a histogram of the draws and the prior density
+as a line, over the range of the draws.
 }
 \description{
-Compare parameter priors and posterior distributions
+For each estimated parameter with a prior, the histogram of its posterior draws and the density of
+its prior. Where the two look alike the data said little about the parameter.
 }
 \details{
-The displayed priors are the specified, untruncated densities.
-Optimiser/sampler bounds may truncate the realised target. For shared
-parameter maps, multiple prior contributions need not equal one density;
-such parameters and blocks with multiple priors are excluded with a warning.
+The displayed priors are the specified densities, not cut at the bounds of the parameter,
+which cut the posterior.
+
+With \code{engine = "event_walk"}, a prior on the scale of the estimate is shown in natural units as
+the density that it implies there. A value that several parameters share has one panel with all
+their names, and is found by each of them; its prior counts once, or under the legacy preset
+once for each of them, and the line is what results. A prior with a weight (\code{lambda}) other
+than 1 is shown with this weight. A Student prior with a weight of 0.25 or less has no finite
+integral and so no density: its panel has no line, and the plot says so. Parameters without a
+prior are left out with a message. Recruitment and initial deviations have a distribution with
+the SD \code{sigma_r} instead of a prior and are not shown.
+
+For the engine of opal 0.2.0, parameters that share a value and blocks with several priors are left
+out with a warning.
 }
 \seealso{
 Other assessment diagnostics:

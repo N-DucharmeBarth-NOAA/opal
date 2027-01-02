@@ -51,10 +51,13 @@ model that is not split and for a sum), those of the table, \code{value}, and \c
 \code{"dynamic_depletion"}), and \code{units}. \code{\link[=opal_derived]{opal_derived()}} has the standard errors of these;
 \item \code{get_numbers()}: \code{age}, and \code{units}, the count unit of the model;
 \item \code{get_catch()}: \code{fleet}, \code{age} (\code{NA} for all ages together) and \code{units}. The catch that the
-model takes, in the unit of the data;
-\item \code{get_f()}: \code{fleet} (\code{NA} for all together), \code{age} and \code{quantity};
-\item \code{get_recruitment()}: \code{pool}, \code{spawning_step} (\code{NA} for the youngest fish of the
-initial state) and \code{units}. Recruits have the time at which they enter the population;
+model takes, in the model's unit of weight or of numbers, as the data give weight or numbers. A
+step without catch of a fleet has no row, so a mean over the rows is one of the steps with catch;
+\item \code{get_f()}: \code{fleet} (\code{NA} for all together), \code{age} and \code{quantity}. Fleets are in the order of the data;
+one without any catch in the model has no row, as in \code{get_catch()};
+\item \code{get_recruitment()}: \code{pool}, \code{spawning_step} (the step in which their parents spawned; \code{NA} for the
+youngest fish of the initial state, where none enter, and for those of several spawnings together)
+and \code{units}. Recruits have the time at which they enter the population;
 \item \code{get_selectivity()}: \code{fleet}, and \code{age} or \code{length} (the middle of the bin), the other
 being \code{NA}.
 }
@@ -80,7 +83,8 @@ of a year: numbers and catch are added, and fishing mortality is the mean of the
 each with the same weight.
 
 The state of the stock has one time more than there are steps: the end of the last step is the
-start of the one after it.
+start of the one after it. What moves during a step (catch, fishing mortality) has the time at which
+the step begins. Only a \code{"harvest_rate"} has the time of its removal, of which a step can have several.
 
 \strong{Fishing mortality.} Each removal takes a fraction of the fish of an age, its
 \code{"harvest_rate"}, after the limit on catch that cannot be taken. With H the rate of all fleets

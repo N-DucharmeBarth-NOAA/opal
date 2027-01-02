@@ -91,9 +91,12 @@
 # The residuals of the indices of a model at `parameters`, fixed and random, with the SD that
 # the weight implies: exact without random effects, else RTMB's predictions
 # (.opal_predict_index()). `indices` is the configuration's table, whose rows
-# `index_records$row` names; `objective` is that of .opal_engine_object().
+# `index_records$row` names; `objective` is that of .opal_engine_object(). `informs`: for
+# each row why it has no residual but only informs a catchability, or "" (.opal_catchability_reason()).
 .opal_index_residuals <- function(inputs, parameters, indices, fleets = NULL, years = NULL,
-                                  objective = .opal_engine_objective) {
+                                  objective = .opal_engine_objective,
+                                  informs = .opal_catchability_reason(inputs),
+                                  clock = NULL) {
   r <- inputs$index_records
   walk <- .opal_engine(parameters, inputs)
   expected <- .opal_index_expected(walk$vulnerable, parameters, inputs, walk$vulnerable_unfished)
@@ -101,13 +104,18 @@
   chosen <- (is.null(fleets) | d$fleet %in% fleets) & (is.null(years) | d$year %in% years)
   observed <- inputs$index_obs[r$obs]
   reason <- ifelse(r$lambda == 0, "lambda = 0", ifelse(chosen, "", "not calculated"))
+  first <- informs != ""
+  reason[first] <- informs[first]
   k <- which(reason == "")
   z <- rep(NA_real_, nrow(r))
   if (length(inputs$random) && length(k)) {
-    object <- .opal_engine_object(inputs, objective, parameters, silent = TRUE)
     k <- k[order(r$obs[k])]
-    q <- .opal_predict_index(object, r$obs[k], r$obs[reason == "not calculated"],
-                             (expected$sd / sqrt(r$lambda))[k])
+    q <- .opal_with_tape_settings({
+      object <- .opal_engine_object(inputs, objective, parameters, silent = TRUE)
+      object$env$opal_clock <- clock
+      .opal_predict_index(object, r$obs[k], r$obs[reason == "not calculated" | first],
+                          (expected$sd / sqrt(r$lambda))[k], r$obs[first])
+    })
     z[k] <- q$residual
     reason[k] <- q$reason
   } else {
@@ -120,31 +128,43 @@
              reason = reason)
 }
 
-# Deviations ---------------------------------------------------------------------------
+# Which rows of `index_records` only inform a catchability that is a random effect without a prior
+# (#444): the first value that counts of each. Before it the catchability can be anything, so the
+# value has no predictive distribution, and until it is known the density of any other value has no
+# finite integral either. Given it, the integral over the catchability is the same constant
+# whatever the value is. So it has no residual and is given to all the others, also to those
+# before it, which changes none of them. A prior at the positions `weak` counts as none.
+.opal_informs_catchability <- function(inputs, weak = integer()) {
+  .opal_catchability_reason(inputs, weak) != ""
+}
 
-# The weighted term of the deviations `x`, `name` in the parameter list: independent normal
-# with SD `sigma_r`. It counts every element, also fixed and shared ones, as opal 0.2.0; #361
-# changes that (R33). Under simulate() random deviations are drawn here, before the walk reads
-# them, and those that the map fixes keep their values.
-.opal_deviation_term <- function(x, name, sigma_r, inputs, lambda) {
-  if (!length(x)) return(0)
-  if (inherits(x, "simref")) {
-    if (lambda == 0) {
-      warning("The deviations '", name, "' are simulated without their weight (lambda) of 0.",
-              call. = FALSE)
-    }
-    map <- inputs$map[[name]]
-    if (anyDuplicated(map[!is.na(map)])) {
-      stop("simulate() cannot draw the deviations '", name, "': some share one value.",
-           call. = FALSE)
-    }
-    # The values of the object, which may have been built at others than the configuration's.
-    fixed <- which(is.na(map))
-    fixed <- list(index = fixed, value = as.numeric(x$getOrig(fixed)))
-    get_recruitment_prior(x, sigma_r / sqrt(.opal_drawn_lambda(lambda)), fixed)
-    return(0)
-  }
-  if (lambda == 0) 0 else lambda * get_recruitment_prior(x, sigma_r)
+# The same as the reason why these values have no residual, "" for the others.
+.opal_catchability_reason <- function(inputs, weak = integer()) {
+  name <- "log_cpue_q"
+  r <- inputs$index_records
+  out <- rep("", nrow(r))
+  if (!name %in% inputs$random) return(out)
+  position <- .opal_catchability_position(inputs)
+  size <- length(inputs$parameters[[name]])
+  map <- inputs$map[[name]]
+  level <- if (is.null(map)) seq_len(size) else as.integer(map)
+  p <- inputs$priors
+  counts <- p$parameter == name & p$use & p$lambda != 0 & inputs$options$lambda_prior != 0
+  known <- level[setdiff(p$position[counts], weak)]
+  level <- level[position]
+  k <- which(r$lambda != 0 & !is.na(level) & !level %in% known)
+  k <- k[order(r$obs[k])]
+  first <- k[!duplicated(level[k])]
+  out[first] <- ifelse(tabulate(match(level[k], level[first]), length(first)) == 1L, .opal_reason$only,
+                       .opal_reason$catchability)
+  out
+}
+
+# The position in `log_cpue_q` of each row of `index_records`.
+.opal_catchability_position <- function(inputs) {
+  v <- inputs$version_values
+  v <- v[v$parameter == "log_cpue_q", , drop = FALSE]
+  v$position[match(inputs$index_records$catchability, v$version)]
 }
 
 # Priors -------------------------------------------------------------------------------
@@ -160,16 +180,14 @@
     stop("internal: no prior '", distribution, "'."))
 }
 
-# The weighted term of the table `priors`.
+# The weighted term of the table `priors`. Under simulate() the deviations have been drawn, with
+# their priors, before.
 .opal_prior_term <- function(parameters, priors, lambda) {
   k <- which(priors$use & priors$lambda != 0)
   if (!length(k) || lambda == 0) return(0)
   term <- lapply(split(k, .opal_key(priors$parameter[k], priors$distribution[k])), function(k) {
     x <- parameters[[priors$parameter[k[1L]]]]
-    if (inherits(x, "simref")) {
-      stop("simulate() cannot draw '", priors$parameter[k[1L]], "', random effects that have a ",
-           "prior: two densities do not say which one to draw from.", call. = FALSE)
-    }
+    if (inherits(x, "simref")) return(0)
     sum(priors$lambda[k] * .opal_prior_density(priors$distribution[k[1L]], x[priors$position[k]],
                                                priors$par1[k], priors$par2[k]))
   })
@@ -193,6 +211,7 @@
                                       o$lambda_recruitment)
   initial <- .opal_deviation_term(init_rdev_a, "init_rdev_a", sigma_r, inputs,
                                   o$lambda_initial_recruitment)
+  parameters <- .opal_draw_from_priors(parameters, inputs)
   prior <- .opal_prior_term(parameters, inputs$priors, o$lambda_prior)
   index_obs <- inputs$index_obs
   index_obs <- OBS(index_obs)
