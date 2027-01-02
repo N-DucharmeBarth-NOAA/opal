@@ -64,7 +64,7 @@ legacy_layout <- function(name, value, data, parameters) {
     out$index <- as.vector(col(value))
   } else if (p == "growth_k_multiplier") {
     out$version <- rep("base", n)
-    out$index <- as.integer(data$k_mult_ages - (data$min_age %||% 1L) + 1L)
+    out$index <- as.integer(data$k_mult_ages)
   } else {
     # Growth, its variability and the biology vectors: version "base",
     # element = age class (or length bin) for vectors.
@@ -159,7 +159,7 @@ legacy_engine_value <- function(rows, name, model) {
   } else if (all(!is.na(r$target))) {
     match(r$target, legacy_fleet_names(data$n_fishery))
   } else if (spec$parameter == "growth_k_multiplier") {
-    match(r$index, as.integer(data$k_mult_ages - (data$min_age %||% 1L) + 1L))
+    match(r$index, as.integer(data$k_mult_ages))
   } else r$index
   out <- value[order(key)]
   if (spec$quantity[1] %in% c("catchability", "index_observation") && length(source) == 1L) {

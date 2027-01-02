@@ -7,8 +7,9 @@
 
 # opal_config()'s default values of the settings that do not depend on the
 # data (CONFIG-SPEC section 5.2); the calendar, grid and unit settings are
-# shown separately, and length_grid_tails and catchability_unit go by the preset
-# (.opal_setting_of_preset()). A test checks these against opal_config().
+# shown separately, length_grid_tails and catchability_unit go by the preset
+# (.opal_setting_of_preset()), min_age is one step, and growth_first_age is in an
+# import only. A test checks these against opal_config().
 .opal_settings_defaults <- list(
   first_catch_step = 1L, catch_method = "harvest_rate", catch_newton_steps = 3L, f_cap = 2,
   catch_penalty_cv = 0.05, catch_spread_warning = 1 / 6, biology_timing = "auto",
@@ -34,7 +35,8 @@
 #'   selectivity: its slots by name in natural units, estimated ones starred,
 #'   with priors, and the derived quantity such as `L95` or `peak2`) (data frames), `n_estimated` (fixed effects), `n_random`
 #'   (random effects), `settings` (a data frame of the
-#'   non-default settings), `calendar` and `length_grid` (text).
+#'   non-default settings), `calendar` and `length_grid` (text), and
+#'   `fecundity` (text, only when it is opal's default, the weight).
 #' @seealso [opal_config()]
 #' @examples
 #' dat <- opal_data(
@@ -117,11 +119,12 @@ summary.opal_config <- function(object, ...) {
   n_random <- count(p[est & p$random, , drop = FALSE])
   s <- cfg$settings
   changed <- vapply(seq_len(nrow(s)), function(i) {
-    d <- if (s$setting[i] %in% c("length_grid_tails", "catchability_unit")) {
-      .opal_setting_of_preset(cfg, s$setting[i])
-    } else {
-      .opal_settings_defaults[[s$setting[i]]]
-    }
+    d <- switch(s$setting[i],
+                length_grid_tails = ,
+                catchability_unit = .opal_setting_of_preset(cfg, s$setting[i]),
+                min_age = .opal_setting(cfg, "dt"),
+                growth_first_age = NA,
+                .opal_settings_defaults[[s$setting[i]]])
     !is.na(s$target[i]) || (!is.null(d) && !identical(s$value[[i]], d))
   }, logical(1))
   settings <- s[changed, c("setting", "target"), drop = FALSE]
@@ -142,7 +145,8 @@ summary.opal_config <- function(object, ...) {
             setting("length_bin_count"))
   structure(list(fleets = fleet_table, indices = index_table, n_estimated = n_estimated,
                  n_random = n_random, selectivity = .opal_sel_describe(cfg),
-                 settings = settings, calendar = calendar, length_grid = grid),
+                 settings = settings, calendar = calendar, length_grid = grid,
+                 fecundity = .opal_fecundity_text(cfg)),
             class = "summary.opal_config")
 }
 
@@ -152,6 +156,7 @@ print.summary.opal_config <- function(x, ...) {
   cat("<opal_config> summary\n")
   cat(sprintf("Calendar: %s\n", x$calendar))
   cat(sprintf("Length grid: %s\n", x$length_grid))
+  if (!is.null(x$fecundity)) cat(sprintf("Fecundity: %s\n", x$fecundity))
   cat("\nFleets\n")
   if (nrow(x$fleets)) print(x$fleets, row.names = FALSE) else cat("  none\n")
   if (!is.null(x$selectivity) && nrow(x$selectivity)) {

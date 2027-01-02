@@ -638,7 +638,7 @@ t298_monthly <- function(first) {
 test_that("finding 2: first_age is the whole number of steps", {
   skip_on_cran()
   for (first in c(5, 10)) {
-    o <- t298_inputs(t298_monthly(first))$options
+    o <- t298_build(t298_monthly(first))$options
     expect_identical(as.numeric(o$first_age), first)
   }
 })
@@ -653,7 +653,7 @@ test_that("K multipliers: age in steps is index + first_age - 1", {
   rows$lower <- 0
   rows$upper <- Inf
   cfg$parameters <- rbind(cfg$parameters, rows)
-  x <- t298_inputs(cfg)
+  x <- t298_build(cfg)
   r <- t298_where(x, t298_version(x, "growth", "base"), "log_k_mult")
   expect_equal(r$index, 2:3)
   expect_equal(t298_values(x, "growth", "base", "log_k_mult"), log(c(0.9, 1.1)))

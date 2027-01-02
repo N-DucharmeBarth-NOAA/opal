@@ -112,7 +112,7 @@
     dt <- .opal_setting(cfg, "dt")
     if (is.null(n_age) || is.null(min_age) || is.null(dt) || n_age < 2L) return(NULL)
     k <- dt
-    x <- (min_age / dt + seq_len(n_age) - 1) * dt
+    x <- (.opal_first_age(cfg) + seq_len(n_age) - 1) * dt
     unit <- "yr"
   } else {
     x <- .opal_grid_mids(cfg)

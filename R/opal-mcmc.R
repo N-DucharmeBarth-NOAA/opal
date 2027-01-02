@@ -13,8 +13,10 @@
 #' draws in rows and named variables in columns; arrays use iteration, chain,
 #' and variable dimensions. Use [opal_mcmc()] to run a new sampler.
 #' @details
-#' A failed or unchecked import does not replace a previously checked, passing
-#' posterior; inspect `x$mcmc_history` for unselected attempts. Parameter-only
+#' A failed or unchecked import does not replace a posterior that passed its
+#' check, if that one also passes the limits that the import was checked with.
+#' A warning says which draws the object has; the others are in
+#' `x$mcmc_history`. Parameter-only
 #' imports lack sampler diagnostics, so a passing MCMC check requires richer
 #' sampler output. Full joint draws are required for random-effect projections.
 #'
@@ -30,6 +32,12 @@
 #' @export
 opal_attach_mcmc <- function(x, mcmc, settings = list(), check = TRUE,
                              check_args = list()) {
+  .opal_attach_draws(x, mcmc, settings, check, check_args)
+}
+
+# `bias`: the bias adjustments that the draws were sampled with, where that is known; else those of
+# the draws themselves or of the model.
+.opal_attach_draws <- function(x, mcmc, settings, check, check_args, bias = NULL) {
   validate_opal_obj(x, results = TRUE)
   # Of the runtimes made for sampling only the one that laplace = TRUE samples follows the option
   # opal.save_memory: the others have no use for a fast Hessian.
@@ -43,7 +51,8 @@ opal_attach_mcmc <- function(x, mcmc, settings = list(), check = TRUE,
     mcmc, if (v7) .opal_draw_layout(x) else opal_rtmb(x, fresh = TRUE), settings)
   if (is.null(candidate)) stop("Supply posterior draws.", call. = FALSE)
   if (v7) {
-    candidate$bias_adjustment <- (if (inherits(mcmc, "opal_mcmc")) mcmc$bias_adjustment) %||%
+    candidate$bias_adjustment <- bias %||%
+      (if (inherits(mcmc, "opal_mcmc")) mcmc$bias_adjustment) %||%
       .opal_bias_in_inputs(x[["engine_inputs"]])
   }
   candidate$target_id <- x$identity$target
@@ -55,16 +64,20 @@ opal_attach_mcmc <- function(x, mcmc, settings = list(), check = TRUE,
   # What was made from the fit stays: outputs, profiles. What was made from other draws goes.
   x$derived <- Filter(function(record) identical(record$scope, "fit"), x$derived)
   if (check) x <- .opal_run_check(x, "mcmc", check_args)
-  # Never replace a checked, passing posterior with a failed or unchecked run.
-  old_passed <- !is.null(old$mcmc) && isTRUE(old$validation$mcmc$passes) &&
-    .opal_validation_current(old, "mcmc")
-  rejected <- old_passed && !isTRUE(x$validation$mcmc$passes)
+  # A failed or unchecked run does not replace draws that passed, if they pass its limits too.
+  failed <- !isTRUE(x$validation$mcmc$passes)
+  judged <- if (failed) .opal_draws_judged(old, x$validation$mcmc$settings)
+  rejected <- isTRUE(judged$passes)
+  before <- old
+  # A check that was made again for this stays with the draws.
+  if (!is.null(judged$validation)) old$validation$mcmc <- judged$validation
   archived <- if (rejected) x else old
   selected <- if (rejected) old else x
   if (!is.null(archived$mcmc)) {
     selected$mcmc_history <- c(old$mcmc_history, list(list(
       status = if (rejected) "not_selected" else "previous",
       mcmc = archived$mcmc, validation = archived$validation$mcmc)))
+    if (failed) .opal_warn_draws_chosen(judged, before, checked = check)
   }
   .opal_obj_seal(selected)
 }
@@ -85,20 +98,32 @@ opal_attach_mcmc <- function(x, mcmc, settings = list(), check = TRUE,
 #' deviations. [opal_check()], [opal_posterior()] and the projections need
 #' these: the check of such draws covers their convergence only, so it never
 #' passes, and the others stop.
+#'
+#' Sampled recruitment and initial-age deviations need the full bias adjustment, not
+#' that of a penalised fit (see [methot_taylor_ramp()]). An object set up with
+#' `engine = "event_walk"` is sampled with it, whatever its configuration has; a
+#' message (`opal_mcmc_bias_adjustment`) says when the fit had another one. Its draws
+#' keep the adjustment that they were sampled with. Deviations with a weight (lambda)
+#' of 0 have no density and are refused (`opal_mcmc_deviation_weight`), unless they
+#' have a normal prior of their own, whose standard deviation the adjustment follows.
 #' @param x A configured or fitted `opal_obj`.
 #' @param sampler `"snuts"` or a function accepting an `obj` argument and sampler settings.
 #' @param init Initial-value policy or explicit sampler initial values.
 #' @param check Run posterior diagnostics.
 #' @param check_args Arguments passed to [opal_check()].
 #' @param ... Named sampler settings, including seed, chains, cores,
-#'   num_samples, and num_warmup. The obj, globals, lower, and upper arguments are reserved.
+#'   num_samples, num_warmup, adapt_delta and max_treedepth. The last two can also
+#'   be given in `control`, as [SparseNUTS::sample_snuts()] takes them. A setting
+#'   that it does not have is an error. The obj, globals, lower, and upper
+#'   arguments are reserved.
 #' @return An updated `opal_obj`, including portable samples and attempt history.
 #' @details
 #' Defaults are four chains, four cores, 1,000 warm-up iterations, and 500
 #' retained iterations per chain. Set `seed` and choose effort appropriate to
 #' the assessment. After sampling, inspect `x$validation$mcmc` and
-#' `x$mcmc_history`; a failed or unchecked attempt cannot replace a previously
-#' checked, passing posterior. [opal_as_tmbfit()] exposes the selected samples
+#' `x$mcmc_history`. A failed or unchecked attempt does not replace a posterior
+#' that passed its check, if that one also passes the limits of the new check; a
+#' warning says which draws the object has. [opal_as_tmbfit()] exposes the selected samples
 #'   to SparseNUTS plotting and diagnostic tools. Non-unit likelihood or prior
 #'   lambdas temper the posterior and are reported with a warning.
 #'
@@ -147,6 +172,7 @@ opal_attach_mcmc <- function(x, mcmc, settings = list(), check = TRUE,
 opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
                       check_args = list(), ...) {
   validate_opal_obj(x, results = TRUE)
+  .opal_check_sampled_weight(x)
   # Of the runtimes made for sampling only the one that laplace = TRUE samples follows the option
   # opal.save_memory: the others have no use for a fast Hessian.
   x <- .opal_saving_memory(opal_build(x))
@@ -164,11 +190,12 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
   fun <- if (is.function(sampler)) sampler else if (identical(sampler, "snuts")) {
     SparseNUTS::sample_snuts
   } else stop("Unknown sampler; supply 'snuts' or a function.", call. = FALSE)
+  snuts <- !is.function(sampler)
+  if (snuts) supplied <- .opal_snuts_arguments(supplied)
   args <- utils::modifyList(list(
     init = init, metric = "stan", skip_optimization = TRUE, laplace = FALSE,
     num_samples = 500L, num_warmup = 1000L, chains = 4L, cores = 4L), supplied)
   # Everything that can be refused comes before the runtime, whose Hessian can need much memory.
-  snuts <- !is.function(sampler)
   if (snuts) {
     args <- .opal_snuts_counts(args)
     # One chain, say, needs no process of its own.
@@ -196,12 +223,17 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
   # Without laplace = TRUE it has nothing to refuse, so these bounds are those of the run.
   if (snuts) .opal_check_laplace_metric(bounds, args)
   .opal_obj_portable(args, "sampler settings")
-  object <- if (isTRUE(args$laplace)) opal_rtmb(x, fresh = TRUE) else
+  laplace <- isTRUE(args$laplace)
+  target <- .opal_sampled_model(x)
+  other <- !is.null(target$other)
+  # With other bias adjustments this runtime only gives the state.
+  object <- if (laplace && !other) opal_rtmb(x, fresh = TRUE) else
     .opal_saving_memory(opal_rtmb(x, fresh = TRUE))
-  if (random && !isTRUE(args$laplace)) {
+  if (other && (laplace || !random)) object <- .opal_same_state(target$x, object)
+  if (random && !laplace) {
     # Sampling the joint density requires a full parameter vector and bounds.
     parameters <- object$env$parList(par = object$env$last.par.best)
-    object <- .opal_make_tape(x, parameters, x$map, random = NULL, silent = TRUE)
+    object <- .opal_make_tape(target$x, parameters, x$map, random = NULL, silent = TRUE)
     bounds <- list(lower = stats::setNames(rep(-Inf, length(object$par)), names(object$par)),
                    upper = stats::setNames(rep(Inf, length(object$par)), names(object$par)))
     fixed <- match(.opal_expand_parameter_names(names(x$bounds$lower)),
@@ -237,6 +269,7 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
                                     v7 = .opal_is_v7(x)))
   }
   warned <- .opal_warn_bias_below_one(x, sampled = TRUE)
+  .opal_inform_sampled_bias(x, target$other)
   # SparseNUTS changes settings of TMB.
   tape_settings <- TMB::config(DLL = "RTMB")
   on.exit(do.call(TMB::config, c(tape_settings, list(DLL = "RTMB"))), add = TRUE)
@@ -273,7 +306,140 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
               call. = FALSE)
     return(.opal_obj_seal(x))
   }
-  .opal_muffle_init_note(opal_attach_mcmc(x, result, settings, check, check_args), warned)
+  bias <- if (.opal_is_v7(x)) .opal_bias_in_inputs(target$x[["engine_inputs"]])
+  .opal_muffle_init_note(.opal_attach_draws(x, result, settings, check, check_args, bias), warned)
+}
+
+# The object `x` with the bias adjustments of sampled deviations (R35), and `other`: which blocks
+# of deviations have others in the fit of `x`; NULL when none has. The engine of 0.2.0 samples with
+# those of the fit, about which .opal_warn_bias_below_one() warns.
+.opal_sampled_model <- function(x) {
+  if (!.opal_is_v7(x)) return(list(x = x, other = NULL))
+  before <- .opal_bias_in_inputs(x[["engine_inputs"]])
+  x$engine_inputs <- .opal_inputs_for(x, sampled = TRUE)
+  after <- .opal_bias_in_inputs(x[["engine_inputs"]])
+  differ <- vapply(names(before), function(name) {
+    any(abs(before[[name]] - after[[name]]) > 1e-8)
+  }, NA)
+  list(x = x, other = if (any(differ)) names(before)[differ])
+}
+
+# The tape of `x` in the state of `object`, that of the same parameters with other constants.
+.opal_same_state <- function(x, object) {
+  parameters <- .opal_fit_or(x$fit$parameters, x$parameters)
+  tape <- .opal_make_tape(x, parameters, x$map, x$random, silent = TRUE)
+  tape$par <- object$par
+  tape$env$last.par.best <- object$env$last.par.best
+  tape
+}
+
+# A posterior needs a density for the deviations (decided 2026-12-31).
+.opal_check_sampled_weight <- function(x) {
+  if (!.opal_is_v7(x)) return(invisible())
+  inputs <- x[["engine_inputs"]]
+  blocks <- Filter(function(block) any(.opal_bias_estimated(x, block$parameter)),
+                   .opal_bias_blocks_of(x))
+  with_prior <- Filter(function(block) {
+    .opal_deviations_have_prior(inputs, block$parameter, x$map[[block$parameter]])
+  }, blocks)
+  if (length(with_prior) && any(.opal_bias_estimated(x, "log_sigma_r"))) {
+    .opal_abort("mcmc_deviation_prior", paste0("opal_mcmc(): ", .opal_two_scales_text(
+      vapply(with_prior, .opal_bias_lambda, 1, x = x))))
+  }
+  if (identical(.opal_setting(x[["config"]], "preset"), "legacy")) return(invisible())
+  none <- Filter(function(block) {
+    name <- block$parameter
+    .opal_deviations_without_density(inputs, name, x$map[[name]], length(x$parameters[[name]]))
+  }, blocks)
+  if (length(none)) {
+    .opal_abort("mcmc_deviation_weight", paste0("opal_mcmc(): ", .opal_no_density_text(names(none))))
+  }
+}
+
+# For deviations with a prior of their own beside an estimated sigma_r; `lambda` has their weights by
+# block. The bias adjustment is a constant, worked out at one sigma_r (decided 2027-01-01).
+.opal_two_scales_text <- function(lambda) {
+  keys <- names(lambda)
+  component <- c(recruitment = "recruitment", initial = "initial_recruitment")[keys]
+  off <- c(sprintf("cfg <- priors(cfg, \"%s\", prior = \"none\")",
+                   c(recruitment = "recruitment_deviation", initial = "initial_deviation")[keys]),
+           sprintf("cfg <- weights(cfg, \"%s\", lambda = 1)", component[lambda == 0]))
+  sprintf(paste(
+    "the %s deviations have a prior of their own and `sigma_r` is estimated: two scales for one",
+    "density, and a bias adjustment that is right at one `sigma_r` only. Fix `sigma_r`, cfg <-",
+    "parameter_values(cfg, \"sigma_r\", estimate = FALSE), or take the prior off, %s."),
+    paste(c(recruitment = "recruitment", initial = "initial-age")[keys], collapse = " and "),
+    paste(off, collapse = "; "))
+}
+
+.opal_no_density_text <- function(keys) {
+  noun <- c(recruitment = "recruitment", initial = "initial-age")[keys]
+  component <- c(recruitment = "recruitment", initial = "initial_recruitment")[keys]
+  sprintf(paste(
+    "the %s deviations have a weight (lambda) of 0 and no normal prior of their own, so they have",
+    "no density to integrate or sample them with. Give them one, %s, and set sigma_r as large as",
+    "the deviations may vary."),
+    paste(noun, collapse = " and "),
+    paste(sprintf("cfg <- weights(cfg, \"%s\", lambda = 1)", component), collapse = "; "))
+}
+
+# The posterior is then another model than the penalised fit, whose estimates only start it.
+.opal_inform_sampled_bias <- function(x, other) {
+  if (is.null(other)) return(invisible())
+  fitted <- !is.null(x$fit$opt)
+  .opal_inform("mcmc_bias_adjustment", sprintf(paste0(
+    "opal_mcmc(): the %s deviations are sampled with the bias adjustment that this needs, not with ",
+    if (fitted) "that of the penalised fit (%s). So the fit is where the chains start, not the mode of the posterior." else
+      "that of the configuration, which is for a penalised fit (%s)."), paste(c(recruitment = "recruitment", initial = "initial-age")[other],
+                         collapse = " and "),
+    paste(vapply(other, function(name) {
+      now <- .opal_bias_in_inputs(x[["engine_inputs"]])[[name]]
+      then <- .opal_bias_in_inputs(.opal_inputs_for(x, sampled = TRUE))[[name]]
+      sprintf("mean %s, now %s", format(signif(mean(now), 2)), format(signif(mean(then), 2)))
+    }, ""), collapse = "; ")))
+}
+
+# What `control` can have: SparseNUTS reads these and drops all others, without a message.
+.opal_snuts_control <- c("adapt_delta", "max_treedepth", "metric", "adapt_window",
+                         "adapt_init_buffer", "adapt_term_buffer")
+
+# The arguments that the user gave for SparseNUTS, with `adapt_delta` and `max_treedepth` in `control`,
+# where it takes them. It drops an argument that it does not have without a message, so one is an
+# error here.
+.opal_snuts_arguments <- function(supplied) {
+  stop_for <- function(text, ...) {
+    .opal_abort("mcmc_argument", paste0("opal_mcmc(): ", sprintf(text, ...)))
+  }
+  control <- supplied[["control"]] %||% list()
+  .opal_validate_named_list(control, "control")
+  for (name in intersect(c("adapt_delta", "max_treedepth"), names(supplied))) {
+    value <- supplied[[name]]
+    supplied[[name]] <- NULL
+    # NULL is as not given.
+    if (is.null(value)) next
+    if (!is.null(control[[name]]) && !isTRUE(all.equal(control[[name]], value))) {
+      stop_for("`%s` is %s as an argument and %s in `control`. Give it once.", name, format(value),
+               format(control[[name]]))
+    }
+    control[[name]] <- value
+  }
+  if (length(control)) supplied$control <- control
+  known <- setdiff(names(formals(SparseNUTS::sample_snuts)), "...")
+  unknown <- setdiff(names(supplied), known)
+  if (length(unknown)) {
+    stop_for("the sampler has no argument %s. Its arguments are in ?SparseNUTS::sample_snuts.",
+             .opal_enumerate(unknown, quote = TRUE))
+  }
+  unknown <- setdiff(names(control), .opal_snuts_control)
+  if (length(unknown)) {
+    stop_for("`control` has no element %s. The sampler takes %s.",
+             .opal_enumerate(unknown, quote = TRUE),
+             .opal_enumerate(.opal_snuts_control, 10L, quote = TRUE))
+  }
+  if ("warmup" %in% names(supplied) && !"iter" %in% names(supplied)) {
+    stop_for("`warmup` alone has no effect. Use `num_warmup`.")
+  }
+  supplied
 }
 
 # `args` with the numbers of samples, chains and so on, and the seed, as integers for SparseNUTS. Stan

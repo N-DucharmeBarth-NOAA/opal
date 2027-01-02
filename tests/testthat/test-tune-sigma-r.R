@@ -76,13 +76,13 @@ test_that("the penalty of \"ss3\" is SS3's formula, and opal's own with b = 1", 
   dev <- c(x$fit$parameters$rdev_y, x$fit$parameters$init_rdev_a)
   tape <- tune_free_tape(x)
   k <- which(names(tape$par) == "log_sigma_r")
-  slope <- function(b) .opal_sigma_ss3_slope(x, data.frame(dev = dev, b = b), 0.6)
+  slope <- function(b) .opal_sigma_ss3_slope(x, data.frame(dev = dev, b = b, weight = 1), 0.6)
   expect_equal(slope(rep(1, 35)), tape$gr(tape$par)[k], tolerance = 1e-10)
   expect_equal(slope(rep(0.4, 35)), tape$gr(tape$par)[k] - 0.6 * 35, tolerance = 1e-10)
 
   # Opal's penalty is taken out as the objective has it: a lambda on a block that
   # the map fixes at values other than 0 changes nothing.
-  counted <- data.frame(dev = x$fit$parameters$rdev_y, b = 0.4)
+  counted <- data.frame(dev = x$fit$parameters$rdev_y, b = 0.4, weight = 1)
   x$parameters$init_rdev_a[] <- x$fit$parameters$init_rdev_a[] <- c(0.5, -0.3, 0, 0.2, 0.1)
   x$map$init_rdev_a <- factor(rep(NA, 5))
   full <- .opal_sigma_ss3_slope(x, counted, 0.6)

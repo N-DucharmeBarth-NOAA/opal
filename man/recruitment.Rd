@@ -56,9 +56,16 @@ deviations (\code{"per_step"}: one per step; \code{"per_year"}: one per model ye
 are fixed; fixed).
 }
 
-On this version of the engine only the default (settlement at the
-spawning event, \code{"per_step"}) runs; other rows are kept and
-\code{opal_setup()} (#243) reports the stage that adds them (stage 7).
+With settlement at the spawning event, the default, the new engine
+(\code{opal_setup(engine = "event_walk")}) runs every \code{deviations}; that of opal
+0.2.0 runs \code{"per_step"} only. Other rows are kept, and \code{opal_setup()} reports
+the stage that adds them (stage 7).
+
+\strong{Deviations per year} (\code{"per_year"}): all steps of a model year take one
+deviation, so \code{sigma_r} is the standard deviation of a whole year. One
+deviation for the four quarters of a year varies recruitment of the year more
+than four independent ones with the same \code{sigma_r}, whose errors partly
+cancel: a \code{sigma_r} of 0.6 for quarters is about 0.32 for years.
 }
 \examples{
 # `year` is the calendar year; timing within it is `month` or `season`.

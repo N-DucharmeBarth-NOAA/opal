@@ -14,7 +14,8 @@ opal_config(
   year_start_month = 1L,
   first_year = NULL,
   last_year = NULL,
-  length_bins = NULL
+  length_bins = NULL,
+  min_age = NULL
 )
 
 \method{print}{opal_config}(x, ...)
@@ -55,6 +56,9 @@ start in January.}
 
 \item{length_bins}{The model's length bins, \code{c(start = , width = , count = )} in the model's length units (\code{"cm"}); \code{NULL} derives them from the
 length compositions.}
+
+\item{min_age}{Age in years of the first age class, the one that recruits
+enter: 0, or one step (\code{dt}, the default, \code{NULL}). See First age class.}
 
 \item{x}{An \code{opal_config} object.}
 
@@ -143,6 +147,28 @@ partition-specific versions are rows of \code{cfg$version_map}. Each row of
 these tables and of \code{cfg$timing} says who wrote it in \code{origin}
 (\code{"default"}, \code{"preset"}, \code{"data"} or \code{"user"}).
 
+\strong{First age class.} Age class \code{k} has the age \code{min_age + (k - 1) * dt} years.
+With \code{min_age = 0} the recruits are fish of age 0, as in Stock Synthesis. All
+ages of a model follow it: the reference ages of growth, \code{growth_t50},
+\code{growth_age_offset} and the K multipliers, vectors at age, selectivity at age,
+and the ages that tables and plots show. A model with \code{min_age = 0} equals one
+with \code{min_age = dt} whose ages are all one step higher, except for two formulas of
+Stock Synthesis that read the age of the oldest class itself:
+\code{growth_plus_group = "ss3_approximation"} and, slightly, double normal
+selectivity at age.
+Below the first reference age the growth curve goes on, so a fish of age 0 can
+differ from that of Stock Synthesis, which grows it in a straight line from the
+first length bin, and \code{biology()} stops when its mean length is not above 0.
+\code{min_age = 0} needs the new engine (\code{opal_setup(cfg, engine = "event_walk")}):
+that of opal 0.2.0 counts the ages of growth from one step. A model imported by
+\code{\link[=opal_from_legacy]{opal_from_legacy()}} keeps its growth, counted from one step.
+
+\strong{CV of length.} With growth variability \code{"cv"}, fish younger than the first
+reference age have its CV and those of the second and older that of the second,
+as in Stock Synthesis. The legacy preset continues the straight line between
+the two, as opal 0.2.0 does, and \code{\link[=opal_setup]{opal_setup()}} warns where that gives an SD not
+above 0.
+
 \strong{Length bins.} The model's length bins are uniform, set by the settings
 \code{length_bin_start}, \code{length_bin_width} and \code{length_bin_count} (in
 \code{length_units}). By default they come from the length compositions (with
@@ -167,8 +193,7 @@ natural mortality at length are those of the middle of the bin, also for the
 fish counted in it from beyond. The two hardly differ when the bins cover the
 fish. Change it with \code{setting(cfg, "length_grid_tails", "accumulate")};
 the starting value of B0 that \code{opal_config()} has already written stays as it
-is, while a default fecundity at age, which is fixed, follows the setting,
-unless growth or the length-weight relationship was changed since.
+is.
 When the new engine becomes the default one, the default preset will change to
 \code{"accumulate"}; the legacy preset keeps \code{"renormalise"}.
 

@@ -89,7 +89,8 @@
   # Rules on the length bins say nothing of a model without them.
   if (is.null(inputs$length_bins)) rules <- setdiff(rules, c("length_grid_tails", "length_within_age"))
   forms <- .opal_curve_forms(fit)
-  c(unlist(inputs$options[rules]), stats::setNames(forms$form, .opal_form_label(forms)))
+  c(unlist(inputs$options[rules]), .opal_named_cv_rule(fit),
+    stats::setNames(forms$form, .opal_form_label(forms)))
 }
 
 # The growth and selectivity curves: `quantity`, the `name` of the version and its `form`.
@@ -119,6 +120,54 @@
   ifelse(one, quantity, sprintf("%s of '%s'", quantity, versions$name))
 }
 
+# The rule for the CV outside the reference ages as text, NULL where there is nothing for it.
+.opal_cv_rule_v7 <- function(inputs) {
+  o <- inputs$options
+  rows <- function(version, name) {
+    v <- inputs$version_values
+    v[v$version == version & v$parameter == name, , drop = FALSE]
+  }
+  # Each growth curve with the variability that goes with it. An unfinished configuration given to
+  # init_from() can lack one of them.
+  used <- unique(inputs$biology[c("growth", "growth_variability")])
+  used <- used[!is.na(used$growth) &
+                 inputs$versions$form[used$growth_variability] %in% "cv", , drop = FALSE]
+  outside <- vapply(used$growth, function(growth) {
+    place <- function(name) {
+      inputs$constants[[name]][rows(growth, name)$position] - o$first_growth_age + 1
+    }
+    .opal_growth_has_outside(place("A1"), place("A2"), o$n_age, o$growth_plus_group,
+                             nrow(rows(growth, "log_k_mult")))
+  }, NA)
+  if (any(outside)) o$growth_cv_outside
+}
+.opal_cv_rule_v6 <- function(data) {
+  plus_group <- if (isTRUE(data$growth_plus_group_adjust)) "ss3_approximation" else "none"
+  if (!identical(data$growth_sd_model %||% "cv", "cv") || is.null(data$A1) || is.null(data$A2) ||
+        !.opal_growth_has_outside(data$A1, data$A2, data$n_age, plus_group,
+                                  length(data$k_mult_ages))) return(NULL)
+  if (isTRUE(data$growth_cv_hold)) "held" else "line"
+}
+.opal_cv_rule <- function(fit) {
+  if (.opal_is_v7(fit)) .opal_cv_rule_v7(fit[["engine_inputs"]]) else
+    .opal_cv_rule_v6(.opal_data_of(fit))
+}
+.opal_cv_rule_name <- "CV of length outside the reference ages"
+.opal_named_cv_rule <- function(fit) {
+  rule <- .opal_cv_rule(fit)
+  if (!is.null(rule)) stats::setNames(rule, .opal_cv_rule_name)
+}
+
+# The only rule in which fits of 0.2.0's engine can differ, as .opal_compare_rules() gives those
+# of others; NULL when they do not.
+.opal_compare_cv_rule <- function(fits) {
+  rule <- lapply(fits, function(fit) .opal_cv_rule(fit) %||% NA_character_)
+  if (!all(c("held", "line") %in% unlist(rule))) return(NULL)
+  out <- data.frame(rule = .opal_cv_rule_name, rule, stringsAsFactors = FALSE, check.names = FALSE)
+  names(out) <- c("rule", names(fits))
+  out
+}
+
 .opal_rules_of_v6 <- function(fit) {
   d <- .opal_data_of(fit)
   sel <- .opal_sel_fit_context(fit)
@@ -131,7 +180,8 @@
   growth <- growth[match(d$growth_model %||% "vonB", growth)]
   c(.opal_rules_v6,
     growth_plus_group = if (isTRUE(d$growth_plus_group_adjust)) "ss3_approximation" else "none",
-    growth = names(growth), `growth variability` = d$growth_sd_model %||% "cv", forms)
+    .opal_named_cv_rule(fit), growth = names(growth),
+    `growth variability` = d$growth_sd_model %||% "cv", forms)
 }
 
 # The rules in which the fits differ: a data frame with a row for each, `rule`, and a column for
@@ -187,16 +237,20 @@
   list(elements = e[!duplicated(e$key), , drop = FALSE], dt = named$dt)
 }
 
-# The elements `e` of a fit, with a row for each index where 0.2.0's engine has one value for
-# several of them.
+# The elements `e` of a fit, with a row for each name of an estimate with several: the indices
+# where 0.2.0's engine has one value for several of them, and the steps of a year with one
+# recruitment deviation, after the year itself.
 .opal_of_every_index <- function(e) {
   # A point of a profile can have nothing left to estimate.
   if (!nrow(e)) return(e)
   also <- strsplit(ifelse(is.na(e$also), "", e$also), "; ", fixed = TRUE)
   label <- as.character(unlist(Map(c, e$label, also), use.names = FALSE))
   e <- e[rep(seq_len(nrow(e)), 1L + lengths(also)), , drop = FALSE]
+  number <- sequence(1L + lengths(also)) - 1L
   e$label <- label
-  k <- !is.na(e$also)
+  k <- !is.na(e$also) & e$quantity %in% "recruitment_deviation"
+  e$step_in_year[k & number > 0L] <- number[k & number > 0L]
+  k <- !is.na(e$also) & !k
   of <- substr(label, 1L, nchar(label) - nchar(e$parameter) - 1L)
   e$version[k & !is.na(e$version)] <- of[k & !is.na(e$version)]
   e$target[k & !is.na(e$target)] <- of[k & !is.na(e$target)]
@@ -233,7 +287,7 @@
     a <- own$elements
     b <- ref$elements
     key <- intersect(b$key, a$key)
-    alone <- rbind(b[!(b$key %in% key), ], a[!(a$key %in% key), ])
+    alone <- rbind(.opal_not_compared(b, key), .opal_not_compared(a, key))
     twice <- alone$label %in% alone$label[duplicated(alone$label)]
     only[[i]] <<- paste0(alone$label, ifelse(twice, sprintf(" (%s)", alone$quantity), ""))
     a <- a[match(key, a$key), , drop = FALSE]
@@ -258,6 +312,15 @@
   unnamed <- names(fits)[vapply(estimates, is.null, NA)]
   .opal_inform_estimates(only, units, names(fits), reference, unnamed)
   do.call(rbind, rows)
+}
+
+# The rows of `e` whose names (`key`) the other fit does not have. The deviation of a year is
+# compared when its steps are.
+.opal_not_compared <- function(e, key) {
+  found <- e$key %in% key
+  by_step <- !is.na(e$also) & e$quantity %in% "recruitment_deviation" &
+    e$engine_name %in% e$engine_name[found]
+  e[!found & !by_step, , drop = FALSE]
 }
 
 .opal_inform_estimates <- function(only, units, labels, reference, unnamed) {

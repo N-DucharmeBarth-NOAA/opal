@@ -960,7 +960,7 @@ test_that("init_from() writes natural values, clamps init only and reproduces th
   start <- src$parameters
   start$par_sel[3, 3] <- -999
   m <- NULL
-  withCallingHandlers(init_from(cfg, start), opal_config_selectivity_clamped = function(c) {
+  withCallingHandlers(init_from(cfg, start, fixed = "replace"), opal_config_selectivity_clamped = function(c) {
     m <<- conditionMessage(c)
     invokeRestart("muffleMessage")
   })
@@ -1035,7 +1035,7 @@ test_that("init_from() clamps a logit slot beyond the range and says so (S7)", {
   start <- src$parameters
   start$par_sel[3, 5] <- 20
   m <- NULL
-  out <- withCallingHandlers(init_from(cfg, start), opal_config_selectivity_clamped = function(c) {
+  out <- withCallingHandlers(init_from(cfg, start, fixed = "replace"), opal_config_selectivity_clamped = function(c) {
     m <<- conditionMessage(c)
     invokeRestart("muffleMessage")
   })

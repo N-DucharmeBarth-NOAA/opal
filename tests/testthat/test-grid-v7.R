@@ -380,10 +380,10 @@ test_that("the arguments of a grid are checked before the first scenario (#301)"
   later$model$scientific_version <- "opal_model_contract_v8"
   later$identity <- .opal_obj_identity(later)
   expect_error(opal_grid(later, list(a = fixed)), "different scientific model contract")
-  # A bias adjustment that random deviations do not have is said here too.
+  # A bias adjustment that random deviations do not take is said here too (#361).
   low <- s301_random(s301_config(estimate = "recruitment_deviation", rec_lambda = 1))
   low <- s301_quiet(parameter_values(low, "recruitment_bias_adjustment", init = 0.5))
-  expect_length(s301_said(opal_grid(x, list(a = low)), "bias_adjust_value"), 1L)
+  expect_length(s301_said(opal_grid(x, list(a = low)), "setup_bias_adjustment_unused"), 1L)
 })
 
 test_that("a long error is cut with a mark, and print() passes its arguments on (#301)", {

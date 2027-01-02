@@ -273,7 +273,7 @@ test_that("a refit beside the answer whose adjustment jumps for ever is a failur
 
   # With the deviation at the bound named, where there is one.
   x <- tune_base()
-  b <- .opal_sigma_bias_of(x)
+  b <- .opal_bias_of(x)
   b$bias_adj_y[8] <- 0
   state <- list(x = x, vectors = b, mt = list(at_bound = list(rdev_y = 8L)))
   fit <- .opal_sigma_settle_b(function(value, state, share) {
