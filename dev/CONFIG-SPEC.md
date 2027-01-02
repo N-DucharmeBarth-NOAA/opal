@@ -2809,7 +2809,8 @@ likelihood reads them (step 12.5 is step 12).
 | `new_engine_only` | E | *(#311)* `get_composition_fit()`, `get_index_fit()`, `get_mean_size_fit()` and the tables of the stock: `x` is not an object of the new engine. For one of 0.2.0's engine it names `opal_report()` and the plots |
 | `table_source` | E | *(proposed, #311)* `get_ssb()` and the other tables of the stock: `source` is not "fit" or "mcmc", or `draws` was given without "mcmc" |
 | `trend_no_fit` | E | *(proposed, #311)* `get_recruitment_trend()` of an object without a fit |
-| `no_deviations` | E | *(proposed, #311)* `plot_recruitment_trend()`: no recruitment deviation is estimated |
+| `plot_grid_failed` | E | *(proposed, #311)* `plot_recruitment_trend()` of a grid of which every scenario failed |
+| `plot_scenarios_left_out` | M | *(proposed, #311)* `plot_recruitment_trend()` of a grid with failed scenarios, which it names |
 | `plot_runtime` | E | *(#311)* the plots of a fitted model: the RTMB objective of a model of the new engine in place of its object |
 | `plot_no_composition` | E | *(#311)* `plot_composition()`, `plot_mean_size()`: no sample matches the selection |
 | `plot_no_catch` | E | *(#311)* `plot_catch()`, `plot_hrate()`: no fleet takes a catch in the model |

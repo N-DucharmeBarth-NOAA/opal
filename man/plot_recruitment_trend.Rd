@@ -12,7 +12,8 @@ get_recruitment_trend(x, source = "fit")
 \arguments{
 \item{x}{A fitted \code{\link[=opal_obj]{opal_obj()}} of the new engine. Also a list of them or the value of
 \code{\link[=opal_grid]{opal_grid()}}, for which
-\code{plot_recruitment_trend()} draws the upper panel of each.}
+\code{plot_recruitment_trend()} draws the upper panel of each. Scenarios of a grid that failed are left
+out, with a message.}
 
 \item{source}{\code{"fit"} for the estimates, or \code{"mcmc"} for the draws of \code{\link[=opal_mcmc]{opal_mcmc()}}: their means, with the
 2.5 and 97.5\% quantiles. The test is that of the means.}
@@ -24,7 +25,7 @@ get_recruitment_trend(x, source = "fit")
 three data frames:
 \itemize{
 \item \code{trend}, with one row: \code{slope} (of the deviations, for 10 years), its \code{se}, \code{p}, the
-\code{autocorrelation} of neighbouring deviations, the \code{sd} of the deviations,
+\code{autocorrelation} of the residuals from the line (\code{NA} without neighbours), the \code{sd} of the deviations,
 \code{sigma_r}, and the numbers of deviations estimated (\code{n}) and informed by the data
 (\code{n_informed}). \code{slope}, \code{se} and \code{p} are \code{NA} with fewer than three informed deviations;
 \item \code{deviations}, with one row for each: \code{label} as in \code{\link[=opal_estimates]{opal_estimates()}}, \code{t} (the time of
@@ -42,7 +43,7 @@ residuals of the fit do not show this, because the fit is good: the deviations m
 \details{
 \strong{The upper panel} has the estimated deviations with 95\% intervals and a straight line fitted to them by
 least squares. Points are pale where the data say little about a deviation: its standard error is
-above 0.8 times the standard deviation that the model gives to deviations. These are left out of
+above 0.8 times the one that it would have without data, from the density of the deviations alone. These are left out of
 the line and its test. Without valid standard errors (see \code{\link[=opal_estimates]{opal_estimates()}}) no deviation is left
 out, also not those at the end that no data reach, and the caption says so.
 
@@ -62,15 +63,27 @@ Draws have a 95\% interval (dotted); a fit stores no standard error of this rati
 \strong{The test} is the t-test of the slope. In simulations of 30 years in which recruitment had no
 trend it gave p below 0.1 in 12.5\% of the data sets. It found a catchability that grows by 3\% a year in
 48\% and one that grows by 6\% in 91\% of them. The test takes the deviations as independent: where
-recruitment is correlated from year to year it finds a trend too often. In 30 correlated values
-without a trend it gives p below 0.1 in 10, 17, 28 and 40\% of cases at a first-order autocorrelation
-of 0, 0.2, 0.4 and 0.6. Judge p beside the autocorrelation, which is given for this reason.
+recruitment is correlated from step to step (from year to year in an annual model) it finds a trend too often.
+Judge p beside the \code{autocorrelation}, which is given for this reason. It is that of what is left after the
+line, because a trend alone makes neighbours alike. In 30 values without a trend (20,000 simulated series):\tabular{lll}{
+   Autocorrelation of recruitment \tab \code{autocorrelation} shown, on average \tab p below 0.1 \cr
+   0 \tab -0.06 \tab 10\% \cr
+   0.2 \tab 0.10 \tab 18\% \cr
+   0.4 \tab 0.26 \tab 27\% \cr
+   0.6 \tab 0.42 \tab 41\% \cr
+}
+
+
+Neighbours are the deviations of two consecutive spawnings. A deviation that is fixed, left out or shared has
+none, and without any neighbours there is no autocorrelation.
 
 \strong{This is no verdict on a model.} The limit of 0.1 is that of the paper, which calls it arbitrary, and
 \code{\link[=opal_check]{opal_check()}} does not use it. A real change in the productivity of the stock looks the same.
 With a trend, look at what else could have changed: let catchability vary over time
 (\code{\link[=vary]{vary()}}) or add a creep to the index, look at natural mortality, and fit the model without
 deviations to see what they explain.
+
+A model without estimated deviations has its panels too, the upper one with these words.
 
 Deviations of the initial numbers at age are not in the trend, nor are deviations that are
 fixed. Deviations that share an estimate are one point, at the mean of their times. A model with
