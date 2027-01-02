@@ -34,10 +34,11 @@ benchmark_ab_main <- function() {
   extra_count_elapsed <- 0
   # Each library needs one fresh idle reference, as in the multi-case runner.
   idle <- setNames(vector("list", length(libraries)), names(libraries))
-  measure <- function(case, version, iterations, round, position) {
+  measure <- function(case, version, iterations, round, position,
+                      hold = benchmark_round_hold(round), step = 1L) {
     elapsed <- system.time(value <- run_benchmarks(
       cases = case, library = libraries[[version]], iterations = iterations,
-      idle = idle[[version]], count_starts = round == 0L))
+      idle = idle[[version]], count_starts = round == 0L, hold = hold))
     if (round == 0L && case == "opaka_fit") {
       count_elapsed <<- count_elapsed + elapsed[["elapsed"]]
       extra_count_elapsed <<- extra_count_elapsed +
@@ -48,20 +49,23 @@ benchmark_ab_main <- function() {
     value$round <- round
     value$version <- version
     value$position <- position
+    value$held_mb <- hold
+    value$step <- step
     measurements[[length(measurements) + 1L]] <<- value
     # Preserve partial results even when a later benchmark fails.
     write.csv(do.call(rbind, measurements), file.path(out, "rounds.csv"),
               row.names = FALSE)
   }
-  for (case in timing_cases) {
-    for (round in seq_len(benchmark_case_rounds(case, rounds))) {
-      # Alternate which revision runs first so within-pair drift cancels.
-      order <- if (round %% 2L) names(libraries) else rev(names(libraries))
-      for (position in seq_along(order)) {
-        single <- grepl("_fit$", case) || case %in% benchmark_single_run_cases()
-        measure(case, order[[position]], if (single) 1L else 20L, round, position)
-      }
+  measure_round <- function(case, round, ...) {
+    # Alternate which revision runs first so within-pair drift cancels.
+    order <- if (round %% 2L) names(libraries) else rev(names(libraries))
+    for (position in seq_along(order)) {
+      single <- grepl("_fit$", case) || case %in% benchmark_single_run_cases()
+      measure(case, order[[position]], if (single) 1L else 20L, round, position, ...)
     }
+  }
+  for (case in timing_cases) {
+    for (round in seq_len(benchmark_case_rounds(case, rounds))) measure_round(case, round)
   }
   # Count measurements use paired starts on the same runner.
   for (case in count_cases) {
@@ -69,11 +73,26 @@ benchmark_ab_main <- function() {
       measure(case, names(libraries)[[position]], 1L, 0L, position)
     }
   }
+  tolerance <- benchmark_tolerance()
+  # Peak RSS over the limit: ten more amounts, and one decision on all rounds.
+  second_step <- character()
+  for (case in Filter(benchmark_has_second_step, timing_cases)) {
+    first <- benchmark_peak_medians(do.call(rbind, measurements), case)
+    if (!benchmark_peak_over(first, tolerance)) next
+    done <- benchmark_case_rounds(case, rounds)
+    holds <- benchmark_second_holds()
+    for (i in seq_along(holds)) measure_round(case, done + i, hold = holds[[i]], step = 2L)
+    all <- benchmark_peak_medians(do.call(rbind, measurements), case)
+    text <- benchmark_second_step_text(case, done, first, all, tolerance)
+    message(text)
+    second_step <- c(second_step, text)
+  }
   raw <- do.call(rbind, measurements)
+  # The second step is for peak RSS only.
+  raw <- raw[raw$step == 1L | raw$metric == "peak_rss_bytes", ]
   # Optimizer-path metrics come from the dedicated count comparison only.
   counts <- raw[raw$round == 0L & benchmark_path_metric(raw$case, raw$metric), ]
   raw <- raw[raw$round > 0L & !benchmark_path_metric(raw$case, raw$metric), ]
-  tolerance <- benchmark_tolerance()
   results <- list()
   paired <- NULL
   if ("opaka_fit" %in% count_cases) {
@@ -184,12 +203,19 @@ benchmark_ab_main <- function() {
   metadata$skipped_cases <- skipped
   metadata$gated_count_cases <- intersect(count_cases, benchmark_gated_count_cases())
   metadata$rounds <- rounds
+  metadata$peak_rss_second_step <- second_step
   metadata$opaka_count_elapsed_seconds <- count_elapsed
   metadata$opaka_extra_starts_seconds <- extra_count_elapsed
   metadata$round_order <- "BASE first in odd rounds, HEAD first in even rounds"
   attr(results, "benchmark_metadata") <- metadata
   attr(results, "not_comparable") <- unique(not_comparable)
   write_benchmark_results(results, out)
+  if (length(second_step)) {
+    cat(paste(c("", "## Peak RSS: second step", "",
+                "Over the limit after the rounds, so measured at ten more amounts held; the median",
+                "of all rounds decides.", "", paste("-", second_step)), collapse = "\n"), "\n",
+        file = file.path(out, "summary.md"), append = TRUE)
+  }
   if (nrow(skipped)) {
     note <- c("", "## Skipped cases", "",
               paste("Not compared: a library lacks the data sets or functions these cases use",

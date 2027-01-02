@@ -97,12 +97,13 @@ test_that("a failed process says what went wrong in it (#301)", {
   x <- s301_object(mcmc_config())
   session <- Sys.getpid()
   real <- SparseNUTS::sample_snuts
-  failed <- function(...) {
-    s301_said(utils::capture.output(y <- opal_mcmc(
-      x, seed = 1, chains = 2, cores = 2, num_warmup = 5, num_samples = 5, ...)),
+  # `listen` gets each message of the run. It is inside s301_said(), which lets none out.
+  failed <- function(listen = function(m) NULL) {
+    s301_said(utils::capture.output(y <- withCallingHandlers(opal_mcmc(
+      x, seed = 1, chains = 2, cores = 2, num_warmup = 5, num_samples = 5), message = listen)),
       "mcmc_chains_failed")
   }
-  failing <- function(change, what = "fn") {
+  failing <- function(change, what = "fn", ...) {
     local_mocked_bindings(sample_snuts = mcmc_as_snuts(function(obj, ...) {
       # `change` acts in the processes only, below what opal gives to the sampler.
       inner <- environment(obj[[what]])
@@ -111,7 +112,7 @@ test_that("a failed process says what went wrong in it (#301)", {
       inner$f <- change(before)
       real(obj, ...)
     }), .package = "SparseNUTS")
-    failed()
+    failed(...)
   }
   error <- failing(function(f) function(...) {
     if (Sys.getpid() != session) stop("no such \n function")
@@ -131,9 +132,25 @@ test_that("a failed process says what went wrong in it (#301)", {
     f(...)
   })
   expect_match(silent, "are lost. It gave no reason. Known causes", fixed = TRUE)
-  # What Stan writes before the process ends.
-  expect_match(failed(control = list(adapt_delta = 2)), "It said: 2 is not a valid value for",
-               fixed = TRUE)
+  # What a process wrote before it ended. StanEstimators reads that of a process that has ended only
+  # while another is alive, so the second one here ends when the session has it, or after two minutes.
+  folder <- withr::local_tempdir()
+  heard <- file.path(folder, "heard")
+  written <- failing(function(f) function(...) {
+    if (Sys.getpid() != session) {
+      if (dir.create(file.path(folder, "first"), showWarnings = FALSE)) {
+        cat("lost its way\n", file = stderr())
+      } else {
+        for (i in 1:1200) if (file.exists(heard)) break else Sys.sleep(0.1)
+      }
+      quit("no")
+    }
+    f(...)
+  }, listen = function(m) {
+    if (grepl("lost its way", conditionMessage(m))) file.create(heard)
+  })
+  expect_true(file.exists(heard))
+  expect_match(written, "are lost. It said: lost its way. Known causes", fixed = TRUE)
   expect_length(list.files(tempdir(), "^opal-mcmc-"), 0L)
 })
 
@@ -161,4 +178,22 @@ test_that("the first failure of a process is noted, once and in short (#301)", {
   unlink(file)
   expect_identical(.opal_process_reasons(file, long), strrep("x", 300))
   expect_length(.opal_process_reasons(file, "Preparing parallel workspace"), 0L)
+})
+
+test_that("a setting that Stan refuses is an error before sampling, on both engines (#301)", {
+  for (engine in c("event_walk", "0.2.0")) {
+    x <- s301_object(mcmc_config(), engine = engine)
+    refused <- function(control, text) {
+      expect_error(opal_mcmc(x, control = control), text, fixed = TRUE,
+                   class = "opal_mcmc_argument")
+    }
+    for (value in list(2, 0, 1, NA_real_, "0.9", c(0.8, 0.9))) {
+      refused(list(adapt_delta = value), "`adapt_delta` must be one number between 0 and 1.")
+    }
+    for (value in list(0, 2.5, Inf)) {
+      refused(list(max_treedepth = value), "`max_treedepth` must be one whole number from 1.")
+    }
+  }
+  expect_silent(.opal_check_snuts_limits(list(adapt_delta = 0.99, max_treedepth = 1)))
+  expect_silent(.opal_check_snuts_limits(NULL))
 })

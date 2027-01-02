@@ -41,9 +41,12 @@
 #' weighted (its likelihood weight, `lambda`), and the shares are of the
 #' objective, the sum of the weighted terms (invariant 6).
 #'
-#' @param fit A fitted model without random effects: the result of
-#'   [opal_fit()]. A fit with random effects is an error (`weights_fit`):
-#'   its objective is the Laplace marginal, not the sum of the terms.
+#' With random effects, such as recruitment deviations, the terms are those of the joint objective at
+#' the fitted random effects, and the shares are of their sum. The fit minimises another number, the
+#' objective with the random effects integrated out, which is not a sum of terms; the printout gives
+#' both. So compare the data sets of one fit with each other, not with those of a penalised fit.
+#'
+#' @param fit A fitted model: the result of [opal_fit()].
 #' @param cfg Optional: the [opal_config()] the fit was set up from, to name
 #'   fleets and indices; otherwise they are named by their position
 #'   (`"fleet_1"`, `"index_1"`). A fit set up with `engine = "event_walk"` has
@@ -75,22 +78,18 @@ opal_data_weights <- function(fit, cfg = NULL) {
     .opal_abort("weights_fit", "opal_data_weights(): `fit` must be a fitted model from opal_fit().")
   }
   if (.opal_is_v7(fit)) validate_opal_obj(fit)
-  if (length(fit$random)) {
-    # opt$par holds only the fixed effects and fn() is the Laplace marginal,
-    # not the sum of the joint terms (review 4, S2).
-    .opal_abort("weights_fit", sprintf(
-      "opal_data_weights(): fits with random effects (%s) are not supported yet; the weights of the joint terms at the fitted random effects are not the Laplace objective.",
-      paste(fit$random, collapse = ", ")))
-  }
   .opal_check_fit_config("opal_data_weights", cfg, fit, "weights_fit")
   par <- fit$fit$opt$par
   rt <- opal_rtmb(fit)
   weighed <- if (.opal_is_v7(fit)) .opal_weigh_v7(fit) else .opal_weigh_v6(fit, rt, cfg)
-  # The objective is the sum of the seven weighted terms (invariant 6).
+  # The objective is the sum of the seven weighted terms (invariant 6). With random effects that is
+  # the joint objective at their fitted values; the one that is minimised integrates them out.
   total <- sum(vapply(weighed$terms, sum, numeric(1)))
   # Guard: a term added to the engine's objective and missing here would
   # make the shares wrong without notice.
-  objective <- as.numeric(rt$fn(par))
+  marginal <- as.numeric(rt$fn(par))
+  joint <- .opal_obj_has_random(fit)
+  objective <- if (joint) as.numeric(rt$env$f(.opal_weights_par(fit, rt))) else marginal
   if (!is.finite(total) || !is.finite(objective)) {
     .opal_abort("weights_fit", sprintf(
       "opal_data_weights(): the objective or its weighted terms are not finite at the fitted values (objective %s, terms %s).",
@@ -102,7 +101,14 @@ opal_data_weights <- function(fit, cfg = NULL) {
       format(total, digits = 10), format(objective, digits = 10)))
   }
   out <- .opal_weights_table(weighed, total, .opal_dispersion_bounds(fit, par))
-  structure(out, class = c("opal_data_weights", "data.frame"), objective = total)
+  structure(out, class = c("opal_data_weights", "data.frame"), objective = total,
+            marginal = if (joint) marginal)
+}
+
+# The vector at which the terms are taken, as the tape `rt` has it: the estimates, with random effects
+# also their fitted values.
+.opal_weights_par <- function(fit, rt) {
+  if (.opal_obj_has_random(fit)) fit$fit$last_par_best else fit$fit$opt$par
 }
 
 # The rows of opal_data_weights() from what .opal_weigh_v6() and .opal_weigh_v7() return, a list
@@ -192,9 +198,9 @@ opal_data_weights <- function(fit, cfg = NULL) {
 # Those of a fit of 0.2.0's engine from its runtime `rt`. Its data have numbers for fleets and
 # indices; `cfg` names them.
 .opal_weigh_v6 <- function(fit, rt, cfg) {
-  par <- fit$fit$opt$par
+  par <- .opal_weights_par(fit, rt)
   report <- rt$report(par)
-  parameters <- rt$env$parList(par)
+  parameters <- if (.opal_obj_has_random(fit)) rt$env$parList(par = par) else rt$env$parList(par)
   d <- .opal_data_of(fit)
   # Names: the adapter's own order of fleets and engine indices (an
   # import keeps its source's index numbering; an index with several
@@ -266,7 +272,12 @@ print.opal_data_weights <- function(x, digits = 3, ...) {
     print(as.data.frame(unclass(x), stringsAsFactors = FALSE), ...)
     return(invisible(x))
   }
-  cat(sprintf("Data weights (objective %s):\n", format(attr(x, "objective"), digits = 8)))
+  marginal <- attr(x, "marginal")
+  value <- format(attr(x, "objective"), digits = 8)
+  cat(if (is.null(marginal)) sprintf("Data weights (objective %s):\n", value) else sprintf(paste0(
+    "Data weights, as shares of the joint objective at the fitted random effects (%s).\n",
+    "The fit minimises the objective with the random effects integrated out (%s).\n"),
+    value, format(marginal, digits = 8)))
   y <- as.data.frame(unclass(x), stringsAsFactors = FALSE)
   attr(y, "objective") <- NULL
   y$share <- sprintf("%.1f%%", 100 * y$share)

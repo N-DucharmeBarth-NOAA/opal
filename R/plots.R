@@ -1,4 +1,5 @@
 .opal_model_input <- function(data, object = NULL) {
+  .opal_refuse_new_objective(data, object)
   if (inherits(data, "opal_fit")) data <- opal_from_fit(data)
   if (inherits(data, "opal_obj")) {
     if (!is.null(object)) stop("Do not supply a separate objective with an opal_obj.", call. = FALSE)
@@ -9,6 +10,19 @@
   }
   if (is.null(object)) stop("Supply an Opal object or both model data and an RTMB objective.", call. = FALSE)
   list(data = data, object = object, meta = NULL)
+}
+
+# The plots that work on both engines: a model of the new one is given as the whole object, never
+# as its runtime, and not as a stored point of a profile.
+.opal_refuse_new_objective <- function(data, object) {
+  found <- .opal_find_new_engine(list(data, object))
+  for (x in found) .opal_refuse_point(x)
+  if (length(.opal_find_new_engine(list(object))) ||
+      any(vapply(found, .opal_is_new_runtime, NA))) {
+    .opal_abort("plot_runtime", paste(
+      "A model of the new engine is drawn from its object alone: give the opal_obj, not its",
+      "RTMB objective."))
+  }
 }
 
 # TRUE for a list of Opal objects or legacy fits (several models to draw).
@@ -201,6 +215,34 @@ plot_catch <- function(data, obj = NULL, plot_resid = FALSE, weight_units = NULL
   df
 }
 
+# The models' `frames` with `is_obs`: whether an observation is to be drawn, which no earlier model has in
+# its `cell` (series and step). The one observation of a cell is the same in all models. Several are told
+# apart by `when`, the month or the season of the data; where the models do not say the same of them, by
+# their values, and if none is equal by their order.
+.opal_plot_first_seen <- function(frames) {
+  kind <- function(when) unique(sub(" .*", "", when))
+  # Which of the observations `new` of a cell are among those that earlier models have, `old`.
+  known <- function(new, old) {
+    if (nrow(new) == 1L && nrow(old) == 1L) return(TRUE)
+    kinds <- kind(c(new$when, old$when))
+    if (length(kinds) == 1L && !is.na(kinds)) return(new$when %in% old$when)
+    same <- vapply(new$value, function(v) any(abs(v - old$value) <= 1e-9 * abs(v)), NA)
+    if (any(same)) same else seq_len(nrow(new)) <= nrow(old)
+  }
+  drawn <- NULL
+  for (j in seq_along(frames)) {
+    f <- frames[[j]]
+    of <- data.frame(cell = f$cell, when = f[["when"]] %||% NA_character_, value = f$value)
+    f$is_obs <- !(of$cell %in% drawn$cell)
+    for (i in split(which(!f$is_obs), of$cell[!f$is_obs])) {
+      f$is_obs[i] <- !known(of[i, ], drawn[drawn$cell == of$cell[i[1L]], ])
+    }
+    drawn <- rbind(drawn, of[f$is_obs, ])
+    frames[[j]] <- f
+  }
+  frames
+}
+
 # Panels of the models of a configured list: one for each index and month of
 # the year, over the union of the models' indices and calendar times, so each
 # model is drawn where it has values (partly overlapping years are fine, and a
@@ -215,7 +257,6 @@ plot_catch <- function(data, obj = NULL, plot_resid = FALSE, weight_units = NULL
 .opal_plot_cpue_panels <- function(frames, labels, year_start_month) {
   first <- frames[[1]]
   known <- unique(first$series)
-  seen <- character()
   mapped <- list()
   for (j in seq_along(frames)) {
     f <- frames[[j]]
@@ -240,10 +281,9 @@ plot_catch <- function(data, obj = NULL, plot_resid = FALSE, weight_units = NULL
     known <- union(known, f$series)
     f$key <- paste(f$series, f$month %% 12L)
     f$cell <- paste(f$series, f$month)
-    f$is_obs <- !(f$cell %in% seen)
-    seen <- union(seen, f$cell)
     frames[[j]] <- f
   }
+  frames <- .opal_plot_first_seen(frames)
   # Panel labels and order from the first model that has each one.
   all <- do.call(rbind, lapply(frames, function(f) f[c("key", "series", "slot", "month")]))
   all <- all[!duplicated(all$key), , drop = FALSE]
@@ -261,14 +301,14 @@ plot_catch <- function(data, obj = NULL, plot_resid = FALSE, weight_units = NULL
     f$panel <- all$panel[k]
     f$panel_order <- all$order[k]
     f$unit <- NA_real_
-    f[setdiff(names(f), c("key", "cell", "slot", "series", "month"))]
+    f[setdiff(names(f), c("key", "cell", "slot"))]
   })
   # A model whose series were mapped may be in other units (0.2.0 scales the
   # index of each quarter): its ratio to the observations already placed in each
   # panel, from all the earlier models, at the times they share. Models that
   # share the index name are assumed to be in the same units and are never
   # rescaled.
-  placed <- frames[[1]][c("panel", "time", "value")]
+  placed <- frames[[1]][c("panel", "month", "value")]
   for (j in seq_along(frames)[-1L]) {
     f <- frames[[j]]
     info <- mapped[[as.character(j)]]
@@ -277,11 +317,12 @@ plot_catch <- function(data, obj = NULL, plot_resid = FALSE, weight_units = NULL
       for (panel in unique(f$panel)) {
         i <- which(f$panel == panel)
         at <- placed[placed$panel == panel, , drop = FALSE]
-        shared <- match(f$time[i], at$time)
+        # By step: the engines give an observation another time within it.
+        shared <- match(f$month[i], at$month)
         ok <- !is.na(shared)
         if (any(ok)) {
-          mean_at <- tapply(at$value, at$time, mean)
-          ratio <- mean(f$value[i][ok], na.rm = TRUE) / mean(mean_at[as.character(f$time[i][ok])], na.rm = TRUE)
+          mean_at <- tapply(at$value, at$month, mean)
+          ratio <- mean(f$value[i][ok], na.rm = TRUE) / mean(mean_at[as.character(f$month[i][ok])], na.rm = TRUE)
           f$unit[i] <- ratio
           ratios[panel] <- ratio
         }
@@ -297,7 +338,7 @@ plot_catch <- function(data, obj = NULL, plot_resid = FALSE, weight_units = NULL
       frames[[j]] <- f
     }
     value <- f$value / ifelse(is.na(f$unit), 1, f$unit)
-    placed <- rbind(placed, data.frame(panel = f$panel, time = f$time, value = value))
+    placed <- rbind(placed, data.frame(panel = f$panel, month = f$month, value = value))
   }
   frames
 }
@@ -306,15 +347,22 @@ plot_catch <- function(data, obj = NULL, plot_resid = FALSE, weight_units = NULL
 #'
 #' Plot observed and predicted CPUE by season and fishery.
 #'
-#' @details For a model built with [opal_setup()] the time axis is calendar
+#' @details The points are the observations, with their 95% interval: 1.96 standard
+#'   deviations of the log on either side, with the likelihood weight of the index (see
+#'   [get_index_fit()]). An index with an extra standard deviation has two bars: the thick
+#'   one is from the standard deviation given with the data alone, the thin one has the extra
+#'   one too. Open points have a weight of 0 and are not fitted. The line is what the model expects; [get_index_fit()]
+#'   gives these numbers for a model of the new engine.
+#'
+#'   For a model built with [opal_setup()] the time axis is calendar
 #'   time (the configuration's start year and `dt`) and the panels are named
 #'   from the configuration's indices and seasons. Objects of opal 0.2.0 (and
 #'   legacy fits) plot as before, with the engine's steps as years and numbered
 #'   panels.
 #'
 #' @param data An `opal_obj`, legacy `opal_fit`, or model data list; or a list
-#'   of `opal_obj`s or fits to compare (with `labels`).
-#' @param object Optional for Opal objects. The AD object created using \code{MakeADFun}.
+#'   of `opal_obj`s or fits to compare (with `labels`), also of both engines.
+#' @param object Optional for Opal objects, and refused with one of the new engine. The AD object created using \code{MakeADFun}.
 #' @param labels Optional labels for several models, when `data` is a list of
 #'   Opal objects. Panels are one for each index and month of the year over the
 #'   union of the models' indices and calendar times, so a model is drawn where
@@ -342,6 +390,10 @@ plot_catch <- function(data, obj = NULL, plot_resid = FALSE, weight_units = NULL
 #'   to keep each model's colour when plotting a subset of the models. Pass the
 #'   same vector to [plot_biomass_spawning()], [plot_recruitment()] and
 #'   [plot_cpue()].
+#' @param scales The scales of the panels, as in [ggplot2::facet_wrap()]:
+#'   `"fixed"`, `"free_y"`, `"free_x"` or `"free"`. By default each index has a
+#'   scale of its own, which its seasons share, so that a small one is not a
+#'   flat line beside a large one; with `relative = TRUE` all panels share one.
 #' @return A \code{ggplot2} object.
 #' @import ggplot2
 #' @import dplyr
@@ -350,17 +402,25 @@ plot_catch <- function(data, obj = NULL, plot_resid = FALSE, weight_units = NULL
 #' assessment <- opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
 #'                                    package = "opal"))
 #' plot_cpue(assessment)
+#' plot_cpue(assessment, scales = "fixed")
 #' @export
 #'
-plot_cpue <- function(data, object = NULL, labels = NULL, relative = NULL, colours = NULL) {
-  .opal_gate("plot_cpue", list(data, object))
+plot_cpue <- function(data, object = NULL, labels = NULL, relative = NULL, colours = NULL,
+                      scales = NULL) {
+  .opal_refuse_new_objective(data, object)
   multi <- .opal_plot_is_model_list(data)
   data_list <- if (multi) data else list(data)
-  inputs <- lapply(data_list, function(d) .opal_model_input(d, if (multi) NULL else object))
+  inputs <- lapply(data_list, function(d) {
+    .opal_plot_cpue_input(d, if (multi) NULL else object)
+  })
   labels <- if (is.null(labels) && !multi) "Predicted" else .opal_plot_labels(labels, length(inputs))
   if (is.null(relative)) relative <- length(inputs) > 1L
   if (!is.logical(relative) || length(relative) != 1L || is.na(relative)) {
     stop("`relative` must be TRUE, FALSE or NULL.", call. = FALSE)
+  }
+  if (!is.null(scales) && !(is.character(scales) && length(scales) == 1L &&
+                            scales %in% c("fixed", "free", "free_x", "free_y"))) {
+    stop("`scales` must be \"fixed\", \"free\", \"free_x\", \"free_y\" or NULL.", call. = FALSE)
   }
   if ("Observed" %in% labels) {
     stop("`labels` must not contain \"Observed\": it names the observations.", call. = FALSE)
@@ -369,8 +429,7 @@ plot_cpue <- function(data, object = NULL, labels = NULL, relative = NULL, colou
   .opal_plot_check_kinds(metas)
   # No CPUE to draw: no index rows, or none used in the likelihood.
   for (j in seq_along(inputs)) {
-    d <- inputs[[j]]$data
-    if (!is.data.frame(d$cpue_data) || !nrow(d$cpue_data) || isTRUE(d$cpue_switch == 0)) {
+    if (is.null(inputs[[j]]$frame)) {
       .opal_abort("plot_no_cpue", sprintf(
         "Model %s has no CPUE to plot: it has no index observations, or none of its indices is used in the likelihood (use = FALSE).",
         if (multi) paste0("'", labels[j], "'") else "(the only model)"))
@@ -388,31 +447,7 @@ plot_cpue <- function(data, object = NULL, labels = NULL, relative = NULL, colou
         if (length(off) > 1L) "s" else "", format(dts[1])))
     }
   }
-  frames <- lapply(seq_along(inputs), function(j) {
-    in_j <- inputs[[j]]
-    report <- .opal_plot_report(in_j$object)
-    cpue <- in_j$data$cpue_data
-    if (is.null(metas[[j]])) {
-      if (is.null(cpue$index)) cpue$index <- 1L
-      if (is.null(cpue$year)) cpue$year <- in_j$data$first_yr + (cpue$ts - 1L) %/% in_j$data$n_season
-      if (is.null(cpue$season)) cpue$season <- (cpue$ts - 1L) %% in_j$data$n_season + 1L
-      cpue$time <- cpue$year
-      cpue$panel <- paste(cpue$season, cpue$fishery, cpue$index, sep = " / ")
-      cpue$panel_order <- order(order(cpue$season, cpue$fishery, cpue$index))
-    } else {
-      meta <- metas[[j]]
-      cpue$time <- meta$calendar$t_start[cpue$ts]
-      # One panel for each index and season, whatever its catchability versions
-      # (several engine indices of one index share it).
-      cpue$series <- meta$index_names[cpue$index]
-      cpue$slot <- if (meta$per_year > 1L) meta$slots[meta$calendar$step_in_year[cpue$ts]] else NA_character_
-      cpue$month <- as.integer(round(cpue$time * 12))
-    }
-    cpue$pred <- report$cpue_pred
-    cpue$sigma <- report$cpue_sigma
-    cpue$Model <- labels[j]
-    as.data.frame(cpue)
-  })
+  frames <- lapply(seq_along(inputs), function(j) cbind(inputs[[j]]$frame, Model = labels[j]))
   if (is.null(metas[[1]])) {
     # 0.2.0 models: the engine's numbers name the panels, which the first model's
     # observations define.
@@ -423,19 +458,22 @@ plot_cpue <- function(data, object = NULL, labels = NULL, relative = NULL, colou
     levels_all <- unique(ordered)
     # Observations: the first model's, then a later model's at panels and times
     # no earlier model has, as for configured models.
-    seen <- character()
-    frames <- lapply(frames, function(f) {
+    frames <- .opal_plot_first_seen(lapply(frames, function(f) {
       f$unit <- NA_real_
+      f$series <- f$index
       f$panel_order <- match(f$panel, levels_all)
-      cell <- paste(f$panel, f$time)
-      f$is_obs <- !(cell %in% seen)
-      seen <<- union(seen, cell)
+      f$cell <- paste(f$panel, f$time)
       f
-    })
+    }))
   } else {
     frames <- .opal_plot_cpue_panels(frames, labels, metas[[1]]$year_start_month)
   }
-  df <- do.call(rbind, lapply(frames, function(f) f[names(frames[[1]])]))
+  # Models of two engines have some columns of their own.
+  shared <- Reduce(intersect, lapply(frames, names))
+  df <- do.call(rbind, lapply(frames, function(f) f[shared]))
+  # On the scale of a larger one a small index would be a flat line.
+  by_index <- is.null(scales) && !relative && length(unique(df$series)) > 1L
+  if (is.null(scales)) scales <- if (by_index) "free_y" else "fixed"
   if (relative) df <- .opal_plot_relative_cpue(df)
   df$unit <- NULL
   obs <- df[df$is_obs, , drop = FALSE]
@@ -447,25 +485,130 @@ plot_cpue <- function(data, object = NULL, labels = NULL, relative = NULL, colou
   obs <- obs[order(obs$panel, obs$time), , drop = FALSE]
   observed <- "Observed"
 
+  # A line needs two times.
+  alone <- stats::ave(df$time, df$Model, df$panel, FUN = function(t) length(unique(t))) == 1
+  # The bar of the data alone, where an extra SD makes another one.
+  extra <- obs[obs$sigma > obs$given * (1 + 1e-9), , drop = FALSE]
+  reach <- stats::qnorm(0.975)
+
   p <- ggplot(df, aes(x = .data$time, y = .data$value)) +
-    geom_point(data = obs, aes(colour = observed)) +
     geom_linerange(data = obs, aes(
-      ymin = exp(log(.data$value) - .data$sigma),
-      ymax = exp(log(.data$value) + .data$sigma),
+      ymin = exp(log(.data$value) - reach * .data$sigma),
+      ymax = exp(log(.data$value) + reach * .data$sigma),
       colour = observed
     )) +
+    (if (nrow(extra)) geom_linerange(data = extra, aes(
+      ymin = exp(log(.data$value) - reach * .data$given),
+      ymax = exp(log(.data$value) + reach * .data$given),
+      colour = observed
+    ), linewidth = 1.3, show.legend = FALSE)) +
+    # On the bars, where an open point could not be seen under them.
+    geom_point(data = obs, aes(colour = observed, shape = .data$lambda != 0), fill = "white") +
+    scale_shape_manual(values = c(`TRUE` = 16, `FALSE` = 21), guide = "none") +
     geom_line(aes(y = .data$pred, colour = .data$Model, linewidth = .data$Model,
-                  group = interaction(.data$Model, .data$panel))) +
+                  group = interaction(.data$Model, .data$panel)), data = df[!alone, , drop = FALSE]) +
     .opal_scale_linewidth_labels(labels) +
     .opal_scale_colour_labels(labels, extra = c(Observed = .opal_colours[["truth"]]), colours = colours) +
-    labs(x = "Year", y = if (relative) "CPUE (relative to series mean)" else "CPUE", colour = "Model") +
-    scale_x_continuous(breaks = pretty_breaks()) +
+    labs(x = "Year", y = if (relative) "CPUE (relative to series mean)" else "CPUE", colour = "Model",
+         caption = paste0("Points: observed, with the\n95% interval of their likelihood",
+                          if (nrow(extra)) paste0(
+                            ".\nThick bar: the standard deviation given with the data;\n",
+                            "thin bar: with the extra one of the index too"),
+                          if (any(obs$lambda == 0)) ".\nOpen points: not fitted (weight 0)")) +
+    scale_x_continuous(breaks = pretty_breaks(), guide = guide_axis(check.overlap = TRUE)) +
     scale_y_continuous(
       limits = c(0, NA),
       expand = expansion(mult = c(0, 0.05))
     ) +
-    .opal_theme()
-  p + facet_wrap(~panel)
+    .opal_theme() +
+    # Below the panels, which need the width when there are many.
+    theme(legend.position = "bottom")
+  if (any(alone)) {
+    p <- p + geom_point(aes(y = .data$pred, colour = .data$Model), data = df[alone, , drop = FALSE],
+                        shape = 95, size = 6, show.legend = all(alone))
+  }
+  # The key of the observations is open where all of them are.
+  if (all(obs$lambda == 0)) {
+    p <- p + guides(colour = guide_legend(override.aes = list(shape = 21)))
+  }
+  if (by_index) p <- p + .opal_plot_index_limits(df)
+  p + facet_wrap(~panel, scales = scales)
+}
+
+# An invisible point in each panel at the top of its index, so that the seasons of an index
+# keep one scale when each panel has its own.
+# Only the bars that are drawn count, `is_obs`, and every line.
+.opal_plot_index_limits <- function(df) {
+  bar <- ifelse(df$is_obs, exp(log(df$value) + stats::qnorm(0.975) * df$sigma), NA)
+  top <- pmax(bar, df$pred, na.rm = TRUE)
+  df$top <- stats::ave(top, df$series, FUN = function(v) max(v, na.rm = TRUE))
+  geom_blank(aes(x = .data$time, y = .data$top),
+             data = df[!duplicated(df$panel), , drop = FALSE], inherit.aes = FALSE)
+}
+
+# A model of either engine for plot_cpue(): its `meta`, and the `frame` of its index
+# observations, with the `time` and `value` of each, the prediction `pred`, the SD `sigma` of
+# the log, and what its panel is named by; `frame` is NULL for a model without any.
+.opal_plot_cpue_input <- function(data, object) {
+  if (inherits(data, "opal_obj") && .opal_is_v7(data)) {
+    if (!is.null(object)) {
+      stop("Do not supply a separate objective with an opal_obj.", call. = FALSE)
+    }
+    fit <- get_index_fit(data)
+    meta <- .opal_plot_meta(data)
+    cfg <- data[["config"]]
+    frame <- if (nrow(fit)) data.frame(
+      index = match(fit$index, unique(fit$index)), ts = fit$step, year = fit$year,
+      value = fit$observed, se = fit$sd_log, time = fit$t, pred = fit$expected,
+      month = cfg$data$indices[["month"]][fit$row],
+      season = cfg$data$indices[["season"]][fit$row], sigma = fit$sd_log_total, given = .opal_index_sd(fit$sd_log, fit$lambda),
+      lambda = fit$lambda)
+    return(list(meta = meta, frame = .opal_plot_cpue_slots(frame, fit$index, meta)))
+  }
+  input <- .opal_model_input(data, object)
+  data <- input$data
+  meta <- input$meta
+  cpue <- data$cpue_data
+  if (!is.data.frame(cpue) || !nrow(cpue) || isTRUE(data$cpue_switch == 0)) {
+    return(list(meta = meta))
+  }
+  report <- .opal_plot_report(input$object)
+  if (is.null(meta)) {
+    if (!("index" %in% names(cpue))) cpue$index <- 1L
+    if (!("year" %in% names(cpue))) cpue$year <- data$first_yr + (cpue$ts - 1L) %/% data$n_season
+    if (!("season" %in% names(cpue))) cpue$season <- (cpue$ts - 1L) %% data$n_season + 1L
+    cpue$time <- cpue$year
+    cpue$panel <- paste(cpue$season, cpue$fishery, cpue$index, sep = " / ")
+    cpue$panel_order <- order(order(cpue$season, cpue$fishery, cpue$index))
+  } else {
+    cpue$time <- meta$calendar$t_start[cpue$ts]
+    # One panel for each index and season, whatever its catchability versions
+    # (several engine indices of one index share it).
+    cpue <- .opal_plot_cpue_slots(cpue, meta$index_names[cpue$index], meta)
+  }
+  cpue$pred <- report$cpue_pred
+  cpue$lambda <- get_lambdas(data)$cpue[if ("index" %in% names(cpue)) cpue$index else 1L]
+  cpue$sigma <- .opal_index_sd(report$cpue_sigma, cpue$lambda)
+  # By the whole name: `$` would take `season` of a data list without `se`.
+  cpue$given <- if (is.null(cpue[["se"]])) cpue$sigma else .opal_index_sd(cpue[["se"]], cpue$lambda)
+  list(meta = meta, frame = as.data.frame(cpue))
+}
+
+# `frame`, with the steps `ts`, and what .opal_plot_cpue_panels() makes its panels from: the
+# `series`, the season of the step, and the month in which the step begins.
+.opal_plot_cpue_slots <- function(frame, series, meta) {
+  if (is.null(frame)) return(NULL)
+  frame$series <- series
+  frame$slot <- if (meta$per_year > 1L) meta$slots[meta$calendar$step_in_year[frame$ts]] else
+    NA_character_
+  # When in the step the data say that it was, before the month of the step takes its place.
+  month <- frame[["month"]] %||% NA
+  season <- frame[["season"]] %||% NA
+  frame$when <- ifelse(!is.na(month), paste("month", month),
+                       ifelse(!is.na(season), paste("season", season), NA_character_))
+  frame$season <- NULL
+  frame$month <- as.integer(round(meta$calendar$t_start[frame$ts] * 12))
+  frame
 }
 
 #' Plot spawning biomass

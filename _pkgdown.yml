@@ -91,6 +91,7 @@ reference:
       - opal_attach_mcmc
       - opal_check
       - opal_report
+      - get_composition_fit
       - opal_catchability
       - opal_io
       - opal_clear_cache
@@ -106,6 +107,7 @@ reference:
       - plot_osa_sdnr
       - plot_osa_residuals
       - plot_composition
+      - plot_mean_size
       - plot_prior_posterior
       - opal_posterior
       - opal_derived

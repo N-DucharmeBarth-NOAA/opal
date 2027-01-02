@@ -38,7 +38,12 @@ test_that("steps are taken where the gradient is above the limit, and recorded",
   expect_output(print(asked), sprintf("Newton steps: %d, as asked; largest gradient", record$steps),
                 fixed = TRUE)
   expect_length(s301_said(opal_fit(s301_object(cfg), newton_steps = 5), "fit_newton_steps"), 0L)
-  again <- steps_fit(asked, newton_steps = 5)
+  # Below the target of the steps (1e-8) none is taken. nlminb() gets no iteration here: its first
+  # ones do not know the curvature, and can raise a gradient just below the target above it again.
+  expect_identical(steps_record(asked)$stopped, "target")
+  again <- s301_quiet(opal_fit(asked, n_passes = 1L, control = list(iter.max = 0), newton_steps = 5))
+  expect_identical(again$fit$opt$par, asked$fit$opt$par)
+  expect_identical(steps_record(again)$steps, 0L)
   expect_output(print(again), "Newton steps: 0, as asked (gradient below target); ", fixed = TRUE)
   expect_identical(summary(fit)$newton$by, "opal")
   # In the message, the summary, the print and the comparison.

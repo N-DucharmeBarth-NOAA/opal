@@ -626,10 +626,14 @@ test_that("weights() writes the Dirichlet-multinomial dispersion as opal_config(
   expect_identical(lrow$prior, "none")
 })
 
-test_that("opal_data_weights() refuses random-effect fits with a classed error (review 4, S2)", {
+test_that("opal_data_weights() of a random-effect fit sums to the joint objective, not the marginal", {
   fit <- suppressWarnings(suppressMessages(opal_fit(small_opal_object(random = TRUE),
                                                     newton_steps = 0L, check = FALSE)))
-  expect_error(opal_data_weights(fit), "random effects", class = "opal_weights_fit")
+  w <- opal_data_weights(fit)
+  joint <- opal_rtmb(fit)$report(fit$fit$last_par_best)
+  expect_equal(sum(w$nll), sum(vapply(.opal_objective_terms, function(n) sum(joint[[n]]), 1)),
+               tolerance = 1e-10)
+  expect_gt(abs(sum(w$nll) - fit$fit$opt$objective), 1e-3)
 })
 
 test_that("opal_data_weights() stops when its terms miss part of the objective (review 4, N1)", {

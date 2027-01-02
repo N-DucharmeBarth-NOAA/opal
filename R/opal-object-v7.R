@@ -179,8 +179,11 @@
   .opal_signature_state$value
 }
 
-.opal_engine_signature_now <- function() {
-  code <- .opal_reached_code(.opal_engine_code_roots())
+.opal_engine_signature_now <- function() .opal_code_checksum(.opal_engine_code_roots())
+
+# The checksum of `start`, a named list of functions, and of what they reach (.opal_reached_code()).
+.opal_code_checksum <- function(start) {
+  code <- .opal_reached_code(start)
   # deparse() writes 100000 or 1e+05 by this option.
   old <- options(scipen = 0L)
   on.exit(options(old), add = TRUE)

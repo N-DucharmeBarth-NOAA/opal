@@ -8,15 +8,17 @@ s301_works <- c(
   "opal_diagnose", "opal_report", "opal_derived", "get_bounds", "check_estimability",
   "opal_parameter_names", "opal_estimates", "opal_data_weights", "opal_compare", "init_from",
   "opal_profile", "plot_opal_profile", "opal_jitter", "opal_multistart", "opal_grid",
-  "opal_grid_mcmc", "opal_grid_draws", "opal_mcmc", "opal_attach_mcmc", "opal_posterior")
+  "opal_grid_mcmc", "opal_grid_draws", "opal_mcmc", "opal_attach_mcmc", "opal_posterior",
+  "get_composition_fit", "get_index_fit", "get_mean_size_fit", "plot_composition", "plot_cpue",
+  "plot_mean_size", "opal_osa", "plot_osa_residuals", "plot_osa_sdnr")
 
 s301_refused <- c(
   "opal_catchability",
   "opal_project", "project_dynamics", "project_rec_devs", "project_selectivity",
   "get_cor_pairs", "get_par_table", "opal_par_index",
-  "plot_biomass_spawning", "plot_catch", "plot_cpue", "plot_hrate", "plot_initial_numbers",
+  "plot_biomass_spawning", "plot_catch", "plot_hrate", "plot_initial_numbers",
   "plot_natural_mortality", "plot_recruitment",
-  "opal_osa", "plot_osa_residuals", "plot_osa_sdnr", "opal_msy", "plot_composition",
+  "opal_msy",
   "plot_prior_posterior",
   "opal_bias_adjust", "opal_tune_sigma_r", "methot_taylor_ramp",
   "opal_set_prior_lambda", "opal_from_fit", "opal_as_tmbfit")

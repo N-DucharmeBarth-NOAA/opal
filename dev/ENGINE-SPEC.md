@@ -295,7 +295,47 @@ choice of fleets or years or because they are of the other kind, split a call.
   years: 20 of 28, and with 0.6 5 of 28. The log values and their means are
   shifted by 100, because RTMB also integrates the mean, which fails near 0.
 * All residuals are calculated by default; `opal_osa()` (#312) gives the
-  expected time before it starts and shows its progress.
+  expected time before it starts and shows its progress. *(proposed, #312)*
+  Above `max_hours`, 24 by default, it stops before the calculation. The time is
+  taken from four residuals of each kind, calculated first, and the expected
+  number of evaluations: for a count the values whose probability at the fit is
+  within exp(25) of the observed one, for an index value 63. Where the time of one
+  evaluation near the fit already gives more than `max_hours`, it stops there.
+* **Checkpoints** *(proposed, #312)*. With a `directory` each call of RTMB, each
+  block of bins whose shapes are found beforehand, and the measured times are kept
+  in files named by a hash of the fit, the engine's signature, the checksum of the
+  code of the residuals, the versions of RTMB and TMB, and the arguments of the
+  piece. A file has a hash of its content and is made again if it does not fit. The same call of `opal_osa()` takes
+  the same way and reads them, so a run that was stopped gives the numbers of
+  one that was not.
+* **Fast residuals at one draw** (#312, decided 2027-01-01: the default with
+  random effects; the exact ones are the recommended last step). The random
+  effects are drawn once given all data, the fixed effects held at the fit, and
+  the residuals are those of the fixed-effect model at the draw. If the model is
+  true the draw and the data have the joint distribution of the model, so these
+  residuals are independent and standard normal; at the most likely random
+  effects they are too small. They are weak against a slow change that the
+  random effects take up. *(proposed)* The draw is the last step of two short
+  chains of SparseNUTS on the random effects alone, scaled by the Laplace
+  approximation, which must reach an R-hat of 1.1 and 40 effective draws; else
+  there is an error and no residual. A draw from the Laplace approximation alone
+  gave an index SDNR of 0.47 for 0.32 on Opakapaka. Averaged catchability is
+  drawn too, so its first value has a residual.
+* **Averaged catchability, exact residuals** (#444, #312). Without a prior the first value that
+  counts of each catchability in the random set has no predictive density, and
+  before it is known the density of every other value has no finite integral.
+  It is left out with the reason "informs catchability" and is given to all the
+  others, also to those before it in time. That changes none of them: the
+  integral over this catchability given its first value is the same constant
+  whatever the other random effects are. *(proposed)* opal's own default prior
+  counts as none here; one of the user gives the value a residual.
+* **Several deviations** (#312). Against integration on a grid, with two or
+  three recruitment deviations of SD 0.6 to 1.5, samples of 30 to 100 fish from
+  overlapping cohorts, outliers and weak cohorts: the largest error of about
+  5,800 composition residuals was 0.13. Starting from other random effects as a
+  check was tried and is not used: in artificial models (bins follow
+  exp(a + b u)) 15 of 516 were off by more than 0.3, most of them small
+  residuals, and four other starts noticed one of them and raised two false alarms.
 
 *(Proposed, #296.)* An internal builder (`.opal_engine_object()`:
 `MakeADFun()` on the inputs) makes the tape. The tests of #299 and #300 fit with a
@@ -1910,6 +1950,38 @@ effective sample size by the limits for the parameters, on both engines
 (range within 1e-10 of its size) or that the model does not have is left out; one that is
 not finite in some draw fails the check.
 
+**R63. The fit to the data.** *(decided 2027-01-01, #311)*
+`get_composition_fit(x)` has a row for each bin of each composition record, and
+`get_index_fit(x)` one for each index record. They begin with `year`, `step`, `t` (the time of
+the observation in `timing`) and the partition columns of R61, which say what the
+observation covers. `observed` and `expected` are what the density compares, from the
+functions of the objective (`.opal_composition_expected()`, `.opal_index_expected()`), the
+constant of R32 and R54 and the pooled tails included. Every property of a sample
+(`distribution`, `n`, `theta`, `lambda`) is that of its own record, never of its type.
+
+* The variance of an observed proportion is `p (1 - p) k`, with k = `1 / (n lambda)` (multinomial),
+  `(n + theta) / (n (1 + theta))` (Dirichlet-multinomial) or `1 / (n theta + 1)` (Dirichlet). The
+  covariance of the proportions has the same factor k, so the variance of a sample's mean size is k
+  times the variance of size in the expected composition. `get_mean_size_fit(x)` has the
+  observed and expected mean with this SD, one row for each sample (Francis 2011, TA1.8). With
+  `by = "fleet"` it has the variance of the standardised differences for each type and fleet, and for the
+  multinomial its inverse, the multiplier of the sample size (project lead, 2026-12-24, #312; the
+  argument proposed). Samples of weight 0 and flat ones do not count.
+* Weights are in the SDs as in simulated data (section 6): an index has `sd / sqrt(lambda)`, and a
+  `lambda` of 0 counts as 1. The Dirichlet kinds have no distribution with another weight, so no SD
+  (NA). One function (`.opal_sampling_factor()`) gives k here and for the residuals of #312. Records
+  with a weight of 0 are in the tables, and open points in the plots of means and indices.
+* The column `flat` marks the samples that the legacy preset compares with equal proportions
+  (R18: a step without catch). That is no prediction: their expected mean, SD and residual are NA,
+  `plot_mean_size()` draws them as crosses, and `plot_composition()` leaves them out of its sums
+  and says so.
+* An end bin that holds the fish outside the size range reaches, in the table, to the end of the
+  sample's own bins. For the mean size these fish have the size of the end bin itself.
+* `plot_composition()`, `plot_mean_size()` and `plot_cpue()` draw these tables, or the same
+  columns made from the report of 0.2.0's engine. `plot_composition()` adds the samples of a fleet, sex and set of bins (those of
+  the likelihood) with their effective sample sizes `1 / k` as weights, which is what they count for in the
+  fit. `plot_cpue()` gives each index a y scale that its seasons share. Bars are 95% intervals.
+
 ### 10.2 ADREPORT
 
 **R45.** The `outputs` table decides what is ADREPORTed. The default is
@@ -2319,6 +2391,7 @@ it in the code (`.github/CONTRIBUTING.md`).
 | R7, R52 | One-step-ahead residuals | Thygesen et al. (2017); for compositions, Trijoulet et al. (2023); a random point in the range of a count: Dunn and Smyth (1996) | RTMB's `oneStepPredict()` and `OBS()`; TMB's `tmbprofile()` (Kristensen et al. 2016) |
 | R7 (`simulate()`) | A gamma of shape a below 1 as one of shape a + 1 times U^(1 / a), on the log scale | Marsaglia and Tsang (2000) | |
 | 9.1 | Fish beyond the length grid put in the end bins | | Stock Synthesis |
+| R63 | Observed against expected mean size of a sample, with the variance of size over the sample size | Francis (2011), method TA1.8 | the paper; the factor for the two Dirichlet likelihoods follows from their variances |
 | R34 | Deviations indexed by spawning step | | Stock Synthesis, MULTIFAN-CL (Fournier, Hampton and Sibert 1998) and opal 0.2.0 |
 | 5, R12 (stage 10) | Catch equation of continuous F | Baranov (1918) | Stock Synthesis's hybrid method |
 
@@ -2334,6 +2407,8 @@ it in the code (`.github/CONTRIBUTING.md`).
   age-structured model for fisheries stock assessment, with application to South
   Pacific albacore, Thunnus alalunga. Canadian Journal of Fisheries and Aquatic
   Sciences 55, 2105-2116.
+* Francis, R.I.C.C. (2011). Data weighting in statistical fisheries stock assessment
+  models. Canadian Journal of Fisheries and Aquatic Sciences 68, 1124-1138.
 * Kim, K. (2026). Parameterisation and feasibility treatment in a Bayesian stock
   assessment model fitted with Hamiltonian Monte Carlo. Fisheries Research 303,
   107890. doi:10.1016/j.fishres.2026.107890.
