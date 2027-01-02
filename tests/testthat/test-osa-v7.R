@@ -572,6 +572,8 @@ test_that("the trial calls are those of the calculation", {
 test_that("the expected number of counts follows the length of the sums", {
   cfg <- s301_random(engine_config())
   cfg$likelihood$distribution[cfg$likelihood$component == "length_composition"] <- "dirichlet_multinomial"
+  # A bin without fish: from 0 on the sum has to get past all the counts between.
+  cfg$data$compositions$count[cfg$data$compositions$bin_lower == 30] <- 0
   x <- s301_attach(cfg)
   inputs <- .opal_object_inputs(x)
   walk <- .opal_engine(x$fit$parameters, inputs)
@@ -580,6 +582,12 @@ test_that("the expected number of counts follows the length of the sums", {
   small <- x$fit$parameters
   small$log_lf_tau[] <- -30
   expect_gt(.opal_expected_count_walk(data, inputs, small, walk), usual + 10)
+  evaluations <- function() {
+    sum(.opal_expected_evaluations(inputs, small, walk, list(indices = cfg$data$indices), integer())$each$comp_obs)
+  }
+  long <- evaluations()
+  testthat::local_mocked_bindings(.opal_expected_count_walk = function(...) 25, .package = "opal")
+  expect_gt(long, evaluations() + 100)
 })
 
 test_that("quantities with standard errors are not on the tapes of residuals", {
