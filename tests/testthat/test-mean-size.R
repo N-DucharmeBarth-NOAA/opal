@@ -280,7 +280,7 @@ test_that("both engines give the same mean sizes", {
   widths <- get_composition_fit(both$new)
   expect_gt(max(widths$bin_upper - widths$bin_lower), 5)
   # A model without a configuration: numbers for names.
-  inputs <- opaka_quickstart_inputs()
+  inputs <- opaka_fixed_inputs()
   plain <- plot_mean_size(opal_obj(inputs$data, inputs$parameters, inputs$map))
   expect_identical(all.vars(rlang::quo_get_expr(plain$facet$params$facets[[1]])), "fishery")
   configured <- plot_mean_size(engine_quiet(opal_obj(opal_setup(cfg))))$data
