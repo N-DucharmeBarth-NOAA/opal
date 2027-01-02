@@ -410,14 +410,18 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
   c(list(values = values[draws, , drop = FALSE], ids = ids[draws, , drop = FALSE]),
     if (v7) .opal_draw_functions_v7(x, values[draws[1L], ]) else list(
       object = object, report = object$report,
-      diagnose = function(p, ...) .opal_diagnose_report(
-        .opal_data_of(x), object$env$parList(par = p), object$report(p), ...)))
+      diagnose = function(p, ...) {
+        report <- object$report(p)
+        c(.opal_diagnose_report(.opal_data_of(x), object$env$parList(par = p), report, ...),
+          list(pass = report))
+      }))
 }
 
 # On the new engine `walk` and `diagnose` of a draw, from the walk taped at the draw `first`, and the
-# `inputs` of the draws. The checks read nothing of the likelihoods. A draw that fails on the tape is
-# judged in plain numbers, as every other check is, since the two can differ where a value is not
-# finite; so is one within 1% of a tolerance, since they differ in the last digits.
+# `inputs` of the draws. What was judged is in the `pass` of a diagnosis, as on the other engine. The
+# checks read nothing of the likelihoods. A draw that fails on the tape is judged in plain numbers, as
+# every other check is, since the two can differ where a value is not finite; so is one within 1% of a
+# tolerance, since they differ in the last digits.
 .opal_draw_functions_v7 <- function(x, first) {
   inputs <- .opal_draw_inputs(x)
   parameters <- .opal_draw_parameters(x)
@@ -430,8 +434,9 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
   plain <- function(p) .opal_engine(parameters(p), inputs, keep_history = TRUE)
   list(inputs = inputs, walk = walk, diagnose = function(p, penalty_tolerance, catch_tolerance) {
     judge <- function(walk, part) {
-      .opal_diagnose_pass(walk(p), parameters(p), inputs, part * penalty_tolerance,
-                          part * catch_tolerance)
+      pass <- walk(p)
+      c(.opal_diagnose_pass(pass, parameters(p), inputs, part * penalty_tolerance,
+                            part * catch_tolerance), list(pass = pass))
     }
     result <- tryCatch(judge(walk, 0.99), error = function(e) list(passes = FALSE))
     if (isTRUE(result$passes)) result else judge(plain, 1)
@@ -444,35 +449,6 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
        failures = data.frame(iteration = integer(), chain = integer(), draw = integer(),
                              reason = character()),
        scope = "not checked", warnings = character(), invalid_catch = .opal_no_catch_issues())
-}
-
-# Why the check `record` of the draws of `x` failed, for its message: the chains, then the draws.
-.opal_mcmc_failed_text <- function(x, record) {
-  m <- record$metrics
-  if (is.null(m$parameters)) return("")
-  limits <- record$settings
-  name <- m$parameters$label %||% m$parameters$variable
-  # The value of the parameter that is farthest off, NA before all others.
-  worst <- function(value, sign, text) {
-    k <- order(sign * value, decreasing = TRUE, na.last = FALSE)[1L]
-    sprintf(text, format(signif(value[k], 3)), name[k])
-  }
-  ess <- pmin(m$parameters$ess_bulk, m$parameters$ess_tail)
-  why <- c(
-    if (x$mcmc$chains < 2L) "only one chain",
-    if (!isTRUE(m$sampler_diagnostics_known)) "the diagnostics of the sampler are not known",
-    if (isTRUE(m$divergences > 0)) sprintf("%d divergences", as.integer(m$divergences)),
-    if (isTRUE(m$treedepth_hits > 0)) {
-      sprintf("%d iterations at the largest tree depth", as.integer(m$treedepth_hits))
-    },
-    if (!all(m$parameters$rhat <= limits$max_rhat) %in% TRUE) {
-      worst(m$parameters$rhat, 1, paste0("R-hat up to %s ('%s'), above ", limits$max_rhat))
-    },
-    if (!all(ess >= limits$min_ess) %in% TRUE) {
-      worst(ess, -1, paste0("effective sample size down to %s ('%s'), below ", limits$min_ess))
-    })
-  paste0(if (length(why)) paste0(" The chains: ", paste(why, collapse = "; "), "."),
-         .opal_draws_failed_text(m$biology))
 }
 
 # What it says of the draws, from that part of its metrics.
@@ -488,10 +464,14 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
           nrow(failures), biology$checked, failures$draw[1L], failures$reason[1L])
 }
 
+# Each retained draw in turn: `biology`, the draws that fail, and `quantities`, R-hat and effective
+# sample size of spawning biomass and depletion, whose values the same evaluation gives.
 .opal_check_draws <- function(x, penalty_tolerance, catch_tolerance) {
   context <- .opal_posterior_context(x)
   fixed <- match(.opal_expand_parameter_names(names(x$bounds$lower)), colnames(context$values))
   failures <- vector("list", nrow(context$values))
+  reader <- .opal_quantity_reader(x, context$inputs)
+  keys <- values <- NULL
   for (i in seq_len(nrow(context$values))) {
     p <- context$values[i, ]
     reasons <- character()
@@ -500,7 +480,15 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
                            error = identity)
     if (inherits(biological, "error")) {
       reasons <- c(reasons, paste0("report: ", conditionMessage(biological)))
-    } else reasons <- c(reasons, names(biological$checks)[!biological$checks])
+    } else {
+      reasons <- c(reasons, names(biological$checks)[!biological$checks])
+      if (is.null(keys)) {
+        keys <- reader$keys(biological$pass)
+        # NaN for a draw that cannot be evaluated.
+        values <- matrix(NaN, nrow(context$values), nrow(keys))
+      }
+      values[i, ] <- reader$values(biological$pass)
+    }
     if (length(reasons)) failures[[i]] <- cbind(context$ids[i, ], reason = paste(reasons, collapse = "; "))
   }
   failed <- do.call(rbind, failures)
@@ -509,8 +497,8 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
   # refused such data of the new engine.
   issues <- if (.opal_is_v7(x)) .opal_no_catch_issues() else
     .opal_catch_observation_issues(.opal_data_of(x)$catch_obs_ysf)
-  list(passes = nrow(failed) == 0L, checked = nrow(context$values), failures = failed,
-       scope = "all retained joint draws",
-       warnings = .opal_catch_observation_warning(issues),
-       invalid_catch = issues)
+  list(biology = list(passes = nrow(failed) == 0L, checked = nrow(context$values),
+                      failures = failed, scope = "all retained joint draws",
+                      warnings = .opal_catch_observation_warning(issues), invalid_catch = issues),
+       quantities = if (!is.null(keys)) .opal_quantity_diagnostics(keys, values, x$mcmc$chains))
 }

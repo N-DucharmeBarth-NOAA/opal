@@ -55,7 +55,9 @@ where the likelihood has it (see \code{\link[=weights.opal_config]{weights.opal_
 proportion, with p the expected one: the root of \code{p (1 - p) / (n * lambda)} for the
 multinomial, of \code{p (1 - p) / n * (n + theta) / (1 + theta)} for the Dirichlet-multinomial, and
 of \code{p (1 - p) / (n * theta + 1)} for the Dirichlet. It leaves out that \code{add_to_comp} narrows
-the scatter, which matters for a constant of about 0.01 or more.
+the scatter, which matters for a constant of about 0.01 or more. With an effective sample size
+(\code{n * lambda}) below one fish \code{sd} can be above 1: it is then the weight of the sample in the likelihood, not a
+spread that proportions can have.
 
 In a model imported from opal 0.2.0 (the legacy preset) a sample in a step without catch of its
 fleet is compared with equal proportions in all bins, whatever the estimates are: it does not
@@ -81,15 +83,13 @@ x <- opal_obj(opal_setup(cfg, engine = "event_walk"))
 x <- opal_fit(x, newton_steps = 5)
 head(get_index_fit(x))
 
-# The mean length of each sample, observed and expected.
-fit <- get_composition_fit(x)
-mid <- (fit$bin_lower + fit$bin_upper) / 2
-means <- aggregate(cbind(observed = observed * mid, expected = expected * mid) ~ fleet + year,
-                   fit, sum)
-head(means)
+# The mean length of each sample, observed and expected: of the bins that the likelihood
+# compares, not of `bin_lower` and `bin_upper`, which reach further at the ends.
+head(get_mean_size_fit(x))
 }
 }
 \seealso{
+\code{\link[=get_mean_size_fit]{get_mean_size_fit()}} and \code{\link[=plot_mean_size]{plot_mean_size()}} for the mean size of each sample;
 \code{\link[=plot_composition]{plot_composition()}}, \code{\link[=plot_cpue]{plot_cpue()}}, \code{\link[=opal_data_weights]{opal_data_weights()}}
 
 Other assessment diagnostics:

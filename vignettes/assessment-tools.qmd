@@ -144,6 +144,8 @@ a valid equilibrium.
 
 Posterior checking evaluates **every retained joint draw**, including its bounds
 and draw-specific biology, in addition to R-hat, ESS, divergences, and tree depth.
+R-hat and ESS are judged for the parameters and for spawning biomass and both
+depletions at every time step: R-hat at most 1.01 and ESS at least 400 by default.
 Failures retain their chain, iteration, and reason. Marginal draws that omit
 random effects cannot pass the full biological posterior check. Old validation
 records become stale when the validation contract changes.
@@ -282,7 +284,7 @@ To reproduce it yourself:
 ```{r}
 #| eval: false
 assessment <- opal_mcmc(assessment, seed = 927, chains = 4, cores = 1,
-                       num_warmup = 1000, num_samples = 1000, adapt_delta = 0.95)
+                       num_warmup = 1000, num_samples = 1000)
 assessment <- opal_check(assessment, "mcmc")
 opal_save(assessment, "simulated-assessment.rds")
 ```

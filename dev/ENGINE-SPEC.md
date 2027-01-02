@@ -1843,6 +1843,13 @@ the same values but for rounding, and about 15 times as fast as in plain numbers
 IO yellowfin. A draw that fails a check on the tape is judged in plain numbers.
 `opal_posterior()` summarises rows of the table `outputs`, with the columns of R44.
 
+*(proposed)* From the same walks the check takes spawning biomass and both depletions at
+every time of R44, whatever the table `outputs` asks for, and judges their R-hat and
+effective sample size by the limits for the parameters, on both engines
+(`metrics$quantities`, without their values). A series that is the same in every draw
+(range within 1e-10 of its size) or that the model does not have is left out; one that is
+not finite in some draw fails the check.
+
 **R63. The fit to the data.** *(decided 2027-01-01, #311)*
 `get_composition_fit(x)` has a row for each bin of each composition record, and
 `get_index_fit(x)` one for each index record. They begin with `year`, `step`, `t` (the time of
@@ -1856,7 +1863,10 @@ constant of R32 and R54 and the pooled tails included. Every property of a sampl
   `(n + theta) / (n (1 + theta))` (Dirichlet-multinomial) or `1 / (n theta + 1)` (Dirichlet). The
   covariance of the proportions has the same factor k, so the variance of a sample's mean size is k
   times the variance of size in the expected composition. `get_mean_size_fit(x)` has the
-  observed and expected mean with this SD, one row for each sample (Francis 2011, TA1.8).
+  observed and expected mean with this SD, one row for each sample (Francis 2011, TA1.8). With
+  `by = "fleet"` it has the variance of the standardised differences for each type and fleet, and for the
+  multinomial its inverse, the multiplier of the sample size (project lead, 2026-12-24, #312; the
+  argument proposed). Samples of weight 0 and flat ones do not count.
 * Weights are in the SDs as in simulated data (section 6): an index has `sd / sqrt(lambda)`, and a
   `lambda` of 0 counts as 1. The Dirichlet kinds have no distribution with another weight, so no SD
   (NA). One function (`.opal_sampling_factor()`) gives k here and for the residuals of #312. Records
