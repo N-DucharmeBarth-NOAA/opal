@@ -15,7 +15,8 @@ summary_fit <- local({
 test_that("the parts are those of the functions that make them", {
   x <- summary_fit()
   s <- s301_quiet(opal_fit_summary(x))
-  expect_named(s, c("model", "convergence", "attention", "data_fit", "objective", "parameters", "notes"))
+  expect_named(s, c("model", "convergence", "attention", "data_fit", "objective", "parameters", "notes",
+                    "stock"))
   e <- s301_quiet(opal_estimates(x, deviations = FALSE))
   expect_equal(as.data.frame(s$parameters), as.data.frame(e))
   expect_equal(s$objective, opal_data_weights(x))
@@ -133,7 +134,7 @@ test_that("missing standard errors are explained on the page, and bad input is r
   expect_match(s$notes, "^opal_estimates.*are NA", all = FALSE)
   # The first sentence of it on the page.
   text <- paste(utils::capture.output(print(s)), collapse = " ")
-  expect_match(text, "No standard errors: the Hessian at the fitted point is not positive definite\\.$")
+  expect_match(text, "No standard errors: the Hessian at the fitted point is not positive definite\\.")
   expect_no_match(text, "are NA")
   expect_error(opal_fit_summary(x, se = NA), class = "opal_fit_summary_argument")
   expect_error(opal_fit_summary(x, selectivity = "no"), class = "opal_fit_summary_argument")
@@ -228,4 +229,28 @@ test_that("long lists are cut with their number, the total is the objective, ran
   e$se[e$status != "fixed"] <- 0.1
   e$se[e$status == "random"][2] <- NA
   expect_identical(.opal_summary_attention(random, e)$label, "recruitment_deviation[2002]")
+})
+
+test_that("the size of the stock: that of get_ssb(), at the end, with the errors of the fit", {
+  x <- summary_fit()
+  s <- opal_fit_summary(x, se = FALSE)
+  r <- get_ssb(x)
+  of <- function(quantity, step = max(r$step)) r$value[r$quantity == quantity & r$step == step]
+  expect_equal(s$stock$value, c(exp(x$fit$parameters$log_B0), of("spawning_biomass"), of("static_depletion"),
+                                of("dynamic_depletion")))
+  expect_identical(s$stock$year, c(NA, 2006L, 2006L, 2006L))
+  expect_true(all(is.na(s$stock$se)))
+  x <- s301_quiet(opal_update(x, outputs = x$config$outputs))
+  s <- opal_fit_summary(x, se = FALSE)
+  d <- opal_derived(x, "outputs")
+  d <- d[d$quantity == "static_depletion", ]
+  expect_equal(s$stock$se[3], d$se[nrow(d)])
+  expect_false(isTRUE(all.equal(d$se[nrow(d)], d$se[1])))
+  text <- utils::capture.output(print(s))
+  expect_gt(match("Size of the stock", text), match("Parameters", text))
+  # The engine of 0.2.0 has the same, with the year where the fit has a configuration.
+  old <- s301_attach(s301_object(x$config, engine = "0.2.0"))
+  new <- s301_attach(s301_object(x$config))
+  both <- lapply(list(old, new), function(x) opal_fit_summary(x, se = FALSE)$stock)
+  expect_equal(both[[1]][c("year", "value")], both[[2]][c("year", "value")], tolerance = 1e-6)
 })

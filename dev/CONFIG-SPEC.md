@@ -1975,7 +1975,8 @@ changing the fit object's identity or its engine side (#337, #342, #348).
   type and fleet of compositions (variance of the standardised mean sizes, theta). `objective` is
   `opal_data_weights()` without the shares, or the terms with random effects; `parameters` is
   `opal_estimates()` without deviations and selectivity unless asked for; `notes` has the messages on
-  standard errors. What needs attention is named also when it is not in the table. It optimises
+  standard errors; `stock`, last, has B0 and the spawning output at the end, absolute, over B0 and over that
+  without fishing. What needs attention is named also when it is not in the table. It optimises
   nothing.
 * **Fits of the engine "event_walk"** *(proposed, #301)*. The names come from the stored
   configuration, never from the engine's parameter names, which stay in one

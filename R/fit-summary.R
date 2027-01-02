@@ -4,7 +4,7 @@
 #'
 #' What to read first after a fit, in the order in which to judge it: the model and what it assumes, whether
 #' the fit converged, which parameters need attention, how well each data set is fitted, the
-#' objective and the parameters.
+#' objective and the parameters, and last the size of the stock.
 #'
 #' The report only collects what other functions calculate and evaluates the model for that. It
 #' does not optimise anything. Standard errors are the part that can take time: `se = FALSE`
@@ -35,8 +35,9 @@
 #' estimate. One number cannot show a misfit over time or at some sizes: see [plot_cpue()],
 #' [plot_mean_size()] and [plot_composition()].
 #'
-#' The size of the stock is not on the page, because it is no part of the judgement of a fit:
-#' [get_ssb()] and [plot_biomass_spawning()] have it.
+#' **The size of the stock** comes last, because it is no part of the judgement of a fit. For a fit of the new
+#' engine the standard errors are those that it has (`opal_update(x, outputs = x$config$outputs)`
+#' calculates them). [get_ssb()] and [plot_biomass_spawning()] have all years.
 #'
 #' @param x A fitted [opal_obj()]; for `print()` the value of `opal_fit_summary()`.
 #' @param se Whether to calculate standard errors of the parameters.
@@ -48,8 +49,8 @@
 #' @return A list (class `opal_fit_summary`) that prints as a page, with the parts
 #'   `model`, `convergence`, `attention` (a data frame of `label` and `why`), `data_fit` (the data frames
 #'   `index` and `compositions`), `objective` ([opal_data_weights()], or for a fit with random effects
-#'   the named terms), `parameters` ([opal_estimates()]) and `notes` (why standard errors are
-#'   missing).
+#'   the named terms), `parameters` ([opal_estimates()]), `notes` (why standard errors are
+#'   missing) and `stock` (a data frame).
 #' @family assessment workflow
 #' @examples
 #' assessment <- opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
@@ -85,7 +86,8 @@ opal_fit_summary <- function(x, se = TRUE, fixed = FALSE, deviations = FALSE, ra
   structure(list(
     model = .opal_summary_model(x, full), convergence = .opal_summary_convergence(x, full),
     attention = .opal_summary_attention(x, full), data_fit = .opal_summary_data(x, full),
-    objective = .opal_summary_objective(x), parameters = parameters, notes = said),
+    objective = .opal_summary_objective(x), parameters = parameters, notes = said,
+    stock = .opal_summary_stock(x)),
     class = c("opal_fit_summary", "list"))
 }
 
@@ -287,6 +289,47 @@ opal_fit_summary <- function(x, se = TRUE, fixed = FALSE, deviations = FALSE, ra
   if (.opal_is_v7(x)) opal_report(x)$objective_terms
 }
 
+.opal_summary_stock <- function(x) {
+  if (!.opal_is_v7(x)) return(.opal_summary_stock_old(x))
+  d <- get_ssb(x)
+  last <- max(d$step)
+  se <- function(quantity) {
+    s <- .opal_plot_stored_se(x, quantity)
+    if (is.null(s)) NA_real_ else unname(s[as.character(last)])
+  }
+  of <- function(quantity) d$value[d$quantity == quantity & d$step == last]
+  B0 <- .opal_object_pass(x)$B0
+  unit <- d$units[1L]
+  year <- d$year[d$step == last][1L]
+  rows <- list(
+    if (!is.null(B0)) data.frame(quantity = "Unfished spawning output (B0)", year = NA_integer_,
+                                 units = unit, value = B0, se = NA_real_),
+    data.frame(quantity = "Spawning output", year = year, units = unit,
+               value = of("spawning_biomass"), se = se("spawning_biomass")),
+    data.frame(quantity = "Spawning output / B0", year = year, units = NA_character_,
+               value = of("static_depletion"), se = se("static_depletion")),
+    data.frame(quantity = "Spawning output / that without fishing", year = year, units = NA_character_,
+               value = of("dynamic_depletion"), se = se("dynamic_depletion")))
+  do.call(rbind, rows)
+}
+
+# On the engine of 0.2.0; without a configuration its steps have numbers only.
+.opal_summary_stock_old <- function(x) {
+  r <- opal_report(x)
+  of <- function(name) utils::tail(as.vector(r[[name]]), 1L)
+  meta <- .opal_plot_meta(x)
+  last <- if (!is.null(meta)) utils::tail(meta$calendar, 1L)
+  # The start of the step after the last one.
+  year <- if (is.null(last)) NA_integer_ else as.integer(last$year + (last$step_in_year == meta$per_year))
+  unit <- x$configuration$setup$b0_unit %||% NA_character_
+  B0 <- as.vector(r$B0)[1L]
+  when <- if (is.null(last)) ", last step" else ""
+  data.frame(quantity = c("Unfished spawning output (B0)", paste0(c(
+    "Spawning output", "Spawning output / B0", "Spawning output / that without fishing"), when)),
+    year = c(NA_integer_, rep(year, 3L)), units = c(unit, unit, NA_character_, NA_character_),
+    value = c(B0, of("spawning_biomass_y"), of("static_depletion_y"), of("dynamic_depletion_y")), se = NA_real_)
+}
+
 #' @rdname opal_fit_summary
 #' @export
 print.opal_fit_summary <- function(x, ...) {
@@ -351,6 +394,16 @@ print.opal_fit_summary <- function(x, ...) {
     line("No standard errors: ", sub("(?<=[a-z)])\\. .*$", ".", sub("^opal_estimates\\(\\): ", "", note),
                                      perl = TRUE))
   }
+
+  head("Size of the stock")
+  s <- x$stock
+  value <- ifelse(abs(s$value) >= 100, format(round(s$value), big.mark = ",", trim = TRUE),
+                  format(round(s$value, 3), nsmall = 3, trim = TRUE))
+  cat(sprintf("  %-46s %s%s%s",
+              paste0(s$quantity, ifelse(is.na(s$year), "", paste0(", ", s$year))), value,
+              ifelse(is.na(s$units), "", paste0(" ", s$units)),
+              ifelse(is.na(s$se), "", paste0(" (standard error ", .opal_estimates_number(s$se, 2), ")"))),
+      sep = "\n")
   invisible(x)
 }
 

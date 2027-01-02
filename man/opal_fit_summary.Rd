@@ -33,13 +33,13 @@ best seen in a plot, and a model with many fleets has many of them.}
 A list (class \code{opal_fit_summary}) that prints as a page, with the parts
 \code{model}, \code{convergence}, \code{attention} (a data frame of \code{label} and \code{why}), \code{data_fit} (the data frames
 \code{index} and \code{compositions}), \code{objective} (\code{\link[=opal_data_weights]{opal_data_weights()}}, or for a fit with random effects
-the named terms), \code{parameters} (\code{\link[=opal_estimates]{opal_estimates()}}) and \code{notes} (why standard errors are
-missing).
+the named terms), \code{parameters} (\code{\link[=opal_estimates]{opal_estimates()}}), \code{notes} (why standard errors are
+missing) and \code{stock} (a data frame).
 }
 \description{
 What to read first after a fit, in the order in which to judge it: the model and what it assumes, whether
 the fit converged, which parameters need attention, how well each data set is fitted, the
-objective and the parameters.
+objective and the parameters, and last the size of the stock.
 }
 \details{
 The report only collects what other functions calculate and evaluates the model for that. It
@@ -73,8 +73,9 @@ that, below 1 better. With an estimated extra standard deviation or \code{theta}
 estimate. One number cannot show a misfit over time or at some sizes: see \code{\link[=plot_cpue]{plot_cpue()}},
 \code{\link[=plot_mean_size]{plot_mean_size()}} and \code{\link[=plot_composition]{plot_composition()}}.
 
-The size of the stock is not on the page, because it is no part of the judgement of a fit:
-\code{\link[=get_ssb]{get_ssb()}} and \code{\link[=plot_biomass_spawning]{plot_biomass_spawning()}} have it.
+\strong{The size of the stock} comes last, because it is no part of the judgement of a fit. For a fit of the new
+engine the standard errors are those that it has (\code{opal_update(x, outputs = x$config$outputs)}
+calculates them). \code{\link[=get_ssb]{get_ssb()}} and \code{\link[=plot_biomass_spawning]{plot_biomass_spawning()}} have all years.
 }
 \examples{
 assessment <- opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
