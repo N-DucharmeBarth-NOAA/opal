@@ -73,9 +73,11 @@ catch.
 }
 \seealso{
 Other assessment diagnostics:
+\code{\link{data_fit}},
 \code{\link[=methot_taylor_ramp]{methot_taylor_ramp()}},
 \code{\link[=opal_osa]{opal_osa()}},
 \code{\link[=plot_composition]{plot_composition()}},
+\code{\link[=plot_mean_size]{plot_mean_size()}},
 \code{\link[=plot_osa_residuals]{plot_osa_residuals()}},
 \code{\link[=plot_osa_sdnr]{plot_osa_sdnr()}},
 \code{\link[=plot_prior_posterior]{plot_prior_posterior()}}

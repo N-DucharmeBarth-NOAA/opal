@@ -208,13 +208,14 @@ start in 1952 by convention) with the fishery and index names. The CPUE plot has
 one panel for each index and quarter, named in its strip, with the predicted
 line drawn within the quarter.
 
-`plot_composition()` takes fleets by name and draws one panel for each of their
-samples. `fishing_other_4` has few enough to read them all:
+`plot_composition()` takes fleets by name. It adds the samples of a fleet unless
+you ask for `by = "sample"`, one panel for each. `fishing_other_4` has few enough to
+read them all:
 
 ```{r}
 #| label: fit1-composition
 #| fig-height: 8
-plot_composition(fit1, fishery = "fishing_other_4")
+plot_composition(fit1, fishery = "fishing_other_4", by = "sample")
 ```
 
 The samples are small (a median of five fish), so single panels say little; a
@@ -511,7 +512,7 @@ the points are not those of the first model's figure:
 ```{r}
 #| label: r-composition
 #| fig-height: 8
-plot_composition(fit_r, fishery = "fishing_other_4")
+plot_composition(fit_r, fishery = "fishing_other_4", by = "sample")
 ```
 
 Its estimates by name, with a catchability for each quarter and the selectivity

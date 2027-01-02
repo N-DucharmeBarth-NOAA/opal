@@ -50,6 +50,9 @@
   opal_parameter_names = "works", opal_estimates = "works", opal_data_weights = "works", opal_compare = "works",
   init_from = "works",
 
+  get_composition_fit = "works", get_index_fit = "works",
+  get_mean_size_fit = "works", plot_mean_size = "works",
+
   opal_profile = "works", plot_opal_profile = "works", opal_jitter = "works",
   opal_multistart = "works", opal_grid = "works", opal_grid_mcmc = "works",
   opal_grid_draws = "works", opal_mcmc = "works", opal_attach_mcmc = "works",
@@ -58,11 +61,11 @@
   opal_project = "#310", project_dynamics = "#310", project_rec_devs = "#310",
   project_selectivity = "#310",
   get_cor_pairs = "#310", get_par_table = "#311", opal_par_index = "#311",
-  plot_biomass_spawning = "#311", plot_catch = "#311", plot_cpue = "#311",
+  plot_biomass_spawning = "#311", plot_catch = "#311", plot_cpue = "works",
   plot_hrate = "#311", plot_initial_numbers = "#311", plot_natural_mortality = "#311",
   plot_recruitment = "#311",
   opal_osa = "#312", plot_osa_residuals = "#312", plot_osa_sdnr = "#312", opal_msy = "#312",
-  plot_composition = "#311", plot_prior_posterior = "#312",
+  plot_composition = "works", plot_prior_posterior = "#312",
   opal_bias_adjust = "works", methot_taylor_ramp = "works", opal_tune_sigma_r = "works",
 
   opal_set_prior_lambda = "never", opal_from_fit = "never", opal_as_tmbfit = "never",

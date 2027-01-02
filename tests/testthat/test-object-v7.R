@@ -434,7 +434,8 @@ test_that("another contract is an error that names both (#301)", {
   }
   expect_false(.opal_is_v7(list(model = list(scientific_version = "opal_model_contract_v6"))))
   # It is of the new engine: no function of 0.2.0's reads it.
-  expect_error(plot_cpue(x), class = "opal_engine_unsupported")
+  expect_error(plot_catch(x), class = "opal_engine_unsupported")
+  expect_error(plot_cpue(x), both)
   expect_error(opal_fit(x), both)
 })
 

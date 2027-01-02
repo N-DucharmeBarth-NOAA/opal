@@ -27,10 +27,12 @@ such parameters and blocks with multiple priors are excluded with a warning.
 }
 \seealso{
 Other assessment diagnostics:
+\code{\link{data_fit}},
 \code{\link[=methot_taylor_ramp]{methot_taylor_ramp()}},
 \code{\link[=opal_diagnose]{opal_diagnose()}},
 \code{\link[=opal_osa]{opal_osa()}},
 \code{\link[=plot_composition]{plot_composition()}},
+\code{\link[=plot_mean_size]{plot_mean_size()}},
 \code{\link[=plot_osa_residuals]{plot_osa_residuals()}},
 \code{\link[=plot_osa_sdnr]{plot_osa_sdnr()}}
 }

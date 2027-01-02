@@ -4,13 +4,20 @@
 \alias{plot_cpue}
 \title{Plot CPUE}
 \usage{
-plot_cpue(data, object = NULL, labels = NULL, relative = NULL, colours = NULL)
+plot_cpue(
+  data,
+  object = NULL,
+  labels = NULL,
+  relative = NULL,
+  colours = NULL,
+  scales = NULL
+)
 }
 \arguments{
 \item{data}{An \code{opal_obj}, legacy \code{opal_fit}, or model data list; or a list
-of \code{opal_obj}s or fits to compare (with \code{labels}).}
+of \code{opal_obj}s or fits to compare (with \code{labels}), also of both engines.}
 
-\item{object}{Optional for Opal objects. The AD object created using \code{MakeADFun}.}
+\item{object}{Optional for Opal objects, and refused with one of the new engine. The AD object created using \code{MakeADFun}.}
 
 \item{labels}{Optional labels for several models, when \code{data} is a list of
 Opal objects. Panels are one for each index and month of the year over the
@@ -41,6 +48,11 @@ default maps the brand palette to the labels by position; give \code{colours}
 to keep each model's colour when plotting a subset of the models. Pass the
 same vector to \code{\link[=plot_biomass_spawning]{plot_biomass_spawning()}}, \code{\link[=plot_recruitment]{plot_recruitment()}} and
 \code{\link[=plot_cpue]{plot_cpue()}}.}
+
+\item{scales}{The scales of the panels, as in \code{\link[ggplot2:facet_wrap]{ggplot2::facet_wrap()}}:
+\code{"fixed"}, \code{"free_y"}, \code{"free_x"} or \code{"free"}. By default each index has a
+scale of its own, which its seasons share, so that a small one is not a
+flat line beside a large one; with \code{relative = TRUE} all panels share one.}
 }
 \value{
 A \code{ggplot2} object.
@@ -49,6 +61,13 @@ A \code{ggplot2} object.
 Plot observed and predicted CPUE by season and fishery.
 }
 \details{
+The points are the observations, with their 95\% interval: 1.96 standard
+deviations of the log on either side, with the likelihood weight of the index (see
+\code{\link[=get_index_fit]{get_index_fit()}}). An index with an extra standard deviation has two bars: the thick
+one is from the standard deviation given with the data alone, the thin one has the extra
+one too. Open points have a weight of 0 and are not fitted. The line is what the model expects; \code{\link[=get_index_fit]{get_index_fit()}}
+gives these numbers for a model of the new engine.
+
 For a model built with \code{\link[=opal_setup]{opal_setup()}} the time axis is calendar
 time (the configuration's start year and \code{dt}) and the panels are named
 from the configuration's indices and seasons. Objects of opal 0.2.0 (and
@@ -59,4 +78,5 @@ panels.
 assessment <- opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
                                    package = "opal"))
 plot_cpue(assessment)
+plot_cpue(assessment, scales = "fixed")
 }

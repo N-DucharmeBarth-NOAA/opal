@@ -6,15 +6,17 @@
 \usage{
 plot_composition(
   x,
-  type = c("lf", "wf"),
+  type = c("length", "weight", "lf", "wf"),
   fishery = NULL,
-  scale = c("auto", "proportion", "density")
+  scale = c("auto", "proportion", "density"),
+  by = c("fleet", "sample"),
+  years = NULL
 )
 }
 \arguments{
 \item{x}{A fitted \code{opal_obj}.}
 
-\item{type}{Length (\code{"lf"}) or weight (\code{"wf"}) compositions.}
+\item{type}{Length (\code{"length"} or \code{"lf"}) or weight (\code{"weight"} or \code{"wf"}) compositions.}
 
 \item{fishery}{Optional fisheries to include: their numbers or, for a model
 built from a configuration, their fleet ids or labels (an unknown name is an
@@ -26,27 +28,58 @@ several samples at one time. A label that several fleets have is shown as
 
 \item{scale}{Display proportions or probability densities. \code{"auto"} uses
 density when bin widths differ or a fishery-year has different bin schemes.}
+
+\item{by}{\code{"fleet"} for the sum of the samples of each fleet, or \code{"sample"}
+for a panel for each sample.}
+
+\item{years}{Optional years to include, those of the panels' names: the calendar year in which
+the step ends, not the model year.}
 }
 \value{
 A ggplot with observed points and a fitted line at actual bin
 midpoints. Horizontal observed and fitted segments show the bin extents.
-Removed and zero-size rows are excluded. Density divides both observed
+Rows that are removed, have a sample size of zero or a likelihood weight
+(\code{lambda}) of zero are excluded. Density divides both observed
 proportions and fitted probabilities by bin width.
-End bins that pool native tails (\code{minbin}/\code{maxbin}) extend to the ends
-of the native grid; \code{"auto"} uses density when this makes a row's bin
+End bins that hold the fish outside the size range (\code{min_size}, \code{max_size}) extend to the ends of
+the sample's own bins, or for a data list of opal 0.2.0 (\code{minbin}, \code{maxbin}) to those of the native grid;
+\code{"auto"} uses density when this makes a row's bin
 widths differ. With \code{lf_tails} or \code{wf_tails} \code{"truncate"}, fitted
 probabilities exclude the tail mass and are renormalised over the kept
 bins, while the observed end bins include the tail counts, so fitted and
-observed end bins cover different extents.
+observed end bins cover different extents. A model of the new engine with
+the default preset leaves these fish out on both sides.
 }
 \description{
-Plot observed and fitted compositions
+The observed proportions of each sample (points) and what the model expects (line), for the
+length or the weight compositions. \code{\link[=get_composition_fit]{get_composition_fit()}} gives the numbers for a model of
+the new engine.
+}
+\details{
+The samples of a fleet are added, which is the usual first look: observed and expected
+proportions are averaged with the effective sample size as the weight, which is what a sample
+counts for in the fit (\code{\link[=opal_data_weights]{opal_data_weights()}}): \code{n} for the multinomial, and nearly the same
+for large and small samples of a Dirichlet-multinomial with a small \code{theta}. Samples that do not
+inform the fit are left out: those of a likelihood weight of 0, and in a model
+imported from opal 0.2.0 those in steps without catch, which are compared with equal
+proportions in all bins. The plot says so. A misfit that
+changes from year to year can cancel in this sum. \code{\link[=plot_mean_size]{plot_mean_size()}} shows it, and
+\code{by = "sample"} draws each sample, best a few years at a time with \code{years}. Samples with other
+bins cannot be added and have a panel of their own, and so has each sex.
+}
+\examples{
+assessment <- opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
+                                   package = "opal"))
+plot_composition(assessment)
+plot_composition(assessment, by = "sample", fishery = 1, years = 1:12)
 }
 \seealso{
 Other assessment diagnostics:
+\code{\link{data_fit}},
 \code{\link[=methot_taylor_ramp]{methot_taylor_ramp()}},
 \code{\link[=opal_diagnose]{opal_diagnose()}},
 \code{\link[=opal_osa]{opal_osa()}},
+\code{\link[=plot_mean_size]{plot_mean_size()}},
 \code{\link[=plot_osa_residuals]{plot_osa_residuals()}},
 \code{\link[=plot_osa_sdnr]{plot_osa_sdnr()}},
 \code{\link[=plot_prior_posterior]{plot_prior_posterior()}}
