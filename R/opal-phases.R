@@ -192,6 +192,33 @@
   sets
 }
 
+# `phases`, in either form, for a `map` that now fixes more elements: NA there, and without a phase
+# that they leave with nothing new. Parameters that a phase does not name are free in it.
+.opal_phases_of_map <- function(phases, parameters, map) {
+  if (is.null(phases)) return(NULL)
+  free <- names(parameters)[!vapply(names(parameters), function(name) {
+    !is.null(map[[name]]) && all(is.na(map[[name]]))
+  }, NA)]
+  fix <- function(p) {
+    for (name in intersect(names(p), names(map))) p[[name]][is.na(map[[name]])] <- NA
+    p
+  }
+  if (.opal_phases_form(phases) == "explicit") {
+    phases <- lapply(phases, fix)
+    frees <- vapply(phases, function(p) {
+      any(unlist(p), na.rm = TRUE) || length(setdiff(free, names(p))) > 0L
+    }, NA)
+    phases <- phases[frees]
+    k <- seq_along(phases)[-1L]
+    return(phases[c(TRUE, !mapply(identical, phases[k], phases[k - 1L]))])
+  }
+  phases <- fix(phases)
+  used <- sort(unique(c(if (length(setdiff(free, names(phases)))) 1L, unlist(phases))))
+  phases <- lapply(phases, match, used)
+  late <- vapply(phases, function(p) any(p > 1L, na.rm = TRUE), NA)
+  if (any(late)) phases[late]
+}
+
 # Validation for validate_opal_obj(): the form always, the rest once the
 # parameters and the map are resolved.
 .opal_obj_phases <- function(phases, parameters, map, random) {
@@ -208,7 +235,7 @@
   if (is.null(x$parameters) || is.null(x$map)) {
     return(list(n = .opal_phases_count(x$phases), changes = NULL))
   }
-  sets <- .opal_phase_sets(x$phases, x$parameters, x$map, x$random)
+  sets <- .opal_phase_sets(x$phases, x$parameters, x$map, .opal_phase_random(x))
   vector <- rep(names(sets[[1L]]), lengths(sets[[1L]]))
   sets <- lapply(sets, unlist, use.names = FALSE)
   shown <- function(here) unique(vector[here])
@@ -442,6 +469,9 @@
 #' the last phase with it: in an earlier phase they would be estimated from
 #' the deviations held at their starting values and whatever else uses them,
 #' not from the variability of the random effects (see [opal_fit()]).
+#' Catchability that the model averages over (the setting
+#' `average_catchability`, see [opal_config()]) can be in any phase: before the
+#' last one it is estimated as a fixed effect, without its bounds.
 #'
 #' **Readable names** (new engine) are the words of [parameter_values()], whose
 #' argument `phase` sets phases in the configuration: a parameter for all its
@@ -517,7 +547,7 @@ opal_phases <- function(x, ..., names = c("readable", "internal")) {
     if (!is.null(dim(x$parameters[[name]]))) dim(value) <- dim(x$parameters[[name]])
     value
   })
-  .opal_phase_sets(out, x$parameters, x$map, x$random)
+  .opal_phase_sets(out, x$parameters, x$map, .opal_phase_random(x))
   out
 }
 
@@ -526,10 +556,11 @@ opal_phases <- function(x, ..., names = c("readable", "internal")) {
   e <- .opal_fit_elements(x, .opal_names_context_v7(x))
   given <- .opal_values_by_estimate("opal_phases", phases, e, names, x[["pinned"]]$at)
   number <- ifelse(is.na(e$position), NA_real_, ifelse(is.na(given), 1, given))
-  if (names == "readable") .opal_phases_check_random(phases, e, number)
+  waits <- e$block %in% .opal_phase_random(x)
+  if (names == "readable") .opal_phases_check_random(phases, e, number, waits)
   out <- lapply(split(as.integer(number), factor(e$block, unique(e$block))), unname)
   out <- out[unique(e$block[!is.na(given)])]
-  .opal_phase_sets(out, x$parameters, x$map, x$random)
+  .opal_phase_sets(out, x$parameters, x$map, .opal_phase_random(x))
   if (names == "internal") return(out[names(phases)])
   k <- e$block %in% names(out)
   by <- function(text) split(text[k], factor(e$block[k], names(out)))
@@ -575,14 +606,15 @@ print.opal_phases <- function(x, ...) {
   invisible(x)
 }
 
-# Stops when a random effect is free before the last phase, with a call that is right: the random
+# Stops when a random effect is free before the last phase, unless opal only averages over it: `waits`
+# says which elements of `e` have to wait. With a call that is right: the random
 # effects go to the last phase, and the phases are numbered again, because the move can
 # leave one empty.
-.opal_phases_check_random <- function(phases, e, number) {
+.opal_phases_check_random <- function(phases, e, number, waits) {
   last <- max(number, na.rm = TRUE)
-  early <- which(e$random & number < last)
+  early <- which(waits & number < last)
   if (!length(early)) return(invisible())
-  random <- e$random & !is.na(number)
+  random <- waits & !is.na(number)
   used <- sort(unique(ifelse(random, last, number)))
   keep <- !vapply(names(phases), function(name) any(random[.opal_rows_named(name, e, "readable")]), NA)
   fixed <- unlist(phases[keep])

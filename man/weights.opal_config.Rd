@@ -44,9 +44,7 @@ below).}
 value per target as for \code{lambda}.}
 
 \item{n_cap}{Compositions: cap on the sample size before \code{var_adjust}
-(\code{NA} for none); one value per target as for \code{lambda}. On this engine
-unequal caps within a component set up only when the other fleets are
-\code{use = FALSE} (\code{opal_setup()} reports the rest).}
+(\code{NA} for none); one value per target as for \code{lambda}.}
 
 \item{distribution}{Index \code{"lognormal"}; compositions \code{"multinomial"},
 \code{"dirichlet"} or \code{"dirichlet_multinomial"}, the saturating
@@ -120,7 +118,9 @@ and back restores the default model. Under the legacy preset it is fixed
 at 1 with no prior, as opal 0.2.0's \code{log_lf_tau} and \code{log_wf_tau} (0 on
 the log scale, fixed by \code{\link[=get_map]{get_map()}}). An existing row (a change between
 the two Dirichlet distributions, or the same distribution again) is kept
-as it is. Change it with \code{parameter_values(cfg, "length_comp_theta", target = , estimate = )} and \code{\link[=priors]{priors()}}.
+as it is. Change it with \code{parameter_values(cfg, "length_comp_theta", target = , estimate = )} and \code{\link[=priors]{priors()}}. By way of the multinomial the row
+is a new one: a start, a prior, bounds or a \code{share} of your own are lost and have to
+be given again.
 
 \strong{One value per target.} \code{lambda}, \code{var_adjust} and \code{n_cap} take a single
 value (every target), a vector the length of \code{target} (in its order), or
@@ -134,9 +134,8 @@ argument of the call (\code{use}, \code{distribution}, ...) applies to the named
 targets only; the others keep their rows as they are. An unknown name, or a vector of another length,
 stops with the known targets or both sizes; so do an empty vector and a
 duplicated \code{target}. A target with no row gets one: a new composition row
-takes \code{distribution}, \code{n_cap}, \code{add_to_comp} and \code{tails} (one value per
-component on this engine) from the component's fitted rows, else from any
-row, else the preset's defaults, and with the distribution its dispersion
+takes \code{distribution}, \code{n_cap}, \code{add_to_comp} and \code{tails} from the
+component's first fitted row, else from any row, else the preset's defaults, and with the distribution its dispersion
 row; values given in the call override them.
 
 \strong{Leaving a fleet out.} \code{use = FALSE} also leaves the fleet's
@@ -146,13 +145,19 @@ estimate it while every likelihood row of the fleet's component is
 \code{use = FALSE} (message \code{setup_dispersion_unused}); \code{use = TRUE} estimates
 it again, with no further edit.
 
-Unequal \code{n_cap} values within a component, like the other composition
-options below, set up on this engine only when the other fleets are
-\code{use = FALSE}; the table holds them as written.
+\strong{A likelihood for each fleet.} On the new engine (\code{opal_setup(engine = "event_walk")}) each fleet has its own \code{distribution}, \code{n_cap}, \code{add_to_comp}
+and \code{tails}. A case for it is a fleet whose theta of the Dirichlet-multinomial
+ends at its upper bound: its samples scatter no more than random samples of
+fish, which is what the multinomial says. Give that fleet the multinomial, and
+the others keep their theta. Fleets with the Dirichlet and with the
+Dirichlet-multinomial cannot share a theta, which means something else in each
+(\code{opal_setup_share_conflict}):
 
-On this version of the engine \code{distribution}, \code{n_cap}, \code{add_to_comp} and
-\code{tails} take one value per composition component (equal across fleets);
-\code{opal_setup()} (#243) rejects unequal values.
+\code{cfg <- weights(cfg, "length_composition", target = "trawl", distribution = "multinomial")}
+
+The engine of opal 0.2.0 takes one value of each for all fitted fleets of a
+component, and \code{opal_setup()} stops where they differ (\code{opal_setup_likelihood});
+the table holds them as written.
 
 \strong{Fish outside the size range.} For samples on the model's bins, the data's
 counts outside \code{min_size} to \code{max_size} are added to the end bins, whatever
@@ -234,6 +239,9 @@ cfg2 <- opal_config(dat2, dt = 1, catch_method = "harvest_rate")
 cfg2 <- weights(cfg2, "length_composition", var_adjust = c(longline = 0.4, seine = 1.1))
 cfg2$likelihood[cfg2$likelihood$component == "length_composition",
                 c("target", "var_adjust")]
+# On the new engine one fleet can have another likelihood; its theta goes with it.
+cfg2 <- weights(cfg2, "length_composition", "seine", distribution = "multinomial")
+cfg2$parameters[cfg2$parameters$quantity == "composition_dispersion", 1:7]
 }
 \references{
 The cap \code{n_cap} follows that of MULTIFAN-CL:

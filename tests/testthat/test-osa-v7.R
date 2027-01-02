@@ -56,6 +56,40 @@ test_that("with a catchability that is averaged the residuals are those of a nor
   expect_identical(which(.opal_informs_catchability(inputs)), 2L)
 })
 
+test_that("residuals with and without averaging over catchability agree (#444)", {
+  sd <- c(0.1, 0.2, 0.2, 0.1, 0.4)
+  known <- function(average, init = 0.003) {
+    cfg <- ac_edit(osa_known_stock(sd), estimate = TRUE, init = init)
+    s301_attach(ac_set(cfg, average = average))
+  }
+  x <- known("auto")
+  expect_identical(x$engine_inputs$averaged, "log_cpue_q")
+  averaged <- osa_table(osa_quiet(x))
+  # The setting and `random = TRUE` in the table give the same ones.
+  expect_equal(averaged, osa_table(osa_quiet(s301_attach(osa_random_q(osa_known_stock(sd))))))
+  expect_match(averaged$reason[1], "^informs catchability")
+  # As a fixed effect at its best value: for a normal the five residuals have the sum of squares of the
+  # other four, and the first has one.
+  d <- log(c(1.3, 1.1, 0.9, 0.8, 1)) - osa_log_stock(x)
+  fixed <- osa_table(osa_quiet(known("no", exp(sum(d / sd^2) / sum(1 / sd^2)))))
+  expect_true(all(fixed$include))
+  expect_equal(sum(averaged$residual[-1]^2), sum(fixed$residual^2), tolerance = 1e-4)
+  # In a model with length samples of 2 fleets the other data have nearly the same residuals.
+  fitted <- function(average) {
+    cfg <- parameter_values(osa_small_config(), "catchability", estimate = TRUE)
+    osa_table(osa_quiet(s301_quiet(opal_fit(s301_object(ac_set(cfg, average = average)),
+                                            check = FALSE))))
+  }
+  a <- fitted("auto")
+  b <- fitted("no")
+  expect_identical(a[c("type", "year", "bin", "observed")], b[c("type", "year", "bin", "observed")])
+  expect_identical(which(a$include != b$include), 1L)
+  length <- a$type == "length" & a$include
+  expect_gt(sum(length), 50)
+  expect_gt(stats::cor(a$residual[length], b$residual[length]), 0.999)
+  expect_lt(stats::median(abs(a$residual - b$residual)[length]), 0.01)
+})
+
 test_that("values before the first one of another averaged catchability have their residuals (#415)", {
   sd <- c(0.1, 0.2, 0.2, 0.1, 0.4)
   cfg <- osa_random_q(osa_known_stock(sd))

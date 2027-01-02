@@ -117,9 +117,9 @@
 #' lengths at the observation time. The recruitment, initial-recruitment,
 #' prior and penalty terms have weight 1.
 #'
-#' In this version of the engine `distribution`, `n_cap`, `add_to_comp` and
-#' `tails` take one value per composition component (equal across its
-#' fleets).
+#' On the new engine (`opal_setup(engine = "event_walk")`) `distribution`,
+#' `n_cap`, `add_to_comp` and `tails` can differ between fleets. The engine of
+#' opal 0.2.0 takes one value of each per composition component.
 #'
 #' Edit the table directly (`cfg$likelihood$lambda[i] <- 0.5`), or with
 #' [weights()][weights.opal_config()], which writes the same rows.

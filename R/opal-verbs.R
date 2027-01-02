@@ -840,7 +840,9 @@ spawning <- function(cfg, pool = "stock", group = "all", fraction = NULL,
 #' the log scale, fixed by [get_map()]). An existing row (a change between
 #' the two Dirichlet distributions, or the same distribution again) is kept
 #' as it is. Change it with `parameter_values(cfg, "length_comp_theta",
-#' target = , estimate = )` and [priors()].
+#' target = , estimate = )` and [priors()]. By way of the multinomial the row
+#' is a new one: a start, a prior, bounds or a `share` of your own are lost and have to
+#' be given again.
 #'
 #' **One value per target.** `lambda`, `var_adjust` and `n_cap` take a single
 #' value (every target), a vector the length of `target` (in its order), or
@@ -854,9 +856,8 @@ spawning <- function(cfg, pool = "stock", group = "all", fraction = NULL,
 #' targets only; the others keep their rows as they are. An unknown name, or a vector of another length,
 #' stops with the known targets or both sizes; so do an empty vector and a
 #' duplicated `target`. A target with no row gets one: a new composition row
-#' takes `distribution`, `n_cap`, `add_to_comp` and `tails` (one value per
-#' component on this engine) from the component's fitted rows, else from any
-#' row, else the preset's defaults, and with the distribution its dispersion
+#' takes `distribution`, `n_cap`, `add_to_comp` and `tails` from the
+#' component's first fitted row, else from any row, else the preset's defaults, and with the distribution its dispersion
 #' row; values given in the call override them.
 #'
 #' **Leaving a fleet out.** `use = FALSE` also leaves the fleet's
@@ -866,13 +867,20 @@ spawning <- function(cfg, pool = "stock", group = "all", fraction = NULL,
 #' `use = FALSE` (message `setup_dispersion_unused`); `use = TRUE` estimates
 #' it again, with no further edit.
 #'
-#' Unequal `n_cap` values within a component, like the other composition
-#' options below, set up on this engine only when the other fleets are
-#' `use = FALSE`; the table holds them as written.
+#' **A likelihood for each fleet.** On the new engine (`opal_setup(engine =
+#' "event_walk")`) each fleet has its own `distribution`, `n_cap`, `add_to_comp`
+#' and `tails`. A case for it is a fleet whose theta of the Dirichlet-multinomial
+#' ends at its upper bound: its samples scatter no more than random samples of
+#' fish, which is what the multinomial says. Give that fleet the multinomial, and
+#' the others keep their theta. Fleets with the Dirichlet and with the
+#' Dirichlet-multinomial cannot share a theta, which means something else in each
+#' (`opal_setup_share_conflict`):
 #'
-#' On this version of the engine `distribution`, `n_cap`, `add_to_comp` and
-#' `tails` take one value per composition component (equal across fleets);
-#' `opal_setup()` (#243) rejects unequal values.
+#' `cfg <- weights(cfg, "length_composition", target = "trawl", distribution = "multinomial")`
+#'
+#' The engine of opal 0.2.0 takes one value of each for all fitted fleets of a
+#' component, and `opal_setup()` stops where they differ (`opal_setup_likelihood`);
+#' the table holds them as written.
 #'
 #' **Fish outside the size range.** For samples on the model's bins, the data's
 #' counts outside `min_size` to `max_size` are added to the end bins, whatever
@@ -937,9 +945,7 @@ spawning <- function(cfg, pool = "stock", group = "all", fraction = NULL,
 #' @param var_adjust Compositions: effective sample size divisor, `> 0`; one
 #'   value per target as for `lambda`.
 #' @param n_cap Compositions: cap on the sample size before `var_adjust`
-#'   (`NA` for none); one value per target as for `lambda`. On this engine
-#'   unequal caps within a component set up only when the other fleets are
-#'   `use = FALSE` (`opal_setup()` reports the rest).
+#'   (`NA` for none); one value per target as for `lambda`.
 #' @param distribution Index `"lognormal"`; compositions `"multinomial"`,
 #'   `"dirichlet"` or `"dirichlet_multinomial"`, the saturating
 #'   Dirichlet-multinomial (SS3 `CompError 2`: concentration theta x the
@@ -998,6 +1004,9 @@ spawning <- function(cfg, pool = "stock", group = "all", fraction = NULL,
 #' cfg2 <- weights(cfg2, "length_composition", var_adjust = c(longline = 0.4, seine = 1.1))
 #' cfg2$likelihood[cfg2$likelihood$component == "length_composition",
 #'                 c("target", "var_adjust")]
+#' # On the new engine one fleet can have another likelihood; its theta goes with it.
+#' cfg2 <- weights(cfg2, "length_composition", "seine", distribution = "multinomial")
+#' cfg2$parameters[cfg2$parameters$quantity == "composition_dispersion", 1:7]
 #' @references The cap `n_cap` follows that of MULTIFAN-CL:
 #'
 #'   Fournier, D.A., Hampton, J. and Sibert, J.R. 1998. MULTIFAN-CL: a
@@ -1161,8 +1170,8 @@ weights.opal_config <- function(object, component, target = NULL, group = "all",
     dist_t <- distribution
     if (!any(i)) {
       row <- .opal_likelihood_rows(component, t, group = group, origin = "user")
-      # A new composition row takes the component-wide columns (distribution,
-      # n_cap, add_to_comp, tails: one value per component on this engine)
+      # A new composition row takes the columns that 0.2.0's engine has once for a
+      # component (distribution, n_cap, add_to_comp, tails)
       # from the component's fitted (use = TRUE) rows, else from any row,
       # else the preset's defaults; a value given in this call overrides it.
       # With the distribution goes its dispersion row (below).
@@ -1620,6 +1629,9 @@ parameter_values <- function(cfg, parameter, target = NULL, version = NULL, init
 #' setting(cfg, "growth_plus_group")
 #' cfg <- setting(cfg, "growth_plus_group", "ss3_approximation")
 #' setting(cfg, "growth_plus_group")
+#' # In a model with random effects: estimate catchability like B0 instead of
+#' # averaging over it with the random effects (see opal_config()).
+#' cfg <- setting(cfg, "average_catchability", "no")
 #' @export
 setting <- function(cfg, name, value, target = NA_character_) {
   verb <- "setting"

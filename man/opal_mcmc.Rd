@@ -40,7 +40,12 @@ active parameters otherwise. Failed sampler attempts are recorded and
 warned about, preserving any existing posterior. The default sampler skips
 internal optimisation; an MLE is optional. The default stan metric supports
 bounds. Random effects are sampled jointly by default, over their full
-domain, while fixed effects retain the object's bounds. Change bounds
+domain, while fixed effects retain the object's bounds. So does catchability in a
+model that averages over it in the fit (the setting \code{average_catchability} of
+\code{\link[=opal_config]{opal_config()}}): joint sampling does not average, and its posterior is the same
+whatever the setting. If the fitted catchability is on or outside its bounds, the
+chains start just inside, with a message. With \code{laplace = TRUE} such a model averages
+over catchability as the fit does, without bounds. Change bounds
 with \code{\link[=opal_update]{opal_update()}}, or on an object set up with \code{engine = "event_walk"} in
 its configuration, with \code{\link[=parameter_values]{parameter_values()}}. Use \code{laplace = TRUE} and
 \code{metric = "unit"} for marginal sampling. Its draws have the fixed effects
