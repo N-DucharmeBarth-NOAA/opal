@@ -121,18 +121,21 @@
 # 0.2.3, whose recruitment priors came after the dynamics (that order matters
 # only for simulate(), #356), and `_356`, that of opal 0.2.4 and later until the
 # CV of length could be held outside the reference ages (`growth_cv_hold`, #360),
-# which no data of theirs ask for. They count only while opal_model() is the one they
+# which no data of theirs ask for. `_360`, that from then until the function that it calls for
+# selectivity had another name (#311): nothing else differs. They count only while opal_model() is the one they
 # were compared with (`current`), so a later change of it must be compared anew.
 # Each has two values, because .opal_text_checksum() writes the text with the
 # system's line ends: LF, and CRLF as on Windows. The CRLF values were calculated
 # on Linux from the same text with CRLF line ends, not tried on Windows.
 .opal_equivalent_signatures <- list(
-  current = c(lf = "83632012ce4d7964b0454fa646c14c7b",
-              crlf = "79545b8248019824946eb1066d322234"),
+  current = c(lf = "2d7a1479f65a3586c9696c40893810a7",
+              crlf = "4d51bfa80c35ae3ac68444a3aa76c0c7"),
   earlier = c(lf = "2474a488ded56f0666bc51793ce127fb",
               crlf = "aa398708a97d185c3bed357074a7b8bc",
               lf_356 = "edd474ef83b700dd17ebdd15d6a3bcfc",
-              crlf_356 = "4b96f17387d3a12be2fff771344c4d7f"))
+              crlf_356 = "4b96f17387d3a12be2fff771344c4d7f",
+              lf_360 = "83632012ce4d7964b0454fa646c14c7b",
+              crlf_360 = "79545b8248019824946eb1066d322234"))
 
 .opal_signature_matches <- function(saved, current) {
   identical(saved, current) ||
@@ -585,7 +588,8 @@
 #' `opal_update(fit, parameters = fit$fit$parameters)` (or [init_from()]); for
 #' an object of the new engine set them in the configuration, with
 #' `parameter_values(init = )`. With `phases`, the phases before the last still
-#' hold the random effects at the stored fit's values (see below).
+#' hold the random effects at the stored fit's values (see below), but on the new
+#' engine at the object's starting values when `start` is given.
 #'
 #' The optimisation record `assessment$fit$diagnostics$optimisation` holds
 #' `n_passes`, the `nlminb()` result of each pass (`passes`), the supplied
@@ -624,7 +628,8 @@
 #' Random-effect parameters are estimated only in the last phase, where the
 #' fit uses the Laplace approximation as a one-phase fit does. In earlier
 #' phases they are held at the object's values (the starting values, e.g.
-#' zero deviations, or a fitted object's), so those phases are fixed-effect
+#' zero deviations, or a fitted object's, unless `start` is given on the new
+#' engine), so those phases are fixed-effect
 #' fits and their `objective` is the joint objective at the held random
 #' effects, not the Laplace marginal of the last phase. Put parameters that
 #' the random effects' distribution depends on (such as `log_sigma_r` for
@@ -1369,7 +1374,8 @@ update_opal_fit <- function(x, mcmc, mcmc_settings = list(),
 #' @return A list inheriting from `tmbfit`. Parameter-only imported draws have
 #'   an unknown (`NA`) lp__ column so SparseNUTS retains every parameter. It no
 #'   longer says of which model the draws are, nor the bias adjustment that they
-#'   were sampled with, so keep the object that has them.
+#'   were sampled with, so keep the object that has them. Attached again, they get
+#'   the adjustment of [opal_mcmc()] (see [opal_attach_mcmc()]).
 #' @export
 #'
 opal_as_tmbfit <- function(x) {

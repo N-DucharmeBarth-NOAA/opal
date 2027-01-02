@@ -36,6 +36,9 @@ random effect's hyperparameters (such as \code{log_sigma_r} for \code{rdev_y}) i
 the last phase with it: in an earlier phase they would be estimated from
 the deviations held at their starting values and whatever else uses them,
 not from the variability of the random effects (see \code{\link[=opal_fit]{opal_fit()}}).
+Catchability that the model averages over (the setting
+\code{average_catchability}, see \code{\link[=opal_config]{opal_config()}}) can be in any phase: before the
+last one it is estimated as a fixed effect, without its bounds.
 
 \strong{Readable names} (new engine) are the words of \code{\link[=parameter_values]{parameter_values()}}, whose
 argument \code{phase} sets phases in the configuration: a parameter for all its
@@ -89,9 +92,9 @@ Other assessment workflow:
 \code{\link[=opal_check]{opal_check()}},
 \code{\link[=opal_compare]{opal_compare()}},
 \code{\link[=opal_derived]{opal_derived()}},
-\code{\link[=opal_estimates]{opal_estimates()}},
 \code{\link[=opal_example_inputs]{opal_example_inputs()}},
 \code{\link[=opal_fit]{opal_fit()}},
+\code{\link[=opal_fit_summary]{opal_fit_summary()}},
 \code{\link[=opal_from_fit]{opal_from_fit()}},
 \code{\link{opal_io}},
 \code{\link[=opal_jitter]{opal_jitter()}},
@@ -105,6 +108,8 @@ Other assessment workflow:
 \code{\link[=opal_project]{opal_project()}},
 \code{\link[=opal_report]{opal_report()}},
 \code{\link[=opal_tune_sigma_r]{opal_tune_sigma_r()}},
-\code{\link[=opal_update]{opal_update()}}
+\code{\link[=opal_update]{opal_update()}},
+\code{\link[=print.opal_estimates]{print.opal_estimates()}},
+\code{\link{stock_tables}}
 }
 \concept{assessment workflow}

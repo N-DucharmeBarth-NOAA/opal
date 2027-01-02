@@ -75,7 +75,7 @@
 
   constants <- .opal_engine_map_constants(inputs, cfg, rows = rows)
   inputs[names(constants)] <- constants
-  inputs
+  .opal_engine_average_catchability(cfg, inputs)
 }
 
 .opal_engine_steps <- function(cfg) {

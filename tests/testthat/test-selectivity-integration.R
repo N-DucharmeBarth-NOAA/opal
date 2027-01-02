@@ -114,7 +114,7 @@ test_that("get_priors includes selectivity parameters", {
 test_that("opal_globals includes selectivity functions", {
   globals <- opal_globals()
   
-  expect_true("get_selectivity" %in% names(globals))
+  expect_true(".opal_v6_selectivity" %in% names(globals))
   expect_true("sel_logistic" %in% names(globals))
   expect_true("sel_double_normal" %in% names(globals))
   expect_true("get_pla" %in% names(globals))

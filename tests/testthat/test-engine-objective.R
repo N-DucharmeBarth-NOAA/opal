@@ -120,6 +120,39 @@ test_that("simulate() draws the deviations first, and the data from the stock th
   expect_identical(obj$simulate(), x[[1]])
 })
 
+test_that("simulate() draws a random sigma_r before the deviations, which follow it", {
+  cfg <- s301_config(estimate = c("B0", "catchability", "recruitment_deviation"), rec_lambda = 1)
+  random <- function(cfg) {
+    s301_object(s301_quiet(parameter_values(cfg, "recruitment_deviation", random = TRUE)))
+  }
+  # Without other random effects the deviations are the first numbers drawn, as before.
+  obj <- opal_rtmb(random(cfg), fresh = TRUE)
+  set.seed(1)
+  z <- s301_quiet(obj$simulate())$rdev_est
+  set.seed(1)
+  expect_equal(z, stats::rnorm(5, 0, 0.6))
+  cfg <- s301_quiet(priors(cfg, "sigma_r", prior = "lognormal", par1 = 0.5, par2 = 0.4))
+  cfg <- s301_quiet(parameter_values(cfg, "sigma_r", init = 0.5, estimate = TRUE, random = TRUE))
+  x <- random(cfg)
+  obj <- opal_rtmb(x, fresh = TRUE)
+  draws <- lapply(1:400, function(i) s301_quiet(obj$simulate()))
+  log_sigma_r <- vapply(draws, `[[`, 1, "log_sigma_r")
+  z <- vapply(draws, `[[`, numeric(5), "rdev_est")
+  # Within five standard errors. With one SD for all deviations the last would be 1.17.
+  expect_lt(abs(mean(log_sigma_r) - log(0.5)), 5 * 0.4 / sqrt(400))
+  expect_lt(abs(stats::sd(log_sigma_r) / 0.4 - 1), 5 / sqrt(800))
+  standard <- z / rep(exp(log_sigma_r), each = 5)
+  expect_lt(abs(sqrt(mean(standard^2)) - 1), 5 / sqrt(4000))
+  # With deviations that are not random, too.
+  only <- opal_rtmb(s301_object(cfg), fresh = TRUE)
+  expect_true(is.finite(s301_quiet(only$simulate())$log_sigma_r))
+  # The fast residuals take both at one draw.
+  fit <- s301_quiet(opal_fit(x))
+  drawn <- opal_derived(s301_quiet(opal_osa(fit, method = "draw", progress = FALSE)), "osa")$random_effects
+  expect_identical(drawn$parameter, c("log_sigma_r", rep("rdev_est", 5)))
+  expect_equal(drawn$standard[-1], drawn$value[-1] / exp(drawn$value[1]))
+})
+
 test_that("Opakapaka simulates with random recruitment and initial deviations", {
   e <- walk_both(walk_config("opakapaka"))$e
   e$random <- c("rdev_est", "init_rdev_a")

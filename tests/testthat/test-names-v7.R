@@ -158,7 +158,9 @@ test_that("random effects have the same names, values and errors on both engines
   row.names(old) <- NULL
   expect_identical(sum(new$effect == "random"), 5L)
   expect_true(all(new$se > 0))
-  old$engine_name <- sub("^rdev_y", "rdev_est", old$engine_name)
+  for (column in c("engine_name", "internal")) {
+    old[[column]] <- sub("^rdev_y", "rdev_est", old[[column]])
+  }
   expect_equal(new, old, tolerance = 1e-5)
   w <- lapply(fits, opal_data_weights)
   expect_equal(w[[1]]$nll, w[[2]]$nll, tolerance = 1e-6)

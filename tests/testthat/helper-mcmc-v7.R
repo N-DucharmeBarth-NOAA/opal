@@ -39,6 +39,11 @@ mcmc_as_snuts <- function(f, real = SparseNUTS::sample_snuts) {
   formals(out) <- formals(real)
   out
 }
+# The matrix `draws` as a list that says with which bias adjustment they were sampled.
+mcmc_with_bias <- function(draws, bias) {
+  list(samples = array(draws, c(nrow(draws), 1L, ncol(draws)), list(NULL, NULL, colnames(draws))),
+       bias_adjustment = bias)
+}
 # What opal_mcmc() gives to a sampler.
 mcmc_given <- function(x, ...) {
   given <- NULL

@@ -39,9 +39,9 @@ each used with weight 1 and for partition group \code{"all"}: indices lognormal;
 lengths at the observation time. The recruitment, initial-recruitment,
 prior and penalty terms have weight 1.
 
-In this version of the engine \code{distribution}, \code{n_cap}, \code{add_to_comp} and
-\code{tails} take one value per composition component (equal across its
-fleets).
+On the new engine (\code{opal_setup(engine = "event_walk")}) \code{distribution},
+\code{n_cap}, \code{add_to_comp} and \code{tails} can differ between fleets. The engine of
+opal 0.2.0 takes one value of each per composition component.
 
 Edit the table directly (\code{cfg$likelihood$lambda[i] <- 0.5}), or with
 \link[=weights.opal_config]{weights()}, which writes the same rows.

@@ -244,7 +244,8 @@ test_that("max_distance must be one non-negative number", {
   expect_identical(formals(opal_estimates)$max_distance, 0.01)
   expect_identical(opal:::.opal_estimates_max_distance, 0.01)
   expect_identical(names(formals(opal_estimates)),
-                   c("fit", "cfg", "sdreport", "max_distance"))
+                   c("fit", "cfg", "sdreport", "max_distance", "fixed", "deviations",
+                     "random"))
 })
 
 test_that("a larger max_distance shows them, with a warning every time", {

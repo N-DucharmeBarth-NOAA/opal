@@ -103,7 +103,11 @@ test_that("a Dirichlet fleet without its theta row is refused, with commands tha
   expect_match(p$text[1], "with:\n    cfg <- weights(", fixed = TRUE)
   expect_no_match(p$text, "parameter_values|without a prior")
   expect_match(p$text[1], "removes the theta rows of these compositions", fixed = TRUE)
-  repaired <- gaps_run_advice(one, p$text)
+  # On the new engine the multinomial is for that fleet alone.
+  alone <- gaps_run_advice(one, p$text)[[2]]$likelihood
+  expect_identical(alone$distribution[alone$component == "length_composition"],
+                   c("dirichlet_multinomial", "multinomial"))
+  repaired <- gaps_run_advice(one, gaps_problems(one)$text)
   expect_length(repaired, 2L)
   # The first writes the row again, estimated: the model as it was.
   again <- gaps_quiet(opal_setup(repaired[[1]]))

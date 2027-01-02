@@ -118,21 +118,52 @@
   unit <- .opal_catchability_unit(cfg)
   k <- which(from$parameter == "catchability")
   if (!length(k) || unit == .opal_fit_catchability_unit(fit)) return(from)
-  centres <- .opal_centres_by_name(fit, from[k, , drop = FALSE])
-  no_share <- data.frame(version = unique(from$version[k]), share = NA_character_)
-  of_version <- .opal_version_centres(centres, no_share)
-  centre <- of_version$centre[match(from$version[k], of_version$version)]
-  from$natural[k] <- from$natural[k] * exp(if (unit == "uncentred") -centre else centre)
-  known <- !is.na(centre)
-  if (any(known)) {
-    .opal_inform("init_from_catchability", sprintf(paste(
+  rows <- cfg$parameters[.opal_catchability_rows(cfg), , drop = FALSE]
+  q <- .opal_converted_catchability(stats::setNames(from$natural[k], from$version[k]),
+                                    .opal_centres_by_name(fit, from[k, , drop = FALSE]), rows, unit)
+  if (nrow(q)) {
+    .opal_inform("init_from_catchability", paste(c(sprintf(paste(
       "init_from(): catchability of the fit is \"%s\", that of `cfg` \"%s\"",
       "(catchability_unit). It is converted at the estimates of the fit: %s."),
       .opal_fit_catchability_unit(fit), unit,
-      .opal_enumerate(sprintf("%s %s", from$version[k], signif(from$natural[k], 4))[known], 10L)))
+      .opal_enumerate(paste(q$version, signif(q$q, 4)), 10L)),
+      .opal_averaged_q_text(q)), collapse = " "))
   }
-  # One without an observation in the fit cannot be converted: `cfg` keeps its own.
-  if (all(known)) from else from[-k[!known], , drop = FALSE]
+  # A version of `cfg` without an observation in the fit cannot be converted and keeps its value,
+  # unless it is one value with another that has some. What `cfg` does not have stays as it is.
+  own <- match(q$version, from$version[k])
+  own[is.na(own)] <- 1L
+  converted <- from[k[own], , drop = FALSE]
+  converted$version <- q$version
+  converted$natural <- q$q
+  rbind(from[!(from$parameter == "catchability" & from$version %in% rows$version), , drop = FALSE],
+        converted)
+}
+
+# The catchability `q` of a fit, by version, in the other unit, `unit`, for the `rows` of a
+# configuration: the `version` and `q` of each whose value has observations. `centres`: those of the
+# observations (`version`, `rows` and `centre`). Each version is converted with its own centre. Those
+# that are one value in the configuration get the mean of the logarithm over their observations, as
+# at a change of the unit; `averaged` where it stands for different values.
+.opal_converted_catchability <- function(q, centres, rows, unit) {
+  centres <- centres[centres$version %in% names(q), , drop = FALSE]
+  sign <- if (unit == "uncentred") -1 else 1
+  centres$centre <- log(unname(q[centres$version])) + sign * centres$centre
+  out <- .opal_version_centres(centres, rows)
+  versions <- unique(centres$version)
+  own <- .opal_version_centres(centres, data.frame(version = versions,
+                                                   share = rep(NA_character_, length(versions))))
+  value <- .opal_catchability_value(own$version, rows)
+  spread <- tapply(own$centre, factor(value, unique(value)), function(x) diff(range(x)))
+  data.frame(version = out$version, q = exp(out$centre),
+             averaged = as.numeric(spread[out$value]) > 1e-8)
+}
+
+# What a message adds for values of .opal_converted_catchability() that are means, else NULL.
+.opal_averaged_q_text <- function(q) {
+  if (!any(q$averaged)) return(NULL)
+  sprintf("In `cfg` %s share a value: the mean over their observations, on the log scale.",
+          .opal_enumerate(q$version[q$averaged], 10L, quote = TRUE))
 }
 
 # The centres of a fit of either engine by the version of catchability, whose elements in the
@@ -165,23 +196,20 @@
   k <- rows[cfg$parameters$version[rows] %in% names(q)]
   if (!length(k)) return(cfg)
   reason <- NULL
-  centres <- tryCatch(
-    .opal_version_centres(.opal_start_centres(cfg), cfg$parameters[rows, , drop = FALSE]),
-    error = function(e) {
-      reason <<- conditionMessage(e)
-      data.frame(version = character(), centre = numeric())
-    })
-  at <- match(cfg$parameters$version[k], centres$version)
-  left <- cfg$parameters$version[k[is.na(at)]]
-  k <- k[!is.na(at)]
-  version <- cfg$parameters$version[k]
-  cfg$parameters$init[k] <- unname(q[version]) * exp(-centres$centre[at[!is.na(at)]])
+  centres <- tryCatch(.opal_start_centres(cfg), error = function(e) {
+    reason <<- conditionMessage(e)
+    data.frame(version = character(), rows = integer(), centre = numeric())
+  })
+  new <- .opal_converted_catchability(q, centres, cfg$parameters[rows, , drop = FALSE], "uncentred")
+  left <- setdiff(cfg$parameters$version[k], new$version)
+  k <- rows[match(new$version, cfg$parameters$version[rows])]
+  cfg$parameters$init[k] <- new$q
   cfg$parameters$origin[k] <- "user"
   .opal_inform("init_from_catchability", paste(c(
     "init_from(): catchability of the fit is \"centred\", that of `cfg` \"uncentred\" (catchability_unit).",
     if (length(k)) sprintf("It is converted in `cfg` at the values of the fit: %s.",
-                           .opal_enumerate(sprintf("%s %s", version, signif(
-                             cfg$parameters$init[k], 4)), 10L)),
+                           .opal_enumerate(paste(new$version, signif(new$q, 4)), 10L)),
+    .opal_averaged_q_text(new),
     if (length(left)) sprintf("%s keeps the value of `cfg`, because %s.",
                               .opal_enumerate(left, 10L, quote = TRUE),
                               if (is.null(reason)) "no observation uses it" else paste(
@@ -511,10 +539,11 @@
   if (any(addable)) {
     items <- lapply(split(lost[addable, ], lost$parameter[addable]), function(x) {
       c(list(name = .opal_engine_name(x$parameter[1L])),
-        as.list(x[c("version", "target", "index")]),
-        list(parameter = x$parameter[1L], by_name = TRUE))
+        as.list(x[c("version", "target", "index", "distribution")]),
+        list(parameter = x$parameter[1L], by_name = TRUE, by_fleet = .opal_is_v7(fit)))
     })
-    # The number that .opal_init_calls() reads for the distribution of the fit.
+    # The number that .opal_init_calls() reads for the distribution of a fit of 0.2.0's engine,
+    # which has one.
     code <- function(parameter) {
       match(lost$distribution[lost$parameter == parameter][1L],
             c("multinomial", "dirichlet", "dirichlet_multinomial"))

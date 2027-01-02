@@ -271,7 +271,7 @@ validate_opal_obj <- function(x, results = FALSE) {
     .opal_validate_named_list(x[[name]], name)
   }
   .opal_obj_parameters(x$parameters, x$map, x$random)
-  .opal_obj_phases(x$phases, x$parameters, x$map, x$random)
+  .opal_obj_phases(x$phases, x$parameters, x$map, .opal_phase_random(x))
   # opal_setup() has checked the growth of a v7 object.
   if (!.opal_is_v7(x)) .opal_obj_validate_growth(.opal_data_of(x), x$parameters)
   if (!is.null(x$control)) .opal_validate_named_list(x$control, "control")
@@ -1273,7 +1273,7 @@ opal_build <- function(x, silent = TRUE) .opal_build(x, silent)
   }
   bundled_baseline <- baseline_model && .opal_is_baseline_map(x$map, x$parameters)
   .opal_obj_parameters(x$parameters, x$map, x$random)
-  .opal_obj_phases(x$phases, x$parameters, x$map, x$random)
+  .opal_obj_phases(x$phases, x$parameters, x$map, .opal_phase_random(x))
   object <- .opal_obj_make_runtime(x, silent)
   if (is.null(x$bounds)) {
     x$bounds <- if (bundled_baseline) {
@@ -1375,6 +1375,9 @@ opal_build <- function(x, silent = TRUE) .opal_build(x, silent)
 #' distribution with mean 0 and SD `sigma_r`, and the observations use the
 #' drawn values; deviations fixed by the map keep their values. Fixed-effect
 #' deviations are not drawn. The same holds for [rebuild_opal_object()].
+#' Catchability that the model averages over because of the setting
+#' `average_catchability` (see [opal_config()]) keeps its value, with or without a
+#' prior.
 #'
 #' The bias adjustment is the model's: with `bias_adj_y` or `init_bias_adj_a`
 #' at `b` below 1 (an absent `init_bias_adj_a` is 0), mean recruitment in the
