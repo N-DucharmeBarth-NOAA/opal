@@ -155,13 +155,17 @@ years; see <a href="opal_config_parameters.html">opal_config_parameters</a>); th
 <code>lower</code> and <code>upper</code> (opal 0.2.0's <code><a href="get_bounds.html">get_bounds()</a></code> values when <code>bounds</code> is
 <code>NULL</code>), the phases <code>phase</code> (or the <code>phases</code> table for the explicit form),
 and the random effects <code>random</code>. Composition counts are the effective
-sample sizes times the proportions (<code>count = obs * n * var_adjust</code>).</p>
+sample sizes times the proportions (<code>count = obs * n * var_adjust</code>). From a
+data list that has only the prepared counts, without the observed
+proportions (<code>lf_obs_in</code>, <code>wf_obs_in</code>), these are worked out, with a message;
+where that is not possible and the model fits them, the import stops
+(<code>opal_legacy_compositions_lost</code>).</p>
 <p>The object also keeps an internal record (<code>legacy</code>) of what the tables
 do not hold, such as the storage modes of the 0.2.0 lists, so the lists
 are reproduced bit for bit. When the tables are edited, the inputs that
 depend on the edited rows are recomputed from the tables, with a message.</p>
-<p>The import is silent apart from any warnings and three messages:
-<code>legacy_month_outside_step</code> (an index row whose month is outside its step),
+<p>The import is silent apart from any warnings and these messages:
+<code>legacy_compositions_restored</code> (above), <code>legacy_month_outside_step</code> (an index row whose month is outside its step),
 <code>legacy_catch_negative</code> (catches below 0, which are left out) and
 <code>legacy_creep_order</code> (creep of an index whose rows are not in order of
 time, on which the two engines differ). The

@@ -249,7 +249,6 @@ Other assessment workflow:
 assessment <- opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
                                    package = "opal"))
 assessment <- opal_check(assessment, scope = "fit")
-#> All parameters are estimable
 assessment$validation$fit$metrics
 #> $convergence
 #> [1] 0

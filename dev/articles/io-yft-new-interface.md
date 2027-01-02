@@ -365,6 +365,7 @@ opal_check(fit1)
 #> Engine: 0.2.0 (opal_model_contract_v6)
 #> Active parameters: 308 
 #> Objective: 12396.87 
+#> Largest gradient: 1.5e-10 
 #> Fit check: passed  | MCMC check: not run
 ```
 
@@ -790,6 +791,7 @@ opal_check(fit_r)
 #> Engine: 0.2.0 (opal_model_contract_v6)
 #> Active parameters: 310 
 #> Objective: 14125.02 
+#> Largest gradient: 1.5e-11 
 #> Fit check: passed  | MCMC check: not run
 ```
 

@@ -133,6 +133,7 @@ summary(assessment)
     Engine: 0.2.0 (opal_model_contract_v6)
     Active parameters: 3
     Objective: 240.3783
+    Largest gradient: 8.7e-05
     Fit check: passed  | MCMC check: not run 
 
 `cpue_data$ts` is a one-based, flattened year/season index:
@@ -406,6 +407,7 @@ summary(sampled)
     Engine: 0.2.0 (opal_model_contract_v6)
     Active parameters: 3
     Objective: 240.3783
+    Largest gradient: 8.7e-05
     Fit check: passed  | MCMC check: passed
     MCMC: 4 chains; 1000 retained iterations
     Smallest effective sample size: 2585 ('log_B0'), limit 400

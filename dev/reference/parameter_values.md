@@ -1,8 +1,8 @@
 # Set starting values, bounds, estimation and phases of parameters
 
-`parameter_values()` writes `init`, `lower`, `upper`, `estimate` and
-`phase` of matched rows of `cfg$parameters` (CONFIG-SPEC section 5.9),
-in table units (fishery terms, see
+`parameter_values()` writes `init`, `lower`, `upper`, `estimate`,
+`phase` and `random` of matched rows of `cfg$parameters` (CONFIG-SPEC
+section 5.9), in table units (fishery terms, see
 [opal_config_parameters](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_config_parameters.md)).
 Rows are matched as in
 [`priors()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/priors.md):
@@ -27,7 +27,8 @@ parameter_values(
   group = NULL,
   slot = NULL,
   years = NULL,
-  step_in_year = NULL
+  step_in_year = NULL,
+  random = NULL
 )
 ```
 
@@ -111,6 +112,20 @@ parameter_values(
   rows (`init`, `lower`, ...) are in table order, as with `index`, not
   paired with `years`.
 
+- random:
+
+  `TRUE` to make the estimated elements random effects, which are
+  integrated out, `FALSE` for fixed effects. All estimated elements of a
+  parameter must be the same. It is meant for recruitment and initial
+  deviations; with random recruitment deviations
+  (`"recruitment_deviation"`) `sigma_r` can be estimated.
+  `"catchability"` can be integrated out beside them, with a flat prior
+  on its logarithm where it has no prior. Any other parameter has its
+  prior as its density: a message says so, and
+  [`opal_setup()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md)
+  stops when there is none (`opal_setup_random_density`). An element
+  that is not estimated stays fixed.
+
 ## Value
 
 The configuration.
@@ -190,6 +205,8 @@ cfg <- parameter_values(cfg, "recruitment_deviation", estimate = FALSE)
 # Step-indexed rows by model year (`index` is the model step):
 cfg <- parameter_values(cfg, "recruitment_deviation", years = 2002, estimate = TRUE)
 #> parameter_values(): set the bias adjustment of 1 recruitment deviation(s) to 1: now estimated (0 is for deviations fixed at 0). To set another value: cfg <- parameter_values(cfg, "recruitment_bias_adjustment", init = 0, index = 2).
+# Recruitment deviations as random effects:
+cfg <- parameter_values(cfg, "recruitment_deviation", random = TRUE)
 cfg$parameters[1:2, c("parameter", "version", "index", "init", "lower", "upper", "estimate")]
 #>      parameter       version index init lower upper estimate
 #> 1 catchability longline_cpue     1  0.5  0.01     5     TRUE

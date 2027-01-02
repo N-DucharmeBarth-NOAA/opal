@@ -84,8 +84,7 @@ objective, the sum of the weighted terms (invariant 6).
 inputs <- opaka_quickstart_inputs()
 fit <- opal_fit(opal_obj(inputs$data, inputs$parameters, inputs$map))
 #> Warning: NA/NaN function evaluation
-#> All parameters are estimable
-#> Warning: The fit check failed; results are retained.
+#> Warning: The fit check failed; results are retained. The largest gradient is 0.0051, above 0.001. Try x <- opal_fit(x, newton_steps = 5), with `x` this fit.
 opal_data_weights(fit)
 #> Data weights (objective 1832.4121):
 #>  component           target  n_obs nll     share distribution input_n

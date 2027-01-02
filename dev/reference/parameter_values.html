@@ -5,13 +5,13 @@
       fontURL: "https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/output/chtml/fonts/woff-v2"
     }
   };
-</script><script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no"><link href="../deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet"><script src="../deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="../deps/Roboto-0.5.0/font.css" rel="stylesheet"><link href="../deps/Fira_Code-0.5.0/font.css" rel="stylesheet"><link href="../deps/Montserrat-0.5.0/font.css" rel="stylesheet"><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet"><link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet"><script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><meta property="og:title" content="Set starting values, bounds, estimation and phases of parameters — parameter_values"><meta name="description" content="parameter_values() writes init, lower, upper, estimate and
-phase of matched rows of cfg$parameters (CONFIG-SPEC section 5.9), in
+</script><script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no"><link href="../deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet"><script src="../deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="../deps/Roboto-0.5.0/font.css" rel="stylesheet"><link href="../deps/Fira_Code-0.5.0/font.css" rel="stylesheet"><link href="../deps/Montserrat-0.5.0/font.css" rel="stylesheet"><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet"><link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet"><script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><meta property="og:title" content="Set starting values, bounds, estimation and phases of parameters — parameter_values"><meta name="description" content="parameter_values() writes init, lower, upper, estimate, phase
+and random of matched rows of cfg$parameters (CONFIG-SPEC section 5.9), in
 table units (fishery terms, see opal_config_parameters). Rows are
 matched as in priors(): by parameter and, when given, quantity,
 version, target, group and index; vectors apply to the matched
-rows in table order."><meta property="og:description" content="parameter_values() writes init, lower, upper, estimate and
-phase of matched rows of cfg$parameters (CONFIG-SPEC section 5.9), in
+rows in table order."><meta property="og:description" content="parameter_values() writes init, lower, upper, estimate, phase
+and random of matched rows of cfg$parameters (CONFIG-SPEC section 5.9), in
 table units (fishery terms, see opal_config_parameters). Rows are
 matched as in priors(): by parameter and, when given, quantity,
 version, target, group and index; vectors apply to the matched
@@ -61,8 +61,8 @@ rows in table order."><meta property="og:image" content="https://n-ducharmebarth
     </div>
 
     <div class="ref-description section level2">
-    <p><code>parameter_values()</code> writes <code>init</code>, <code>lower</code>, <code>upper</code>, <code>estimate</code> and
-<code>phase</code> of matched rows of <code>cfg$parameters</code> (CONFIG-SPEC section 5.9), in
+    <p><code>parameter_values()</code> writes <code>init</code>, <code>lower</code>, <code>upper</code>, <code>estimate</code>, <code>phase</code>
+and <code>random</code> of matched rows of <code>cfg$parameters</code> (CONFIG-SPEC section 5.9), in
 table units (fishery terms, see <a href="opal_config_parameters.html">opal_config_parameters</a>). Rows are
 matched as in <code><a href="priors.html">priors()</a></code>: by <code>parameter</code> and, when given, <code>quantity</code>,
 <code>version</code>, <code>target</code>, <code>group</code> and <code>index</code>; vectors apply to the matched
@@ -86,7 +86,8 @@ rows in table order.</p>
 <span>  group <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  slot <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  years <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  step_in_year <span class="op">=</span> <span class="cn">NULL</span></span>
+<span>  step_in_year <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  random <span class="op">=</span> <span class="cn">NULL</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -167,6 +168,17 @@ several settlements in a step (<code>"per_event"</code>, see <code><a href="recr
 <code>lower</code>, ...) are in table order, as with <code>index</code>, not paired with
 <code>years</code>.</p></dd>
 
+
+<dt id="arg-random">random<a class="anchor" aria-label="anchor" href="#arg-random"></a></dt>
+<dd><p><code>TRUE</code> to make the estimated elements random effects, which are
+integrated out, <code>FALSE</code> for fixed effects. All estimated elements of a
+parameter must be the same. It is meant for recruitment and initial deviations;
+with random recruitment deviations (<code>"recruitment_deviation"</code>) <code>sigma_r</code> can be
+estimated. <code>"catchability"</code> can be integrated out beside them, with a flat prior on
+its logarithm where it has no prior. Any other parameter has its prior as its
+density: a message says so, and <code><a href="opal_setup.html">opal_setup()</a></code> stops when there is none
+(<code>opal_setup_random_density</code>). An element that is not estimated stays fixed.</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
@@ -235,6 +247,8 @@ that centres the first of them on its old value again.</p></li>
 <span class="r-in"><span><span class="co"># Step-indexed rows by model year (`index` is the model step):</span></span></span>
 <span class="r-in"><span><span class="va">cfg</span> <span class="op">&lt;-</span> <span class="fu">parameter_values</span><span class="op">(</span><span class="va">cfg</span>, <span class="st">"recruitment_deviation"</span>, years <span class="op">=</span> <span class="fl">2002</span>, estimate <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> parameter_values(): set the bias adjustment of 1 recruitment deviation(s) to 1: now estimated (0 is for deviations fixed at 0). To set another value: cfg &lt;- parameter_values(cfg, "recruitment_bias_adjustment", init = 0, index = 2).</span>
+<span class="r-in"><span><span class="co"># Recruitment deviations as random effects:</span></span></span>
+<span class="r-in"><span><span class="va">cfg</span> <span class="op">&lt;-</span> <span class="fu">parameter_values</span><span class="op">(</span><span class="va">cfg</span>, <span class="st">"recruitment_deviation"</span>, random <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">cfg</span><span class="op">$</span><span class="va">parameters</span><span class="op">[</span><span class="fl">1</span><span class="op">:</span><span class="fl">2</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"parameter"</span>, <span class="st">"version"</span>, <span class="st">"index"</span>, <span class="st">"init"</span>, <span class="st">"lower"</span>, <span class="st">"upper"</span>, <span class="st">"estimate"</span><span class="op">)</span><span class="op">]</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>      parameter       version index init lower upper estimate</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1 catchability longline_cpue     1  0.5  0.01     5     TRUE</span>

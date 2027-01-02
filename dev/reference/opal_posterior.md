@@ -50,12 +50,14 @@ An updated object.
 returns long-form `parameters` and `reports` summaries, report
 dimensions, draw identifiers, and the source MCMC validation status.
 Element indices follow R's column order. With `engine = "event_walk"`,
-`parameters` also has the `label` of each parameter in
+`parameters` has the `label` and the `unit` of each parameter in
 [`opal_estimates()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_estimates.md),
-its values being on the engine's scale, and `reports` has the columns of
-`opal_derived(x, "outputs")` (year, step, time, partition, quantity,
-units and so on) with the summary of the draws in place of the value and
-its standard error, and no dimensions.
+and its mean, SD and quantiles are those of the draws in this unit.
+`opal_derived(x, "posterior", names = "internal")` gives the same for
+the engine's names and scale, such as `log_B0`. `reports` has the
+columns of `opal_derived(x, "outputs")` (year, step, time, partition,
+quantity, units and so on) with the summary of the draws in place of the
+value and its standard error, and no dimensions.
 
 ## Details
 

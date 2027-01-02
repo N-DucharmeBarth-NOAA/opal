@@ -30,7 +30,7 @@ opal_fit(
   n_passes = 2L,
   check = TRUE,
   check_args = list(),
-  newton_steps = 0L,
+  newton_steps = NULL,
   verbose = getOption("opal.verbose", 0L),
   start = NULL
 )
@@ -116,7 +116,9 @@ opal_fit(
 - newton_steps:
 
   Maximum number of Newton steps after the last pass, for an `opal_obj`
-  with fixed effects only. The default `0` takes none. See Details.
+  with fixed effects only. With the default `NULL` opal takes them on
+  the new engine when the gradient is above the limit of the check; `0`
+  takes none. See Details.
 
 - verbose:
 
@@ -142,7 +144,7 @@ to migrate them.
 ## Details
 
 For the object workflow, use
-`opal_fit(assessment, n_passes = 2L, control = NULL, check = TRUE, check_args = list(), newton_steps = 0L, verbose = getOption("opal.verbose", 0L), start = NULL)`.
+`opal_fit(assessment, n_passes = 2L, control = NULL, check = TRUE, check_args = list(), newton_steps = NULL, verbose = getOption("opal.verbose", 0L), start = NULL)`.
 Configuration comes from the object; change bounds, maps, or metadata
 with
 [`opal_update()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_update.md).
@@ -209,14 +211,39 @@ need a fixed-effect model: with random effects the last pass is kept
 unchanged, with a warning. The record is stored in
 `assessment$fit$diagnostics$optimisation$newton`.
 
+By default (`newton_steps = NULL`) opal takes at most 5 such steps by
+itself for a model set up with `opal_setup(engine = "event_walk")`
+without random effects, and only when the last pass stopped with a
+gradient above the limit of the check
+(`check_args = list(gradient_tolerance = )`, else 0.001), without the
+parameters held at a bound. A message (class `opal_fit_newton_steps`)
+says so, and
+[`summary.opal_obj()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/summary.opal_obj.md)
+shows it; the record then has `automatic = TRUE`. It does not depend on
+`check`. `newton_steps = 0` switches it off. On the engine of opal 0.2.0
+the default takes none. There are none either when
+[`nlminb()`](https://rdrr.io/r/stats/nlminb.html) stopped at its limit
+of iterations or evaluations: that fit is not finished, so go on with
+`opal_fit(fit)`. The record is that of the last call: a fit that is
+fitted again and needs no more steps has none.
+
+**Time of the steps.** Each step needs the Hessian: well under a second
+for a small model, 4 seconds for Indian Ocean yellowfin (310 parameters)
+and about 25 for the bundled bigeye model (294). For a long profile, a
+grid or many starts of such a model, `fit_args = list(newton_steps = 0)`
+(`newton_steps = 0` in
+[`opal_multistart()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_multistart.md))
+saves that time. The message gives the time of the steps when it was
+above 5 seconds.
+
 `verbose` reports progress through
 [`message()`](https://rdrr.io/r/base/message.html), so
 [`suppressMessages()`](https://rdrr.io/r/base/message.html) silences it.
 At `1`, one line per [`nlminb()`](https://rdrr.io/r/stats/nlminb.html)
 pass (objective, convergence code, maximum absolute gradient,
-iterations, elapsed time), one for the Newton polish when
-`newton_steps > 0` (steps, maximum gradient before and after, why it
-stopped), and a final line with the total time and the
+iterations, elapsed time), one for the Newton polish when there is one
+(steps, maximum gradient before and after, why it stopped), and a final
+line with the total time and the
 [`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_check.md)
 result. At `2`, also [`nlminb()`](https://rdrr.io/r/stats/nlminb.html)'s
 iteration trace (`trace = 1`, unless `control` sets `trace`) and, for
@@ -368,13 +395,13 @@ assessment <- opal_obj(inputs$data, inputs$parameters, inputs$map)
 # \donttest{
 assessment <- opal_fit(assessment)
 #> Warning: NA/NaN function evaluation
-#> All parameters are estimable
-#> Warning: The fit check failed; results are retained.
+#> Warning: The fit check failed; results are retained. The largest gradient is 0.0051, above 0.001. Try x <- opal_fit(x, newton_steps = 5), with `x` this fit.
 summary(assessment)
 #> <opal_obj> fitted
 #> Engine: 0.2.0 (opal_model_contract_v6)
 #> Active parameters: 127 
 #> Objective: 1832.412 
+#> Largest gradient: 0.0051 
 #> Fit check: failed  | MCMC check: not run 
 #> Failed on: gradient above 0.001 
 assessment$validation$fit
@@ -487,10 +514,10 @@ assessment$validation$fit
 #> 
 #> 
 #> $checked_at
-#> [1] "2027-01-02 08:13:38 UTC"
+#> [1] "2027-01-02 16:17:00 UTC"
 #> 
 #> $payload_id
-#> [1] "ff5c9983a6ca463eb7172b3f1e72de1b"
+#> [1] "7f2d22037ac4bfd8d6d80e0def4a87f4"
 #> 
 # }
 ```

@@ -100,7 +100,11 @@ share a `share` label), the bounds `lower` and `upper` (opal 0.2.0's
 values when `bounds` is `NULL`), the phases `phase` (or the `phases`
 table for the explicit form), and the random effects `random`.
 Composition counts are the effective sample sizes times the proportions
-(`count = obs * n * var_adjust`).
+(`count = obs * n * var_adjust`). From a data list that has only the
+prepared counts, without the observed proportions (`lf_obs_in`,
+`wf_obs_in`), these are worked out, with a message; where that is not
+possible and the model fits them, the import stops
+(`opal_legacy_compositions_lost`).
 
 The object also keeps an internal record (`legacy`) of what the tables
 do not hold, such as the storage modes of the 0.2.0 lists, so the lists
@@ -108,11 +112,12 @@ are reproduced bit for bit. When the tables are edited, the inputs that
 depend on the edited rows are recomputed from the tables, with a
 message.
 
-The import is silent apart from any warnings and three messages:
-`legacy_month_outside_step` (an index row whose month is outside its
-step), `legacy_catch_negative` (catches below 0, which are left out) and
-`legacy_creep_order` (creep of an index whose rows are not in order of
-time, on which the two engines differ). The messages
+The import is silent apart from any warnings and these messages:
+`legacy_compositions_restored` (above), `legacy_month_outside_step` (an
+index row whose month is outside its step), `legacy_catch_negative`
+(catches below 0, which are left out) and `legacy_creep_order` (creep of
+an index whose rows are not in order of time, on which the two engines
+differ). The messages
 [`opal_data()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_data.md)
 and
 [`opal_config()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_config.md)

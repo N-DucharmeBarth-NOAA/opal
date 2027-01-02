@@ -127,8 +127,11 @@ is at most `1e-3`, and
 [`opal_diagnose()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_diagnose.md)
 passes. The table also reports `max_gradient`, the maximum over all
 parameters. The optimiser often stops with a larger gradient in a model
-with many parameters; `fit_args = list(newton_steps = 5)` then brings it
-down, except with random effects.
+with many parameters. On the new engine
+[`opal_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_fit.md)
+then takes Newton steps by itself; for the engine of opal 0.2.0
+`fit_args = list(newton_steps = 5)` brings it down. With random effects
+there are none.
 
 ## See also
 

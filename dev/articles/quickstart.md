@@ -76,6 +76,7 @@ fit
 #> Engine: 0.2.0 (opal_model_contract_v6)
 #> Active parameters: 127 
 #> Objective: 1832.412 
+#> Largest gradient: 7.3e-12 
 #> Fit check: passed  | MCMC check: not run
 fit$validation$fit
 #> $passes
@@ -187,10 +188,10 @@ fit$validation$fit
 #> 
 #> 
 #> $checked_at
-#> [1] "2027-01-02 08:28:02 UTC"
+#> [1] "2027-01-02 16:28:02 UTC"
 #> 
 #> $payload_id
-#> [1] "5544bd9ba3b2acfbb80d5cd72fbbd93a"
+#> [1] "589f3a5e465b4eeb652c84e836b305dc"
 fit$fit$diagnostics$optimisation$newton[
   c("steps", "stopped", "max_gradient_before", "max_gradient_after")
 ]
@@ -230,6 +231,7 @@ summary(fit)
 #> Engine: 0.2.0 (opal_model_contract_v6)
 #> Active parameters: 127 
 #> Objective: 1832.412 
+#> Largest gradient: 7.3e-12 
 #> Fit check: passed  | MCMC check: not run
 ```
 
@@ -266,6 +268,7 @@ summary(fit)
 #> Engine: 0.2.0 (opal_model_contract_v6)
 #> Active parameters: 127 
 #> Objective: 1832.412 
+#> Largest gradient: 7.3e-12 
 #> Fit check: passed  | MCMC check: not run
 unlink(fit_path)
 ```
@@ -338,6 +341,7 @@ summary(labelled)
 #> Engine: 0.2.0 (opal_model_contract_v6)
 #> Active parameters: 127 
 #> Objective: 1832.412 
+#> Largest gradient: 7.3e-12 
 #> Fit check: passed  | MCMC check: not run
 ```
 

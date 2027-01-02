@@ -204,7 +204,6 @@ base <- parameter_values(cfg, "steepness", init = 0.8, estimate = FALSE)
 fit <- opal_fit(opal_obj(opal_setup(base)), newton_steps = 5)
 #> Parameters changed since import: their engine inputs are recomputed from the tables.
 #> The first age class is shown as age 0 years (min_age) and has a mean length of 19.2 cm, which growth gives to age 1 year: this model was imported from opal 0.2.0, which counts the ages of growth, and with them the reference ages A1 and A2, from one step. If the fish are too long for the age shown, A1 and A2 were meant as ages that count from min_age: cfg <- parameter_values(cfg, "growth_ref_age_1", init = 1); cfg <- parameter_values(cfg, "growth_ref_age_2", init = 44). If the length is right, the same calls with init = 0 and init = 43 end this message.
-#> All parameters are estimable
 low <- parameter_values(base, "steepness", init = 0.7)
 
 # Start the sensitivity from the base fit: it keeps its own steepness.

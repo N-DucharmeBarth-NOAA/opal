@@ -140,7 +140,7 @@ summary(opal_update(assessment, phases = phases))
 #> <opal_obj> configured
 #> Engine: event_walk (opal_model_contract_v7)
 #> Forms: growth von_bertalanffy; growth variability cv; selectivity length logistic ('fleet_1' and 'fleet_2'); selectivity length double_normal ('fleet_3') 
-#> Active parameters: NA 
+#> Active parameters: 127 
 #> Fit check: not run  | MCMC check: not run 
 #> Phases: 2 
 #>   1: + B0, initial_deviation, catchability
@@ -154,7 +154,7 @@ summary(assessment)
 #> <opal_obj> configured
 #> Engine: event_walk (opal_model_contract_v7)
 #> Forms: growth von_bertalanffy; growth variability cv; selectivity length logistic ('fleet_1' and 'fleet_2'); selectivity length double_normal ('fleet_3') 
-#> Active parameters: NA 
+#> Active parameters: 127 
 #> Fit check: not run  | MCMC check: not run 
 #> Phases: 3 
 #>   1: + B0, initial_deviation, catchability, selectivity

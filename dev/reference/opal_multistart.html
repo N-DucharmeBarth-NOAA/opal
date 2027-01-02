@@ -196,9 +196,6 @@ check result, elapsed time); each fit is run with <code>verbose - 1</code>, so
 <span class="r-in"><span><span class="va">starts</span> <span class="op">&lt;-</span> <span class="fu"><a href="opal_jitter.html">opal_jitter</a></span><span class="op">(</span><span class="va">assessment</span>, n <span class="op">=</span> <span class="fl">2L</span>, seed <span class="op">=</span> <span class="fl">1L</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">result</span> <span class="op">&lt;-</span> <span class="fu">opal_multistart</span><span class="op">(</span><span class="va">assessment</span>, <span class="va">starts</span>, newton_steps <span class="op">=</span> <span class="fl">5L</span>,</span></span>
 <span class="r-in"><span>  summarise <span class="op">=</span> <span class="kw">function</span><span class="op">(</span><span class="va">fit</span><span class="op">)</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>log_B0 <span class="op">=</span> <span class="va">fit</span><span class="op">$</span><span class="va">fit</span><span class="op">$</span><span class="va">opt</span><span class="op">$</span><span class="va">par</span><span class="op">[[</span><span class="st">"log_B0"</span><span class="op">]</span><span class="op">]</span><span class="op">)</span><span class="op">)</span></span></span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> All parameters are estimable</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> All parameters are estimable</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> All parameters are estimable</span>
 <span class="r-in"><span><span class="va">result</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> &lt;opal_multistart&gt; 3 starts, 1 minimum (objective tolerance 1e-04)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
@@ -212,9 +209,9 @@ check result, elapsed time); each fit is run with <code>verbose - 1</code>, so
 <span class="r-out co"><span class="r-pr">#&gt;</span>  jitter_1   1832.41           0  5.12412e-12             TRUE         TRUE</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  jitter_2   1832.41           0  6.34846e-12             TRUE         TRUE</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  elapsed minimum attach_retried  log_B0</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>    1.844       1          FALSE 8.41163</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>    1.871       1          FALSE 8.41163</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>    1.859       1          FALSE 8.41163</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    1.715       1          FALSE 8.41163</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    1.204       1          FALSE 8.41163</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    1.219       1          FALSE 8.41163</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Selected fit: start jitter_2 (passes opal_check()) </span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">result</span><span class="op">$</span><span class="va">fit</span><span class="op">)</span></span></span>
@@ -222,6 +219,7 @@ check result, elapsed time); each fit is run with <code>verbose - 1</code>, so
 <span class="r-out co"><span class="r-pr">#&gt;</span> Engine: 0.2.0 (opal_model_contract_v6)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Active parameters: 127 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Objective: 1832.412 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Largest gradient: 6.3e-12 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Fit check: passed  | MCMC check: not run </span>
 <span class="r-in"><span><span class="co"># }</span></span></span>
 </code></pre></div>

@@ -156,7 +156,8 @@ absolute gradient of the parameters not held at a bound
 (<code>max_gradient_kkt</code>, as in <code><a href="opal_check.html">opal_check()</a></code>) is at most <code>1e-3</code>, and
 <code><a href="opal_diagnose.html">opal_diagnose()</a></code> passes. The table also reports <code>max_gradient</code>, the
 maximum over all parameters. The optimiser often stops with a larger
-gradient in a model with many parameters; <code>fit_args = list(newton_steps = 5)</code> then brings it down, except with random effects.</p>
+gradient in a model with many parameters. On the new engine <code><a href="opal_fit.html">opal_fit()</a></code> then
+takes Newton steps by itself; for the engine of opal 0.2.0 <code>fit_args = list(newton_steps = 5)</code> brings it down. With random effects there are none.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

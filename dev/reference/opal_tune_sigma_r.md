@@ -302,7 +302,6 @@ assessment <- opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
                                    package = "opal"))
 # \donttest{
 tuned <- opal_tune_sigma_r(assessment)
-#> All parameters are estimable
 #> opal_tune_sigma_r(): `sigma_r` = 0.463 with method "update". The approximate standard error of `log(sigma_r)` is 0.11, a 95% interval of 0.376 to 0.571. The interval describes the fit close to this value. Values well below it can still fit about as well: compare fits with `sigma_r` fixed there.
 tuned$fit$diagnostics$sigma_r_tuning$sigma_r
 #> [1] 0.4634979

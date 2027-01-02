@@ -157,8 +157,7 @@ starts$jitter_1[["log_B0"]] - starts$start[["log_B0"]]
 #> [1] -0.2344913
 # \donttest{
 fit <- opal_fit(assessment, start = starts["jitter_1"])
-#> All parameters are estimable
-#> Warning: The fit check failed; results are retained.
+#> Warning: The fit check failed; results are retained. The largest gradient is 0.0017, above 0.001. Try x <- opal_fit(x, newton_steps = 5), with `x` this fit.
 fit$fit$diagnostics$optimisation$start$label
 #> [1] "jitter_1"
 # }

@@ -162,9 +162,6 @@ assessment <- opal_obj(inputs$data, inputs$parameters, inputs$map)
 starts <- opal_jitter(assessment, n = 2L, seed = 1L)
 result <- opal_multistart(assessment, starts, newton_steps = 5L,
   summarise = function(fit) c(log_B0 = fit$fit$opt$par[["log_B0"]]))
-#> All parameters are estimable
-#> All parameters are estimable
-#> All parameters are estimable
 result
 #> <opal_multistart> 3 starts, 1 minimum (objective tolerance 1e-04)
 #> 
@@ -178,9 +175,9 @@ result
 #>  jitter_1   1832.41           0  5.12412e-12             TRUE         TRUE
 #>  jitter_2   1832.41           0  6.34846e-12             TRUE         TRUE
 #>  elapsed minimum attach_retried  log_B0
-#>    1.844       1          FALSE 8.41163
-#>    1.871       1          FALSE 8.41163
-#>    1.859       1          FALSE 8.41163
+#>    1.715       1          FALSE 8.41163
+#>    1.204       1          FALSE 8.41163
+#>    1.219       1          FALSE 8.41163
 #> 
 #> Selected fit: start jitter_2 (passes opal_check()) 
 summary(result$fit)
@@ -188,6 +185,7 @@ summary(result$fit)
 #> Engine: 0.2.0 (opal_model_contract_v6)
 #> Active parameters: 127 
 #> Objective: 1832.412 
+#> Largest gradient: 6.3e-12 
 #> Fit check: passed  | MCMC check: not run 
 # }
 ```

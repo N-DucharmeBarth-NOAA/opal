@@ -96,9 +96,12 @@ finds a value and this adjustment together.
 
 A message gives the number of deviations that are not estimated whose
 adjustment was changed. Parameters, map, bounds and optimiser control
-are unchanged. The refit is not phased. It takes up to 5 Newton steps
-after the optimiser (`newton_steps = 5`), without which the gradient can
-stay just above the tolerance, and it is judged by the gradient
+are unchanged. The refit is not phased. With the engine of opal 0.2.0 it
+takes up to 5 Newton steps after the optimiser (`newton_steps = 5`),
+without which the gradient can stay just above the tolerance; on the new
+engine
+[`opal_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_fit.md)
+takes them by itself where that is so. It is judged by the gradient
 tolerance of the check of `fit`; give `newton_steps` or `check_args` in
 `...` to change either.
 
@@ -139,7 +142,7 @@ goes half of the way in such a case, so it settled on this model.
 `form = "ramp"` replaces `b_y` by a curve (`rmse` measures the lack of
 fit). Settled `B0` under `"ramp"` differed from that under `"values"` by
 -0.09% on opakapaka and -0.17% on one of the yellowfin models. These
-fits used `newton_steps = 5`, the refits' default.
+fits used `newton_steps = 5`.
 
 The fit check
 ([`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_check.md))
@@ -218,13 +221,11 @@ assessment <- opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
 # \donttest{
 adjusted <- opal_bias_adjust(assessment)
 #> Warning: NA/NaN function evaluation
-#> All parameters are estimable
 #> opal_bias_adjust(): refitted once. Another refit would change the bias adjustment of any deviation by at most 0.018, so the result is approximate. To refit until it settles: opal_bias_adjust(fit, max_refits = 5).
 adjusted$fit$diagnostics$bias_adjustment$max_change
 #> [1] 0.01763792
 # More refits, until the adjustment settles:
 settled <- opal_bias_adjust(assessment, max_refits = 5)
 #> Warning: NA/NaN function evaluation
-#> All parameters are estimable
 # }
 ```

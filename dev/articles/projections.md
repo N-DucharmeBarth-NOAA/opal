@@ -25,6 +25,7 @@ summary(assessment)
     Engine: 0.2.0 (opal_model_contract_v6)
     Active parameters: 127
     Objective: 1832.412
+    Largest gradient: 1.2e-11
     Fit check: passed  | MCMC check: not run 
 
 The saved fit was polished with Newton steps after the optimiser
@@ -55,6 +56,7 @@ summary(assessment)
     Engine: 0.2.0 (opal_model_contract_v6)
     Active parameters: 127
     Objective: 1832.412
+    Largest gradient: 1.2e-11
     Fit check: passed  | MCMC check: not run 
 
 This is the same refine loop as in the

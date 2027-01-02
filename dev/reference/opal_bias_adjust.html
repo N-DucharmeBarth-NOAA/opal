@@ -145,9 +145,10 @@ and this adjustment together.</p>
 <p>A message gives the number of deviations that are not estimated whose
 adjustment was changed.
 Parameters, map, bounds and optimiser control are unchanged. The refit is
-not phased. It takes up to 5 Newton steps after the optimiser
-(<code>newton_steps = 5</code>), without which the gradient can stay just above the
-tolerance, and it is judged by the gradient tolerance of the check of <code>fit</code>;
+not phased. With the engine of opal 0.2.0 it takes up to 5 Newton steps after the
+optimiser (<code>newton_steps = 5</code>), without which the gradient can stay just above the
+tolerance; on the new engine <code><a href="opal_fit.html">opal_fit()</a></code> takes them by itself where that is so. It
+is judged by the gradient tolerance of the check of <code>fit</code>;
 give <code>newton_steps</code> or <code>check_args</code> in <code>...</code> to change either.</p>
 <p>The standard errors behind an adjustment are those of the fit before, so one
 refit leaves the adjustment approximate. After each refit, <code>max_change</code> is
@@ -179,7 +180,7 @@ settled on this model.</p>
 <p><code>form = "ramp"</code> replaces <code>b_y</code> by a curve (<code>rmse</code> measures the lack of fit).
 Settled <code>B0</code> under <code>"ramp"</code> differed from that under <code>"values"</code> by -0.09% on
 opakapaka and -0.17% on one of the yellowfin models. These fits used
-<code>newton_steps = 5</code>, the refits' default.</p>
+<code>newton_steps = 5</code>.</p>
 <p>The fit check (<code><a href="opal_check.html">opal_check()</a></code>) runs once, on the last refit, unless
 <code>check = FALSE</code>. So a problem in an earlier refit that the next one resolves
 is not reported.</p>
@@ -247,14 +248,12 @@ J. Fish. Aquat. Sci. 68: 1744-1760. <a href="https://doi.org/10.1139/f2011-092" 
 <span class="r-in"><span><span class="co"># \donttest{</span></span></span>
 <span class="r-in"><span><span class="va">adjusted</span> <span class="op">&lt;-</span> <span class="fu">opal_bias_adjust</span><span class="op">(</span><span class="va">assessment</span><span class="op">)</span></span></span>
 <span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>NA/NaN function evaluation</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> All parameters are estimable</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> opal_bias_adjust(): refitted once. Another refit would change the bias adjustment of any deviation by at most 0.018, so the result is approximate. To refit until it settles: opal_bias_adjust(fit, max_refits = 5).</span>
 <span class="r-in"><span><span class="va">adjusted</span><span class="op">$</span><span class="va">fit</span><span class="op">$</span><span class="va">diagnostics</span><span class="op">$</span><span class="va">bias_adjustment</span><span class="op">$</span><span class="va">max_change</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0.01763792</span>
 <span class="r-in"><span><span class="co"># More refits, until the adjustment settles:</span></span></span>
 <span class="r-in"><span><span class="va">settled</span> <span class="op">&lt;-</span> <span class="fu">opal_bias_adjust</span><span class="op">(</span><span class="va">assessment</span>, max_refits <span class="op">=</span> <span class="fl">5</span><span class="op">)</span></span></span>
 <span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>NA/NaN function evaluation</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> All parameters are estimable</span>
 <span class="r-in"><span><span class="co"># }</span></span></span>
 </code></pre></div>
     </div>

@@ -234,6 +234,7 @@
 <span><span class="co">#&gt; Engine: 0.2.0 (opal_model_contract_v6)</span></span>
 <span><span class="co">#&gt; Active parameters: 127 </span></span>
 <span><span class="co">#&gt; Objective: 1832.412 </span></span>
+<span><span class="co">#&gt; Largest gradient: 1.2e-11 </span></span>
 <span><span class="co">#&gt; Fit check: passed  | MCMC check: not run</span></span></code></pre></div>
 </div>
 <p>The bundled fit was polished with Newton steps after two optimiser passes, so its maximum gradient is far below the default <code>0.001</code> tolerance. A fit’s maximum gradient can exceed the tolerance even with optimiser convergence code zero. That is a failed diagnostic check, not a read or migration failure; the <a href="quickstart.html">Quickstart</a> and <a href="projections.html">projection guide</a> demonstrate Newton steps and bounded continuation before using a fit that passes the checks.</p>

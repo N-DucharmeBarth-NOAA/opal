@@ -50,8 +50,11 @@ print(x, ...)
 
 ## Value
 
-A data frame of class `opal_comparison` with a `fit` column. It prints
-compactly; it is otherwise an ordinary data frame.
+A data frame of class `opal_comparison` with a `fit` column. It is
+otherwise an ordinary data frame. With the default `what` the printed
+table has the columns `fit`, `objective`, `delta`, `n_par`,
+`check_passed` and `max_gradient`, those of `parameters = TRUE`, and
+`differs` where it names something; the data frame has all.
 
 ## Details
 
@@ -68,14 +71,15 @@ table, except that its `max_gradient` is `NA` for unchecked fits.
 
 `"diagnostics"` reads `fit$diagnostics$optimisation` (see
 [`opal_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_fit.md)):
-`n_passes`; `n_phases`; `newton_steps` (steps taken) and
-`newton_stopped`; `max_gradient_opt`, `max_gradient_kkt` and
-`n_kkt_masked`, the maximum gradient, the KKT-masked maximum and the
-number of masked parameters at the final point; `elapsed_build` and
-`elapsed_total`; and `fn_evals` and `gr_evals`, the
-[`nlminb()`](https://rdrr.io/r/stats/nlminb.html) objective and gradient
-evaluations summed over every pass of every phase (the Newton polish and
-checks not included); and `attach_retried`, whether
+`n_passes`; `n_phases`; `newton_steps` (steps taken, also those that
+opal took by itself) and `newton_stopped`; `max_gradient_opt`,
+`max_gradient_kkt` and `n_kkt_masked`, the maximum gradient, the
+KKT-masked maximum and the number of masked parameters at the final
+point; `elapsed_build` and `elapsed_total`; and `fn_evals` and
+`gr_evals`, the [`nlminb()`](https://rdrr.io/r/stats/nlminb.html)
+objective and gradient evaluations summed over every pass of every phase
+(the Newton polish and checks not included); and `attach_retried`,
+whether
 [`opal_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_fit.md)'s
 final attach was retried from the fitted random effects (`NA` without an
 optimisation record). Values a fit does not have, e.g. without Newton
@@ -200,37 +204,27 @@ inputs <- opaka_quickstart_inputs()
 assessment <- opal_obj(inputs$data, inputs$parameters, inputs$map)
 one <- opal_fit(assessment, newton_steps = 5L)
 #> Warning: NA/NaN function evaluation
-#> All parameters are estimable
 phased <- opal_update(opal_build(assessment),
   phases = opal_phases(opal_build(assessment), par_sel = 2, rdev_y = 2))
 two <- opal_fit(phased, newton_steps = 5L)
 #> Warning: NA/NaN function evaluation
-#> All parameters are estimable
 opal_compare(`one phase` = one, `two phases` = two, parameters = TRUE)
 #> <opal_comparison> 2 fits; reference: one phase
-#>         fit objective       delta n_par convergence max_gradient
-#>   one phase   1832.41 4.54747e-13   127           0  7.32764e-12
-#>  two phases   1832.41 0.00000e+00   127           0  8.13549e-12
-#>  positive_hessian check_passed n_passes n_phases newton_steps newton_stopped
-#>              TRUE         TRUE        2        1            2         target
-#>              TRUE         TRUE        2        2            2         target
-#>  max_gradient_opt max_gradient_kkt n_kkt_masked elapsed_build elapsed_total
-#>       7.32764e-12      7.32764e-12            0         0.749         1.121
-#>       8.13549e-12      8.13549e-12            0         0.379         1.171
-#>  fn_evals gr_evals attach_retried max_abs_par_diff largest_diff
-#>       197      134          FALSE      0.00000e+00         <NA>
-#>       273      189          FALSE      1.55431e-15   par_sel[5]
-#>  largest_diff_label
-#>                <NA>
-#>                <NA>
+#>         fit objective       delta n_par check_passed max_gradient
+#>   one phase   1832.41 4.54747e-13   127         TRUE  7.32764e-12
+#>  two phases   1832.41 0.00000e+00   127         TRUE  8.13549e-12
+#>  max_abs_par_diff largest_diff
+#>       0.00000e+00         <NA>
+#>       1.55431e-15   par_sel[5]
+#> (15 more columns in the data frame: see names())
 opal_compare(`two phases` = two, what = "phases")
 #> <opal_comparison> 1 fit
 #>         fit phase                                             free n_free
 #>  two phases     1                  log_B0, log_cpue_q, init_rdev_a     47
 #>  two phases     2 log_B0, log_cpue_q, par_sel, rdev_y, init_rdev_a    127
 #>  objective max_gradient max_gradient_kkt n_passes elapsed
-#>    2062.07   0.00152843       0.00152843        2   0.409
-#>    1832.41   0.00589793       0.00589793        2   0.105
+#>    2062.07   0.00152843       0.00152843        2   0.276
+#>    1832.41   0.00589793       0.00589793        2   0.079
 #> (list columns not shown: par, active)
 # }
 ```

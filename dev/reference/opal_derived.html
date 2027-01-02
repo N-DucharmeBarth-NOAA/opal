@@ -72,15 +72,18 @@
 
 
 <dt id="arg-names">names<a class="anchor" aria-label="anchor" href="#arg-names"></a></dt>
-<dd><p>For a profile on the new engine: <code>"readable"</code> names with values in
-the unit of <code><a href="opal_estimates.html">opal_estimates()</a></code>, or <code>"internal"</code> ones with values on the scale
-of the engine. By default those that <code><a href="opal_profile.html">opal_profile()</a></code> was called with; a
-profile has both.</p></dd>
+<dd><p>For a profile or a posterior on the new engine: <code>"readable"</code> names
+with values in the unit of <code><a href="opal_estimates.html">opal_estimates()</a></code>, or <code>"internal"</code> ones with values
+on the scale of the engine. By default those that <code><a href="opal_profile.html">opal_profile()</a></code> was called
+with, and readable ones for a posterior; both are stored.</p></dd>
 
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
-    <p>The stored result after checking source identity and integrity. The
+    <p>The stored result after checking source identity and integrity. When
+<code>name</code> is <code>"outputs"</code> and a fit of the new engine has none, they are
+calculated, with a message that says how to keep them in the object (see
+<code><a href="opal_update.html">opal_update()</a></code>). The
 fits of a profile are whole objects; those under <code>x$derived</code> are stored
 without the configuration on the new engine (see <code><a href="opal_profile.html">opal_profile()</a></code>).</p>
     </div>

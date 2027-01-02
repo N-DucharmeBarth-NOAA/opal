@@ -51,7 +51,9 @@ recruitment(
 
 - deviations:
 
-  `"per_step"`, `"per_year"` or `"per_event"`.
+  `"per_step"`, `"per_year"` or `"per_event"`. Random effects are chosen
+  elsewhere:
+  `parameter_values(cfg, "recruitment_deviation", random = TRUE)`.
 
 ## Value
 

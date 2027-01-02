@@ -20,19 +20,22 @@ opal_derived(x, name, names = NULL)
 
 - names:
 
-  For a profile on the new engine: `"readable"` names with values in the
-  unit of
+  For a profile or a posterior on the new engine: `"readable"` names
+  with values in the unit of
   [`opal_estimates()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_estimates.md),
   or `"internal"` ones with values on the scale of the engine. By
   default those that
   [`opal_profile()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_profile.md)
-  was called with; a profile has both.
+  was called with, and readable ones for a posterior; both are stored.
 
 ## Value
 
-The stored result after checking source identity and integrity. The fits
-of a profile are whole objects; those under `x$derived` are stored
-without the configuration on the new engine (see
+The stored result after checking source identity and integrity. When
+`name` is `"outputs"` and a fit of the new engine has none, they are
+calculated, with a message that says how to keep them in the object (see
+[`opal_update()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_update.md)).
+The fits of a profile are whole objects; those under `x$derived` are
+stored without the configuration on the new engine (see
 [`opal_profile()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_profile.md)).
 
 ## See also

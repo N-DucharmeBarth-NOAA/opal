@@ -82,7 +82,7 @@ passes. A completed optimisation does not guarantee convergence: inspect
 <span>  n_passes <span class="op">=</span> <span class="fl">2L</span>,</span>
 <span>  check <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  check_args <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="op">)</span>,</span>
-<span>  newton_steps <span class="op">=</span> <span class="fl">0L</span>,</span>
+<span>  newton_steps <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  verbose <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/options.html" class="external-link">getOption</a></span><span class="op">(</span><span class="st">"opal.verbose"</span>, <span class="fl">0L</span><span class="op">)</span>,</span>
 <span>  start <span class="op">=</span> <span class="cn">NULL</span></span>
 <span><span class="op">)</span></span></code></pre></div>
@@ -165,8 +165,9 @@ rebuild <code>RTMB::MakeADFun()</code>. Core arguments are reserved.</p></dd>
 
 <dt id="arg-newton-steps">newton_steps<a class="anchor" aria-label="anchor" href="#arg-newton-steps"></a></dt>
 <dd><p>Maximum number of Newton steps after the last pass, for
-an <code>opal_obj</code> with fixed effects only. The default <code>0</code> takes none. See
-Details.</p></dd>
+an <code>opal_obj</code> with fixed effects only. With the default <code>NULL</code> opal takes them
+on the new engine when the gradient is above the limit of the check; <code>0</code>
+takes none. See Details.</p></dd>
 
 
 <dt id="arg-verbose">verbose<a class="anchor" aria-label="anchor" href="#arg-verbose"></a></dt>
@@ -188,7 +189,7 @@ return <code>opal_fit</code>; use <code><a href="opal_from_fit.html">opal_from_f
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
-    <p>For the object workflow, use <code>opal_fit(assessment, n_passes = 2L, control = NULL, check = TRUE, check_args = list(), newton_steps = 0L, verbose = getOption("opal.verbose", 0L), start = NULL)</code>.
+    <p>For the object workflow, use <code>opal_fit(assessment, n_passes = 2L, control = NULL, check = TRUE, check_args = list(), newton_steps = NULL, verbose = getOption("opal.verbose", 0L), start = NULL)</code>.
 Configuration comes from the object; change bounds, maps, or metadata with
 <code><a href="opal_update.html">opal_update()</a></code>. Omitting <code>control</code> uses the stored controls, or the Opal defaults.
 Refitting an unchanged target preserves its posterior with the provenance
@@ -238,10 +239,27 @@ last pass. The steps stop early, keeping the last accepted point, if the
 Hessian is not positive definite. They need a fixed-effect model: with
 random effects the last pass is kept unchanged, with a warning. The record
 is stored in <code>assessment$fit$diagnostics$optimisation$newton</code>.</p>
+<p>By default (<code>newton_steps = NULL</code>) opal takes at most 5 such steps by itself
+for a model set up with <code>opal_setup(engine = "event_walk")</code> without random
+effects, and only when the last pass stopped with a gradient above the limit of
+the check (<code>check_args = list(gradient_tolerance = )</code>, else 0.001), without the
+parameters held at a bound. A message (class <code>opal_fit_newton_steps</code>) says so,
+and <code><a href="summary.opal_obj.html">summary.opal_obj()</a></code> shows it; the record then has <code>automatic = TRUE</code>. It
+does not depend on <code>check</code>. <code>newton_steps = 0</code> switches it off. On the engine of
+opal 0.2.0 the default takes none. There are none either when <code><a href="https://rdrr.io/r/stats/nlminb.html" class="external-link">nlminb()</a></code> stopped at
+its limit of iterations or evaluations: that fit is not finished, so go on with
+<code>opal_fit(fit)</code>. The record is that of the last call: a fit that is fitted again and
+needs no more steps has none.</p>
+<p><strong>Time of the steps.</strong> Each step needs the Hessian: well under a second for a small
+model, 4 seconds for Indian Ocean yellowfin (310 parameters) and about 25 for the
+bundled bigeye model (294). For a long profile, a grid or many starts of such a
+model, <code>fit_args = list(newton_steps = 0)</code> (<code>newton_steps = 0</code> in
+<code><a href="opal_multistart.html">opal_multistart()</a></code>) saves that time. The message gives the time of the steps when
+it was above 5 seconds.</p>
 <p><code>verbose</code> reports progress through <code><a href="https://rdrr.io/r/base/message.html" class="external-link">message()</a></code>, so <code><a href="https://rdrr.io/r/base/message.html" class="external-link">suppressMessages()</a></code>
 silences it. At <code>1</code>, one line per <code><a href="https://rdrr.io/r/stats/nlminb.html" class="external-link">nlminb()</a></code> pass (objective, convergence
 code, maximum absolute gradient, iterations, elapsed time), one for the
-Newton polish when <code>newton_steps &gt; 0</code> (steps, maximum gradient before and
+Newton polish when there is one (steps, maximum gradient before and
 after, why it stopped), and a final line with the total time and the
 <code><a href="opal_check.html">opal_check()</a></code> result. At <code>2</code>, also <code><a href="https://rdrr.io/r/stats/nlminb.html" class="external-link">nlminb()</a></code>'s iteration trace
 (<code>trace = 1</code>, unless <code>control</code> sets <code>trace</code>) and, for models with random
@@ -373,13 +391,13 @@ identity; objects fitted with older versions of opal lack them.</p>
 <span class="r-in"><span><span class="co"># \donttest{</span></span></span>
 <span class="r-in"><span><span class="va">assessment</span> <span class="op">&lt;-</span> <span class="fu">opal_fit</span><span class="op">(</span><span class="va">assessment</span><span class="op">)</span></span></span>
 <span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>NA/NaN function evaluation</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> All parameters are estimable</span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>The fit check failed; results are retained.</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>The fit check failed; results are retained. The largest gradient is 0.0051, above 0.001. Try x &lt;- opal_fit(x, newton_steps = 5), with `x` this fit.</span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">assessment</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> &lt;opal_obj&gt; fitted</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Engine: 0.2.0 (opal_model_contract_v6)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Active parameters: 127 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Objective: 1832.412 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Largest gradient: 0.0051 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Fit check: failed  | MCMC check: not run </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Failed on: gradient above 0.001 </span>
 <span class="r-in"><span><span class="va">assessment</span><span class="op">$</span><span class="va">validation</span><span class="op">$</span><span class="va">fit</span></span></span>
@@ -492,10 +510,10 @@ identity; objects fitted with older versions of opal lack them.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $checked_at</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "2027-01-02 08:13:38 UTC"</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "2027-01-02 16:17:00 UTC"</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $payload_id</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "ff5c9983a6ca463eb7172b3f1e72de1b"</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "7f2d22037ac4bfd8d6d80e0def4a87f4"</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-in"><span><span class="co"># }</span></span></span>
 </code></pre></div>

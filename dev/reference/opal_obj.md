@@ -221,6 +221,6 @@ x <- opal_obj(inputs$data, inputs$parameters, inputs$map)
 summary(x)
 #> <opal_obj> configured
 #> Engine: 0.2.0 (opal_model_contract_v6)
-#> Active parameters: NA 
+#> Active parameters: 127 
 #> Fit check: not run  | MCMC check: not run 
 ```

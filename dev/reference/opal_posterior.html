@@ -102,8 +102,10 @@ that a fit reports: spawning biomass, the unfished one, and both depletions.</p>
     <p>An updated object. <code><a href="opal_derived.html">opal_derived()</a></code> returns long-form <code>parameters</code>
 and <code>reports</code> summaries, report dimensions, draw identifiers, and the
 source MCMC validation status. Element indices follow R's column order.
-With <code>engine = "event_walk"</code>, <code>parameters</code> also has the <code>label</code> of each
-parameter in <code><a href="opal_estimates.html">opal_estimates()</a></code>, its values being on the engine's scale, and
+With <code>engine = "event_walk"</code>, <code>parameters</code> has the <code>label</code> and the <code>unit</code> of
+each parameter in <code><a href="opal_estimates.html">opal_estimates()</a></code>, and its mean, SD and quantiles are those
+of the draws in this unit. <code>opal_derived(x, "posterior", names = "internal")</code>
+gives the same for the engine's names and scale, such as <code>log_B0</code>.
 <code>reports</code> has the columns of <code>opal_derived(x, "outputs")</code> (year, step, time,
 partition, quantity, units and so on) with the summary of the draws in place
 of the value and its standard error, and no dimensions.</p>

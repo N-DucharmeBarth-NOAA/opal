@@ -82,8 +82,14 @@
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p><code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code> returns a compact list (stage, scientific version,
 number of parameters, objective, <code>checks</code>, <code>mcmc</code>, <code>at_bounds</code>,
-<code>at_bounds_labelled</code>, <code>failed_on</code>, <code>attempts</code>, <code>metadata</code> and <code>phases</code>;
-for the new engine also <code>forms</code>, a table of the form of each curve).
+<code>at_bounds_labelled</code>, <code>failed_on</code>, <code>max_gradient</code>, <code>newton</code>, <code>attempts</code>,
+<code>metadata</code> and <code>phases</code>; for the new engine also <code>forms</code>, a table of the form of
+each curve). <code>newton</code> has the Newton steps of a fit of the new
+engine, who asked for them (<code>by</code>, <code>"opal"</code> or <code>"user"</code>) and the largest gradient
+before and after; <code>NULL</code> without any. The number of parameters is that of the
+estimated fixed effects; it is <code>NA</code> only for an object whose parameters or map
+<code><a href="opal_build.html">opal_build()</a></code> has yet to make. <code>max_gradient</code> is the largest gradient that a
+current fit check found, without the parameters at a bound.
 <code>failed_on</code> names every reason a failed, current fit check has stored (an
 error, the optimiser, the gradient, the Hessian, bounds, the population,
 biology and catch; empty otherwise), which <code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code> shows on a line of its
