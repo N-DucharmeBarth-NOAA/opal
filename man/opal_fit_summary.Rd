@@ -10,7 +10,8 @@ opal_fit_summary(
   se = TRUE,
   fixed = FALSE,
   deviations = FALSE,
-  random = TRUE
+  random = TRUE,
+  selectivity = FALSE
 )
 
 \method{print}{opal_fit_summary}(x, ...)
@@ -21,38 +22,59 @@ opal_fit_summary(
 \item{se}{Whether to calculate standard errors of the parameters.}
 
 \item{fixed, deviations, random}{Rows of the parameter table, as in \code{\link[=opal_estimates]{opal_estimates()}}. Deviations are
-left out unless asked for, so that the report stays one page.}
+left out unless asked for, so that the report stays short.}
+
+\item{selectivity}{Whether to keep the parameters of selectivity in the table. Curves are
+best seen in a plot, and a model with many fleets has many of them.}
 
 \item{...}{Not used.}
 }
 \value{
 A list (class \code{opal_fit_summary}) that prints as a page, with the parts
-\code{model}, \code{convergence}, \code{attention} (a data frame of \code{label} and \code{why}), \code{objective}
-(\code{\link[=opal_data_weights]{opal_data_weights()}}, or for a fit with random effects the named terms), \code{parameters}
-(\code{\link[=opal_estimates]{opal_estimates()}}), \code{notes} (why standard errors are missing) and \code{stock} (a data frame).
+\code{model}, \code{convergence}, \code{attention} (a data frame of \code{label} and \code{why}), \code{data_fit} (the data frames
+\code{index} and \code{compositions}), \code{objective} (\code{\link[=opal_data_weights]{opal_data_weights()}}, or for a fit with random effects
+the named terms), \code{parameters} (\code{\link[=opal_estimates]{opal_estimates()}}) and \code{notes} (why standard errors are
+missing).
 }
 \description{
-What to read first after a fit, in the order in which to judge it: the model, whether the fit
-converged, which parameters need attention, what each data set adds to the objective, the parameters,
-and last the size of the stock.
+What to read first after a fit, in the order in which to judge it: the model and what it assumes, whether
+the fit converged, which parameters need attention, how well each data set is fitted, the
+objective and the parameters.
 }
 \details{
 The report only collects what other functions calculate and evaluates the model for that. It
 does not optimise anything. Standard errors are the part that can take time: \code{se = FALSE}
-leaves them out. The fit to the data itself is best seen in plots: \code{\link[=plot_composition]{plot_composition()}},
-\code{\link[=plot_mean_size]{plot_mean_size()}} and \code{\link[=plot_cpue]{plot_cpue()}}.
+leaves them out.
 
-\strong{Parameters that need attention} are those at a bound, with a gradient above the tolerance of
-\code{\link[=opal_check]{opal_check()}}, without a standard error although others have one, and those that are very
-uncertain: a standard error above the estimate itself, for a parameter that can only be positive and is no
-share between 0 and 1.
-For a fit with a configuration, so are estimated selectivity curves that leave the grid of
-lengths or ages, with the text of \code{\link[=opal_setup]{opal_setup()}}.
-Deviations are looked at too, also when they are not in the table.
+\strong{Parameters that need attention} are estimates
+\itemize{
+\item at a bound, or with a gradient above the tolerance of \code{\link[=opal_check]{opal_check()}};
+\item in a combination that the data cannot estimate, when the Hessian is not positive definite, as
+\code{\link[=opal_check]{opal_check()}} found them;
+\item without a standard error although others have one;
+\item that are very uncertain. The standard error is then above the estimate itself for a value that can
+only be positive, above 0.3 for a share between 0 and 1 (any value between them has 0.29), or above a
+quarter of the range of lengths or ages for a place on it, such as \code{l50};
+\item of a selectivity curve that leaves the range of lengths or ages, with the text of \code{\link[=opal_setup]{opal_setup()}}.
+}
 
-\strong{The size of the stock} comes last and is no part of the judgement of a fit. For a fit of the new
-engine the standard errors are those that it has (\code{opal_update(x, outputs = x$config$outputs)}
-calculates them).
+Deviations and selectivity are looked at too when they are not in the table.
+
+\strong{Fit to the data.} One line for each data set:
+\itemize{
+\item for an index the standard deviation of its standardised residuals, \code{log(observed / expected)} over the
+standard deviation in the likelihood, and its extra standard deviation where that is estimated;
+\item for compositions the variance of the standardised differences between observed and expected mean
+size, as \code{\link[=get_mean_size_fit]{get_mean_size_fit()}} has it with \code{by = "fleet"}, and \code{theta}.
+}
+
+Both are near 1 when the data scatter as much as the likelihood says. Above 1 they fit worse than
+that, below 1 better. With an estimated extra standard deviation or \code{theta} they are near 1 by the
+estimate. One number cannot show a misfit over time or at some sizes: see \code{\link[=plot_cpue]{plot_cpue()}},
+\code{\link[=plot_mean_size]{plot_mean_size()}} and \code{\link[=plot_composition]{plot_composition()}}.
+
+The size of the stock is not on the page, because it is no part of the judgement of a fit:
+\code{\link[=get_ssb]{get_ssb()}} and \code{\link[=plot_biomass_spawning]{plot_biomass_spawning()}} have it.
 }
 \examples{
 assessment <- opal_read(system.file("extdata", "opaka_quickstart_fit.rds",

@@ -114,6 +114,33 @@ test_that("start, bounds and gradient are the engine's, in the units of the tabl
   expect_equal(fixed$estimate[fixed$label == "cpue:catchability"], 1)
 })
 
+test_that("start is where the fit began", {
+  x <- s301_object(s301_config(estimate = c("B0", "catchability")))
+  start_of <- function(fit) opal_estimates(fit, sdreport = FALSE)$start
+  expect_equal(start_of(s301_fit(x)), c(660, 1))
+  p <- opal_rtmb(s301_quiet(opal_build(x)))$par
+  moved <- s301_quiet(opal_fit(x, start = p + c(0.5, 0.2)))
+  expect_equal(start_of(moved), c(660 * exp(0.5), exp(0.2)))
+  # A fitted object goes on from its optimum.
+  again <- s301_quiet(opal_fit(moved))
+  expect_equal(start_of(again), opal_estimates(moved, sdreport = FALSE)$estimate)
+})
+
+test_that("bounds and gradient go to their estimates by name", {
+  # The deviations are random effects, so that the rows are not in the order of opt$par.
+  cfg <- s301_random(s301_config(estimate = c("B0", "catchability", "recruitment_deviation"),
+                                 rec_lambda = 1))
+  fit <- table_fit(cfg, "event_walk", c(log_B0 = 0.1))
+  par <- fit$fit$opt$par
+  e <- .opal_estimates_complete(as.data.frame(opal_estimates(fit, sdreport = FALSE))[1:20], NULL, fit,
+                                .opal_estimates_context(NULL, fit), c(3, 7), FALSE)
+  expect_identical(names(par), c("log_B0", "log_cpue_q"))
+  expect_false(identical(which(e$status == "estimated"), 1:2))
+  expect_equal(e$gradient[match(c("log_B0", "log_cpue_q"), e$internal)], c(3, 7))
+  expect_true(all(is.na(e$gradient[e$status == "random"])))
+  expect_equal(e$upper[match(c("log_B0", "log_cpue_q"), e$internal)], exp(unname(fit$bounds$upper)))
+})
+
 test_that("each option takes out its own rows and says how many", {
   cfg <- spec348_config()
   count <- function(fit, ...) nrow(opal_estimates(fit, sdreport = FALSE, ...))

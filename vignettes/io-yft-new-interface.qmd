@@ -224,9 +224,9 @@ are what the likelihood sees: the Dirichlet-multinomial rounds the counts to
 whole fish, and for this fishery the rounding drops a good part of many samples
 (the `setup_dm_integerization` message above).
 
-`opal_fit_summary()` puts the fit on one page: whether it converged, the parameters that need
-attention, the objective by data set, the parameters without the long series of deviations, and
-last the size of the stock.
+`opal_fit_summary()` puts the fit on one page: what is assumed, whether the fit converged, the parameters
+that need attention, how well each data set is fitted, the objective, and the parameters without the
+long series of deviations and the selectivity of 17 fleets.
 
 ```{r}
 #| label: fit1-summary
@@ -544,8 +544,7 @@ subset(est_r, label == "B0" | grepl("^(llcpue_s[1-4]|fishing_other_4):", label),
        c("label", "unit", "estimate", "se", "at_bound", "origin"))
 ```
 
-The refined model on one page, with its fixed parameters, which are most of the growth and the
-mirrored selectivity:
+The refined model on one page, with its fixed parameters:
 
 ```{r}
 #| label: r-summary

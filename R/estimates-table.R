@@ -31,12 +31,17 @@
   table$place <- rep(NA_integer_, n)
   if (n) {
     table$status[rows$random] <- "random"
-    table$start <- convert(rows, start_of(rows))
     table$internal <- rows$block
     table$place <- rows$place
     par <- fit$fit$opt$par
     k <- match(rows$engine_name, .opal_expand_parameter_names(names(par)))
     k[rows$random] <- NA
+    # Where the optimiser began, when that is not the starting values of the model.
+    start <- start_of(rows)
+    began <- fit$fit$diagnostics$optimisation
+    began <- began$start$par %||% began$continued_from
+    if (length(began) == length(par)) start[!is.na(k)] <- unname(began)[k[!is.na(k)]]
+    table$start <- convert(rows, start)
     bound <- function(x, none) {
       value <- rep_len(as.numeric(x %||% none), length(par))[k]
       # A random effect has no bound.
@@ -100,16 +105,18 @@
 }
 
 # The rows that the user wants, with a record of those left out.
-.opal_estimates_choose <- function(table, deviations, random) {
+.opal_estimates_choose <- function(table, deviations, random, selectivity = TRUE) {
   # Recruitment, initial numbers, and later others.
   deviation <- grepl("_deviation$", table$parameter) |
     table$internal %in% c("rdev_y", "rdev_est", "init_rdev_a")
-  off <- (!deviations & deviation) | (!random & table$status == "random")
+  curve <- table$parameter %in% "selectivity" | table$internal %in% "par_sel"
+  off <- (!deviations & deviation) | (!random & table$status == "random") | (!selectivity & curve)
   left <- table[off, , drop = FALSE]
   out <- table[!off, , drop = FALSE]
   row.names(out) <- NULL
   structure(out, class = c("opal_estimates", "data.frame"), left_out = list(
-    deviations = sum(deviation[off]), others = sum(!deviation[off]),
+    deviations = sum(deviation[off]), selectivity = sum(curve[off] & table$status[off] != "fixed"),
+    others = sum(!deviation[off] & !curve[off]), labels = left$label,
     attention = .opal_estimates_attention(left)$label))
 }
 
@@ -144,19 +151,12 @@ print.opal_estimates <- function(x, all = FALSE, digits = 3, ...) {
 
 # The table as lines of text: the columns to read, long series shortened, and what was left out.
 .opal_estimates_lines <- function(x, all = FALSE, digits = 3, ends = c(3L, 2L)) {
+  number <- function(v) .opal_estimates_number(v, digits)
   left <- attr(x, "left_out")
   d <- x
   class(d) <- "data.frame"
   attr(d, "left_out") <- NULL
   if (!nrow(d)) return(c("No parameter in the table.", .opal_estimates_left_text(left)))
-  number <- function(v) {
-    out <- vapply(v, function(z) {
-      if (is.finite(z) && z != 0 && abs(z) < 1e-4) return(formatC(z, digits = 1L, format = "e"))
-      formatC(z, digits = digits, format = "fg", flag = "#", big.mark = ",")
-    }, "")
-    out <- sub("\\.$", "", trimws(out))
-    ifelse(is.na(v), "", ifelse(is.infinite(v), ifelse(v > 0, "Inf", "-Inf"), out))
-  }
   attention <- .opal_estimates_attention(d)
   note <- rep("", nrow(d))
   note[d$status == "random"] <- "random effect"
@@ -196,8 +196,20 @@ print.opal_estimates <- function(x, all = FALSE, digits = 3, ...) {
     .opal_estimates_left_text(left))
 }
 
+# Numbers as text: three digits, thousands with a comma, tiny ones in powers of 10.
+.opal_estimates_number <- function(v, digits = 3) {
+  out <- vapply(v, function(z) {
+    if (is.finite(z) && z != 0 && abs(z) < 1e-4) return(formatC(z, digits = 1L, format = "e"))
+    formatC(z, digits = digits, format = "fg", flag = "#", big.mark = ",")
+  }, "")
+  out <- sub("\\.$", "", trimws(out))
+  ifelse(is.na(v), "", ifelse(is.infinite(v), ifelse(v > 0, "Inf", "-Inf"), out))
+}
+
 .opal_estimates_left_text <- function(left) {
-  n <- c(deviations = left$deviations %||% 0L, "other random effects" = left$others %||% 0L)
+  n <- c(deviations = left$deviations %||% 0L,
+         "estimates of selectivity" = left$selectivity %||% 0L,
+         "other random effects" = left$others %||% 0L)
   n <- n[n > 0L]
   if (!length(n)) return(character())
   paste0("Left out: ", paste(n, names(n), collapse = " and "), if (length(left$attention)) {

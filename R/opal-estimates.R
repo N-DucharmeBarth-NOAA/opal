@@ -166,8 +166,9 @@
 #' * `engine_name`: an element of a vector has its place in it; a random effect
 #'   (not in `opt$par`) its place among the parameter's elements.
 #' * `status`: `"estimated"`, `"random"` or `"fixed"`.
-#' * `start`, `lower` and `upper`: the value that the fit started from and the bounds, in the units of
-#'   `estimate`. Random effects have no bounds (infinite ones), fixed parameters `NA`.
+#' * `start`, `lower` and `upper`: where the fit began and the bounds, in the units of `estimate`.
+#'   `start` is the starting value of the model, or that of `opal_fit(start = )`, or for a fitted object that
+#'   was fitted again the estimate before. Random effects have no bounds (infinite ones), fixed parameters `NA`.
 #' * `gradient`: the slope of the objective at the estimate, for the parameter on the scale of
 #'   the engine, on which [opal_check()] judges it; `gradient_ok`: whether it is within the tolerance
 #'   of [opal_check()] or the estimate is held at a bound. `NA` for random effects, for fixed

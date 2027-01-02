@@ -1951,7 +1951,8 @@ changing the fit object's identity or its engine side (#337, #342, #348).
   `index_name` and `fishery_name`.
 * **The complete table** *(#398; the options decided 2026-12-24, the rest proposed)*. `status` is
   `"estimated"`, `"random"` or `"fixed"`. `start`, `lower` and `upper` are in the units of
-  `estimate`; a random effect has infinite bounds, a fixed parameter `NA`. `gradient` is on the
+  `estimate`; `start` is where the optimiser began (`opal_fit(start = )`, or for a fitted object its estimate
+  before), else the starting value of the model; a random effect has infinite bounds, a fixed parameter `NA`. `gradient` is on the
   engine's scale, from the `sdreport`, else from what the fit keeps, else `NA`; `gradient_ok` is
   `TRUE` within the tolerance of `opal_check()` or when held at a bound. `internal` and `place` are
   as in `opal_parameter_names()`. With `fixed = TRUE` every element of the parameter list is in the
@@ -1962,14 +1963,20 @@ changing the fit object's identity or its engine side (#337, #342, #348).
   columns to read, shortens series of more than six values, never hides an estimate at a
   bound or with a large gradient, and says how many rows were left out and which of those need a
   look. `get_par_table()` is removed.
-* **`opal_fit_summary(x, se = TRUE, fixed = FALSE, deviations = FALSE, random = TRUE)`** *(name
-  and order proposed, #398)* prints one page on a fit and returns its parts: `model`; `convergence`,
-  from the stored `opal_check()`; `attention`, the estimates at a bound, with a large gradient,
-  without a standard error although others have one, or with one above the estimate itself where
-  that can only be positive and is no share between 0 and 1, and the estimated selectivity curves that leave the grid, by the rules of
-  `opal_setup()`; `objective` (`opal_data_weights()`, or the terms with random effects);
-  `parameters` (`opal_estimates()`); `notes`, the messages on standard errors; and last `stock`, so
-  that the judgement of a fit comes before the size of the stock. It optimises nothing.
+* **`opal_fit_summary(x, se = TRUE, fixed = FALSE, deviations = FALSE, random = TRUE,
+  selectivity = FALSE)`** *(proposed, #398)* prints one page on a fit and returns its parts. `model` has
+  the numbers of parameters and, where they are fixed, steepness, natural mortality and sigma_r.
+  `convergence` comes from the stored `opal_check()`. `attention` names the estimates at a bound, with a
+  large gradient, in a combination that `opal_check()` found not estimable, without a standard error
+  although others have one, and very uncertain ones: a standard error above the estimate for a value
+  that can only be positive, above 0.3 for a share between 0 and 1, above a quarter of the grid for a
+  place on it. It also has the estimated selectivity curves that leave the grid, by the rules of `opal_setup()`.
+  `data_fit` has a row for each index (SD of the standardised residuals, estimated extra SD) and for each
+  type and fleet of compositions (variance of the standardised mean sizes, theta). `objective` is
+  `opal_data_weights()` without the shares, or the terms with random effects; `parameters` is
+  `opal_estimates()` without deviations and selectivity unless asked for; `notes` has the messages on
+  standard errors. What needs attention is named also when it is not in the table. It optimises
+  nothing.
 * **Fits of the engine "event_walk"** *(proposed, #301)*. The names come from the stored
   configuration, never from the engine's parameter names, which stay in one
   table (`.opal_parameter_spec`). A label has the version for a quantity with
@@ -2165,7 +2172,8 @@ opal_from_legacy(data, calendar, parameters = NULL, map = NULL,
 init_from(cfg, fit)
 opal_estimates(fit, cfg = NULL, sdreport = NULL, max_distance = 0.01,
                fixed = FALSE, deviations = TRUE, random = TRUE)
-opal_fit_summary(x, se = TRUE, fixed = FALSE, deviations = FALSE, random = TRUE)
+opal_fit_summary(x, se = TRUE, fixed = FALSE, deviations = FALSE, random = TRUE,
+                 selectivity = FALSE)
 opal_data_weights(fit, cfg = NULL)
 opal_catchability(x)
 ```
@@ -3171,7 +3179,7 @@ timing that this engine does not run (section 8.4: otherwise equivalent).
 | `estimates_hessian` | M | `opal_estimates()` was asked for standard errors and the Hessian is not positive definite (section 5.12a); all standard errors are `NA` | "opal_estimates(): the Hessian at the fitted point is not positive definite. {All {n} standard errors are NA. / The standard error is NA.} Check the fit with opal_check()." |
 | `estimates_at_bound` | M | `opal_estimates()` was asked for standard errors and a parameter is held at a bound (section 5.12a); all standard errors are `NA` | "opal_estimates(): {a parameter is / parameters are} held at a bound: {label (engine name)} at its {lower / upper} bound ({init = {value}, in {unit}{; years = {year}, step_in_year = {step} / ; index = {i}} / engine value {value}}{; shared with {labels}, to be fixed with it}){, ... and {k} more}. The fit is not at an interior optimum. {All {n} standard errors are NA.} {Fix it at its bound and refit: {parameter_values(..., init = <the bound>, estimate = FALSE), with the keys shown; repeat the changes you made with opal_update() / opal_update() with ..., a map and bounds}; the standard errors of the others are then valid, given the fixed value. / No fixed effect would be left after fixing {it / them}, and opal_fit() cannot refit a model without a fixed effect. / No other parameter is estimated, so there is no other standard error to get.} The `at_bound` column marks it." (with a Hessian that is not positive definite too: "; then check the refit with opal_check().") |
 | `estimates_not_optimum` | M | `opal_estimates()` was asked for standard errors and the fit stopped short of its optimum, or a parameter is outside its bounds (section 5.12a); all standard errors are `NA` | "opal_estimates(): {outside the bounds: {labels} / the fit stopped about {x} standard errors short of its optimum (largest: {label})}. All {n} standard errors are NA. Continue the fit, for example with opal_fit(fit, newton_steps = 5, control = list(iter.max = 1000, eval.max = 2000)), and check it with opal_check().{ Or, to see them anyway, use opal_estimates(..., max_distance = {value}).}{ opal_check() passed because the slope is small, but a poorly informed parameter can still be some way from its optimum.}" (the control, since a fit that ran out of iterations would otherwise stop at the same limit) |
-| `fit_summary_argument` | E | *(#398)* `opal_fit_summary()` was given an object without a fit, or an `se` that is not `TRUE` or `FALSE` | "opal_fit_summary(): `x` has no fit; run opal_fit() first." / "opal_fit_summary(): `se` must be TRUE or FALSE." |
+| `fit_summary_argument` | E | *(#398)* `opal_fit_summary()` was given an object without a fit, or an `se` or `selectivity` that is not `TRUE` or `FALSE` | "opal_fit_summary(): `x` has no fit; run opal_fit() first." / "opal_fit_summary(): `se` must be TRUE or FALSE." |
 | `estimates_distance_override` | W | `opal_estimates()` was given a `max_distance` above 0.01 and shows the standard errors of a fit further than 0.01 from its optimum (section 5.12a) | "opal_estimates(): standard errors are shown although the fit stopped about {x} standard errors short of its optimum (largest: {label}); opal withholds them above 0.01, because they can be wrong by a factor of several." |
 | `estimates_no_se` | M | `opal_estimates()` was asked for standard errors, the Hessian does not fail, and they cannot be had (section 5.12a) | "opal_estimates(): {RTMB::sdreport() failed ({error}) / the Hessian could not be computed ({error}) / RTMB::sdreport() gave no finite standard error / the sdreport you gave leaves out the uncertainty of the fixed effects (ignore.parm.uncertainty = TRUE) / opal_check() of this fit ended in an error ({error})}. {All {n} standard errors are NA.} {Check the fit with opal_check(). / opal_check() cannot pass the fit until that error is solved.}" |
 | `estimates_conditional_se` | M | `opal_estimates()` was given an `sdreport` made with `ignore.parm.uncertainty = TRUE` for a model with random effects (section 5.12a); the random effects keep their standard errors | "opal_estimates(): the sdreport you gave leaves out the uncertainty of the fixed effects (ignore.parm.uncertainty = TRUE): their standard errors are NA and those of the random effects do not include it." |

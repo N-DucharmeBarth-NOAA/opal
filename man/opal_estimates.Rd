@@ -119,8 +119,9 @@ parameter at a bound no standard error is given (see above).
 \item \code{engine_name}: an element of a vector has its place in it; a random effect
 (not in \code{opt$par}) its place among the parameter's elements.
 \item \code{status}: \code{"estimated"}, \code{"random"} or \code{"fixed"}.
-\item \code{start}, \code{lower} and \code{upper}: the value that the fit started from and the bounds, in the units of
-\code{estimate}. Random effects have no bounds (infinite ones), fixed parameters \code{NA}.
+\item \code{start}, \code{lower} and \code{upper}: where the fit began and the bounds, in the units of \code{estimate}.
+\code{start} is the starting value of the model, or that of \code{opal_fit(start = )}, or for a fitted object that
+was fitted again the estimate before. Random effects have no bounds (infinite ones), fixed parameters \code{NA}.
 \item \code{gradient}: the slope of the objective at the estimate, for the parameter on the scale of
 the engine, on which \code{\link[=opal_check]{opal_check()}} judges it; \code{gradient_ok}: whether it is within the tolerance
 of \code{\link[=opal_check]{opal_check()}} or the estimate is held at a bound. \code{NA} for random effects, for fixed
